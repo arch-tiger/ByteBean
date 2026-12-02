@@ -47,7 +47,7 @@ mvn clean install
 <dependency>
     <groupId>com.github.archtiger</groupId>
     <artifactId>bytebean-core</artifactId>
-    <version>1.0.0</version>
+    <version>0.0.1</version>
 </dependency>
 ```
 
@@ -57,7 +57,7 @@ mvn clean install
 <dependency>
     <groupId>com.github.archtiger</groupId>
     <artifactId>bytebean-extensions</artifactId>
-    <version>1.0.0</version>
+    <version>0.0.1</version>
 </dependency>
 ```
 
