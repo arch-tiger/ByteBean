@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.constructor;
 
-import com.github.archtiger.bytebean.api.constructor.ConstructorInvoker;
+import com.github.archtiger.bytebean.core.ConstructorInvokerHelper;
+import com.github.archtiger.bytebean.core.invoker.ConstructorInvoker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

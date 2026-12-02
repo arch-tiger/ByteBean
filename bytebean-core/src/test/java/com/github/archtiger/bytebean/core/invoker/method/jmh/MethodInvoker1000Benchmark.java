@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.invoker.method.jmh;
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import com.github.archtiger.bytebean.core.invoker.method.MethodInvokerHelper;
+import com.github.archtiger.bytebean.core.MethodInvokerHelper;
 import com.github.archtiger.bytebean.core.invoker.entity.Field1000Entity;
 import org.openjdk.jmh.annotations.*;
 

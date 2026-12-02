@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
-import com.github.archtiger.bytebean.api.method.MethodInvoker;
+import com.github.archtiger.bytebean.core.invoker.MethodInvoker;
 import com.github.archtiger.bytebean.core.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.model.MethodGroup;
 import com.github.archtiger.bytebean.core.model.MethodIdentify;
@@ -162,7 +162,7 @@ public final class MethodInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成的 MethodAccess 实现类
      */
-    static MethodInvokerResult generate(Class<?> targetClass) {
+    public static MethodInvokerResult generate(Class<?> targetClass) {
         return CACHE.computeIfAbsent(targetClass, MethodInvokerGenerator::doCreate);
     }
 }

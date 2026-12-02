@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.api.field;
+package com.github.archtiger.bytebean.core.invoker;
 
 /**
  * 字段访问器抽象类，提供高性能的字段读写能力。

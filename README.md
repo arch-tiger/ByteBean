@@ -66,7 +66,7 @@ mvn clean install
 ### 字段访问（FieldInvokerHelper）
 
 ```java
-import com.github.archtiger.bytebean.core.invoker.field.FieldInvokerHelper;
+import com.github.archtiger.bytebean.core.FieldInvokerHelper;
 
 class User {
     public int age;
@@ -89,7 +89,7 @@ String name = (String) helper.get(nameIndex, user);
 ### 方法调用（MethodInvokerHelper）
 
 ```java
-import com.github.archtiger.bytebean.core.invoker.method.MethodInvokerHelper;
+import com.github.archtiger.bytebean.core.MethodInvokerHelper;
 
 class UserService {
     private int count;
@@ -116,7 +116,7 @@ int count = helper.intInvoke(getIndex, service);
 ### 构造器调用（ConstructorInvokerHelper）
 
 ```java
-import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvokerHelper;
+import com.github.archtiger.bytebean.core.ConstructorInvokerHelper;
 
 class User {
     public final String name;

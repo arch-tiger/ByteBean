@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.api.constructor;
+package com.github.archtiger.bytebean.core.invoker;
 
 /**
  * 构造器访问器抽象类，提供通过索引快速调用构造器的能力。

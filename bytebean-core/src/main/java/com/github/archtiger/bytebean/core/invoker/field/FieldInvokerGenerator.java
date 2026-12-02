@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
-import com.github.archtiger.bytebean.api.field.FieldInvoker;
+import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
 import com.github.archtiger.bytebean.core.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.utils.ByteBeanReflectUtil;
@@ -144,7 +144,7 @@ public final class FieldInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成的 FieldAccess 实现类
      */
-    static FieldInvokerResult generate(Class<?> targetClass) {
+    public static FieldInvokerResult generate(Class<?> targetClass) {
         return CACHE.computeIfAbsent(targetClass, FieldInvokerGenerator::doCreate);
     }
 

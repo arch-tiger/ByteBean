@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.model;
 
-import com.github.archtiger.bytebean.api.field.FieldInvoker;
+import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
 
 import java.lang.reflect.Field;
 import java.util.Collections;

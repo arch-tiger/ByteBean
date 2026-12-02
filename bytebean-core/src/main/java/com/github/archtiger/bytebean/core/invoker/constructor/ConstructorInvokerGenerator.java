@@ -1,8 +1,8 @@
 package com.github.archtiger.bytebean.core.invoker.constructor;
 
 import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
-import com.github.archtiger.bytebean.api.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.constant.ByteBeanConstant;
+import com.github.archtiger.bytebean.core.invoker.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.model.ConstructorInvokerResult;
 import com.github.archtiger.bytebean.core.utils.ByteBeanReflectUtil;
 import com.github.archtiger.bytebean.core.utils.NameUtil;
@@ -93,7 +93,7 @@ public final class ConstructorInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成的 ConstructorAccess 实现类
      */
-    static ConstructorInvokerResult generate(Class<?> targetClass) {
+    public static ConstructorInvokerResult generate(Class<?> targetClass) {
         return CACHE.computeIfAbsent(targetClass, ConstructorInvokerGenerator::doCreate);
     }
 }

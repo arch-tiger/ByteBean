@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.api.method;
+package com.github.archtiger.bytebean.core.invoker;
 
 /**
  * 方法访问器抽象类，提供高性能的方法调用能力。
