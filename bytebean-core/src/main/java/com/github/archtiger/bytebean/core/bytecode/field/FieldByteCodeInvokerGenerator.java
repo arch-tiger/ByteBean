@@ -1,8 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
-import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
-import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -12,6 +10,7 @@ import net.bytebuddy.description.modifier.TypeManifestation;
 import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.jar.asm.ClassWriter;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
@@ -19,9 +18,9 @@ import java.util.List;
 
 
 /**
- * 字段访问器生成与缓存。
+ * 字段访问器类的生成与缓存。
  * <p>
- * 为目标类生成 {@link FieldInvoker} 实现：通过索引和 tableswitch 直接读写字段，避免反射开销。
+ * 只负责生成 {@link FieldInvoker} 实现类：通过索引和 tableswitch 直接读写字段，避免反射开销。
  * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 字段。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
  *
@@ -34,50 +33,40 @@ public final class FieldByteCodeInvokerGenerator {
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     /**
-     * 按目标类缓存生成结果，保证同一 Class 只生成一个隐藏类。
+     * 按目标类缓存生成的 Class，保证同一 Class 只生成一个隐藏类。
      */
-    private static final SimpleClassValue<FieldInvokerResult> CACHE =
-            new SimpleClassValue<>(FieldByteCodeInvokerGenerator::doCreate);
+    private static final SimpleClassValue<Class<? extends FieldInvoker>> CACHE =
+            new SimpleClassValue<>(FieldByteCodeInvokerGenerator::doGenerate);
 
     private FieldByteCodeInvokerGenerator() {
     }
 
     /**
-     * 收集目标类的非静态字段并生成访问器类。
+     * 返回目标类唯一的字段访问器类；无法生成时返回 null，失败结果同样会被缓存。
      *
      * @param targetClass 目标类
-     * @return 生成结果；字段为空或超过阈值时返回失败结果
+     * @return 生成的 FieldInvoker 实现类，无法生成时为 null
      */
-    private static FieldInvokerResult doCreate(final Class<?> targetClass) {
-
-        // 步骤1: 收集目标类的所有非静态字段
-        final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
-        if (fields.isEmpty()) {
-            return FieldInvokerResult.fail();
-        }
-
-        // 字段数量超过阈值
-        if (fields.size() > ByteBeanConstant.FIELD_SHARDING_THRESHOLD_VALUE) {
-            return FieldInvokerResult.fail();
-        }
-
-        // 步骤2: 构造生成类的全限定名（与目标类同包，满足 defineHiddenClass 要求）
-        final String invokerName = ClassNameUtil.calcInvokerName(targetClass, FieldInvoker.class);
-
-        // 步骤3: 使用 ByteBuddy 生成隐藏类，并定义为目标类的 nestmate 以访问 private 字段
-        final Class<? extends FieldInvoker> invokerClass = generateClass(targetClass, invokerName, fields);
-
-        return FieldInvokerResult.success(invokerClass);
+    @Nullable
+    public static Class<? extends FieldInvoker> generateClass(Class<?> targetClass) {
+        return CACHE.get(targetClass);
     }
 
     /**
-     * 返回目标类对应的生成结果，同一目标类始终返回同一份结果。
+     * 生成目标类对应的字段访问器类。
      *
      * @param targetClass 目标类
-     * @return 字段访问器生成结果
+     * @return 生成的 FieldInvoker 实现类，无法生成时为 null
      */
-    public static FieldInvokerResult generate(Class<?> targetClass) {
-        return CACHE.get(targetClass);
+    @Nullable
+    private static Class<? extends FieldInvoker> doGenerate(final Class<?> targetClass) {
+        final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
+        if (fields.isEmpty()) {
+            return null;
+        }
+
+        final String invokerName = ClassNameUtil.calcInvokerName(targetClass, FieldInvoker.class);
+        return createClass(targetClass, invokerName, fields);
     }
 
     /**
@@ -88,7 +77,7 @@ public final class FieldByteCodeInvokerGenerator {
      * @param fields      目标类的字段列表
      * @return 生成的 FieldInvoker 实现类
      */
-    private static Class<? extends FieldInvoker> generateClass(Class<?> targetClass,
+    private static Class<? extends FieldInvoker> createClass(Class<?> targetClass,
                                                                String invokerName,
                                                                List<Field> fields) {
         byte[] bytecode;

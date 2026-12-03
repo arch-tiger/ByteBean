@@ -7,7 +7,6 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 
@@ -77,10 +76,6 @@ public final class MethodInvokerFactory implements MethodInvoker {
     public static MethodInvokerFactory of(Class<?> targetClass) {
         return METHOD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);
-            if (!methodGroup.ok()) {
-                return null;
-            }
-
             final String[] methodNames = new String[methodGroup.methodAllList().size()];
             final Class<?>[][] methodParamTypes = new Class<?>[methodGroup.methodAllList().size()][];
             for (int i = 0; i < methodGroup.methodAllList().size(); i++) {
@@ -89,17 +84,19 @@ public final class MethodInvokerFactory implements MethodInvoker {
                 methodParamTypes[i] = methodIdentify.method().getParameterTypes();
             }
 
-            // 若方法数量小于等于阈值,则使用 MethodInvokerGenerator 生成 MethodInvoker 实现类
+            // 若方法数量小于等于阈值，则使用 ByteCode 策略生成 MethodInvoker
             if (methodGroup.methodAllList().size() <= ByteBeanConstant.METHOD_SHARDING_THRESHOLD_VALUE) {
-                final MethodInvokerResult generate = MethodByteCodeInvokerGenerator.generate(targetClass);
-                if (generate.ok()) {
-                    try {
-                        final MethodInvoker methodInvoker = generate.methodInvokerClass().getDeclaredConstructor().newInstance();
-                        return new MethodInvokerFactory(methodInvoker, methodNames, methodParamTypes);
-                    } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
-                             NoSuchMethodException e) {
-                        throw new RuntimeException(e);
-                    }
+                final Class<? extends MethodInvoker> invokerClass =
+                        MethodByteCodeInvokerGenerator.generateClass(targetClass);
+                if (invokerClass == null) {
+                    return null;
+                }
+                try {
+                    final MethodInvoker methodInvoker = invokerClass.getDeclaredConstructor().newInstance();
+                    return new MethodInvokerFactory(methodInvoker, methodNames, methodParamTypes);
+                } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
+                         NoSuchMethodException e) {
+                    throw new RuntimeException(e);
                 }
             }
 

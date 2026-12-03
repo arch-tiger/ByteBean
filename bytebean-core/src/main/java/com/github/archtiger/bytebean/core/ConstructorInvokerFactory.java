@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import com.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
-import com.github.archtiger.bytebean.core.support.model.ConstructorInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
@@ -73,15 +72,15 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
                     .map(Constructor::getParameterTypes)
                     .toArray(Class[][]::new);
 
-            // 构造器数量小于等于阈值时，使用字节码调用
+            // 构造器数量小于等于阈值时，使用 ByteCode 策略生成 ConstructorInvoker
             if (constructors.size() <= ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE) {
-                final ConstructorInvokerResult constructorInvokerResult = ConstructorByteCodeInvokerGenerator.generate(targetClass);
-                if (!constructorInvokerResult.ok()) {
+                final Class<? extends ConstructorInvoker> invokerClass =
+                        ConstructorByteCodeInvokerGenerator.generateClass(targetClass);
+                if (invokerClass == null) {
                     return null;
                 }
-
                 try {
-                    final ConstructorInvoker constructorInvoker = constructorInvokerResult.constructorInvokerClass().getDeclaredConstructor().newInstance();
+                    final ConstructorInvoker constructorInvoker = invokerClass.getDeclaredConstructor().newInstance();
                     return new ConstructorInvokerFactory(constructorInvoker, constructorParameterTypes);
                 } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                          NoSuchMethodException e) {

@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
-import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
@@ -74,24 +73,22 @@ public class FieldInvokerFactory implements FieldInvoker {
     public static FieldInvokerFactory of(Class<?> targetClass) {
         return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
-            if (fields.isEmpty()) {
-                return null;
-            }
-
             final String[] fieldNames = fields.stream().map(Field::getName).toArray(String[]::new);
             final int[] modifiers = fields.stream().mapToInt(Field::getModifiers).toArray();
 
-            // 若字段数量小于等于阈值，则使用 FieldInvokerGenerator 生成 FieldInvoker
+            // 若字段数量小于等于阈值，则使用 ByteCode 策略生成 FieldInvoker
             if (fields.size() <= ByteBeanConstant.FIELD_SHARDING_THRESHOLD_VALUE) {
-                final FieldInvokerResult fieldInvokerResult = FieldByteCodeInvokerGenerator.generate(targetClass);
-                if (fieldInvokerResult.ok()) {
-                    try {
-                        final FieldInvoker fieldInvoker = fieldInvokerResult.fieldInvokerClass().getDeclaredConstructor().newInstance();
-                        return new FieldInvokerFactory(fieldInvoker, fieldNames, modifiers);
-                    } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
-                             NoSuchMethodException e) {
-                        throw new RuntimeException(e);
-                    }
+                final Class<? extends FieldInvoker> invokerClass =
+                        FieldByteCodeInvokerGenerator.generateClass(targetClass);
+                if (invokerClass == null) {
+                    return null;
+                }
+                try {
+                    final FieldInvoker fieldInvoker = invokerClass.getDeclaredConstructor().newInstance();
+                    return new FieldInvokerFactory(fieldInvoker, fieldNames, modifiers);
+                } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
+                         NoSuchMethodException e) {
+                    throw new RuntimeException(e);
                 }
             }
 

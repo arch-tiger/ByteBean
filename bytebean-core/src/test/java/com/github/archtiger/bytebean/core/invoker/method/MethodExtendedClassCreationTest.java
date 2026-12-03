@@ -1,7 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
-import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -25,7 +24,7 @@ class MethodExtendedClassCreationTest {
      * 1. 使用高并发（500线程）同时调用 generate
      * 2. 使用 CountDownLatch 确保所有线程真正同时访问 generate 方法
      * 3. 验证所有调用都成功且返回相同的缓存结果
-     * 4. 测试 computeIfAbsent 在高并发下的行为（只有一个线程会创建类，其他获取缓存）
+     * 4. 验证 ClassValue 保证同一 Class 只生成一个访问器类
      */
     @Test
     void testConcurrentGenerationForSameClass() throws Exception {
@@ -37,7 +36,7 @@ class MethodExtendedClassCreationTest {
         CountDownLatch completionLatch = new CountDownLatch(threadCount);
 
         List<Throwable> exceptions = new CopyOnWriteArrayList<>();
-        List<MethodInvokerResult> results = new CopyOnWriteArrayList<>();
+        List<Class<?>> results = new CopyOnWriteArrayList<>();
 
         // 创建所有任务，等待启动信号
         List<Thread> threads = new ArrayList<>();
@@ -51,11 +50,9 @@ class MethodExtendedClassCreationTest {
                     // 等待所有线程就绪后同时启动
                     startLatch.await();
 
-                    // 每个线程只调用一次 generate，确保真正的并发访问
-                    MethodInvokerResult result = MethodByteCodeInvokerGenerator.generate(testClass);
-                    assertNotNull(result, "Result should not be null");
-                    assertTrue(result.ok(), "Result should be success");
-                    assertNotNull(result.methodInvokerClass(), "Invoker class should not be null");
+                    // 每个线程只调用一次 generateClass，确保真正的并发访问
+                    Class<?> result = MethodByteCodeInvokerGenerator.generateClass(testClass);
+                    assertNotNull(result, "Invoker class should not be null");
                     results.add(result);
                 } catch (Throwable t) {
                     exceptions.add(t);
@@ -96,10 +93,10 @@ class MethodExtendedClassCreationTest {
         assertEquals(threadCount, results.size(),
                 "Expected " + threadCount + " results, got " + results.size());
 
-        // 验证所有返回的是相同的 methodInvokerClass（因为使用了缓存）
-        Class<?> firstInvokerClass = results.get(0).methodInvokerClass();
-        for (MethodInvokerResult result : results) {
-            assertEquals(firstInvokerClass, result.methodInvokerClass(),
+        // 验证所有返回的是相同的 Class（因为使用了缓存）
+        Class<?> firstInvokerClass = results.get(0);
+        for (Class<?> result : results) {
+            assertEquals(firstInvokerClass, result,
                     "All results should return the same cached invoker class");
         }
     }

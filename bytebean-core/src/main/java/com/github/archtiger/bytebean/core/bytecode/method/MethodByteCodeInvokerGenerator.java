@@ -1,9 +1,7 @@
 package com.github.archtiger.bytebean.core.bytecode.method;
 
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
-import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
-import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 import net.bytebuddy.ByteBuddy;
@@ -13,75 +11,54 @@ import net.bytebuddy.description.modifier.TypeManifestation;
 import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.jar.asm.ClassWriter;
+import org.jetbrains.annotations.Nullable;
 
 
 /**
- * 方法访问器生成与缓存。
+ * 方法访问器类的生成与缓存。
  * <p>
- * 为目标类生成 {@link MethodInvoker} 实现：通过索引和 tableswitch 直接调用方法，避免反射开销。
- * 优先复用已存在的生成类，不存在时通过 ByteBuddy 动态生成。
+ * 只负责生成 {@link MethodInvoker} 实现类：通过索引和 tableswitch 直接调用方法，避免反射开销。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
  *
  * @author ZIJIDELU
  */
 public final class MethodByteCodeInvokerGenerator {
     /**
-     * 按目标类缓存生成结果，保证同一 Class 只生成一个方法访问器类。
+     * 按目标类缓存生成的 Class，保证同一 Class 只生成一个方法访问器类。
      */
-    private static final SimpleClassValue<MethodInvokerResult> CACHE =
-            new SimpleClassValue<>(MethodByteCodeInvokerGenerator::doCreate);
+    private static final SimpleClassValue<Class<? extends MethodInvoker>> CACHE =
+            new SimpleClassValue<>(MethodByteCodeInvokerGenerator::doGenerate);
 
     private MethodByteCodeInvokerGenerator() {
     }
 
 
     /**
-     * 返回目标类对应的生成结果，同一目标类始终返回同一份结果。
+     * 返回目标类唯一的方法访问器类；无法生成时返回 null，失败结果同样会被缓存。
      *
      * @param targetClass 目标类
-     * @return 方法访问器生成结果
+     * @return 生成的 MethodInvoker 实现类，无法生成时为 null
      */
-    public static MethodInvokerResult generate(Class<?> targetClass) {
+    @Nullable
+    public static Class<? extends MethodInvoker> generateClass(Class<?> targetClass) {
         return CACHE.get(targetClass);
     }
 
     /**
-     * 收集目标类的方法并生成访问器类。
+     * 生成目标类对应的方法访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成结果；方法为空或超过阈值时返回失败结果
+     * @return 生成的 MethodInvoker 实现类，无法生成时为 null
      */
-    private static MethodInvokerResult doCreate(final Class<?> targetClass) {
-        // 步骤1: 收集目标类的所有非静态、可访问的方法
+    @Nullable
+    private static Class<? extends MethodInvoker> doGenerate(final Class<?> targetClass) {
         final MethodGroup methodGroup = MethodGroup.of(targetClass);
-
-        // 检查方法列表是否为空
         if (!methodGroup.ok()) {
-            return MethodInvokerResult.fail();
+            return null;
         }
 
-        // 方法数量超过阈值
-        if (methodGroup.methodAllList().size() > ByteBeanConstant.METHOD_SHARDING_THRESHOLD_VALUE) {
-            return MethodInvokerResult.fail();
-        }
-
-        // 步骤2: 构造生成类的全限定名
         final String invokerName = ClassNameUtil.calcInvokerName(targetClass, MethodInvoker.class);
-        try {
-            final Class<?> aClass = Class.forName(
-                    invokerName,
-                    false,
-                    targetClass.getClassLoader()
-            ).asSubclass(MethodInvoker.class);
-            return MethodInvokerResult.success((Class<? extends MethodInvoker>) aClass);
-        } catch (ClassNotFoundException e) {
-            // 尚未生成预编译类，使用 ByteBuddy 动态生成。
-        }
-
-        // 步骤3: 使用 ByteBuddy 动态生成类
-        final Class<? extends MethodInvoker> invokerClass = generateClass(targetClass, invokerName, methodGroup);
-
-        return MethodInvokerResult.success(invokerClass);
+        return createClass(targetClass, invokerName, methodGroup);
     }
 
     /**
@@ -92,7 +69,7 @@ public final class MethodByteCodeInvokerGenerator {
      * @param methodGroup 目标类的方法分组信息
      * @return 生成的 MethodInvoker 实现类
      */
-    private static Class<? extends MethodInvoker> generateClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
+    private static Class<? extends MethodInvoker> createClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
 
         return new ByteBuddy()
                 .subclass(Object.class)

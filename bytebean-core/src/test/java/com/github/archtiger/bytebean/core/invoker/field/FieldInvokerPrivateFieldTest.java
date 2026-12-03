@@ -30,8 +30,8 @@ class FieldInvokerPrivateFieldTest {
     @Test
     void generatesHiddenClassOnlyOncePerTargetClass() {
         assertSame(
-                FieldByteCodeInvokerGenerator.generate(PrivateEntity.class).fieldInvokerClass(),
-                FieldByteCodeInvokerGenerator.generate(PrivateEntity.class).fieldInvokerClass()
+                FieldByteCodeInvokerGenerator.generateClass(PrivateEntity.class),
+                FieldByteCodeInvokerGenerator.generateClass(PrivateEntity.class)
         );
     }
 
