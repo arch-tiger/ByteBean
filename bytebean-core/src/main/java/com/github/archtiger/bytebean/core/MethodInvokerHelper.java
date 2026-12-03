@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core;
 
-import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.MethodInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvokerGenerator;
@@ -14,7 +15,6 @@ import com.github.archtiger.bytebean.core.support.utils.ExceptionUtil;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
-import java.util.Map;
 
 /**
  * 方法访问器Helper，提供方法索引管理和缓存能力。
@@ -24,7 +24,7 @@ import java.util.Map;
  * <p>
  * <b>特点：</b>
  * <ul>
- *   <li>使用WeakKeyValueConcurrentMap缓存，避免内存泄漏</li>
+ *   <li>使用 Caffeine 弱引用缓存，避免内存泄漏</li>
  *   <li>支持通过方法名和参数类型获取索引</li>
  *   <li>支持方法重载的精确匹配</li>
  *   <li>根据方法数量自动选择字节码或MethodHandle实现</li>
@@ -37,9 +37,13 @@ public final class MethodInvokerHelper extends MethodInvoker {
 
     /**
      * MethodInvokerHelper缓存，按目标Class索引。
-     * 使用WeakKeyValueConcurrentMap确保在目标Class被卸载时自动清除缓存。
+     * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
      */
-    private static final Map<Class<?>, MethodInvokerHelper> METHOD_INVOKER_HELPER_CACHE = new WeakKeyValueConcurrentMap<>();
+    private static final Cache<Class<?>, MethodInvokerHelper> METHOD_INVOKER_HELPER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
 
     /**
      * 实际的方法访问器实现，可能是字节码生成或MethodHandle实现。
@@ -73,7 +77,7 @@ public final class MethodInvokerHelper extends MethodInvoker {
      * @return MethodInvokerHelper 实例，若生成失败则返回 null
      */
     public static MethodInvokerHelper of(Class<?> targetClass) {
-        return METHOD_INVOKER_HELPER_CACHE.computeIfAbsent(targetClass, k -> {
+        return METHOD_INVOKER_HELPER_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);
             if (!methodGroup.ok()) {
                 return null;

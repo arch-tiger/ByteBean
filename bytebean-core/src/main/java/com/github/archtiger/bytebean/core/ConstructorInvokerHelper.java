@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core;
 
-import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvokerGenerator;
@@ -14,7 +15,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 构造器访问器Helper，提供构造器索引管理和缓存能力。
@@ -24,7 +24,7 @@ import java.util.Map;
  * <p>
  * <b>特点：</b>
  * <ul>
- *   <li>使用WeakKeyValueConcurrentMap缓存，避免内存泄漏</li>
+ *   <li>使用 Caffeine 弱引用缓存，避免内存泄漏</li>
  *   <li>支持通过参数类型获取构造器索引</li>
  *   <li>支持构造器重载的精确匹配</li>
  *   <li>根据构造器数量自动选择字节码或MethodHandle实现</li>
@@ -37,9 +37,13 @@ public class ConstructorInvokerHelper extends ConstructorInvoker {
 
     /**
      * ConstructorInvokerHelper缓存，按目标Class索引。
-     * 使用WeakKeyValueConcurrentMap确保在目标Class被卸载时自动清除缓存。
+     * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
      */
-    private static final Map<Class<?>, ConstructorInvokerHelper> CONSTRUCTOR_INVOKER_HELPER_CACHE = new WeakKeyValueConcurrentMap<>();
+    private static final Cache<Class<?>, ConstructorInvokerHelper> CONSTRUCTOR_INVOKER_HELPER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
 
     /**
      * 实际的构造器访问器实现，可能是字节码生成或MethodHandle实现。
@@ -64,7 +68,7 @@ public class ConstructorInvokerHelper extends ConstructorInvoker {
      * @return ConstructorAccessHelper 实例
      */
     public static ConstructorInvokerHelper of(Class<?> targetClass) {
-        return CONSTRUCTOR_INVOKER_HELPER_CACHE.computeIfAbsent(targetClass, k -> {
+        return CONSTRUCTOR_INVOKER_HELPER_CACHE.get(targetClass, k -> {
             final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
             final Class<?>[][] constructorParameterTypes = constructors
                     .stream()

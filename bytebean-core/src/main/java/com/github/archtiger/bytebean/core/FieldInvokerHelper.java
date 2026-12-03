@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core;
 
-import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvokerGenerator;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
@@ -14,7 +15,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 字段访问器Helper，提供字段索引管理和缓存能力。
@@ -24,7 +24,7 @@ import java.util.Map;
  * <p>
  * <b>特点：</b>
  * <ul>
- *   <li>使用WeakKeyValueConcurrentMap缓存，避免内存泄漏</li>
+ *   <li>使用 Caffeine 弱引用缓存，避免内存泄漏</li>
  *   <li>支持通过字段名获取索引</li>
  *   <li>当字段不存在或为final时，抛出IllegalArgumentException</li>
  *   <li>根据字段数量自动选择字节码或VarHandle实现</li>
@@ -37,9 +37,13 @@ public class FieldInvokerHelper extends FieldInvoker {
 
     /**
      * FieldInvokerHelper缓存，按目标Class索引。
-     * 使用WeakKeyValueConcurrentMap确保在目标Class被卸载时自动清除缓存。
+     * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
      */
-    private static final Map<Class<?>, FieldInvokerHelper> FIELD_INVOKER_HELPER_CACHE = new WeakKeyValueConcurrentMap<>();
+    private static final Cache<Class<?>, FieldInvokerHelper> FIELD_INVOKER_HELPER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
 
     /**
      * 实际的字段访问器实现，可能是字节码生成或VarHandle实现。
@@ -70,7 +74,7 @@ public class FieldInvokerHelper extends FieldInvoker {
      * @return FieldInvokerHelper 实例，若生成失败则返回 null
      */
     public static FieldInvokerHelper of(Class<?> targetClass) {
-        return FIELD_INVOKER_HELPER_CACHE.computeIfAbsent(targetClass, k -> {
+        return FIELD_INVOKER_HELPER_CACHE.get(targetClass, k -> {
             final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
             if (fields.isEmpty()) {
                 return null;
