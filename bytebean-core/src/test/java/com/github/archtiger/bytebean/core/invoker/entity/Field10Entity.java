@@ -26,6 +26,7 @@ public class Field10Entity {
     public Integer field10;
 
     public static void main(String[] args) {
-        ByteBeanMemberResolver.resolveMethods(Field10Entity.class).forEach(System.out::println);
+        ByteBeanMemberResolver.resolveMethods(Field10Entity.class)
+                .forEach(access -> System.out.println(access.method()));
     }
 }

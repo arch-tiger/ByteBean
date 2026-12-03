@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import cn.hutool.core.util.ReflectUtil;
+import com.github.archtiger.bytebean.core.support.model.MethodAccess;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 
 import java.lang.reflect.Method;
@@ -60,8 +61,8 @@ public class MethodDiscoveryUtilComparisonTest {
             System.out.println(method.getName());
         }
         System.out.println("======================================");
-        for (Method method : ByteBeanMemberResolver.resolveMethods(B.class)) {
-            System.out.println(method.getName());
+        for (MethodAccess access : ByteBeanMemberResolver.resolveMethods(B.class)) {
+            System.out.println(access.method().getName());
         }
     }
 }

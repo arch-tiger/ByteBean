@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.support.resolver;
 
 import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.model.MethodAccess;
 import com.github.archtiger.bytebean.core.support.utils.ReflectUtil;
 import net.bytebuddy.jar.asm.Type;
 
@@ -19,7 +20,7 @@ import java.util.Set;
  * ByteBean 成员解析器。
  * <p>
  * 将 {@link ReflectUtil} 收集的原始反射数据按 ByteBean 规则解析为带稳定索引的成员列表：
- * 字段附带读写权限（{@link FieldAccess}），方法与构造器按固定规则排序。
+ * 字段附带读写权限（{@link FieldAccess}），方法附带调用权限（{@link MethodAccess}），构造器按固定规则排序。
  * 同一目标类的索引空间跨调用一致。
  *
  * @author ZIJIDELU
@@ -82,44 +83,38 @@ public final class ByteBeanMemberResolver {
     }
 
     /**
-     * 解析方法列表，按索引顺序排列。
+     * 解析方法访问元数据，按索引顺序排列。
      * <p>
      * 数据来源为 {@link ReflectUtil#getMethods(Class)} 的缓存结果（已按签名去重、保留子类声明），
-     * 进一步排除 Object 类方法、静态方法和私有方法。
+     * 在此一次性应用操作规则：仅保留 public 实例方法，排除 Object 类方法。
      * 排序规则：按方法名，再按方法描述符。
      *
      * @param targetClass 目标类
-     * @return 方法列表；无可用方法时返回空列表
+     * @return 方法访问元数据列表；无可用方法时返回空列表
      */
-    public static List<Method> resolveMethods(Class<?> targetClass) {
-        List<Method> methods = ReflectUtil.getMethods(targetClass);
+    public static List<MethodAccess> resolveMethods(Class<?> targetClass) {
+        final List<Method> methods = ReflectUtil.getMethods(targetClass);
         if (methods.isEmpty()) {
             return Collections.emptyList();
         }
 
-        List<Method> methodList = new ArrayList<>();
+        final List<MethodAccess> methodList = new ArrayList<>();
         for (Method method : methods) {
-            // 跳过 java.lang.Object
-            if (method.getDeclaringClass() == Object.class) {
-                continue;
+            final int modifiers = method.getModifiers();
+            // 只保留 public 实例方法，排除 Object 声明的方法
+            final boolean invokable = Modifier.isPublic(modifiers)
+                    && !Modifier.isStatic(modifiers)
+                    && !Modifier.isPrivate(modifiers)
+                    && method.getDeclaringClass() != Object.class;
+            // 不可调用的方法不进入索引空间
+            if (invokable) {
+                methodList.add(new MethodAccess(method, invokable));
             }
-
-            // 跳过静态方法
-            if (Modifier.isStatic(method.getModifiers())) {
-                continue;
-            }
-
-            // 跳过私有方法
-            if (Modifier.isPrivate(method.getModifiers())) {
-                continue;
-            }
-
-            methodList.add(method);
         }
 
         methodList.sort(Comparator
-                .comparing(Method::getName)
-                .thenComparing(m -> Type.getMethodDescriptor(m))
+                .comparing((MethodAccess access) -> access.method().getName())
+                .thenComparing(access -> Type.getMethodDescriptor(access.method()))
         );
 
         return methodList;

@@ -46,62 +46,63 @@ public record MethodGroup(
     );
 
     private static MethodGroup doCreate(Class<?> targetClass) {
-        List<Method> methods = ByteBeanMemberResolver.resolveMethods(targetClass);
+        List<MethodAccess> methods = ByteBeanMemberResolver.resolveMethods(targetClass);
         if (methods.isEmpty()) {
             return FAIL_METHOD_GROUP;
         }
 
         // 分类：按参数数量分组
-        List<Method> method0List = new ArrayList<>();
-        List<Method> method1List = new ArrayList<>();
-        List<Method> method2List = new ArrayList<>();
-        List<Method> method3List = new ArrayList<>();
-        List<Method> method4List = new ArrayList<>();
-        List<Method> method5List = new ArrayList<>();
-        List<Method> otherMethodList = new ArrayList<>();  // 超过5个参数的方法
+        List<MethodAccess> method0List = new ArrayList<>();
+        List<MethodAccess> method1List = new ArrayList<>();
+        List<MethodAccess> method2List = new ArrayList<>();
+        List<MethodAccess> method3List = new ArrayList<>();
+        List<MethodAccess> method4List = new ArrayList<>();
+        List<MethodAccess> method5List = new ArrayList<>();
+        List<MethodAccess> otherMethodList = new ArrayList<>();  // 超过5个参数的方法
 
-        for (Method method : methods) {
+        for (MethodAccess access : methods) {
+            Method method = access.method();
             int paramCount = method.getParameterCount();
             if (paramCount == 0) {
-                method0List.add(method);
+                method0List.add(access);
             } else if (paramCount == 1) {
-                method1List.add(method);
+                method1List.add(access);
             } else if (paramCount == 2) {
-                method2List.add(method);
+                method2List.add(access);
             } else if (paramCount == 3) {
-                method3List.add(method);
+                method3List.add(access);
             } else if (paramCount == 4) {
-                method4List.add(method);
+                method4List.add(access);
             } else if (paramCount == 5) {
-                method5List.add(method);
+                method5List.add(access);
             } else {
-                otherMethodList.add(method);
+                otherMethodList.add(access);
             }
         }
 
         // 对每个特化表内部排序：按 方法名 + 参数类型 + 参数数量
-        final Comparator<Method> methodComparator = Comparator
-                .comparing(Method::getName)
-                .thenComparing(m -> Type.getMethodDescriptor(m));
+        final Comparator<MethodAccess> methodComparator = Comparator
+                .comparing((MethodAccess access) -> access.method().getName())
+                .thenComparing(access -> Type.getMethodDescriptor(access.method()));
 
         // 针对单参数方法的特殊排序：优先按参数类型排序（基本类型聚集），其次按方法名
-        final Comparator<Method> method1Comparator = (m1, m2) -> {
-            int typeOrder1 = getParamTypeOrder(m1.getParameterTypes()[0]);
-            int typeOrder2 = getParamTypeOrder(m2.getParameterTypes()[0]);
+        final Comparator<MethodAccess> method1Comparator = (a1, a2) -> {
+            int typeOrder1 = getParamTypeOrder(a1.method().getParameterTypes()[0]);
+            int typeOrder2 = getParamTypeOrder(a2.method().getParameterTypes()[0]);
             if (typeOrder1 != typeOrder2) {
                 return Integer.compare(typeOrder1, typeOrder2);
             }
-            return methodComparator.compare(m1, m2);
+            return methodComparator.compare(a1, a2);
         };
 
         // 针对无参方法的特殊排序：优先按返回值类型排序（基本类型聚集），其次按方法名
-        final Comparator<Method> method0Comparator = (m1, m2) -> {
-            int typeOrder1 = getReturnTypeOrder(m1.getReturnType());
-            int typeOrder2 = getReturnTypeOrder(m2.getReturnType());
+        final Comparator<MethodAccess> method0Comparator = (a1, a2) -> {
+            int typeOrder1 = getReturnTypeOrder(a1.method().getReturnType());
+            int typeOrder2 = getReturnTypeOrder(a2.method().getReturnType());
             if (typeOrder1 != typeOrder2) {
                 return Integer.compare(typeOrder1, typeOrder2);
             }
-            return methodComparator.compare(m1, m2);
+            return methodComparator.compare(a1, a2);
         };
 
         method0List.sort(method0Comparator); // 使用特殊的排序
@@ -117,25 +118,25 @@ public record MethodGroup(
         List<MethodIdentify> identifyMethodAllList = new ArrayList<>();
 
         List<MethodIdentify> identifyMethod0List = method0List.stream()
-                .map(method -> new MethodIdentify(method, globalIndex.getAndIncrement()))
+                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
                 .toList();
         List<MethodIdentify> identifyMethod1List = method1List.stream()
-                .map(method -> new MethodIdentify(method, globalIndex.getAndIncrement()))
+                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
                 .toList();
         List<MethodIdentify> identifyMethod2List = method2List.stream()
-                .map(method -> new MethodIdentify(method, globalIndex.getAndIncrement()))
+                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
                 .toList();
         List<MethodIdentify> identifyMethod3List = method3List.stream()
-                .map(method -> new MethodIdentify(method, globalIndex.getAndIncrement()))
+                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
                 .toList();
         List<MethodIdentify> identifyMethod4List = method4List.stream()
-                .map(method -> new MethodIdentify(method, globalIndex.getAndIncrement()))
+                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
                 .toList();
         List<MethodIdentify> identifyMethod5List = method5List.stream()
-                .map(method -> new MethodIdentify(method, globalIndex.getAndIncrement()))
+                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
                 .toList();
         List<MethodIdentify> identifyOtherMethodList = otherMethodList.stream()
-                .map(method -> new MethodIdentify(method, globalIndex.getAndIncrement()))
+                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
                 .toList();
         // 按顺序将特化表加入总表，确保索引连续
         identifyMethodAllList.addAll(identifyMethod0List);
