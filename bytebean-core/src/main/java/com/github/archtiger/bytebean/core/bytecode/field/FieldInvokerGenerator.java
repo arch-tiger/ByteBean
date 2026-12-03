@@ -3,10 +3,9 @@ package com.github.archtiger.bytebean.core.bytecode.field;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
+import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.description.modifier.TypeManifestation;
@@ -37,13 +36,10 @@ public final class FieldInvokerGenerator {
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     /**
-     * Class 键与生成结果值均使用弱引用，避免缓存阻止类卸载。
+     * 每个目标类只生成一次隐藏类；目标类被卸载时，对应结果自动回收。
      */
-    private static final LoadingCache<Class<?>, FieldInvokerResult> CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build(FieldInvokerGenerator::doCreate);
+    private static final SimpleClassValue<FieldInvokerResult> CACHE =
+            new SimpleClassValue<>(FieldInvokerGenerator::doCreate);
 
     private FieldInvokerGenerator() {
     }

@@ -1,10 +1,9 @@
 package com.github.archtiger.bytebean.core.bytecode.constructor;
 
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.support.model.ConstructorInvokerResult;
+import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 import net.bytebuddy.ByteBuddy;
@@ -31,13 +30,10 @@ import java.util.List;
  */
 public final class ConstructorInvokerGenerator {
     /**
-     * Class 键与生成结果值均使用弱引用，避免缓存阻止类卸载。
+     * 每个目标类只生成一次；目标类被卸载时，对应结果自动回收。
      */
-    private static final LoadingCache<Class<?>, ConstructorInvokerResult> CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build(ConstructorInvokerGenerator::doCreate);
+    private static final SimpleClassValue<ConstructorInvokerResult> CACHE =
+            new SimpleClassValue<>(ConstructorInvokerGenerator::doCreate);
 
     private ConstructorInvokerGenerator() {
     }

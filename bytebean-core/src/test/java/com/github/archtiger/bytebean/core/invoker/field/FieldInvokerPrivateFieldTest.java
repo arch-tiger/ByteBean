@@ -1,9 +1,11 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
+import com.github.archtiger.bytebean.core.bytecode.field.FieldInvokerGenerator;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * 验证 FieldInvoker 能够读写目标类的 private 字段。
@@ -23,6 +25,14 @@ class FieldInvokerPrivateFieldTest {
 
         assertEquals("hello", factory.get(nameIndex, entity));
         assertEquals(42, factory.getInt(ageIndex, entity));
+    }
+
+    @Test
+    void generatesHiddenClassOnlyOncePerTargetClass() {
+        assertSame(
+                FieldInvokerGenerator.generate(PrivateEntity.class).fieldInvokerClass(),
+                FieldInvokerGenerator.generate(PrivateEntity.class).fieldInvokerClass()
+        );
     }
 
     static class PrivateEntity {

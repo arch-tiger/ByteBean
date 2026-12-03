@@ -1,12 +1,11 @@
 package com.github.archtiger.bytebean.core.bytecode.method;
 
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
+import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
@@ -30,13 +29,10 @@ import java.util.stream.Collectors;
  */
 public final class MethodInvokerGenerator {
     /**
-     * Class 键与生成结果值均使用弱引用，避免缓存阻止类卸载。
+     * 每个目标类只生成一次；目标类被卸载时，对应结果自动回收。
      */
-    private static final LoadingCache<Class<?>, MethodInvokerResult> CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build(MethodInvokerGenerator::doCreate);
+    private static final SimpleClassValue<MethodInvokerResult> CACHE =
+            new SimpleClassValue<>(MethodInvokerGenerator::doCreate);
 
     private MethodInvokerGenerator() {
     }
