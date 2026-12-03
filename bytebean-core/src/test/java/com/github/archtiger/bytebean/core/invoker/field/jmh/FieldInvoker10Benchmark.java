@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 5, time = 2)
 @Fork(1)
 @State(Scope.Benchmark)
-public class FieldInvokerHelper10Benchmark {
+public class FieldInvoker10Benchmark {
 
     /**
      * 测试实体
@@ -127,12 +127,12 @@ public class FieldInvokerHelper10Benchmark {
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGet() {
+    public Object fieldInvokerGet() {
         return fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
     }
 
     @Benchmark
-    public void fieldInvokerHelperSet() {
+    public void fieldInvokerSet() {
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 999);
     }
 
@@ -165,7 +165,7 @@ public class FieldInvokerHelper10Benchmark {
     }
 
     @Benchmark
-    public void fieldInvokerHelperGetMultipleFields() {
+    public void fieldInvokerGetMultipleFields() {
         fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 1);
         fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
@@ -222,17 +222,17 @@ public class FieldInvokerHelper10Benchmark {
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetFirstField() {
+    public Object fieldInvokerGetFirstField() {
         return fieldInvokerFactory.get(fieldInvokerFirstFieldIndex, entity);
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetMiddleField() {
+    public Object fieldInvokerGetMiddleField() {
         return fieldInvokerFactory.get(fieldInvokerMiddleFieldIndex, entity);
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetLastField() {
+    public Object fieldInvokerGetLastField() {
         return fieldInvokerFactory.get(fieldInvokerLastFieldIndex, entity);
     }
 
@@ -270,7 +270,7 @@ public class FieldInvokerHelper10Benchmark {
     }
 
     @Benchmark
-    public Object fieldInvokerHelperMixedOperations() {
+    public Object fieldInvokerMixedOperations() {
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 100);
         Object result = fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 200);
@@ -302,6 +302,6 @@ public class FieldInvokerHelper10Benchmark {
     }
 
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{FieldInvokerHelper10Benchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{FieldInvoker10Benchmark.class.getName()});
     }
 }

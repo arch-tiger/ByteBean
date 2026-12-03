@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.invoker.field;
 /**
  * 测试实体类，包含所有基本类型字段
  */
-class TestEntity {
+class AllTypesFieldTestEntity {
     // 基本类型字段
     byte byteField;
     short shortField;
@@ -19,7 +19,7 @@ class TestEntity {
     Integer integerField;
 
     // 构造函数
-    TestEntity() {
+    AllTypesFieldTestEntity() {
     }
 
     // Getter 和 Setter

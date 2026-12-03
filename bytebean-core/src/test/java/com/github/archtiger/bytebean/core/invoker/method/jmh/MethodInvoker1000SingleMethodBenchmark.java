@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
 @Fork(1)
 @State(Scope.Benchmark)
-public class SimpleMethodInvoker1000Benchmark {
+public class MethodInvoker1000SingleMethodBenchmark {
 
     private static final int TEST_COUNT = 100;
     
@@ -207,6 +207,6 @@ public class SimpleMethodInvoker1000Benchmark {
     }
     
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{SimpleMethodInvoker1000Benchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{MethodInvoker1000SingleMethodBenchmark.class.getName()});
     }
 }

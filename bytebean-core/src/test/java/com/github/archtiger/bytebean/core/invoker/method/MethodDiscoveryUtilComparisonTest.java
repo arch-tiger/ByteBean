@@ -5,7 +5,7 @@ import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 
 import java.lang.reflect.Method;
 
-public class SimpleTest {
+public class MethodDiscoveryUtilComparisonTest {
     static class A {
         public int age;
 

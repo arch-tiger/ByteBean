@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * MethodAccess 接口的严格测试
+ * MethodHandleInvoker 的严格测试
  * <p>
  * 测试包括：
  * 1. 通用 invoke 方法（Object 类型）

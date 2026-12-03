@@ -22,13 +22,13 @@ class FieldInvokerTest {
 
     private FieldInvokerFactory fieldInvokerFactory;
     private FieldInvoker fieldInvoker;
-    private TestEntity entity;
+    private AllTypesFieldTestEntity entity;
 
     @BeforeEach
     void setUp() throws Exception {
-        fieldInvokerFactory = FieldInvokerFactory.of(TestEntity.class);
+        fieldInvokerFactory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
         fieldInvoker = fieldInvokerFactory;
-        entity = new TestEntity();
+        entity = new AllTypesFieldTestEntity();
     }
 
     // ==================== 通用 get/set 方法测试 ====================

@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.field.jmh;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.FieldAccess;
-import com.github.archtiger.bytebean.core.invoker.entity.Field300Entity;
+import com.github.archtiger.bytebean.core.invoker.entity.PublicField50TestEntity;
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.openjdk.jmh.annotations.*;
@@ -11,10 +11,17 @@ import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 字段访问性能基准测试 - 300字段实体
+ * 字段访问性能基准测试
+ * <p>
+ * 对比五种字段访问方式的性能：
+ * 1. Hutool ReflectUtil 反射工具
+ * 2. FieldVarHandleInvoker (Java 9+)
+ * 3. 标准 Java 反射
+ * 4. ReflectASM (字节码生成)
+ * 5. FieldInvokerFactory (封装了 FieldVarHandleInvoker)
  *
  * @author ZIJIDELU
- * @datetime 2026/1/21
+ * @datetime 2026/1/20
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -22,22 +29,39 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 5, time = 2)
 @Fork(1)
 @State(Scope.Benchmark)
-public class FieldInvokerHelper300Benchmark {
+public class FieldInvoker50Benchmark {
 
-    private Field300Entity entity;
+    /**
+     * 测试实体
+     */
+    private PublicField50TestEntity entity;
+
+    /**
+     * 标准反射方式：使用 Field 对象
+     */
     private Field standardReflectionField;
+
+    /**
+     * ReflectASM 方式：使用 FieldAccess
+     */
     private FieldAccess reflectasmAccess;
     private int reflectasmFieldIndex;
     private int reflectasmFirstFieldIndex;
     private int reflectasmMiddleFieldIndex;
     private int reflectasmLastFieldIndex;
 
+    /**
+     * VarHandle 方式：使用 FieldVarHandleInvoker
+     */
     private FieldVarHandleInvoker varHandleInvoker;
     private int varHandleFieldIndex;
     private int varHandleFirstFieldIndex;
     private int varHandleMiddleFieldIndex;
     private int varHandleLastFieldIndex;
 
+    /**
+     * FieldInvokerFactory 方式：使用 FieldInvokerFactory
+     */
     private FieldInvokerFactory fieldInvokerFactory;
     private int fieldInvokerFieldIndex;
     private int fieldInvokerFirstFieldIndex;
@@ -46,81 +70,112 @@ public class FieldInvokerHelper300Benchmark {
 
     @Setup(Level.Trial)
     public void setup() throws Exception {
-        entity = new Field300Entity();
+        entity = new PublicField50TestEntity();
 
-        standardReflectionField = Field300Entity.class.getDeclaredField("field150");
+        // 初始化标准反射
+        standardReflectionField = PublicField50TestEntity.class.getDeclaredField("field25");
         standardReflectionField.setAccessible(true);
 
-        reflectasmAccess = FieldAccess.get(Field300Entity.class);
-        reflectasmFieldIndex = reflectasmAccess.getIndex("field150");
+        // 初始化 ReflectASM
+        reflectasmAccess = FieldAccess.get(PublicField50TestEntity.class);
+        reflectasmFieldIndex = reflectasmAccess.getIndex("field25");
         reflectasmFirstFieldIndex = reflectasmAccess.getIndex("field1");
-        reflectasmMiddleFieldIndex = reflectasmAccess.getIndex("field150");
-        reflectasmLastFieldIndex = reflectasmAccess.getIndex("field300");
+        reflectasmMiddleFieldIndex = reflectasmAccess.getIndex("field25");
+        reflectasmLastFieldIndex = reflectasmAccess.getIndex("field50");
 
-        varHandleInvoker = FieldVarHandleInvoker.of(Field300Entity.class);
-        fieldInvokerFactory = FieldInvokerFactory.of(Field300Entity.class);
-        fieldInvokerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field150");
+        // 初始化 VarHandle
+        varHandleInvoker = FieldVarHandleInvoker.of(PublicField50TestEntity.class);
+        fieldInvokerFactory = FieldInvokerFactory.of(PublicField50TestEntity.class);
+        fieldInvokerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field25");
         fieldInvokerFirstFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field1");
-        fieldInvokerMiddleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field150");
-        fieldInvokerLastFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field300");
-        varHandleFieldIndex = fieldInvokerFieldIndex;
+        fieldInvokerMiddleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field25");
+        fieldInvokerLastFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field50");
+        varHandleFieldIndex = fieldInvokerFieldIndex; // 同一个索引
         varHandleFirstFieldIndex = fieldInvokerFirstFieldIndex;
         varHandleMiddleFieldIndex = fieldInvokerMiddleFieldIndex;
         varHandleLastFieldIndex = fieldInvokerLastFieldIndex;
     }
 
+    /**
+     * FieldVarHandleInvoker - 读取字段
+     */
     @Benchmark
     public Object fieldVarHandleInvokerGet() {
         return varHandleInvoker.get(varHandleFieldIndex, entity);
     }
 
+    /**
+     * FieldVarHandleInvoker - 设置字段
+     */
     @Benchmark
     public void fieldVarHandleInvokerSet() {
         varHandleInvoker.set(varHandleFieldIndex, entity, 999);
     }
 
+    /**
+     * 标准反射 - 读取字段
+     */
     @Benchmark
     public Object standardReflectionGet() throws IllegalAccessException {
         return standardReflectionField.get(entity);
     }
 
+    /**
+     * 标准反射 - 设置字段
+     */
     @Benchmark
     public void standardReflectionSet() throws IllegalAccessException {
         standardReflectionField.set(entity, 999);
     }
 
+    /**
+     * ReflectASM - 读取字段
+     */
     @Benchmark
     public Object reflectasmGet() {
         return reflectasmAccess.get(entity, reflectasmFieldIndex);
     }
 
+    /**
+     * ReflectASM - 设置字段
+     */
     @Benchmark
     public void reflectasmSet() {
         reflectasmAccess.set(entity, reflectasmFieldIndex, 999);
     }
 
+    /**
+     * FieldInvokerFactory (包含 VarHandle) - 读取字段
+     */
     @Benchmark
-    public Object fieldInvokerHelperGet() {
+    public Object fieldInvokerGet() {
         return fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
     }
 
+    /**
+     * FieldInvokerFactory (包含 VarHandle) - 设置字段
+     */
     @Benchmark
-    public void fieldInvokerHelperSet() {
+    public void fieldInvokerSet() {
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 999);
     }
 
+    /**
+     * 多字段访问基准测试 - 读取 10 个字段
+     * 模拟实际使用场景：访问多个字段
+     */
     @Benchmark
     public void reflectUtilGetMultipleFields() throws IllegalAccessException {
-        ReflectUtil.getFieldValue(entity, "field150");
-        ReflectUtil.setFieldValue(entity, "field150", 1);
-        ReflectUtil.getFieldValue(entity, "field150");
-        ReflectUtil.setFieldValue(entity, "field150", 2);
-        ReflectUtil.getFieldValue(entity, "field150");
-        ReflectUtil.setFieldValue(entity, "field150", 3);
-        ReflectUtil.getFieldValue(entity, "field150");
-        ReflectUtil.setFieldValue(entity, "field150", 4);
-        ReflectUtil.getFieldValue(entity, "field150");
-        ReflectUtil.setFieldValue(entity, "field150", 5);
+        ReflectUtil.getFieldValue(entity, "field25");
+        ReflectUtil.setFieldValue(entity, "field25", 1);
+        ReflectUtil.getFieldValue(entity, "field25");
+        ReflectUtil.setFieldValue(entity, "field25", 2);
+        ReflectUtil.getFieldValue(entity, "field25");
+        ReflectUtil.setFieldValue(entity, "field25", 3);
+        ReflectUtil.getFieldValue(entity, "field25");
+        ReflectUtil.setFieldValue(entity, "field25", 4);
+        ReflectUtil.getFieldValue(entity, "field25");
+        ReflectUtil.setFieldValue(entity, "field25", 5);
     }
 
     @Benchmark
@@ -138,7 +193,7 @@ public class FieldInvokerHelper300Benchmark {
     }
 
     @Benchmark
-    public void fieldInvokerHelperGetMultipleFields() {
+    public void fieldInvokerGetMultipleFields() {
         fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 1);
         fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
@@ -179,6 +234,10 @@ public class FieldInvokerHelper300Benchmark {
         reflectasmAccess.set(entity, reflectasmFieldIndex, 5);
     }
 
+    /**
+     * 不同字段位置的性能测试
+     * 测试访问第一个、中间和最后一个字段的性能差异
+     */
     @Benchmark
     public Object fieldVarHandleInvokerGetFirstField() {
         return varHandleInvoker.get(varHandleFirstFieldIndex, entity);
@@ -195,17 +254,17 @@ public class FieldInvokerHelper300Benchmark {
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetFirstField() {
+    public Object fieldInvokerGetFirstField() {
         return fieldInvokerFactory.get(fieldInvokerFirstFieldIndex, entity);
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetMiddleField() {
+    public Object fieldInvokerGetMiddleField() {
         return fieldInvokerFactory.get(fieldInvokerMiddleFieldIndex, entity);
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetLastField() {
+    public Object fieldInvokerGetLastField() {
         return fieldInvokerFactory.get(fieldInvokerLastFieldIndex, entity);
     }
 
@@ -224,16 +283,23 @@ public class FieldInvokerHelper300Benchmark {
         return reflectasmAccess.get(entity, reflectasmLastFieldIndex);
     }
 
+    /**
+     * 使用 Hutool 的 ReflectUtil 工具类
+     */
     @Benchmark
     public Object reflectUtilGet() {
-        return ReflectUtil.getFieldValue(entity, "field150");
+        return ReflectUtil.getFieldValue(entity, "field25");
     }
 
     @Benchmark
     public void reflectUtilSet() {
-        ReflectUtil.setFieldValue(entity, "field150", 999);
+        ReflectUtil.setFieldValue(entity, "field25", 999);
     }
 
+    /**
+     * 性能对比测试 - 所有方法
+     * 使用相同的操作模式进行对比
+     */
     @Benchmark
     public Object fieldVarHandleInvokerMixedOperations() {
         varHandleInvoker.set(varHandleFieldIndex, entity, 100);
@@ -243,7 +309,7 @@ public class FieldInvokerHelper300Benchmark {
     }
 
     @Benchmark
-    public Object fieldInvokerHelperMixedOperations() {
+    public Object fieldInvokerMixedOperations() {
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 100);
         Object result = fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 200);
@@ -268,13 +334,17 @@ public class FieldInvokerHelper300Benchmark {
 
     @Benchmark
     public Object reflectUtilMixedOperations() {
-        ReflectUtil.setFieldValue(entity, "field150", 100);
-        Object result = ReflectUtil.getFieldValue(entity, "field150");
-        ReflectUtil.setFieldValue(entity, "field150", 200);
-        return ReflectUtil.getFieldValue(entity, "field150");
+        ReflectUtil.setFieldValue(entity, "field25", 100);
+        Object result = ReflectUtil.getFieldValue(entity, "field25");
+        ReflectUtil.setFieldValue(entity, "field25", 200);
+        return ReflectUtil.getFieldValue(entity, "field25");
     }
 
+    /**
+     * 主方法 - 直接运行 JMH 基准测试
+     */
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{FieldInvokerHelper300Benchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{FieldInvoker50Benchmark.class.getName()});
+
     }
 }

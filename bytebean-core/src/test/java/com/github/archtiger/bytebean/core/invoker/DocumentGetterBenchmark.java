@@ -16,7 +16,7 @@ import java.util.function.Function;
 @Warmup(iterations = 5, time = 1) // 预热5次，每次1秒（极其重要，让JIT充分编译）
 @Measurement(iterations = 5, time = 1) // 测量5次，每次1秒
 @Fork(1) // 派生1个独立JVM进程执行
-public class BeanAccessorBenchmark {
+public class DocumentGetterBenchmark {
 
     // 模拟你的文档实体类
     public static class Document {
@@ -96,7 +96,7 @@ public class BeanAccessorBenchmark {
 
     public static void main(String[] args) throws Exception {
         Options opt = new OptionsBuilder()
-                .include(BeanAccessorBenchmark.class.getSimpleName())
+                .include(DocumentGetterBenchmark.class.getSimpleName())
                 .build();
         new Runner(opt).run();
     }

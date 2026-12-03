@@ -22,13 +22,13 @@ class FieldVarHandleInvokerTest {
 
     private FieldVarHandleInvoker fieldVarHandleInvoker;
     private FieldInvokerFactory fieldInvokerFactory;
-    private TestEntity entity;
+    private AllTypesFieldTestEntity entity;
 
     @BeforeEach
     void setUp() {
-        fieldVarHandleInvoker = FieldVarHandleInvoker.of(TestEntity.class);
-        fieldInvokerFactory = FieldInvokerFactory.of(TestEntity.class);
-        entity = new TestEntity();
+        fieldVarHandleInvoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
+        fieldInvokerFactory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        entity = new AllTypesFieldTestEntity();
     }
 
     // ==================== 通用 get/set 方法测试 ====================
@@ -972,7 +972,7 @@ class FieldVarHandleInvokerTest {
         assertNotNull(fieldVarHandleInvoker);
 
         // 再次创建同一个类的 FieldVarHandleInvoker
-        FieldVarHandleInvoker anotherInvoker = FieldVarHandleInvoker.of(TestEntity.class);
+        FieldVarHandleInvoker anotherInvoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
         assertNotNull(anotherInvoker);
         // 两个实例应该不同，因为内部有 VarHandle 数组
         assertNotSame(fieldVarHandleInvoker, anotherInvoker);
@@ -1012,8 +1012,8 @@ class FieldVarHandleInvokerTest {
     void testVarHandleWithMultipleInstances() {
         // 测试多个实例之间的独立性
         int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
-        TestEntity entity1 = new TestEntity();
-        TestEntity entity2 = new TestEntity();
+        AllTypesFieldTestEntity entity1 = new AllTypesFieldTestEntity();
+        AllTypesFieldTestEntity entity2 = new AllTypesFieldTestEntity();
 
         fieldVarHandleInvoker.setInt(intFieldIndex, entity1, 100);
         fieldVarHandleInvoker.setInt(intFieldIndex, entity2, 200);

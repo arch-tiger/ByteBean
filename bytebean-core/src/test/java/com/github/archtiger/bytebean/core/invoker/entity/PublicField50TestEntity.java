@@ -5,14 +5,14 @@ import lombok.Setter;
 
 /**
  * JMH 基准测试用的简单实体
- * 包含 100 个 public Integer 字段，便于 ReflectASM 访问
+ * 包含 50 个 public Integer 字段，便于 ReflectASM 访问
  *
  * @author ZIJIDELU
  * @datetime 2026/1/20
  */
 @Getter
 @Setter
-public class JMH50PublicFieldTestEntity {
+public class PublicField50TestEntity {
 
     public Integer field1;
     public Integer field2;

@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 4. 自动拆装箱功能
  * 5. 索引越界异常
  */
-class ConstructorInvokerHelperSimpleTest {
+class ConstructorInvokerFactoryBasicTest {
     private ConstructorInvoker constructorInvoker;
     private ConstructorInvokerFactory constructorInvokerFactory;
 

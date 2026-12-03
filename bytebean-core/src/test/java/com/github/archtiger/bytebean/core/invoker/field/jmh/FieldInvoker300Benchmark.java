@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.field.jmh;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.FieldAccess;
-import com.github.archtiger.bytebean.core.invoker.entity.Field150Entity;
+import com.github.archtiger.bytebean.core.invoker.entity.Field300Entity;
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.openjdk.jmh.annotations.*;
@@ -11,7 +11,7 @@ import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 字段访问性能基准测试 - 150字段实体
+ * 字段访问性能基准测试 - 300字段实体
  *
  * @author ZIJIDELU
  * @datetime 2026/1/21
@@ -22,9 +22,9 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 5, time = 2)
 @Fork(1)
 @State(Scope.Benchmark)
-public class FieldInvokerHelper150Benchmark {
+public class FieldInvoker300Benchmark {
 
-    private Field150Entity entity;
+    private Field300Entity entity;
     private Field standardReflectionField;
     private FieldAccess reflectasmAccess;
     private int reflectasmFieldIndex;
@@ -46,23 +46,23 @@ public class FieldInvokerHelper150Benchmark {
 
     @Setup(Level.Trial)
     public void setup() throws Exception {
-        entity = new Field150Entity();
+        entity = new Field300Entity();
 
-        standardReflectionField = Field150Entity.class.getDeclaredField("field75");
+        standardReflectionField = Field300Entity.class.getDeclaredField("field150");
         standardReflectionField.setAccessible(true);
 
-        reflectasmAccess = FieldAccess.get(Field150Entity.class);
-        reflectasmFieldIndex = reflectasmAccess.getIndex("field75");
+        reflectasmAccess = FieldAccess.get(Field300Entity.class);
+        reflectasmFieldIndex = reflectasmAccess.getIndex("field150");
         reflectasmFirstFieldIndex = reflectasmAccess.getIndex("field1");
-        reflectasmMiddleFieldIndex = reflectasmAccess.getIndex("field75");
-        reflectasmLastFieldIndex = reflectasmAccess.getIndex("field150");
+        reflectasmMiddleFieldIndex = reflectasmAccess.getIndex("field150");
+        reflectasmLastFieldIndex = reflectasmAccess.getIndex("field300");
 
-        varHandleInvoker = FieldVarHandleInvoker.of(Field150Entity.class);
-        fieldInvokerFactory = FieldInvokerFactory.of(Field150Entity.class);
-        fieldInvokerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field75");
+        varHandleInvoker = FieldVarHandleInvoker.of(Field300Entity.class);
+        fieldInvokerFactory = FieldInvokerFactory.of(Field300Entity.class);
+        fieldInvokerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field150");
         fieldInvokerFirstFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field1");
-        fieldInvokerMiddleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field75");
-        fieldInvokerLastFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field150");
+        fieldInvokerMiddleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field150");
+        fieldInvokerLastFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field300");
         varHandleFieldIndex = fieldInvokerFieldIndex;
         varHandleFirstFieldIndex = fieldInvokerFirstFieldIndex;
         varHandleMiddleFieldIndex = fieldInvokerMiddleFieldIndex;
@@ -100,27 +100,27 @@ public class FieldInvokerHelper150Benchmark {
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGet() {
+    public Object fieldInvokerGet() {
         return fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
     }
 
     @Benchmark
-    public void fieldInvokerHelperSet() {
+    public void fieldInvokerSet() {
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 999);
     }
 
     @Benchmark
     public void reflectUtilGetMultipleFields() throws IllegalAccessException {
-        ReflectUtil.getFieldValue(entity, "field75");
-        ReflectUtil.setFieldValue(entity, "field75", 1);
-        ReflectUtil.getFieldValue(entity, "field75");
-        ReflectUtil.setFieldValue(entity, "field75", 2);
-        ReflectUtil.getFieldValue(entity, "field75");
-        ReflectUtil.setFieldValue(entity, "field75", 3);
-        ReflectUtil.getFieldValue(entity, "field75");
-        ReflectUtil.setFieldValue(entity, "field75", 4);
-        ReflectUtil.getFieldValue(entity, "field75");
-        ReflectUtil.setFieldValue(entity, "field75", 5);
+        ReflectUtil.getFieldValue(entity, "field150");
+        ReflectUtil.setFieldValue(entity, "field150", 1);
+        ReflectUtil.getFieldValue(entity, "field150");
+        ReflectUtil.setFieldValue(entity, "field150", 2);
+        ReflectUtil.getFieldValue(entity, "field150");
+        ReflectUtil.setFieldValue(entity, "field150", 3);
+        ReflectUtil.getFieldValue(entity, "field150");
+        ReflectUtil.setFieldValue(entity, "field150", 4);
+        ReflectUtil.getFieldValue(entity, "field150");
+        ReflectUtil.setFieldValue(entity, "field150", 5);
     }
 
     @Benchmark
@@ -138,7 +138,7 @@ public class FieldInvokerHelper150Benchmark {
     }
 
     @Benchmark
-    public void fieldInvokerHelperGetMultipleFields() {
+    public void fieldInvokerGetMultipleFields() {
         fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 1);
         fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
@@ -195,17 +195,17 @@ public class FieldInvokerHelper150Benchmark {
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetFirstField() {
+    public Object fieldInvokerGetFirstField() {
         return fieldInvokerFactory.get(fieldInvokerFirstFieldIndex, entity);
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetMiddleField() {
+    public Object fieldInvokerGetMiddleField() {
         return fieldInvokerFactory.get(fieldInvokerMiddleFieldIndex, entity);
     }
 
     @Benchmark
-    public Object fieldInvokerHelperGetLastField() {
+    public Object fieldInvokerGetLastField() {
         return fieldInvokerFactory.get(fieldInvokerLastFieldIndex, entity);
     }
 
@@ -226,12 +226,12 @@ public class FieldInvokerHelper150Benchmark {
 
     @Benchmark
     public Object reflectUtilGet() {
-        return ReflectUtil.getFieldValue(entity, "field75");
+        return ReflectUtil.getFieldValue(entity, "field150");
     }
 
     @Benchmark
     public void reflectUtilSet() {
-        ReflectUtil.setFieldValue(entity, "field75", 999);
+        ReflectUtil.setFieldValue(entity, "field150", 999);
     }
 
     @Benchmark
@@ -243,7 +243,7 @@ public class FieldInvokerHelper150Benchmark {
     }
 
     @Benchmark
-    public Object fieldInvokerHelperMixedOperations() {
+    public Object fieldInvokerMixedOperations() {
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 100);
         Object result = fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
         fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 200);
@@ -268,13 +268,13 @@ public class FieldInvokerHelper150Benchmark {
 
     @Benchmark
     public Object reflectUtilMixedOperations() {
-        ReflectUtil.setFieldValue(entity, "field75", 100);
-        Object result = ReflectUtil.getFieldValue(entity, "field75");
-        ReflectUtil.setFieldValue(entity, "field75", 200);
-        return ReflectUtil.getFieldValue(entity, "field75");
+        ReflectUtil.setFieldValue(entity, "field150", 100);
+        Object result = ReflectUtil.getFieldValue(entity, "field150");
+        ReflectUtil.setFieldValue(entity, "field150", 200);
+        return ReflectUtil.getFieldValue(entity, "field150");
     }
 
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{FieldInvokerHelper150Benchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{FieldInvoker300Benchmark.class.getName()});
     }
 }

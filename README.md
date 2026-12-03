@@ -175,17 +175,35 @@ TargetBean copied = BeanCopier.copy(source, target);
 // copied.note = "keep"
 ```
 
-## 访问规则与注意事项
 
-- 字段访问：仅处理“当前类声明”的非 `static` 且非 `private` 字段（不包含父类字段）。
-- 字段写入：`final` 字段不会分配 setter 索引（只能读，不能通过 `set*` 写）。
-- 方法访问：处理非 `static` 且非 `private` 方法（排除 `Object` 基类方法，包含继承链上的可访问方法）。
-- 构造器访问：仅处理非 `private` 构造器。
-- 成员索引由库内部排序规则确定，不建议硬编码索引值，应通过 `get*Index(...)` 动态获取。
-- 方法调用有 `invoke1`~`invoke5` 的快捷重载；参数超过 5 个时请使用 `invoke(index, instance, Object... args)`。
-- `BeanCopier` 的匹配基于 getter/setter 名称与类型；类型不匹配会跳过。
-- `BeanCopier` 在 `bean -> bean`、`record -> bean` 中仅在来源值非 `null` 时覆盖目标字段。
-- `BeanCopier` 在涉及 `-> record` 场景时会创建新实例（record 不可变），且以来源对象为准重建参数：来源缺失字段或值为 `null` 时，目标 record 对应位置会是 `null`（不会保留传入 target 的原值）。
+
+## 操作规则
+
+### 字段读取
+
+| 权限 / 修饰符 | 当前类 | 父类 |
+| :------------ | :----- | :--- |
+| `public`      | ✅      | ✅    |
+| `protected`   | ✅      | ✅    |
+| `default`     | ✅      | ✅    |
+| `private`     | ✅      | ❌    |
+| `final`       | ✅      | ✅    |
+| `static`      | ❌      | ❌    |
+| `transient`   | ❌      | ❌    |
+| `synthetic`   | ❌      | ❌    |
+
+### 字段写入
+
+| 权限 / 修饰符 | 当前类 | 父类 |
+| :------------ | :----- | :--- |
+| `public`      | ✅      | ✅    |
+| `protected`   | ✅      | ✅    |
+| `default`     | ✅      | ✅    |
+| `private`     | ✅      | ❌    |
+| `final`       | ❌      | ❌    |
+| `static`      | ❌      | ❌    |
+| `transient`   | ❌      | ❌    |
+| `synthetic`   | ❌      | ❌    |
 
 ## License
 

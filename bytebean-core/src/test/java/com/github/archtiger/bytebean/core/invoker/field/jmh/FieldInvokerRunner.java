@@ -1,0 +1,22 @@
+package com.github.archtiger.bytebean.core.invoker.field.jmh;
+
+import java.io.IOException;
+
+/**
+ * @author ZIJIDELU
+ * @datetime 2026/1/21 14:21
+ */
+public class FieldInvokerRunner {
+    public static void main(String[] args) throws IOException {
+        org.openjdk.jmh.Main.main(new String[]{
+                FieldInvoker10Benchmark.class.getName(),
+                FieldInvoker50Benchmark.class.getName(),
+                FieldInvoker150Benchmark.class.getName(),
+                FieldInvoker200Benchmark.class.getName(),
+                FieldInvoker250Benchmark.class.getName(),
+                FieldInvoker300Benchmark.class.getName(),
+                FieldInvoker500Benchmark.class.getName(),
+                FieldInvoker1000Benchmark.class.getName()
+        });
+    }
+}
