@@ -5,12 +5,11 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
+import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import org.jspecify.annotations.Nullable;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.List;
 
 /**
@@ -52,15 +51,14 @@ public class FieldInvokerFactory implements FieldInvoker {
     private final String[] fieldNames;
 
     /**
-     * 字段修饰符数组，按索引顺序排列。
-     * 用于判断字段是否为final、static等。
+     * 字段可写标记数组，按索引顺序排列，与 {@link #fieldNames} 一一对应。
      */
-    private final int[] modifiers;
+    private final boolean[] writable;
 
-    private FieldInvokerFactory(FieldInvoker fieldInvoker, String[] fieldNames, int[] modifiers) {
+    private FieldInvokerFactory(FieldInvoker fieldInvoker, String[] fieldNames, boolean[] writable) {
         this.fieldInvoker = fieldInvoker;
         this.fieldNames = fieldNames;
-        this.modifiers = modifiers;
+        this.writable = writable;
     }
 
     /**
@@ -72,23 +70,26 @@ public class FieldInvokerFactory implements FieldInvoker {
     @Nullable
     public static FieldInvokerFactory of(Class<?> targetClass) {
         return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
-            final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
+            final List<FieldAccess> fields = ByteBeanMemberUtil.getFields(targetClass);
             // 没有可访问字段时无法建立索引映射，也不存在可访问的成员，直接返回 null
             if (fields.isEmpty()) {
                 return null;
             }
 
-            final String[] fieldNames = fields.stream().map(Field::getName).toArray(String[]::new);
-            final int[] modifiers = fields.stream().mapToInt(Field::getModifiers).toArray();
+            final String[] fieldNames = fields.stream().map(f -> f.field().getName()).toArray(String[]::new);
+            final boolean[] writable = new boolean[fields.size()];
+            for (int i = 0; i < fields.size(); i++) {
+                writable[i] = fields.get(i).writable();
+            }
 
             // 优先使用 ByteCode 策略；生成失败时回退到 VarHandle 策略
             final FieldByteCodeInvoker fieldByteCodeInvoker = FieldByteCodeInvoker.of(targetClass);
             if (fieldByteCodeInvoker != null) {
-                return new FieldInvokerFactory(fieldByteCodeInvoker, fieldNames, modifiers);
+                return new FieldInvokerFactory(fieldByteCodeInvoker, fieldNames, writable);
             }
 
             final FieldVarHandleInvoker fieldVarHandleInvoker = FieldVarHandleInvoker.of(targetClass);
-            return new FieldInvokerFactory(fieldVarHandleInvoker, fieldNames, modifiers);
+            return new FieldInvokerFactory(fieldVarHandleInvoker, fieldNames, writable);
         });
 
     }
@@ -133,8 +134,8 @@ public class FieldInvokerFactory implements FieldInvoker {
      */
     public int getFieldSetterIndex(String fieldName) {
         for (int i = 0; i < fieldNames.length; i++) {
-            // 跳过final字段
-            if (!Modifier.isFinal(modifiers[i]) && fieldNames[i].equals(fieldName)) {
+            // 不可写字段（如 final）不返回索引
+            if (writable[i] && fieldNames[i].equals(fieldName)) {
                 return i;
             }
         }

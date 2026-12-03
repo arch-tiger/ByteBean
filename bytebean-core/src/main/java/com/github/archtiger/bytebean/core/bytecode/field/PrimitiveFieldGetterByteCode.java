@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
+import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
@@ -40,9 +41,9 @@ public final class PrimitiveFieldGetterByteCode implements Implementation {
     private final Class<?> targetClass;
 
     /**
-     * 字段列表，按索引顺序排列。
+     * 字段访问元数据列表，按索引顺序排列。
      */
-    private final List<Field> fields;
+    private final List<FieldAccess> fields;
 
     /**
      * 基本类型，只读取匹配此类型的字段。
@@ -53,10 +54,10 @@ public final class PrimitiveFieldGetterByteCode implements Implementation {
      * 构造函数。
      *
      * @param targetClass   目标类
-     * @param fields        字段列表
+     * @param fields        字段访问元数据列表
      * @param primitiveType 基本类型（如int.class、long.class等）
      */
-    public PrimitiveFieldGetterByteCode(Class<?> targetClass, List<Field> fields, Class<?> primitiveType) {
+    public PrimitiveFieldGetterByteCode(Class<?> targetClass, List<FieldAccess> fields, Class<?> primitiveType) {
         this.targetClass = targetClass;
         this.fields = fields;
         this.primitiveType = primitiveType;
@@ -91,7 +92,7 @@ public final class PrimitiveFieldGetterByteCode implements Implementation {
             // 步骤3: 生成 case 分支
             // ============================================================
             for (int i = 0; i < fields.size(); i++) {
-                Field f = fields.get(i);
+                Field f = fields.get(i).field();
                 mv.visitLabel(labels[i]);
 
                 // 类型校验：只处理指定基本类型的字段，其他跳转到 default

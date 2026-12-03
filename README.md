@@ -201,36 +201,23 @@ mvn clean install
 
 ## 操作规则
 
-ByteBean 使用**统一的字段索引空间**：所有可访问字段共享同一套索引，`getFieldGetterIndex` 与 `getFieldSetterIndex` 基于同一份 `fieldNames[]` 查询。读写权限的差异不通过维护两套索引实现，而是在"索引查询"和"运行时"两层分别拦截。
+ByteBean 使用**统一的字段索引空间**：所有可访问字段共享同一套索引，`getFieldGetterIndex` 与 `getFieldSetterIndex` 基于同一份 `fieldNames[]` 查询。读写权限在字段收集阶段一次性计算为 `FieldAccess(field, writable)`，所有 invoker 与字节码生成器统一消费，不再各自判断。
 
-### 字段进入索引（可读）
+| 字段类型 | 可读 | 可写 | 说明 |
+| :------- | :--- | :--- | :--- |
+| 当前类 `public` / `protected` / `default` | ✅ | ✅ | |
+| 当前类 `private` | ✅ | ✅ | 通过 NESTMATE 隐藏类或 `privateLookup` 访问 |
+| 父类 `public` / `protected` / `default` | ✅ | ✅ | |
+| 父类 `private` | ❌ | ❌ | JVM nest 不跨继承链，不应访问 |
+| `final` | ✅ | ❌ | 索引查询返回 `-1`，运行时二次拦截 |
+| `static` | ❌ | ❌ | 类字段，不是实例字段 |
+| `transient` | ❌ | ❌ | 不参与 Bean 复制 |
+| `synthetic` | ❌ | ❌ | 编译器生成字段，如 `this$0` |
 
-| 字段类型 | 进入索引 | 说明 |
-| :------- | :------- | :--- |
-| 当前类 `public` / `protected` / `default` | ✅ | |
-| 当前类 `private` | ✅ | 通过 NESTMATE 隐藏类或 `privateLookup` 访问 |
-| 父类 `public` / `protected` / `default` | ✅ | |
-| 父类 `private` | ❌ | JVM nest 不跨继承链，不应访问 |
-| `final` | ✅ | 可读 |
-| `static` | ❌ | 类字段，不是实例字段 |
-| `transient` | ❌ | 不参与 Bean 复制 |
-| `synthetic` | ❌ | 编译器生成字段，如 `this$0` |
-
-### 字段写入
-
-写入权限在两层拦截：
+**写入拦截分两层**：
 
 1. **索引查询阶段**：`getFieldSetterIndex` 对不可写字段返回 `-1`（`ExceptionCode.INVALID_INDEX`）。
-2. **运行时**：生成的字节码（或 VarHandle 路径）对非法写入抛出 `IllegalArgumentException`。
-
-| 字段类型 | 可写 | 说明 |
-| :------- | :--- | :--- |
-| 当前类非 `final` 实例字段 | ✅ | |
-| 父类非 `final` 实例字段 | ✅ | |
-| `final` | ❌ | 索引查询返回 `-1`，运行时二次拦截 |
-| `static` | ❌ | |
-| `transient` | ❌ | |
-| `synthetic` | ❌ | |
+2. **运行时**：字节码生成的 setter 对不可写索引跳 default 抛 `IllegalArgumentException`；VarHandle 路径同样抛 `IllegalArgumentException`。
 
 > 由于 getter 与 setter 共用同一份索引，读取 `final` 字段（如实体 `id`）不受限制，仅写入被禁止。
 

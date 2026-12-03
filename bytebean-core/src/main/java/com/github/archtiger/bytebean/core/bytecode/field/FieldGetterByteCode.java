@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
+import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
@@ -37,17 +38,17 @@ public final class FieldGetterByteCode implements Implementation {
     private final Class<?> targetClass;
 
     /**
-     * 字段列表，按索引顺序排列，用于生成switch分支。
+     * 字段访问元数据列表，按索引顺序排列，用于生成switch分支。
      */
-    private final List<Field> fields;
+    private final List<FieldAccess> fields;
 
     /**
      * 构造函数。
      *
      * @param targetClass 目标类
-     * @param fields      字段列表
+     * @param fields      字段访问元数据列表
      */
-    public FieldGetterByteCode(Class<?> targetClass, List<Field> fields) {
+    public FieldGetterByteCode(Class<?> targetClass, List<FieldAccess> fields) {
         this.targetClass = targetClass;
         this.fields = fields;
     }
@@ -93,7 +94,7 @@ public final class FieldGetterByteCode implements Implementation {
             // 步骤4: 生成各个 case 分支
             // ============================================================
             for (int i = 0; i < fields.size(); i++) {
-                Field f = fields.get(i);
+                Field f = fields.get(i).field();
                 mv.visitLabel(labels[i]);
 
                 // 读取字段值 (直接使用 slot 3 中已转换好的对象)

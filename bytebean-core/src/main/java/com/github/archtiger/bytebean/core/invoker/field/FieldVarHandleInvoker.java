@@ -1,10 +1,10 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
+import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
-import java.lang.reflect.Field;
 import java.util.List;
 
 /**
@@ -35,8 +35,14 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      */
     private final VarHandle[] varHandles;
 
-    private FieldVarHandleInvoker(VarHandle[] varHandles) {
+    /**
+     * 字段可写标记，按索引顺序排列，与 {@link #varHandles} 一一对应。
+     */
+    private final boolean[] writable;
+
+    private FieldVarHandleInvoker(VarHandle[] varHandles, boolean[] writable) {
         this.varHandles = varHandles;
+        this.writable = writable;
     }
 
     /**
@@ -46,17 +52,34 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      * @return FieldVarHandleInvoker 实例
      */
     public static FieldVarHandleInvoker of(Class<?> targetClass) {
-        List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
+        List<FieldAccess> fields = ByteBeanMemberUtil.getFields(targetClass);
         VarHandle[] varHandles = new VarHandle[fields.size()];
+        boolean[] writable = new boolean[fields.size()];
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < varHandles.length; i++) {
-                varHandles[i] = privateLookup.findVarHandle(targetClass, fields.get(i).getName(), fields.get(i).getType());
+                FieldAccess access = fields.get(i);
+                varHandles[i] = privateLookup.findVarHandle(
+                        targetClass, access.field().getName(), access.field().getType());
+                writable[i] = access.writable();
             }
         } catch (NoSuchFieldException | IllegalAccessException e) {
             throw new RuntimeException(e);
         }
-        return new FieldVarHandleInvoker(varHandles);
+        return new FieldVarHandleInvoker(varHandles, writable);
+    }
+
+    /**
+     * 检查索引对应字段是否可写：越界保持与 {@link #varHandles} 访问一致的越界异常，
+     * 不可写字段（如 final）抛出 IllegalArgumentException，与字节码路径对齐。
+     */
+    private void checkWritable(int index) {
+        if (index < 0 || index >= writable.length) {
+            throw new IndexOutOfBoundsException("Field index out of bounds: " + index);
+        }
+        if (!writable[index]) {
+            throw new IllegalArgumentException("Cannot write field at index: " + index);
+        }
     }
 
     @Override
@@ -66,6 +89,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
 
     @Override
     public void set(int index, Object instance, Object value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 
@@ -111,41 +135,49 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
 
     @Override
     public void setByte(int index, Object instance, byte value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setShort(int index, Object instance, short value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setInt(int index, Object instance, int value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setLong(int index, Object instance, long value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setFloat(int index, Object instance, float value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setDouble(int index, Object instance, double value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setBoolean(int index, Object instance, boolean value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setChar(int index, Object instance, char value) {
+        checkWritable(index);
         varHandles[index].set(instance, value);
     }
 }

@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
+import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
@@ -10,7 +11,6 @@ import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.jar.asm.Type;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.List;
 
 /**
@@ -39,17 +39,17 @@ public final class FieldSetterByteCode implements Implementation {
     private final Class<?> targetClass;
 
     /**
-     * 字段列表，按索引顺序排列，用于生成switch分支。
+     * 字段访问元数据列表，按索引顺序排列，用于生成switch分支。
      */
-    private final List<Field> fields;
+    private final List<FieldAccess> fields;
 
     /**
      * 构造函数。
      *
      * @param targetClass 目标类
-     * @param fields      字段列表
+     * @param fields      字段访问元数据列表
      */
-    public FieldSetterByteCode(Class<?> targetClass, List<Field> fields) {
+    public FieldSetterByteCode(Class<?> targetClass, List<FieldAccess> fields) {
         this.targetClass = targetClass;
         this.fields = fields;
     }
@@ -94,11 +94,12 @@ public final class FieldSetterByteCode implements Implementation {
             // 步骤4: 为每个字段生成对应的 case 分支
             // ============================================================
             for (int i = 0; i < fields.size(); i++) {
-                Field f = fields.get(i);
+                FieldAccess access = fields.get(i);
+                Field f = access.field();
                 mv.visitLabel(labels[i]);
 
-                // 拒绝修改 final 字段
-                if (Modifier.isFinal(f.getModifiers())) {
+                // 拒绝写入不可写字段（如 final）
+                if (!access.writable()) {
                     mv.visitJumpInsn(Opcodes.GOTO, defaultLabel);
                     continue;
                 }

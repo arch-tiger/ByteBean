@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.support.utils;
 
+import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import net.bytebuddy.jar.asm.Type;
 
 import java.lang.reflect.Constructor;
@@ -9,7 +10,9 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 反射工具类
@@ -27,34 +30,46 @@ public class ByteBeanMemberUtil {
     }
 
     /**
-     * 获取指定类的字段集合
+     * 获取指定类的字段访问元数据集合。
      * <p>
-     * 获取当前类所有非 static 字段，包含 private 字段。
+     * 字段来源为 {@link ReflectUtil#getDeclaredFields(Class)} 的缓存结果，包含目标类及父类的全部字段，
+     * 在此一次性应用字段操作规则：排除 static、transient、synthetic、父类 private 字段；
+     * 其余字段均可读，final 字段标记为不可写。子类的同名字段优先于父类字段。
      * 排序规则固定，保证字段索引稳定。
      *
      * @param targetClass 目标类
-     * @return Field 字段列表
+     * @return 字段访问元数据列表，按索引顺序排列
      */
-    public static List<Field> getFields(Class<?> targetClass) {
-        Field[] fields = targetClass.getDeclaredFields();
-        if (fields.length == 0) {
+    public static List<FieldAccess> getFields(Class<?> targetClass) {
+        final List<Field> declaredFields = ReflectUtil.getDeclaredFields(targetClass);
+        if (declaredFields.isEmpty()) {
             return Collections.emptyList();
         }
 
-        List<Field> fieldList = new ArrayList<>();
-        for (Field field : fields) {
-            // 跳过静态字段
-            if (Modifier.isStatic(field.getModifiers())) {
+        // 子类字段在前，父类字段在后；同名字段保留子类声明
+        final Set<String> seenNames = new HashSet<>();
+        final List<FieldAccess> fieldList = new ArrayList<>();
+        for (Field field : declaredFields) {
+            final int modifiers = field.getModifiers();
+            // 不可读字段不进入索引空间
+            if (Modifier.isStatic(modifiers) || Modifier.isTransient(modifiers) || field.isSynthetic()) {
                 continue;
             }
-            fieldList.add(field);
+            // 父类 private 字段对子类不可见，JVM nest 不跨继承链
+            if (field.getDeclaringClass() != targetClass && Modifier.isPrivate(modifiers)) {
+                continue;
+            }
+            if (!seenNames.add(field.getName())) {
+                continue;
+            }
+            fieldList.add(new FieldAccess(field, !Modifier.isFinal(modifiers)));
         }
 
         // 排序规则: 先按字段名排序，再按字段类型描述符排序
         // 例如: int a, long b, int c 会被排序为: a, c, b
         fieldList.sort(Comparator
-                .comparing(Field::getName)
-                .thenComparing(f -> Type.getDescriptor(f.getType()))
+                .comparing((FieldAccess access) -> access.field().getName())
+                .thenComparing(access -> Type.getDescriptor(access.field().getType()))
         );
 
         return fieldList;

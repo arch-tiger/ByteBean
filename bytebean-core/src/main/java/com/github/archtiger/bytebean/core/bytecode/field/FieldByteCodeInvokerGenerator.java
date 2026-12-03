@@ -3,6 +3,7 @@ package com.github.archtiger.bytebean.core.bytecode.field;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
+import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -14,7 +15,6 @@ import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.jar.asm.ClassWriter;
 
 import java.lang.invoke.MethodHandles;
-import java.lang.reflect.Field;
 import java.util.List;
 
 
@@ -65,7 +65,7 @@ public final class FieldByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
-        final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
+        final List<FieldAccess> fields = ByteBeanMemberUtil.getFields(targetClass);
         // 无可访问字段时生成访问器没有意义
         if (fields.isEmpty()) {
             return BytecodeGenerateResult.FAIL;
@@ -84,12 +84,12 @@ public final class FieldByteCodeInvokerGenerator {
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名，与目标类同包
-     * @param fields      目标类的字段列表
+     * @param fields      目标类的字段访问元数据列表
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> createClass(Class<?> targetClass,
-                                                               String invokerName,
-                                                               List<Field> fields) {
+                                                         String invokerName,
+                                                         List<FieldAccess> fields) {
         byte[] bytecode;
         try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
                 .subclass(Object.class)
