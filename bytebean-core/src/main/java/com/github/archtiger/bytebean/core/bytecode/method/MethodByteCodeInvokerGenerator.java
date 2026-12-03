@@ -24,14 +24,14 @@ import net.bytebuddy.jar.asm.ClassWriter;
  *
  * @author ZIJIDELU
  */
-public final class MethodInvokerGenerator {
+public final class MethodByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，保证同一 Class 只生成一个方法访问器类。
      */
     private static final SimpleClassValue<MethodInvokerResult> CACHE =
-            new SimpleClassValue<>(MethodInvokerGenerator::doCreate);
+            new SimpleClassValue<>(MethodByteCodeInvokerGenerator::doCreate);
 
-    private MethodInvokerGenerator() {
+    private MethodByteCodeInvokerGenerator() {
     }
 
 

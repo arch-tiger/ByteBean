@@ -4,7 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
-import com.github.archtiger.bytebean.core.bytecode.constructor.ConstructorInvokerGenerator;
+import com.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
 import com.github.archtiger.bytebean.core.support.model.ConstructorInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
@@ -75,7 +75,7 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
 
             // 构造器数量小于等于阈值时，使用字节码调用
             if (constructors.size() <= ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE) {
-                final ConstructorInvokerResult constructorInvokerResult = ConstructorInvokerGenerator.generate(targetClass);
+                final ConstructorInvokerResult constructorInvokerResult = ConstructorByteCodeInvokerGenerator.generate(targetClass);
                 if (!constructorInvokerResult.ok()) {
                     return null;
                 }

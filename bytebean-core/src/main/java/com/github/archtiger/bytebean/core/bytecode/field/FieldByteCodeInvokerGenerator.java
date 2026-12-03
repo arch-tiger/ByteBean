@@ -27,7 +27,7 @@ import java.util.List;
  *
  * @author archtiger
  */
-public final class FieldInvokerGenerator {
+public final class FieldByteCodeInvokerGenerator {
     /**
      * 用于为目标类创建 private lookup，生成目标类的 nestmate 隐藏类。
      */
@@ -37,9 +37,9 @@ public final class FieldInvokerGenerator {
      * 按目标类缓存生成结果，保证同一 Class 只生成一个隐藏类。
      */
     private static final SimpleClassValue<FieldInvokerResult> CACHE =
-            new SimpleClassValue<>(FieldInvokerGenerator::doCreate);
+            new SimpleClassValue<>(FieldByteCodeInvokerGenerator::doCreate);
 
-    private FieldInvokerGenerator() {
+    private FieldByteCodeInvokerGenerator() {
     }
 
     /**

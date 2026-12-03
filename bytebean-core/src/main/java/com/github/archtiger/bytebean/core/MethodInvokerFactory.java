@@ -4,7 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import com.github.archtiger.bytebean.core.bytecode.method.MethodInvokerGenerator;
+import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
@@ -91,7 +91,7 @@ public final class MethodInvokerFactory implements MethodInvoker {
 
             // 若方法数量小于等于阈值,则使用 MethodInvokerGenerator 生成 MethodInvoker 实现类
             if (methodGroup.methodAllList().size() <= ByteBeanConstant.METHOD_SHARDING_THRESHOLD_VALUE) {
-                final MethodInvokerResult generate = MethodInvokerGenerator.generate(targetClass);
+                final MethodInvokerResult generate = MethodByteCodeInvokerGenerator.generate(targetClass);
                 if (generate.ok()) {
                     try {
                         final MethodInvoker methodInvoker = generate.methodInvokerClass().getDeclaredConstructor().newInstance();

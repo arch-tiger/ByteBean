@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
-import com.github.archtiger.bytebean.core.bytecode.method.MethodInvokerGenerator;
+import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +52,7 @@ class MethodExtendedClassCreationTest {
                     startLatch.await();
 
                     // 每个线程只调用一次 generate，确保真正的并发访问
-                    MethodInvokerResult result = MethodInvokerGenerator.generate(testClass);
+                    MethodInvokerResult result = MethodByteCodeInvokerGenerator.generate(testClass);
                     assertNotNull(result, "Result should not be null");
                     assertTrue(result.ok(), "Result should be success");
                     assertNotNull(result.methodInvokerClass(), "Invoker class should not be null");

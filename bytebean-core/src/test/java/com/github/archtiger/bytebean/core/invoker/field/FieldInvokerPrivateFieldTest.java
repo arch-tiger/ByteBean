@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
-import com.github.archtiger.bytebean.core.bytecode.field.FieldInvokerGenerator;
+import com.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,8 +30,8 @@ class FieldInvokerPrivateFieldTest {
     @Test
     void generatesHiddenClassOnlyOncePerTargetClass() {
         assertSame(
-                FieldInvokerGenerator.generate(PrivateEntity.class).fieldInvokerClass(),
-                FieldInvokerGenerator.generate(PrivateEntity.class).fieldInvokerClass()
+                FieldByteCodeInvokerGenerator.generate(PrivateEntity.class).fieldInvokerClass(),
+                FieldByteCodeInvokerGenerator.generate(PrivateEntity.class).fieldInvokerClass()
         );
     }
 

@@ -26,14 +26,14 @@ import java.util.List;
  *
  * @author ZIJIDELU
  */
-public final class ConstructorInvokerGenerator {
+public final class ConstructorByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，保证同一 Class 只生成一个构造器访问器类。
      */
     private static final SimpleClassValue<ConstructorInvokerResult> CACHE =
-            new SimpleClassValue<>(ConstructorInvokerGenerator::doCreate);
+            new SimpleClassValue<>(ConstructorByteCodeInvokerGenerator::doCreate);
 
-    private ConstructorInvokerGenerator() {
+    private ConstructorByteCodeInvokerGenerator() {
     }
 
     /**

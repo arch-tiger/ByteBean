@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
-import com.github.archtiger.bytebean.core.bytecode.field.FieldInvokerGenerator;
+import com.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
@@ -83,7 +83,7 @@ public class FieldInvokerFactory implements FieldInvoker {
 
             // 若字段数量小于等于阈值，则使用 FieldInvokerGenerator 生成 FieldInvoker
             if (fields.size() <= ByteBeanConstant.FIELD_SHARDING_THRESHOLD_VALUE) {
-                final FieldInvokerResult fieldInvokerResult = FieldInvokerGenerator.generate(targetClass);
+                final FieldInvokerResult fieldInvokerResult = FieldByteCodeInvokerGenerator.generate(targetClass);
                 if (fieldInvokerResult.ok()) {
                     try {
                         final FieldInvoker fieldInvoker = fieldInvokerResult.fieldInvokerClass().getDeclaredConstructor().newInstance();
