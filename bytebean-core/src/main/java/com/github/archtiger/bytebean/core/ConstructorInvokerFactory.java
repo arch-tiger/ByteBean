@@ -17,7 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 构造器访问器Helper，提供构造器索引管理和缓存能力。
+ * 构造器访问器Factory，提供构造器索引管理和缓存能力。
  * <p>
  * 该类继承自{@link ConstructorInvoker}，在提供构造器调用能力的同时，
  * 维护了构造器参数类型到索引的映射，并支持按目标类进行缓存。
@@ -33,13 +33,13 @@ import java.util.List;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public class ConstructorInvokerHelper extends ConstructorInvoker {
+public class ConstructorInvokerFactory extends ConstructorInvoker {
 
     /**
-     * ConstructorInvokerHelper缓存，按目标Class索引。
+     * ConstructorInvokerFactory缓存，按目标Class索引。
      * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
      */
-    private static final Cache<Class<?>, ConstructorInvokerHelper> CONSTRUCTOR_INVOKER_HELPER_CACHE =
+    private static final Cache<Class<?>, ConstructorInvokerFactory> CONSTRUCTOR_INVOKER_FACTORY_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -56,19 +56,19 @@ public class ConstructorInvokerHelper extends ConstructorInvoker {
      */
     private final Class<?>[][] constructorParameterTypes;
 
-    private ConstructorInvokerHelper(ConstructorInvoker constructorInvoker, Class<?>[][] constructorParameterTypes) {
+    private ConstructorInvokerFactory(ConstructorInvoker constructorInvoker, Class<?>[][] constructorParameterTypes) {
         this.constructorInvoker = constructorInvoker;
         this.constructorParameterTypes = constructorParameterTypes;
     }
 
     /**
-     * 创建 ConstructorAccessHelper 实例
+     * 创建 ConstructorInvokerFactory 实例
      *
      * @param targetClass 目标类
-     * @return ConstructorAccessHelper 实例
+     * @return ConstructorInvokerFactory 实例
      */
-    public static ConstructorInvokerHelper of(Class<?> targetClass) {
-        return CONSTRUCTOR_INVOKER_HELPER_CACHE.get(targetClass, k -> {
+    public static ConstructorInvokerFactory of(Class<?> targetClass) {
+        return CONSTRUCTOR_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
             final Class<?>[][] constructorParameterTypes = constructors
                     .stream()
@@ -84,7 +84,7 @@ public class ConstructorInvokerHelper extends ConstructorInvoker {
 
                 try {
                     final ConstructorInvoker constructorInvoker = constructorInvokerResult.constructorInvokerClass().getDeclaredConstructor().newInstance();
-                    return new ConstructorInvokerHelper(constructorInvoker, constructorParameterTypes);
+                    return new ConstructorInvokerFactory(constructorInvoker, constructorParameterTypes);
                 } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                          NoSuchMethodException e) {
                     throw new RuntimeException(e);
@@ -92,7 +92,7 @@ public class ConstructorInvokerHelper extends ConstructorInvoker {
             }
 
             final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
-            return new ConstructorInvokerHelper(constructorHandleInvoker, constructorParameterTypes);
+            return new ConstructorInvokerFactory(constructorHandleInvoker, constructorParameterTypes);
         });
 
     }

@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
-import com.github.archtiger.bytebean.core.MethodInvokerHelper;
+import com.github.archtiger.bytebean.core.MethodInvokerFactory;
 import com.github.archtiger.bytebean.core.invoker.entity.Field300Entity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,13 +20,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * 7. 极端场景测试
  */
 class MethodHandleInvokerTest {
-    private MethodInvokerHelper methodInvokerHelper;
+    private MethodInvokerFactory methodInvokerFactory;
     private MethodHandleInvoker methodHandleInvoker;
     private TestMethodEntity entity;
 
     @BeforeEach
     void setUp() throws Exception {
-        methodInvokerHelper = MethodInvokerHelper.of(TestMethodEntity.class);
+        methodInvokerFactory = MethodInvokerFactory.of(TestMethodEntity.class);
         methodHandleInvoker = MethodHandleInvoker.of(TestMethodEntity.class);
         entity = new TestMethodEntity();
     }
@@ -37,11 +37,11 @@ class MethodHandleInvokerTest {
     void testInvokeNoArgs() {
         // 测试无参数方法
         entity.setInt(42);
-        int index_1 = methodInvokerHelper.getMethodIndex("getInt");
+        int index_1 = methodInvokerFactory.getMethodIndex("getInt");
         int result = methodHandleInvoker.intInvoke(index_1, entity); // getInt()
         assertEquals(42, result);
 
-        int index_2 = methodInvokerHelper.getMethodIndex("getString");
+        int index_2 = methodInvokerFactory.getMethodIndex("getString");
         entity.setString("test");
         String result_2 = (String) methodHandleInvoker.invoke(index_2, entity); // getString()
         assertEquals("test", result_2);
@@ -49,7 +49,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeVoidMethod() {
-        int index = methodInvokerHelper.getMethodIndex("voidMethod");
+        int index = methodInvokerFactory.getMethodIndex("voidMethod");
         // 测试 void 方法
         Object result = methodHandleInvoker.invoke(index, entity); // voidMethod()
 
@@ -59,8 +59,8 @@ class MethodHandleInvokerTest {
     @Test
     void testInvokeSingleArg() {
         // 测试单参数方法
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         Object result = methodHandleInvoker.invoke1(setIntIndex, entity, 100); // setInt(int)
         assertNull(result); // void 方法返回 null
@@ -72,8 +72,8 @@ class MethodHandleInvokerTest {
     @Test
     void testInvokeMultipleArgs() {
         // 测试多参数方法
-        int addTwoIntsIndex = methodInvokerHelper.getMethodIndex("addTwoInts", int.class, int.class);
-        int concatenateIndex = methodInvokerHelper.getMethodIndex("concatenate", String.class, String.class);
+        int addTwoIntsIndex = methodInvokerFactory.getMethodIndex("addTwoInts", int.class, int.class);
+        int concatenateIndex = methodInvokerFactory.getMethodIndex("concatenate", String.class, String.class);
 
         Object result = methodHandleInvoker.invoke(addTwoIntsIndex, entity, 10, 20); // addTwoInts(int, int)
         assertNotNull(result);
@@ -86,24 +86,24 @@ class MethodHandleInvokerTest {
     @Test
     void testInvokeAllMethods() {
         // 测试调用所有方法
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
-        int setLongIndex = methodInvokerHelper.getMethodIndex("setLong", long.class);
-        int getLongIndex = methodInvokerHelper.getMethodIndex("getLong");
-        int setFloatIndex = methodInvokerHelper.getMethodIndex("setFloat", float.class);
-        int getFloatIndex = methodInvokerHelper.getMethodIndex("getFloat");
-        int setDoubleIndex = methodInvokerHelper.getMethodIndex("setDouble", double.class);
-        int getDoubleIndex = methodInvokerHelper.getMethodIndex("getDouble");
-        int setBooleanIndex = methodInvokerHelper.getMethodIndex("setBoolean", boolean.class);
-        int getBooleanIndex = methodInvokerHelper.getMethodIndex("getBoolean");
-        int setByteIndex = methodInvokerHelper.getMethodIndex("setByte", byte.class);
-        int getByteIndex = methodInvokerHelper.getMethodIndex("getByte");
-        int setShortIndex = methodInvokerHelper.getMethodIndex("setShort", short.class);
-        int getShortIndex = methodInvokerHelper.getMethodIndex("getShort");
-        int setCharIndex = methodInvokerHelper.getMethodIndex("setChar", char.class);
-        int getCharIndex = methodInvokerHelper.getMethodIndex("getChar");
-        int setStringIndex = methodInvokerHelper.getMethodIndex("setString", String.class);
-        int getStringIndex = methodInvokerHelper.getMethodIndex("getString");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
+        int setLongIndex = methodInvokerFactory.getMethodIndex("setLong", long.class);
+        int getLongIndex = methodInvokerFactory.getMethodIndex("getLong");
+        int setFloatIndex = methodInvokerFactory.getMethodIndex("setFloat", float.class);
+        int getFloatIndex = methodInvokerFactory.getMethodIndex("getFloat");
+        int setDoubleIndex = methodInvokerFactory.getMethodIndex("setDouble", double.class);
+        int getDoubleIndex = methodInvokerFactory.getMethodIndex("getDouble");
+        int setBooleanIndex = methodInvokerFactory.getMethodIndex("setBoolean", boolean.class);
+        int getBooleanIndex = methodInvokerFactory.getMethodIndex("getBoolean");
+        int setByteIndex = methodInvokerFactory.getMethodIndex("setByte", byte.class);
+        int getByteIndex = methodInvokerFactory.getMethodIndex("getByte");
+        int setShortIndex = methodInvokerFactory.getMethodIndex("setShort", short.class);
+        int getShortIndex = methodInvokerFactory.getMethodIndex("getShort");
+        int setCharIndex = methodInvokerFactory.getMethodIndex("setChar", char.class);
+        int getCharIndex = methodInvokerFactory.getMethodIndex("getChar");
+        int setStringIndex = methodInvokerFactory.getMethodIndex("setString", String.class);
+        int getStringIndex = methodInvokerFactory.getMethodIndex("getString");
 
         methodHandleInvoker.invoke1(setIntIndex, entity, 100); // setInt
         assertEquals(100, ((Integer) methodHandleInvoker.invoke(getIntIndex, entity)).intValue());
@@ -137,7 +137,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testIntInvoke() {
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         entity.setInt(100);
         int result = methodHandleInvoker.intInvoke(getIntIndex, entity); // getInt()
@@ -146,7 +146,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testLongInvoke() {
-        int getLongIndex = methodInvokerHelper.getMethodIndex("getLong");
+        int getLongIndex = methodInvokerFactory.getMethodIndex("getLong");
 
         entity.setLong(1000L);
         long result = methodHandleInvoker.longInvoke(getLongIndex, entity); // getLong()
@@ -155,7 +155,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testFloatInvoke() {
-        int getFloatIndex = methodInvokerHelper.getMethodIndex("getFloat");
+        int getFloatIndex = methodInvokerFactory.getMethodIndex("getFloat");
 
         entity.setFloat(3.14f);
         float result = methodHandleInvoker.floatInvoke(getFloatIndex, entity); // getFloat()
@@ -164,7 +164,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testDoubleInvoke() {
-        int getDoubleIndex = methodInvokerHelper.getMethodIndex("getDouble");
+        int getDoubleIndex = methodInvokerFactory.getMethodIndex("getDouble");
 
         entity.setDouble(2.71828);
         double result = methodHandleInvoker.doubleInvoke(getDoubleIndex, entity); // getDouble()
@@ -173,7 +173,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testBooleanInvoke() {
-        int getBooleanIndex = methodInvokerHelper.getMethodIndex("getBoolean");
+        int getBooleanIndex = methodInvokerFactory.getMethodIndex("getBoolean");
 
         entity.setBoolean(true);
         boolean result = methodHandleInvoker.booleanInvoke(getBooleanIndex, entity); // getBoolean()
@@ -182,7 +182,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testByteInvoke() {
-        int getByteIndex = methodInvokerHelper.getMethodIndex("getByte");
+        int getByteIndex = methodInvokerFactory.getMethodIndex("getByte");
 
         entity.setByte((byte) 42);
         byte result = methodHandleInvoker.byteInvoke(getByteIndex, entity); // getByte()
@@ -191,7 +191,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testShortInvoke() {
-        int getShortIndex = methodInvokerHelper.getMethodIndex("getShort");
+        int getShortIndex = methodInvokerFactory.getMethodIndex("getShort");
 
         entity.setShort((short) 123);
         short result = methodHandleInvoker.shortInvoke(getShortIndex, entity); // getShort()
@@ -200,7 +200,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testCharInvoke() {
-        int getCharIndex = methodInvokerHelper.getMethodIndex("getChar");
+        int getCharIndex = methodInvokerFactory.getMethodIndex("getChar");
 
         entity.setChar('A');
         char result = methodHandleInvoker.charInvoke(getCharIndex, entity); // getChar()
@@ -211,8 +211,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeInt1() {
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int addIntIndex = methodInvokerHelper.getMethodIndex("addInt", int.class);
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int addIntIndex = methodInvokerFactory.getMethodIndex("addInt", int.class);
 
         Object result = methodHandleInvoker.invokeInt1(setIntIndex, entity, 100); // setInt(int)
         assertNull(result); // void 方法返回 null
@@ -224,8 +224,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeLong1() {
-        int setLongIndex = methodInvokerHelper.getMethodIndex("setLong", long.class);
-        int addLongIndex = methodInvokerHelper.getMethodIndex("addLong", long.class);
+        int setLongIndex = methodInvokerFactory.getMethodIndex("setLong", long.class);
+        int addLongIndex = methodInvokerFactory.getMethodIndex("addLong", long.class);
 
         Object result = methodHandleInvoker.invokeLong1(setLongIndex, entity, 1000L); // setLong(long)
         assertNull(result);
@@ -236,8 +236,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeFloat1() {
-        int setFloatIndex = methodInvokerHelper.getMethodIndex("setFloat", float.class);
-        int addFloatIndex = methodInvokerHelper.getMethodIndex("addFloat", float.class);
+        int setFloatIndex = methodInvokerFactory.getMethodIndex("setFloat", float.class);
+        int addFloatIndex = methodInvokerFactory.getMethodIndex("addFloat", float.class);
 
         Object result = methodHandleInvoker.invokeFloat1(setFloatIndex, entity, 3.14f); // setFloat(float)
         assertNull(result);
@@ -248,8 +248,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeDouble1() {
-        int setDoubleIndex = methodInvokerHelper.getMethodIndex("setDouble", double.class);
-        int addDoubleIndex = methodInvokerHelper.getMethodIndex("addDouble", double.class);
+        int setDoubleIndex = methodInvokerFactory.getMethodIndex("setDouble", double.class);
+        int addDoubleIndex = methodInvokerFactory.getMethodIndex("addDouble", double.class);
 
         Object result = methodHandleInvoker.invokeDouble1(setDoubleIndex, entity, 2.71828); // setDouble(double)
         assertNull(result);
@@ -260,8 +260,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeBoolean1() {
-        int setBooleanIndex = methodInvokerHelper.getMethodIndex("setBoolean", boolean.class);
-        int getBooleanIndex = methodInvokerHelper.getMethodIndex("getBoolean");
+        int setBooleanIndex = methodInvokerFactory.getMethodIndex("setBoolean", boolean.class);
+        int getBooleanIndex = methodInvokerFactory.getMethodIndex("getBoolean");
 
         Object result = methodHandleInvoker.invokeBoolean1(setBooleanIndex, entity, true); // setBoolean(boolean)
         assertNull(result);
@@ -274,8 +274,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeByte1() {
-        int setByteIndex = methodInvokerHelper.getMethodIndex("setByte", byte.class);
-        int incrementByteIndex = methodInvokerHelper.getMethodIndex("incrementByte", byte.class);
+        int setByteIndex = methodInvokerFactory.getMethodIndex("setByte", byte.class);
+        int incrementByteIndex = methodInvokerFactory.getMethodIndex("incrementByte", byte.class);
 
         Object result = methodHandleInvoker.invokeByte1(setByteIndex, entity, (byte) 42); // setByte(byte)
         assertNull(result);
@@ -286,8 +286,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeShort1() {
-        int setShortIndex = methodInvokerHelper.getMethodIndex("setShort", short.class);
-        int incrementShortIndex = methodInvokerHelper.getMethodIndex("incrementShort", short.class);
+        int setShortIndex = methodInvokerFactory.getMethodIndex("setShort", short.class);
+        int incrementShortIndex = methodInvokerFactory.getMethodIndex("incrementShort", short.class);
 
         Object result = methodHandleInvoker.invokeShort1(setShortIndex, entity, (short) 123); // setShort(short)
         assertNull(result);
@@ -298,8 +298,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testInvokeChar1() {
-        int setCharIndex = methodInvokerHelper.getMethodIndex("setChar", char.class);
-        int nextCharIndex = methodInvokerHelper.getMethodIndex("nextChar", char.class);
+        int setCharIndex = methodInvokerFactory.getMethodIndex("setChar", char.class);
+        int nextCharIndex = methodInvokerFactory.getMethodIndex("nextChar", char.class);
 
         Object result = methodHandleInvoker.invokeChar1(setCharIndex, entity, 'A'); // setChar(char)
         assertNull(result);
@@ -312,8 +312,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testIntBoundaryValues() {
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         methodHandleInvoker.invokeInt1(setIntIndex, entity, Integer.MIN_VALUE); // setInt
         assertEquals(Integer.MIN_VALUE, methodHandleInvoker.intInvoke(getIntIndex, entity));
@@ -330,8 +330,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testLongBoundaryValues() {
-        int setLongIndex = methodInvokerHelper.getMethodIndex("setLong", long.class);
-        int getLongIndex = methodInvokerHelper.getMethodIndex("getLong");
+        int setLongIndex = methodInvokerFactory.getMethodIndex("setLong", long.class);
+        int getLongIndex = methodInvokerFactory.getMethodIndex("getLong");
 
         methodHandleInvoker.invokeLong1(setLongIndex, entity, Long.MIN_VALUE); // setLong
         assertEquals(Long.MIN_VALUE, methodHandleInvoker.longInvoke(getLongIndex, entity));
@@ -348,8 +348,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testFloatBoundaryValues() {
-        int setFloatIndex = methodInvokerHelper.getMethodIndex("setFloat", float.class);
-        int getFloatIndex = methodInvokerHelper.getMethodIndex("getFloat");
+        int setFloatIndex = methodInvokerFactory.getMethodIndex("setFloat", float.class);
+        int getFloatIndex = methodInvokerFactory.getMethodIndex("getFloat");
 
         methodHandleInvoker.invokeFloat1(setFloatIndex, entity, Float.MIN_VALUE); // setFloat
         assertEquals(Float.MIN_VALUE, methodHandleInvoker.floatInvoke(getFloatIndex, entity));
@@ -377,8 +377,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testDoubleBoundaryValues() {
-        int setDoubleIndex = methodInvokerHelper.getMethodIndex("setDouble", double.class);
-        int getDoubleIndex = methodInvokerHelper.getMethodIndex("getDouble");
+        int setDoubleIndex = methodInvokerFactory.getMethodIndex("setDouble", double.class);
+        int getDoubleIndex = methodInvokerFactory.getMethodIndex("getDouble");
 
         methodHandleInvoker.invokeDouble1(setDoubleIndex, entity, Double.MIN_VALUE); // setDouble
         assertEquals(Double.MIN_VALUE, methodHandleInvoker.doubleInvoke(getDoubleIndex, entity), 0.0);
@@ -406,8 +406,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testByteBoundaryValues() {
-        int setByteIndex = methodInvokerHelper.getMethodIndex("setByte", byte.class);
-        int getByteIndex = methodInvokerHelper.getMethodIndex("getByte");
+        int setByteIndex = methodInvokerFactory.getMethodIndex("setByte", byte.class);
+        int getByteIndex = methodInvokerFactory.getMethodIndex("getByte");
 
         methodHandleInvoker.invokeByte1(setByteIndex, entity, Byte.MIN_VALUE); // setByte
         assertEquals(Byte.MIN_VALUE, methodHandleInvoker.byteInvoke(getByteIndex, entity));
@@ -424,8 +424,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testShortBoundaryValues() {
-        int setShortIndex = methodInvokerHelper.getMethodIndex("setShort", short.class);
-        int getShortIndex = methodInvokerHelper.getMethodIndex("getShort");
+        int setShortIndex = methodInvokerFactory.getMethodIndex("setShort", short.class);
+        int getShortIndex = methodInvokerFactory.getMethodIndex("getShort");
 
         methodHandleInvoker.invokeShort1(setShortIndex, entity, Short.MIN_VALUE); // setShort
         assertEquals(Short.MIN_VALUE, methodHandleInvoker.shortInvoke(getShortIndex, entity));
@@ -442,8 +442,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testCharBoundaryValues() {
-        int setCharIndex = methodInvokerHelper.getMethodIndex("setChar", char.class);
-        int getCharIndex = methodInvokerHelper.getMethodIndex("getChar");
+        int setCharIndex = methodInvokerFactory.getMethodIndex("setChar", char.class);
+        int getCharIndex = methodInvokerFactory.getMethodIndex("getChar");
 
         methodHandleInvoker.invokeChar1(setCharIndex, entity, Character.MIN_VALUE); // setChar
         assertEquals(Character.MIN_VALUE, methodHandleInvoker.charInvoke(getCharIndex, entity));
@@ -470,10 +470,10 @@ class MethodHandleInvokerTest {
     @Test
     void testNullArguments() {
         // 测试 null 参数（对于引用类型参数）
-        int setStringIndex = methodInvokerHelper.getMethodIndex("setString", String.class);
-        int getStringIndex = methodInvokerHelper.getMethodIndex("getString");
-        int setIntegerIndex = methodInvokerHelper.getMethodIndex("setInteger", Integer.class);
-        int getIntegerIndex = methodInvokerHelper.getMethodIndex("getInteger");
+        int setStringIndex = methodInvokerFactory.getMethodIndex("setString", String.class);
+        int getStringIndex = methodInvokerFactory.getMethodIndex("getString");
+        int setIntegerIndex = methodInvokerFactory.getMethodIndex("setInteger", Integer.class);
+        int getIntegerIndex = methodInvokerFactory.getMethodIndex("getInteger");
 
         methodHandleInvoker.invoke1(setStringIndex, entity, (String) null); // setString(null)
         assertNull(methodHandleInvoker.invoke(getStringIndex, entity)); // getString() 应该返回 null
@@ -485,8 +485,8 @@ class MethodHandleInvokerTest {
     @Test
     void testNullReturnValue() {
         // void 方法返回 null
-        int voidMethodIndex = methodInvokerHelper.getMethodIndex("voidMethod");
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
+        int voidMethodIndex = methodInvokerFactory.getMethodIndex("voidMethod");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
 
         Object result = methodHandleInvoker.invoke(voidMethodIndex, entity); // voidMethod()
         assertNull(result);
@@ -500,8 +500,8 @@ class MethodHandleInvokerTest {
     @Test
     void testMultipleOperations() {
         // 多次调用同一方法
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         for (int i = 0; i < 10; i++) {
             methodHandleInvoker.invoke1(setIntIndex, entity, i); // setInt
@@ -513,14 +513,14 @@ class MethodHandleInvokerTest {
     @Test
     void testMultipleMethods() {
         // 调用多个不同的方法
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
-        int setLongIndex = methodInvokerHelper.getMethodIndex("setLong", long.class);
-        int getLongIndex = methodInvokerHelper.getMethodIndex("getLong");
-        int setFloatIndex = methodInvokerHelper.getMethodIndex("setFloat", float.class);
-        int getFloatIndex = methodInvokerHelper.getMethodIndex("getFloat");
-        int setDoubleIndex = methodInvokerHelper.getMethodIndex("setDouble", double.class);
-        int getDoubleIndex = methodInvokerHelper.getMethodIndex("getDouble");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
+        int setLongIndex = methodInvokerFactory.getMethodIndex("setLong", long.class);
+        int getLongIndex = methodInvokerFactory.getMethodIndex("getLong");
+        int setFloatIndex = methodInvokerFactory.getMethodIndex("setFloat", float.class);
+        int getFloatIndex = methodInvokerFactory.getMethodIndex("getFloat");
+        int setDoubleIndex = methodInvokerFactory.getMethodIndex("setDouble", double.class);
+        int getDoubleIndex = methodInvokerFactory.getMethodIndex("getDouble");
 
         methodHandleInvoker.invoke1(setIntIndex, entity, 100); // setInt
         methodHandleInvoker.invoke1(setLongIndex, entity, 200L); // setLong
@@ -536,8 +536,8 @@ class MethodHandleInvokerTest {
     @Test
     void testMixedInvokeTypes() {
         // 混合使用不同的 invoke 方法
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         methodHandleInvoker.invokeInt1(setIntIndex, entity, 100); // setInt
         assertEquals(100, methodHandleInvoker.intInvoke(getIntIndex, entity)); // getInt
@@ -556,8 +556,8 @@ class MethodHandleInvokerTest {
     @Test
     void testRapidInvoke() {
         // 快速连续调用
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         for (int i = 0; i < 1000; i++) {
             methodHandleInvoker.invoke1(setIntIndex, entity, i); // setInt
@@ -569,12 +569,12 @@ class MethodHandleInvokerTest {
     @Test
     void testLargeArguments() {
         // 测试大参数
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
-        int setLongIndex = methodInvokerHelper.getMethodIndex("setLong", long.class);
-        int getLongIndex = methodInvokerHelper.getMethodIndex("getLong");
-        int setDoubleIndex = methodInvokerHelper.getMethodIndex("setDouble", double.class);
-        int getDoubleIndex = methodInvokerHelper.getMethodIndex("getDouble");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
+        int setLongIndex = methodInvokerFactory.getMethodIndex("setLong", long.class);
+        int getLongIndex = methodInvokerFactory.getMethodIndex("getLong");
+        int setDoubleIndex = methodInvokerFactory.getMethodIndex("setDouble", double.class);
+        int getDoubleIndex = methodInvokerFactory.getMethodIndex("getDouble");
 
         methodHandleInvoker.invokeInt1(setIntIndex, entity, Integer.MAX_VALUE); // setInt
         assertEquals(Integer.MAX_VALUE, methodHandleInvoker.intInvoke(getIntIndex, entity));
@@ -589,8 +589,8 @@ class MethodHandleInvokerTest {
     @Test
     void testManyArguments() {
         // 测试多参数方法
-        int addThreeDoublesIndex = methodInvokerHelper.getMethodIndex("addThreeDoubles", double.class, double.class, double.class);
-        int concatenateThreeIndex = methodInvokerHelper.getMethodIndex("concatenateThree", String.class, String.class, String.class);
+        int addThreeDoublesIndex = methodInvokerFactory.getMethodIndex("addThreeDoubles", double.class, double.class, double.class);
+        int concatenateThreeIndex = methodInvokerFactory.getMethodIndex("concatenateThree", String.class, String.class, String.class);
 
         Object result = methodHandleInvoker.invoke(addThreeDoublesIndex, entity, 1.0, 2.0, 3.0); // addThreeDoubles(double, double, double)
         assertEquals(6.0, ((Double) result).doubleValue(), 0.000001);
@@ -602,16 +602,16 @@ class MethodHandleInvokerTest {
     @Test
     void testAllPrimitiveTypesInOneMethod() {
         // 测试包含所有基本类型参数的方法
-        int setAllPrimitivesIndex = methodInvokerHelper.getMethodIndex("setAllPrimitives",
+        int setAllPrimitivesIndex = methodInvokerFactory.getMethodIndex("setAllPrimitives",
                 byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
-        int getLongIndex = methodInvokerHelper.getMethodIndex("getLong");
-        int getFloatIndex = methodInvokerHelper.getMethodIndex("getFloat");
-        int getDoubleIndex = methodInvokerHelper.getMethodIndex("getDouble");
-        int getBooleanIndex = methodInvokerHelper.getMethodIndex("getBoolean");
-        int getByteIndex = methodInvokerHelper.getMethodIndex("getByte");
-        int getShortIndex = methodInvokerHelper.getMethodIndex("getShort");
-        int getCharIndex = methodInvokerHelper.getMethodIndex("getChar");
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
+        int getLongIndex = methodInvokerFactory.getMethodIndex("getLong");
+        int getFloatIndex = methodInvokerFactory.getMethodIndex("getFloat");
+        int getDoubleIndex = methodInvokerFactory.getMethodIndex("getDouble");
+        int getBooleanIndex = methodInvokerFactory.getMethodIndex("getBoolean");
+        int getByteIndex = methodInvokerFactory.getMethodIndex("getByte");
+        int getShortIndex = methodInvokerFactory.getMethodIndex("getShort");
+        int getCharIndex = methodInvokerFactory.getMethodIndex("getChar");
 
         methodHandleInvoker.invoke(setAllPrimitivesIndex, entity,
                 (byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A'); // setAllPrimitives
@@ -628,8 +628,8 @@ class MethodHandleInvokerTest {
     @Test
     void testStringSpecialValues() {
         // 测试 String 特殊值
-        int setStringIndex = methodInvokerHelper.getMethodIndex("setString", String.class);
-        int getStringIndex = methodInvokerHelper.getMethodIndex("getString");
+        int setStringIndex = methodInvokerFactory.getMethodIndex("setString", String.class);
+        int getStringIndex = methodInvokerFactory.getMethodIndex("getString");
         String[] testStrings = {"", " ", "test", "中文", "null", "\n", "\t", "\\", "\""};
         for (String str : testStrings) {
             methodHandleInvoker.invoke1(setStringIndex, entity, str); // setString
@@ -640,8 +640,8 @@ class MethodHandleInvokerTest {
     @Test
     void testPrecisionFloat() {
         // 测试 float 精度
-        int setFloatIndex = methodInvokerHelper.getMethodIndex("setFloat", float.class);
-        int getFloatIndex = methodInvokerHelper.getMethodIndex("getFloat");
+        int setFloatIndex = methodInvokerFactory.getMethodIndex("setFloat", float.class);
+        int getFloatIndex = methodInvokerFactory.getMethodIndex("getFloat");
         float[] testValues = {0.0f, 0.1f, 0.01f, 0.001f, 0.0001f, 0.00001f, 1.0f, 10.0f, 100.0f, 1000.0f};
         for (float value : testValues) {
             methodHandleInvoker.invokeFloat1(setFloatIndex, entity, value); // setFloat
@@ -652,8 +652,8 @@ class MethodHandleInvokerTest {
     @Test
     void testPrecisionDouble() {
         // 测试 double 精度
-        int setDoubleIndex = methodInvokerHelper.getMethodIndex("setDouble", double.class);
-        int getDoubleIndex = methodInvokerHelper.getMethodIndex("getDouble");
+        int setDoubleIndex = methodInvokerFactory.getMethodIndex("setDouble", double.class);
+        int getDoubleIndex = methodInvokerFactory.getMethodIndex("getDouble");
         double[] testValues = {0.0, 0.1, 0.01, 0.001, 0.0001, 0.00001, 0.000001, 1.0, 10.0, 100.0, 1000.0};
         for (double value : testValues) {
             methodHandleInvoker.invokeDouble1(setDoubleIndex, entity, value); // setDouble
@@ -664,8 +664,8 @@ class MethodHandleInvokerTest {
     @Test
     void testCharUnicode() {
         // 测试 Unicode 字符
-        int setCharIndex = methodInvokerHelper.getMethodIndex("setChar", char.class);
-        int getCharIndex = methodInvokerHelper.getMethodIndex("getChar");
+        int setCharIndex = methodInvokerFactory.getMethodIndex("setChar", char.class);
+        int getCharIndex = methodInvokerFactory.getMethodIndex("getChar");
         char[] testChars = {'A', 'Z', '0', '9', '中', '文', '\u0000', '\uFFFF', '\u1234'};
         for (char c : testChars) {
             methodHandleInvoker.invokeChar1(setCharIndex, entity, c); // setChar
@@ -676,8 +676,8 @@ class MethodHandleInvokerTest {
     @Test
     void testSameValueMultipleTimes() {
         // 多次设置相同值
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         for (int i = 0; i < 100; i++) {
             methodHandleInvoker.invoke1(setIntIndex, entity, 42); // setInt
@@ -689,10 +689,10 @@ class MethodHandleInvokerTest {
     @Test
     void testMethodChaining() {
         // 测试方法链式调用
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int addIntIndex = methodInvokerHelper.getMethodIndex("addInt", int.class);
-        int setLongIndex = methodInvokerHelper.getMethodIndex("setLong", long.class);
-        int addLongIndex = methodInvokerHelper.getMethodIndex("addLong", long.class);
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int addIntIndex = methodInvokerFactory.getMethodIndex("addInt", int.class);
+        int setLongIndex = methodInvokerFactory.getMethodIndex("setLong", long.class);
+        int addLongIndex = methodInvokerFactory.getMethodIndex("addLong", long.class);
 
         methodHandleInvoker.invoke1(setIntIndex, entity, 10); // setInt(10)
         int result = (int) methodHandleInvoker.invoke(addIntIndex, entity, 20); // addInt(20) -> 返回 30
@@ -706,8 +706,8 @@ class MethodHandleInvokerTest {
     @Test
     void testValidIndexBoundaries() {
         // 测试有效索引边界
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
-        int voidMethodIndex = methodInvokerHelper.getMethodIndex("voidMethod");
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
+        int voidMethodIndex = methodInvokerFactory.getMethodIndex("voidMethod");
 
         // 第一个方法
         entity.setInt(1);
@@ -724,10 +724,10 @@ class MethodHandleInvokerTest {
     @Test
     void testNullArgumentsInVarargsInvoke() {
         // 测试可变参数invoke中的null参数
-        int setStringIndex = methodInvokerHelper.getMethodIndex("setString", String.class);
-        int getStringIndex = methodInvokerHelper.getMethodIndex("getString");
-        int setIntegerIndex = methodInvokerHelper.getMethodIndex("setInteger", Integer.class);
-        int getIntegerIndex = methodInvokerHelper.getMethodIndex("getInteger");
+        int setStringIndex = methodInvokerFactory.getMethodIndex("setString", String.class);
+        int getStringIndex = methodInvokerFactory.getMethodIndex("getString");
+        int setIntegerIndex = methodInvokerFactory.getMethodIndex("setInteger", Integer.class);
+        int getIntegerIndex = methodInvokerFactory.getMethodIndex("getInteger");
 
         // 使用varargs设置null
         methodHandleInvoker.invoke(setStringIndex, entity, new Object[]{null});
@@ -740,8 +740,8 @@ class MethodHandleInvokerTest {
     @Test
     void testNullArgumentInSingleArgInvoke() {
         // 测试单参数invoke中的null参数
-        int setStringIndex = methodInvokerHelper.getMethodIndex("setString", String.class);
-        int getStringIndex = methodInvokerHelper.getMethodIndex("getString");
+        int setStringIndex = methodInvokerFactory.getMethodIndex("setString", String.class);
+        int getStringIndex = methodInvokerFactory.getMethodIndex("getString");
 
         Object result = methodHandleInvoker.invoke1(setStringIndex, entity, null);
         assertNull(result);
@@ -750,17 +750,17 @@ class MethodHandleInvokerTest {
 
 
     // ==================== 参数数量不匹配的测试 ====================
-    // 注意：参数数量不匹配时，MethodInvokerHelper的getMethodIndex方法会抛出IllegalArgumentException
-    // 这些测试被移除，因为测试的是MethodInvokerHelper的行为而不是MethodInvoker本身
+    // 注意：参数数量不匹配时，MethodInvokerFactory的getMethodIndex方法会抛出IllegalArgumentException
+    // 这些测试被移除，因为测试的是MethodInvokerFactory的行为而不是MethodInvoker本身
 
     @Test
     void testCorrectArgumentCountEdgeCases() {
         // 测试正确参数数量的边界情况
-        int addTwoIntsIndex = methodInvokerHelper.getMethodIndex("addTwoInts", int.class, int.class);
-        int addThreeDoublesIndex = methodInvokerHelper.getMethodIndex("addThreeDoubles", double.class, double.class, double.class);
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
-        int voidMethodIndex = methodInvokerHelper.getMethodIndex("voidMethod");
+        int addTwoIntsIndex = methodInvokerFactory.getMethodIndex("addTwoInts", int.class, int.class);
+        int addThreeDoublesIndex = methodInvokerFactory.getMethodIndex("addThreeDoubles", double.class, double.class, double.class);
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
+        int voidMethodIndex = methodInvokerFactory.getMethodIndex("voidMethod");
 
         // 正确的参数数量应该正常工作
         Object result = methodHandleInvoker.invoke(addTwoIntsIndex, entity, new Object[]{10, 20});
@@ -782,7 +782,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testArrayParameter() {
-        int concatenateIndex = methodInvokerHelper.getMethodIndex("concatenate", String.class, String.class);
+        int concatenateIndex = methodInvokerFactory.getMethodIndex("concatenate", String.class, String.class);
         Object result = methodHandleInvoker.invoke(concatenateIndex, entity, new Object[]{"hello", "world"});
         assertEquals("helloworld", result);
     }
@@ -791,7 +791,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testIntOverflow() {
-        int addIndex = methodInvokerHelper.getMethodIndex("add", int.class, int.class);
+        int addIndex = methodInvokerFactory.getMethodIndex("add", int.class, int.class);
 
         // Integer.MAX_VALUE + 1 应该溢出变成负数
         int result = (int) methodHandleInvoker.invoke(addIndex, entity, Integer.MAX_VALUE, 1);
@@ -804,7 +804,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testIntMultiplyOverflow() {
-        int multiplyIndex = methodInvokerHelper.getMethodIndex("multiply", int.class, int.class);
+        int multiplyIndex = methodInvokerFactory.getMethodIndex("multiply", int.class, int.class);
 
         // 46341 * 46341 会溢出 (超过 Integer.MAX_VALUE)
         int result = (int) methodHandleInvoker.invoke(multiplyIndex, entity, 46341, 46341);
@@ -813,7 +813,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testLongOverflow() {
-        int addIndex = methodInvokerHelper.getMethodIndex("addTwoLongs", long.class, long.class);
+        int addIndex = methodInvokerFactory.getMethodIndex("addTwoLongs", long.class, long.class);
 
         // Long.MAX_VALUE + 1 应该溢出变成负数
         Object result = methodHandleInvoker.invoke(addIndex, entity, Long.MAX_VALUE, 1L);
@@ -826,7 +826,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testSubtractUnderflow() {
-        int subtractIndex = methodInvokerHelper.getMethodIndex("subtract", int.class, int.class);
+        int subtractIndex = methodInvokerFactory.getMethodIndex("subtract", int.class, int.class);
 
         // Integer.MIN_VALUE - 1 应该溢出变成 MAX_VALUE
         int result = (int) methodHandleInvoker.invoke(subtractIndex, entity, Integer.MIN_VALUE, 1);
@@ -837,7 +837,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testArrayReturnType() {
-        int getArrayIndex = methodInvokerHelper.getMethodIndex("getIntArray");
+        int getArrayIndex = methodInvokerFactory.getMethodIndex("getIntArray");
 
         entity.setInt(10);
         Object result = methodHandleInvoker.invoke(getArrayIndex, entity);
@@ -853,7 +853,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testArrayArgument() {
-        int sumArrayIndex = methodInvokerHelper.getMethodIndex("sumArray", int[].class);
+        int sumArrayIndex = methodInvokerFactory.getMethodIndex("sumArray", int[].class);
 
         int[] testArray = new int[]{1, 2, 3, 4, 5};
         Object result = methodHandleInvoker.invoke(sumArrayIndex, entity, new Object[]{testArray});
@@ -864,7 +864,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testNullArrayArgument() {
-        int sumArrayIndex = methodInvokerHelper.getMethodIndex("sumArray", int[].class);
+        int sumArrayIndex = methodInvokerFactory.getMethodIndex("sumArray", int[].class);
 
         Object result = methodHandleInvoker.invoke(sumArrayIndex, entity, new Object[]{null});
 
@@ -874,7 +874,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testEmptyArrayArgument() {
-        int sumArrayIndex = methodInvokerHelper.getMethodIndex("sumArray", int[].class);
+        int sumArrayIndex = methodInvokerFactory.getMethodIndex("sumArray", int[].class);
 
         int[] emptyArray = new int[0];
         Object result = methodHandleInvoker.invoke(sumArrayIndex, entity, new Object[]{emptyArray});
@@ -885,7 +885,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testObjectArgument() {
-        int processObjectIndex = methodInvokerHelper.getMethodIndex("processObject", Object.class);
+        int processObjectIndex = methodInvokerFactory.getMethodIndex("processObject", Object.class);
 
         Object result = methodHandleInvoker.invoke(processObjectIndex, entity, new Object[]{"test string"});
         assertEquals("test string", result);
@@ -899,7 +899,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testMixedArrayReturnType() {
-        int getMixedArrayIndex = methodInvokerHelper.getMethodIndex("getMixedArray");
+        int getMixedArrayIndex = methodInvokerFactory.getMethodIndex("getMixedArray");
 
         entity.setInt(42);
         entity.setString("hello");
@@ -918,7 +918,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testStringArrayReturnType() {
-        int getStringArrayIndex = methodInvokerHelper.getMethodIndex("getStringArray");
+        int getStringArrayIndex = methodInvokerFactory.getMethodIndex("getStringArray");
 
         entity.setString("test");
         Object result = methodHandleInvoker.invoke(getStringArrayIndex, entity);
@@ -936,7 +936,7 @@ class MethodHandleInvokerTest {
     @Test
     void testFirstValidIndex() {
         // 测试第一个有效索引 (获取实际的方法索引)
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
         entity.setInt(123);
 
         Object result = methodHandleInvoker.invoke(getIntIndex, entity);
@@ -947,7 +947,7 @@ class MethodHandleInvokerTest {
     void testLastValidIndex() {
         // 测试最后一个有效索引
         // 获取所有方法索引来找到最后一个
-        int voidMethodIndex = methodInvokerHelper.getMethodIndex("voidMethod");
+        int voidMethodIndex = methodInvokerFactory.getMethodIndex("voidMethod");
 
         Object result = methodHandleInvoker.invoke(voidMethodIndex, entity);
         assertNull(result);
@@ -957,7 +957,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testRecursiveMethod() {
-        int factorialIndex = methodInvokerHelper.getMethodIndex("factorial", int.class);
+        int factorialIndex = methodInvokerFactory.getMethodIndex("factorial", int.class);
 
         // factorial(5) = 120
         int result = (int) methodHandleInvoker.invoke(factorialIndex, entity, 5);
@@ -978,7 +978,7 @@ class MethodHandleInvokerTest {
 
     @Test
     void testRecursiveMethodEdgeCase() {
-        int factorialIndex = methodInvokerHelper.getMethodIndex("factorial", int.class);
+        int factorialIndex = methodInvokerFactory.getMethodIndex("factorial", int.class);
 
         // factorial(12) = 479001600
         int result = (int) methodHandleInvoker.invoke(factorialIndex, entity, 12);
@@ -989,8 +989,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testMultipleInstances() {
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         TestMethodEntity entity1 = new TestMethodEntity();
         TestMethodEntity entity2 = new TestMethodEntity();
@@ -1006,9 +1006,9 @@ class MethodHandleInvokerTest {
 
     @Test
     void testMixedInvokeWithArrayAndPrimitives() {
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getArrayIndex = methodInvokerHelper.getMethodIndex("getIntArray");
-        int sumArrayIndex = methodInvokerHelper.getMethodIndex("sumArray", int[].class);
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getArrayIndex = methodInvokerFactory.getMethodIndex("getIntArray");
+        int sumArrayIndex = methodInvokerFactory.getMethodIndex("sumArray", int[].class);
 
         // 设置值
         methodHandleInvoker.invoke1(setIntIndex, entity, 5);
@@ -1026,8 +1026,8 @@ class MethodHandleInvokerTest {
 
     @Test
     void testEmptyObjectArrayInInvoke1() {
-        int setIntIndex = methodInvokerHelper.getMethodIndex("setInt", int.class);
-        int getIntIndex = methodInvokerHelper.getMethodIndex("getInt");
+        int setIntIndex = methodInvokerFactory.getMethodIndex("setInt", int.class);
+        int getIntIndex = methodInvokerFactory.getMethodIndex("getInt");
 
         // 使用 invoke1 设置值
         methodHandleInvoker.invoke1(setIntIndex, entity, 42);
@@ -1039,8 +1039,8 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke2() {
         // 测试 invoke2 方法
-        int addTwoIntsIndex = methodInvokerHelper.getMethodIndex("addTwoInts", int.class, int.class);
-        int concatenateIndex = methodInvokerHelper.getMethodIndex("concatenate", String.class, String.class);
+        int addTwoIntsIndex = methodInvokerFactory.getMethodIndex("addTwoInts", int.class, int.class);
+        int concatenateIndex = methodInvokerFactory.getMethodIndex("concatenate", String.class, String.class);
 
         Object result = methodHandleInvoker.invoke2(addTwoIntsIndex, entity, 10, 20); // addTwoInts(int, int)
         assertNotNull(result);
@@ -1053,8 +1053,8 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke3() {
         // 测试 invoke3 方法
-        int addThreeIntsIndex = methodInvokerHelper.getMethodIndex("addThreeInts", int.class, int.class, int.class);
-        int concatenateThreeIndex = methodInvokerHelper.getMethodIndex("concatenateThree", String.class, String.class, String.class);
+        int addThreeIntsIndex = methodInvokerFactory.getMethodIndex("addThreeInts", int.class, int.class, int.class);
+        int concatenateThreeIndex = methodInvokerFactory.getMethodIndex("concatenateThree", String.class, String.class, String.class);
 
         Object result = methodHandleInvoker.invoke3(addThreeIntsIndex, entity, 1, 2, 3); // addThreeInts(int, int, int)
         assertNotNull(result);
@@ -1067,8 +1067,8 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke4() {
         // 测试 invoke4 方法
-        int addFourIntsIndex = methodInvokerHelper.getMethodIndex("addFourInts", int.class, int.class, int.class, int.class);
-        int concatenateFourIndex = methodInvokerHelper.getMethodIndex("concatenateFour", String.class, String.class, String.class, String.class);
+        int addFourIntsIndex = methodInvokerFactory.getMethodIndex("addFourInts", int.class, int.class, int.class, int.class);
+        int concatenateFourIndex = methodInvokerFactory.getMethodIndex("concatenateFour", String.class, String.class, String.class, String.class);
 
         Object result = methodHandleInvoker.invoke4(addFourIntsIndex, entity, 1, 2, 3, 4); // addFourInts(int, int, int, int)
         assertNotNull(result);
@@ -1081,8 +1081,8 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke5() {
         // 测试 invoke5 方法
-        int addFiveIntsIndex = methodInvokerHelper.getMethodIndex("addFiveInts", int.class, int.class, int.class, int.class, int.class);
-        int concatenateFiveIndex = methodInvokerHelper.getMethodIndex("concatenateFive", String.class, String.class, String.class, String.class, String.class);
+        int addFiveIntsIndex = methodInvokerFactory.getMethodIndex("addFiveInts", int.class, int.class, int.class, int.class, int.class);
+        int concatenateFiveIndex = methodInvokerFactory.getMethodIndex("concatenateFive", String.class, String.class, String.class, String.class, String.class);
 
         Object result = methodHandleInvoker.invoke5(addFiveIntsIndex, entity, 1, 2, 3, 4, 5); // addFiveInts(int, int, int, int, int)
         assertNotNull(result);
@@ -1095,7 +1095,7 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke2WithVoidReturn() {
         // 测试 invoke2 的 void 返回方法
-        int setTwoIntsIndex = methodInvokerHelper.getMethodIndex("setTwoInts", int.class, int.class);
+        int setTwoIntsIndex = methodInvokerFactory.getMethodIndex("setTwoInts", int.class, int.class);
 
         Object result = methodHandleInvoker.invoke2(setTwoIntsIndex, entity, 100, 200);
         assertNull(result);
@@ -1108,7 +1108,7 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke3WithVoidReturn() {
         // 测试 invoke3 的 void 返回方法
-        int setThreeIntsIndex = methodInvokerHelper.getMethodIndex("setThreeInts", int.class, int.class, int.class);
+        int setThreeIntsIndex = methodInvokerFactory.getMethodIndex("setThreeInts", int.class, int.class, int.class);
 
         Object result = methodHandleInvoker.invoke3(setThreeIntsIndex, entity, 1, 2, 3);
         assertNull(result);
@@ -1122,7 +1122,7 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke4WithVoidReturn() {
         // 测试 invoke4 的 void 返回方法
-        int setFourIntsIndex = methodInvokerHelper.getMethodIndex("setFourInts", int.class, int.class, int.class, int.class);
+        int setFourIntsIndex = methodInvokerFactory.getMethodIndex("setFourInts", int.class, int.class, int.class, int.class);
 
         Object result = methodHandleInvoker.invoke4(setFourIntsIndex, entity, 1, 2, 3, 4);
         assertNull(result);
@@ -1137,7 +1137,7 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke5WithVoidReturn() {
         // 测试 invoke5 的 void 返回方法
-        int setFiveIntsIndex = methodInvokerHelper.getMethodIndex("setFiveInts", int.class, int.class, int.class, int.class, int.class);
+        int setFiveIntsIndex = methodInvokerFactory.getMethodIndex("setFiveInts", int.class, int.class, int.class, int.class, int.class);
 
         Object result = methodHandleInvoker.invoke5(setFiveIntsIndex, entity, 1, 2, 3, 4, 5);
         assertNull(result);
@@ -1153,7 +1153,7 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke2MixedTypes() {
         // 测试 invoke2 的混合类型
-        int concatenateIndex = methodInvokerHelper.getMethodIndex("concatenate", String.class, String.class);
+        int concatenateIndex = methodInvokerFactory.getMethodIndex("concatenate", String.class, String.class);
 
         Object result = methodHandleInvoker.invoke2(concatenateIndex, entity, "test", "123");
         assertEquals("test123", result);
@@ -1162,7 +1162,7 @@ class MethodHandleInvokerTest {
     @Test
     void testInvoke3MixedTypes() {
         // 测试 invoke3 的混合类型
-        int addMixedIndex = methodInvokerHelper.getMethodIndex("addMixed", int.class, long.class, double.class);
+        int addMixedIndex = methodInvokerFactory.getMethodIndex("addMixed", int.class, long.class, double.class);
 
         Object result = methodHandleInvoker.invoke3(addMixedIndex, entity, 1, 2L, 3.0);
         assertEquals(6, ((Integer) result).intValue());
@@ -1173,7 +1173,7 @@ class MethodHandleInvokerTest {
     @Test
     void testEntityWithMoreThan100Methods() {
         // 测试拥有超过100个方法的实体类 (Field300Entity有600个方法：300个getter + 300个setter)
-        MethodInvokerHelper field300Helper = MethodInvokerHelper.of(Field300Entity.class);
+        MethodInvokerFactory field300Helper = MethodInvokerFactory.of(Field300Entity.class);
         Field300Entity entity300 = new Field300Entity();
 
         // 测试前10个字段的读写

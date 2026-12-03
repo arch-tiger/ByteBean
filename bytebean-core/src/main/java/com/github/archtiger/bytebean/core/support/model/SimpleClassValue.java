@@ -11,7 +11,7 @@ import java.util.function.Function;
  * <b>使用示例：</b>
  * <pre>{@code
  * SimpleClassValue<FieldInvoker> valueCache = new SimpleClassValue<>(cls ->
- *     FieldInvokerHelper.of(cls)
+ *     FieldInvokerFactory.of(cls)
  * );
  * }</pre>
  * <p>

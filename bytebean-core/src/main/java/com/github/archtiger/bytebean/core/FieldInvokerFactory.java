@@ -17,7 +17,7 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 
 /**
- * 字段访问器Helper，提供字段索引管理和缓存能力。
+ * 字段访问器Factory，提供字段索引管理和缓存能力。
  * <p>
  * 该类继承自{@link FieldInvoker}，在提供字段读写能力的同时，
  * 维护了字段名称到索引的映射，并支持按目标类进行缓存。
@@ -33,13 +33,13 @@ import java.util.List;
  * @author archtiger
  * @since 1.0.0
  */
-public class FieldInvokerHelper extends FieldInvoker {
+public class FieldInvokerFactory extends FieldInvoker {
 
     /**
-     * FieldInvokerHelper缓存，按目标Class索引。
+     * FieldInvokerFactory缓存，按目标Class索引。
      * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
      */
-    private static final Cache<Class<?>, FieldInvokerHelper> FIELD_INVOKER_HELPER_CACHE =
+    private static final Cache<Class<?>, FieldInvokerFactory> FIELD_INVOKER_FACTORY_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -61,20 +61,20 @@ public class FieldInvokerHelper extends FieldInvoker {
      */
     private final int[] modifiers;
 
-    private FieldInvokerHelper(FieldInvoker fieldInvoker, String[] fieldNames, int[] modifiers) {
+    private FieldInvokerFactory(FieldInvoker fieldInvoker, String[] fieldNames, int[] modifiers) {
         this.fieldInvoker = fieldInvoker;
         this.fieldNames = fieldNames;
         this.modifiers = modifiers;
     }
 
     /**
-     * 创建 FieldInvokerHelper 实例
+     * 创建 FieldInvokerFactory 实例
      *
      * @param targetClass 目标类
-     * @return FieldInvokerHelper 实例，若生成失败则返回 null
+     * @return FieldInvokerFactory 实例，若生成失败则返回 null
      */
-    public static FieldInvokerHelper of(Class<?> targetClass) {
-        return FIELD_INVOKER_HELPER_CACHE.get(targetClass, k -> {
+    public static FieldInvokerFactory of(Class<?> targetClass) {
+        return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
             if (fields.isEmpty()) {
                 return null;
@@ -89,7 +89,7 @@ public class FieldInvokerHelper extends FieldInvoker {
                 if (fieldInvokerResult.ok()) {
                     try {
                         final FieldInvoker fieldInvoker = fieldInvokerResult.fieldInvokerClass().getDeclaredConstructor().newInstance();
-                        return new FieldInvokerHelper(fieldInvoker, fieldNames, modifiers);
+                        return new FieldInvokerFactory(fieldInvoker, fieldNames, modifiers);
                     } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                              NoSuchMethodException e) {
                         throw new RuntimeException(e);
@@ -98,7 +98,7 @@ public class FieldInvokerHelper extends FieldInvoker {
             }
 
             final FieldVarHandleInvoker fieldVarHandleInvoker = FieldVarHandleInvoker.of(targetClass);
-            return new FieldInvokerHelper(fieldVarHandleInvoker, fieldNames, modifiers);
+            return new FieldInvokerFactory(fieldVarHandleInvoker, fieldNames, modifiers);
         });
 
     }

@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.invoker.field.jmh;
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.FieldAccess;
 import com.github.archtiger.bytebean.core.invoker.entity.Field200Entity;
-import com.github.archtiger.bytebean.core.FieldInvokerHelper;
+import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.openjdk.jmh.annotations.*;
 
@@ -38,7 +38,7 @@ public class FieldInvokerHelper200Benchmark {
     private int varHandleMiddleFieldIndex;
     private int varHandleLastFieldIndex;
 
-    private FieldInvokerHelper fieldInvokerHelper;
+    private FieldInvokerFactory fieldInvokerFactory;
     private int fieldInvokerFieldIndex;
     private int fieldInvokerFirstFieldIndex;
     private int fieldInvokerMiddleFieldIndex;
@@ -58,11 +58,11 @@ public class FieldInvokerHelper200Benchmark {
         reflectasmLastFieldIndex = reflectasmAccess.getIndex("field200");
 
         varHandleInvoker = FieldVarHandleInvoker.of(Field200Entity.class);
-        fieldInvokerHelper = FieldInvokerHelper.of(Field200Entity.class);
-        fieldInvokerFieldIndex = fieldInvokerHelper.getFieldGetterIndex("field100");
-        fieldInvokerFirstFieldIndex = fieldInvokerHelper.getFieldGetterIndex("field1");
-        fieldInvokerMiddleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("field100");
-        fieldInvokerLastFieldIndex = fieldInvokerHelper.getFieldGetterIndex("field200");
+        fieldInvokerFactory = FieldInvokerFactory.of(Field200Entity.class);
+        fieldInvokerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field100");
+        fieldInvokerFirstFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field1");
+        fieldInvokerMiddleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field100");
+        fieldInvokerLastFieldIndex = fieldInvokerFactory.getFieldGetterIndex("field200");
         varHandleFieldIndex = fieldInvokerFieldIndex;
         varHandleFirstFieldIndex = fieldInvokerFirstFieldIndex;
         varHandleMiddleFieldIndex = fieldInvokerMiddleFieldIndex;
@@ -101,12 +101,12 @@ public class FieldInvokerHelper200Benchmark {
 
     @Benchmark
     public Object fieldInvokerHelperGet() {
-        return fieldInvokerHelper.get(fieldInvokerFieldIndex, entity);
+        return fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
     }
 
     @Benchmark
     public void fieldInvokerHelperSet() {
-        fieldInvokerHelper.set(fieldInvokerFieldIndex, entity, 999);
+        fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 999);
     }
 
     @Benchmark
@@ -139,16 +139,16 @@ public class FieldInvokerHelper200Benchmark {
 
     @Benchmark
     public void fieldInvokerHelperGetMultipleFields() {
-        fieldInvokerHelper.get(fieldInvokerFieldIndex, entity);
-        fieldInvokerHelper.set(fieldInvokerFieldIndex, entity, 1);
-        fieldInvokerHelper.get(fieldInvokerFieldIndex, entity);
-        fieldInvokerHelper.set(fieldInvokerFieldIndex, entity, 2);
-        fieldInvokerHelper.get(fieldInvokerFieldIndex, entity);
-        fieldInvokerHelper.set(fieldInvokerFieldIndex, entity, 3);
-        fieldInvokerHelper.get(fieldInvokerFieldIndex, entity);
-        fieldInvokerHelper.set(fieldInvokerFieldIndex, entity, 4);
-        fieldInvokerHelper.get(fieldInvokerFieldIndex, entity);
-        fieldInvokerHelper.set(fieldInvokerFieldIndex, entity, 5);
+        fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
+        fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 1);
+        fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
+        fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 2);
+        fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
+        fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 3);
+        fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
+        fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 4);
+        fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
+        fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 5);
     }
 
     @Benchmark
@@ -196,17 +196,17 @@ public class FieldInvokerHelper200Benchmark {
 
     @Benchmark
     public Object fieldInvokerHelperGetFirstField() {
-        return fieldInvokerHelper.get(fieldInvokerFirstFieldIndex, entity);
+        return fieldInvokerFactory.get(fieldInvokerFirstFieldIndex, entity);
     }
 
     @Benchmark
     public Object fieldInvokerHelperGetMiddleField() {
-        return fieldInvokerHelper.get(fieldInvokerMiddleFieldIndex, entity);
+        return fieldInvokerFactory.get(fieldInvokerMiddleFieldIndex, entity);
     }
 
     @Benchmark
     public Object fieldInvokerHelperGetLastField() {
-        return fieldInvokerHelper.get(fieldInvokerLastFieldIndex, entity);
+        return fieldInvokerFactory.get(fieldInvokerLastFieldIndex, entity);
     }
 
     @Benchmark
@@ -244,10 +244,10 @@ public class FieldInvokerHelper200Benchmark {
 
     @Benchmark
     public Object fieldInvokerHelperMixedOperations() {
-        fieldInvokerHelper.set(fieldInvokerFieldIndex, entity, 100);
-        Object result = fieldInvokerHelper.get(fieldInvokerFieldIndex, entity);
-        fieldInvokerHelper.set(fieldInvokerFieldIndex, entity, 200);
-        return fieldInvokerHelper.get(fieldInvokerFieldIndex, entity);
+        fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 100);
+        Object result = fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
+        fieldInvokerFactory.set(fieldInvokerFieldIndex, entity, 200);
+        return fieldInvokerFactory.get(fieldInvokerFieldIndex, entity);
     }
 
     @Benchmark

@@ -69,7 +69,33 @@ public final class FieldInvokerGenerator {
             // Class not generated yet, continue with ByteBuddy generation.
         }
         // 步骤3: 使用 ByteBuddy 动态生成类
-        final Class<? extends FieldInvoker> invokerClass = new ByteBuddy()
+        final Class<? extends FieldInvoker> invokerClass = generateClass(targetClass, invokerName, fields);
+
+        return FieldInvokerResult.success(invokerClass, Collections.unmodifiableList(fields));
+    }
+
+    /**
+     * 为目标类生成 FieldAccess 接口的实现类
+     *
+     * @param targetClass 目标类
+     * @return 生成的 FieldAccess 实现类
+     */
+    public static FieldInvokerResult generate(Class<?> targetClass) {
+        return CACHE.get(targetClass);
+    }
+
+    /**
+     * 使用 ByteBuddy 生成 FieldAccess 接口的实现类
+     *
+     * @param targetClass 目标类
+     * @param invokerName 生成类的全限定名
+     * @param fields      目标类的字段列表
+     * @return 生成的 FieldAccess 实现类
+     */
+    private static Class<? extends FieldInvoker> generateClass(Class<?> targetClass,
+                                                               String invokerName,
+                                                               List<Field> fields) {
+        return new ByteBuddy()
                 .subclass(FieldInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
                 // 设置生成类的名称
@@ -145,18 +171,5 @@ public final class FieldInvokerGenerator {
                 .make()
                 .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
                 .getLoaded();
-
-        return FieldInvokerResult.success(invokerClass, Collections.unmodifiableList(fields));
     }
-
-    /**
-     * 为目标类生成 FieldAccess 接口的实现类
-     *
-     * @param targetClass 目标类
-     * @return 生成的 FieldAccess 实现类
-     */
-    public static FieldInvokerResult generate(Class<?> targetClass) {
-        return CACHE.get(targetClass);
-    }
-
 }

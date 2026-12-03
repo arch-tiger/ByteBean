@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
-import com.github.archtiger.bytebean.core.FieldInvokerHelper;
+import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,14 +21,14 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class FieldInvokerTest {
 
-    private FieldInvokerHelper fieldInvokerHelper;
+    private FieldInvokerFactory fieldInvokerFactory;
     private FieldInvoker fieldInvoker;
     private TestEntity entity;
 
     @BeforeEach
     void setUp() throws Exception {
-        fieldInvokerHelper = FieldInvokerHelper.of(TestEntity.class);
-        fieldInvoker = fieldInvokerHelper;
+        fieldInvokerFactory = FieldInvokerFactory.of(TestEntity.class);
+        fieldInvoker = fieldInvokerFactory;
         entity = new TestEntity();
     }
 
@@ -37,13 +37,13 @@ class FieldInvokerTest {
     @Test
     void testGetSetObject() {
         // 测试 String 字段
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         fieldInvoker.set(stringFieldIndex, entity, "testString");
         assertEquals("testString", fieldInvoker.get(stringFieldIndex, entity));
 
         // 测试 Integer 字段
-        int integerFieldIndex = fieldInvokerHelper.getFieldGetterIndex("integerField");
+        int integerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("integerField");
         fieldInvoker.set(integerFieldIndex, entity, 42);
         assertEquals(42, fieldInvoker.get(integerFieldIndex, entity));
     }
@@ -51,7 +51,7 @@ class FieldInvokerTest {
     @Test
     void testGetSetPrimitiveAsObject() {
         // 测试基本类型字段通过 Object 方法访问（会装箱）
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
         fieldInvoker.set(intFieldIndex, entity, 123);
         Object value = fieldInvoker.get(intFieldIndex, entity);
         assertNotNull(value);
@@ -61,16 +61,16 @@ class FieldInvokerTest {
     @Test
     void testGetSetAllFields() {
         // 测试所有字段的 get/set
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
-        int integerFieldIndex = fieldInvokerHelper.getFieldGetterIndex("integerField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
+        int integerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("integerField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         fieldInvoker.set(booleanFieldIndex, entity, true);
         fieldInvoker.set(byteFieldIndex, entity, (byte) 10);
@@ -100,7 +100,7 @@ class FieldInvokerTest {
     @Test
     void testGetByte() {
         entity.byteField = (byte) 42;
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
         byte value = fieldInvoker.getByte(byteFieldIndex, entity);
         assertEquals((byte) 42, value);
     }
@@ -108,7 +108,7 @@ class FieldInvokerTest {
     @Test
     void testGetShort() {
         entity.shortField = (short) 12345;
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
         short value = fieldInvoker.getShort(shortFieldIndex, entity);
         assertEquals((short) 12345, value);
     }
@@ -116,7 +116,7 @@ class FieldInvokerTest {
     @Test
     void testGetInt() {
         entity.intField = 123456;
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
         int value = fieldInvoker.getInt(intFieldIndex, entity);
         assertEquals(123456, value);
     }
@@ -124,7 +124,7 @@ class FieldInvokerTest {
     @Test
     void testGetLong() {
         entity.longField = 123456789L;
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
         long value = fieldInvoker.getLong(longFieldIndex, entity);
         assertEquals(123456789L, value);
     }
@@ -132,7 +132,7 @@ class FieldInvokerTest {
     @Test
     void testGetFloat() {
         entity.floatField = 3.14f;
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
         float value = fieldInvoker.getFloat(floatFieldIndex, entity);
         assertEquals(3.14f, value, 0.0001f);
     }
@@ -140,7 +140,7 @@ class FieldInvokerTest {
     @Test
     void testGetDouble() {
         entity.doubleField = 2.71828;
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
         double value = fieldInvoker.getDouble(doubleFieldIndex, entity);
         assertEquals(2.71828, value, 0.000001);
     }
@@ -148,7 +148,7 @@ class FieldInvokerTest {
     @Test
     void testGetBoolean() {
         entity.booleanField = true;
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
         boolean value = fieldInvoker.getBoolean(booleanFieldIndex, entity);
         assertTrue(value);
 
@@ -160,7 +160,7 @@ class FieldInvokerTest {
     @Test
     void testGetChar() {
         entity.charField = 'A';
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
         char value = fieldInvoker.getChar(charFieldIndex, entity);
         assertEquals('A', value);
     }
@@ -169,49 +169,49 @@ class FieldInvokerTest {
 
     @Test
     void testSetByte() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
         fieldInvoker.setByte(byteFieldIndex, entity, (byte) 42);
         assertEquals((byte) 42, entity.byteField);
     }
 
     @Test
     void testSetShort() {
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
         fieldInvoker.setShort(shortFieldIndex, entity, (short) 12345);
         assertEquals((short) 12345, entity.shortField);
     }
 
     @Test
     void testSetInt() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
         fieldInvoker.setInt(intFieldIndex, entity, 123456);
         assertEquals(123456, entity.intField);
     }
 
     @Test
     void testSetLong() {
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
         fieldInvoker.setLong(longFieldIndex, entity, 123456789L);
         assertEquals(123456789L, entity.longField);
     }
 
     @Test
     void testSetFloat() {
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
         fieldInvoker.setFloat(floatFieldIndex, entity, 3.14f);
         assertEquals(3.14f, entity.floatField, 0.0001f);
     }
 
     @Test
     void testSetDouble() {
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
         fieldInvoker.setDouble(doubleFieldIndex, entity, 2.71828);
         assertEquals(2.71828, entity.doubleField, 0.000001);
     }
 
     @Test
     void testSetBoolean() {
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
         fieldInvoker.setBoolean(booleanFieldIndex, entity, true);
         assertTrue(entity.booleanField);
 
@@ -221,7 +221,7 @@ class FieldInvokerTest {
 
     @Test
     void testSetChar() {
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
         fieldInvoker.setChar(charFieldIndex, entity, 'Z');
         assertEquals('Z', entity.charField);
     }
@@ -230,7 +230,7 @@ class FieldInvokerTest {
 
     @Test
     void testByteBoundaryValues() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
         // byte 最小值
         fieldInvoker.setByte(byteFieldIndex, entity, Byte.MIN_VALUE);
         assertEquals(Byte.MIN_VALUE, fieldInvoker.getByte(byteFieldIndex, entity));
@@ -250,7 +250,7 @@ class FieldInvokerTest {
 
     @Test
     void testShortBoundaryValues() {
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
         // short 最小值
         fieldInvoker.setShort(shortFieldIndex, entity, Short.MIN_VALUE);
         assertEquals(Short.MIN_VALUE, fieldInvoker.getShort(shortFieldIndex, entity));
@@ -270,7 +270,7 @@ class FieldInvokerTest {
 
     @Test
     void testIntBoundaryValues() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
         // int 最小值
         fieldInvoker.setInt(intFieldIndex, entity, Integer.MIN_VALUE);
         assertEquals(Integer.MIN_VALUE, fieldInvoker.getInt(intFieldIndex, entity));
@@ -290,7 +290,7 @@ class FieldInvokerTest {
 
     @Test
     void testLongBoundaryValues() {
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
         // long 最小值
         fieldInvoker.setLong(longFieldIndex, entity, Long.MIN_VALUE);
         assertEquals(Long.MIN_VALUE, fieldInvoker.getLong(longFieldIndex, entity));
@@ -310,7 +310,7 @@ class FieldInvokerTest {
 
     @Test
     void testFloatBoundaryValues() {
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
         // float 最小值
         fieldInvoker.setFloat(floatFieldIndex, entity, Float.MIN_VALUE);
         assertEquals(Float.MIN_VALUE, fieldInvoker.getFloat(floatFieldIndex, entity));
@@ -348,7 +348,7 @@ class FieldInvokerTest {
 
     @Test
     void testDoubleBoundaryValues() {
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
         // double 最小值
         fieldInvoker.setDouble(doubleFieldIndex, entity, Double.MIN_VALUE);
         assertEquals(Double.MIN_VALUE, fieldInvoker.getDouble(doubleFieldIndex, entity));
@@ -386,7 +386,7 @@ class FieldInvokerTest {
 
     @Test
     void testCharBoundaryValues() {
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
         // char 最小值
         fieldInvoker.setChar(charFieldIndex, entity, Character.MIN_VALUE);
         assertEquals(Character.MIN_VALUE, fieldInvoker.getChar(charFieldIndex, entity));
@@ -409,7 +409,7 @@ class FieldInvokerTest {
 
     @Test
     void testBooleanBoundaryValues() {
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
         // boolean true
         fieldInvoker.setBoolean(booleanFieldIndex, entity, true);
         assertTrue(fieldInvoker.getBoolean(booleanFieldIndex, entity));
@@ -523,8 +523,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchGetByte() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
         // 尝试使用 getByte 访问非 byte 类型的字段（应该抛异常）
         assertThrows(IllegalArgumentException.class, () -> {
             fieldInvoker.getByte(intFieldIndex, entity);
@@ -537,9 +537,9 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchGetShort() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getShort(byteFieldIndex, entity));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getShort(intFieldIndex, entity));
@@ -548,8 +548,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchGetInt() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         // 尝试使用 getInt 访问非 int 类型的字段（应该抛异常）
         assertThrows(IllegalArgumentException.class, () -> {
@@ -563,8 +563,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchGetLong() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         // 尝试使用 getLong 访问非 long 类型的字段（应该抛异常）
         assertThrows(IllegalArgumentException.class, () -> {
@@ -578,8 +578,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchGetFloat() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getFloat(intFieldIndex, entity));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getFloat(stringFieldIndex, entity));
@@ -587,8 +587,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchGetDouble() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getDouble(intFieldIndex, entity));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getDouble(stringFieldIndex, entity));
@@ -596,8 +596,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchGetBoolean() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getBoolean(intFieldIndex, entity));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getBoolean(stringFieldIndex, entity));
@@ -605,8 +605,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchGetChar() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getChar(intFieldIndex, entity));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.getChar(stringFieldIndex, entity));
@@ -614,8 +614,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchSetByte() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         // 尝试使用 setByte 设置非 byte 类型的字段（应该抛异常）
         assertThrows(IllegalArgumentException.class, () -> {
@@ -629,9 +629,9 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchSetShort() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setShort(byteFieldIndex, entity, (short) 1));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setShort(intFieldIndex, entity, (short) 1));
@@ -640,8 +640,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchSetInt() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         // 尝试使用 setInt 设置非 int 类型的字段（应该抛异常）
         assertThrows(IllegalArgumentException.class, () -> {
@@ -655,8 +655,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchSetLong() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setLong(intFieldIndex, entity, 1L));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setLong(stringFieldIndex, entity, 1L));
@@ -664,8 +664,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchSetFloat() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setFloat(intFieldIndex, entity, 1.0f));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setFloat(stringFieldIndex, entity, 1.0f));
@@ -673,8 +673,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchSetDouble() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setDouble(intFieldIndex, entity, 1.0));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setDouble(stringFieldIndex, entity, 1.0));
@@ -682,8 +682,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchSetBoolean() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setBoolean(intFieldIndex, entity, true));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setBoolean(stringFieldIndex, entity, true));
@@ -691,8 +691,8 @@ class FieldInvokerTest {
 
     @Test
     void testTypeMismatchSetChar() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setChar(intFieldIndex, entity, 'A'));
         assertThrows(IllegalArgumentException.class, () -> fieldInvoker.setChar(stringFieldIndex, entity, 'A'));
@@ -702,8 +702,8 @@ class FieldInvokerTest {
 
     @Test
     void testNullInstance() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
         // 对于基本类型字段，GETFIELD 会在 null 实例上抛出 NullPointerException
         assertThrows(NullPointerException.class, () -> {
             fieldInvoker.get(byteFieldIndex, null);
@@ -728,14 +728,14 @@ class FieldInvokerTest {
 
     @Test
     void testNullInstanceAllPrimitiveGetters() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
 
         assertThrows(NullPointerException.class, () -> fieldInvoker.getByte(byteFieldIndex, null));
         assertThrows(NullPointerException.class, () -> fieldInvoker.getShort(shortFieldIndex, null));
@@ -749,14 +749,14 @@ class FieldInvokerTest {
 
     @Test
     void testNullInstanceAllPrimitiveSetters() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
 
         assertThrows(NullPointerException.class, () -> fieldInvoker.setByte(byteFieldIndex, null, (byte) 1));
         assertThrows(NullPointerException.class, () -> fieldInvoker.setShort(shortFieldIndex, null, (short) 1));
@@ -770,8 +770,8 @@ class FieldInvokerTest {
 
     @Test
     void testNullValueSet() {
-        int integerFieldIndex = fieldInvokerHelper.getFieldGetterIndex("integerField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int integerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("integerField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
         // 对于引用类型字段，可以设置为 null
         fieldInvoker.set(integerFieldIndex, entity, null);
         assertNull(fieldInvoker.get(integerFieldIndex, entity));
@@ -782,7 +782,7 @@ class FieldInvokerTest {
 
     @Test
     void testNullValueThenSet() {
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
         // 设置为 null 后可以重新设置
         fieldInvoker.set(stringFieldIndex, entity, null);
         assertNull(fieldInvoker.get(stringFieldIndex, entity));
@@ -795,14 +795,14 @@ class FieldInvokerTest {
 
     @Test
     void testAllPrimitiveTypes() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
 
         // 测试所有基本类型的 set 和 get
         fieldInvoker.setByte(byteFieldIndex, entity, (byte) 1);
@@ -826,7 +826,7 @@ class FieldInvokerTest {
 
     @Test
     void testMultipleOperations() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
         // 多次设置和获取
         for (int i = 0; i < 10; i++) {
             fieldInvoker.setInt(intFieldIndex, entity, i);
@@ -836,14 +836,14 @@ class FieldInvokerTest {
 
     @Test
     void testMultipleOperationsAllTypes() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
 
         // 对所有基本类型进行多次操作
         for (int i = 0; i < 5; i++) {
@@ -875,7 +875,7 @@ class FieldInvokerTest {
 
     @Test
     void testMixedAccess() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
         // 混合使用 Object 方法和基本类型方法
         fieldInvoker.set(intFieldIndex, entity, 100);
         assertEquals(100, ((Integer) fieldInvoker.get(intFieldIndex, entity)).intValue());
@@ -889,10 +889,10 @@ class FieldInvokerTest {
 
     @Test
     void testMixedAccessAllFields() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         // 混合使用 Object 方法和基本类型方法访问所有字段
         // byte
@@ -923,7 +923,7 @@ class FieldInvokerTest {
 
     @Test
     void testRapidSetGet() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
         // 快速连续设置和获取
         for (int i = 0; i < 1000; i++) {
             fieldInvoker.setInt(intFieldIndex, entity, i);
@@ -934,16 +934,16 @@ class FieldInvokerTest {
 
     @Test
     void testAllFieldsSequential() {
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
-        int integerFieldIndex = fieldInvokerHelper.getFieldGetterIndex("integerField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
+        int integerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("integerField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         // 顺序访问所有字段
         fieldInvoker.setBoolean(booleanFieldIndex, entity, true);
@@ -971,16 +971,16 @@ class FieldInvokerTest {
 
     @Test
     void testAllFieldsReverse() {
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int shortFieldIndex = fieldInvokerHelper.getFieldGetterIndex("shortField");
-        int integerFieldIndex = fieldInvokerHelper.getFieldGetterIndex("integerField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int shortFieldIndex = fieldInvokerFactory.getFieldGetterIndex("shortField");
+        int integerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("integerField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         // 反向访问所有字段
         fieldInvoker.set(stringFieldIndex, entity, "String");
@@ -1008,8 +1008,8 @@ class FieldInvokerTest {
 
     @Test
     void testAlternatingAccess() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
 
         // 交替访问不同字段
         fieldInvoker.setInt(intFieldIndex, entity, 1);
@@ -1030,7 +1030,7 @@ class FieldInvokerTest {
 
     @Test
     void testFloatPrecision() {
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
         // 测试 float 精度
         float[] testValues = {0.0f, 0.1f, 0.01f, 0.001f, 0.0001f, 0.00001f, 1.0f, 10.0f, 100.0f, 1000.0f};
         for (float value : testValues) {
@@ -1041,7 +1041,7 @@ class FieldInvokerTest {
 
     @Test
     void testDoublePrecision() {
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
         // 测试 double 精度
         double[] testValues = {0.0, 0.1, 0.01, 0.001, 0.0001, 0.00001, 0.000001, 1.0, 10.0, 100.0, 1000.0};
         for (double value : testValues) {
@@ -1052,7 +1052,7 @@ class FieldInvokerTest {
 
     @Test
     void testCharUnicode() {
-        int charFieldIndex = fieldInvokerHelper.getFieldGetterIndex("charField");
+        int charFieldIndex = fieldInvokerFactory.getFieldGetterIndex("charField");
         // 测试 Unicode 字符
         char[] testChars = {'A', 'Z', '0', '9', '中', '文', '\u0000', '\uFFFF', '\u1234'};
         for (char c : testChars) {
@@ -1063,7 +1063,7 @@ class FieldInvokerTest {
 
     @Test
     void testStringSpecialValues() {
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
         // 测试 String 特殊值
         String[] testStrings = {"", " ", "test", "中文", "null", "\n", "\t", "\\", "\""};
         for (String str : testStrings) {
@@ -1074,7 +1074,7 @@ class FieldInvokerTest {
 
     @Test
     void testIntegerBoxingUnboxing() {
-        int integerFieldIndex = fieldInvokerHelper.getFieldGetterIndex("integerField");
+        int integerFieldIndex = fieldInvokerFactory.getFieldGetterIndex("integerField");
         // 测试 Integer 装箱拆箱
         Integer[] testValues = {0, 1, -1, Integer.MIN_VALUE, Integer.MAX_VALUE, 100, -100};
         for (Integer value : testValues) {
@@ -1088,7 +1088,7 @@ class FieldInvokerTest {
 
     @Test
     void testSameValueMultipleTimes() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
         // 多次设置相同值
         for (int i = 0; i < 100; i++) {
             fieldInvoker.setInt(intFieldIndex, entity, 42);
@@ -1098,10 +1098,10 @@ class FieldInvokerTest {
 
     @Test
     void testCrossFieldInteraction() {
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
-        int longFieldIndex = fieldInvokerHelper.getFieldGetterIndex("longField");
-        int floatFieldIndex = fieldInvokerHelper.getFieldGetterIndex("floatField");
-        int doubleFieldIndex = fieldInvokerHelper.getFieldGetterIndex("doubleField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
+        int longFieldIndex = fieldInvokerFactory.getFieldGetterIndex("longField");
+        int floatFieldIndex = fieldInvokerFactory.getFieldGetterIndex("floatField");
+        int doubleFieldIndex = fieldInvokerFactory.getFieldGetterIndex("doubleField");
 
         // 测试字段之间的交互
         fieldInvoker.setInt(intFieldIndex, entity, 100);
@@ -1128,9 +1128,9 @@ class FieldInvokerTest {
 
     @Test
     void testValidIndexBoundaries() {
-        int booleanFieldIndex = fieldInvokerHelper.getFieldGetterIndex("booleanField");
-        int stringFieldIndex = fieldInvokerHelper.getFieldGetterIndex("stringField");
-        int intFieldIndex = fieldInvokerHelper.getFieldGetterIndex("intField");
+        int booleanFieldIndex = fieldInvokerFactory.getFieldGetterIndex("booleanField");
+        int stringFieldIndex = fieldInvokerFactory.getFieldGetterIndex("stringField");
+        int intFieldIndex = fieldInvokerFactory.getFieldGetterIndex("intField");
 
         // 测试有效索引边界
         // 第一个字段 (index 0)
@@ -1148,7 +1148,7 @@ class FieldInvokerTest {
 
     @Test
     void testExceptionMessages() {
-        int byteFieldIndex = fieldInvokerHelper.getFieldGetterIndex("byteField");
+        int byteFieldIndex = fieldInvokerFactory.getFieldGetterIndex("byteField");
         // 测试异常消息
         try {
             fieldInvoker.get(-1, entity);

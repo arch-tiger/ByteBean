@@ -2,8 +2,8 @@ package com.github.archtiger.bytebean.extensions;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.archtiger.bytebean.core.ConstructorInvokerHelper;
-import com.github.archtiger.bytebean.core.MethodInvokerHelper;
+import com.github.archtiger.bytebean.core.ConstructorInvokerFactory;
+import com.github.archtiger.bytebean.core.MethodInvokerFactory;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.extensions.utils.ByteBeanCopierUtil;
 import com.github.archtiger.bytebean.extensions.model.BeanCopierIdentifier;
@@ -119,8 +119,8 @@ public final class BeanCopier {
      * @return 复制函数
      */
     private static <O, T> BiFunction<O, T, T> createRecordToBeanCopier(BeanCopierIdentifier identifier) {
-        final MethodInvokerHelper originMethodInvokerHelper = MethodInvokerHelper.of(identifier.originClass());
-        final MethodInvokerHelper targetMethodInvokerHelper = MethodInvokerHelper.of(identifier.targetClass());
+        final MethodInvokerFactory originMethodInvokerFactory = MethodInvokerFactory.of(identifier.originClass());
+        final MethodInvokerFactory targetMethodInvokerFactory = MethodInvokerFactory.of(identifier.targetClass());
 
         // 来源对象是Record不需要构建getter前缀
         final Map<String, Method> originGetterMethodMap = ByteBeanCopierUtil.calcBeanMethodMap(identifier.originClass());
@@ -142,13 +142,13 @@ public final class BeanCopier {
             }
 
             // 目标类型 setter 找不到对应的 getter 方法时，跳过。
-            final int originGetterIndex = originMethodInvokerHelper.getMethodIndex(fieldName);
+            final int originGetterIndex = originMethodInvokerFactory.getMethodIndex(fieldName);
             if (originGetterIndex == ExceptionCode.INVALID_INDEX) {
                 return;
             }
 
             // 目标类型 setter 方法参数类型与来源类型组件类型不同时，跳过。
-            final int targetSetterIndex = targetMethodInvokerHelper.getMethodIndex(setterName, setterMethod.getParameterTypes()[0]);
+            final int targetSetterIndex = targetMethodInvokerFactory.getMethodIndex(setterName, setterMethod.getParameterTypes()[0]);
             if (targetSetterIndex == ExceptionCode.INVALID_INDEX) {
                 return;
             }
@@ -161,9 +161,9 @@ public final class BeanCopier {
         return (origin, target) -> {
             // 仅来源值非 null 时覆盖目标字段。
             for (BeanCopyAction beanCopyAction : actionArray) {
-                final Object getterValue = originMethodInvokerHelper.invoke(beanCopyAction.originGetterIndex(), origin);
+                final Object getterValue = originMethodInvokerFactory.invoke(beanCopyAction.originGetterIndex(), origin);
                 if (getterValue != null) {
-                    targetMethodInvokerHelper.invoke1(beanCopyAction.targetSetterIndex(), target, getterValue);
+                    targetMethodInvokerFactory.invoke1(beanCopyAction.targetSetterIndex(), target, getterValue);
                 }
             }
             return target;
@@ -179,7 +179,7 @@ public final class BeanCopier {
      * @return 复制函数
      */
     private static <O, T> BiFunction<O, T, T> createBeanToRecordCopier(BeanCopierIdentifier identifier) {
-        final MethodInvokerHelper originMethodInvokerHelper = MethodInvokerHelper.of(identifier.originClass());
+        final MethodInvokerFactory originMethodInvokerFactory = MethodInvokerFactory.of(identifier.originClass());
         final Map<String, Method> originGetterMethodMap = ByteBeanCopierUtil.calcBeanGetterMethodMap(identifier.originClass());
         final Constructor<?> maxParameterConstructor = ByteBeanCopierUtil.calcMaxParameterConstructor(identifier.targetClass());
         final Parameter[] parameters = maxParameterConstructor.getParameters();
@@ -200,11 +200,11 @@ public final class BeanCopier {
                 continue;
             }
 
-            getterIndexArray[i] = originMethodInvokerHelper.getMethodIndex(getterName);
+            getterIndexArray[i] = originMethodInvokerFactory.getMethodIndex(getterName);
         }
 
-        final ConstructorInvokerHelper constructorInvokerHelper = ConstructorInvokerHelper.of(identifier.targetClass());
-        final int maxConstructorIndex = constructorInvokerHelper.getConstructorIndex(maxParameterConstructor.getParameterTypes());
+        final ConstructorInvokerFactory constructorInvokerFactory = ConstructorInvokerFactory.of(identifier.targetClass());
+        final int maxConstructorIndex = constructorInvokerFactory.getConstructorIndex(maxParameterConstructor.getParameterTypes());
         return (origin, target) -> {
             final Object[] args = new Object[getterIndexArray.length];
             for (int i = 0; i < getterIndexArray.length; i++) {
@@ -214,9 +214,9 @@ public final class BeanCopier {
                     continue;
                 }
 
-                args[i] = originMethodInvokerHelper.invoke(getterIndex, origin);
+                args[i] = originMethodInvokerFactory.invoke(getterIndex, origin);
             }
-            return (T) constructorInvokerHelper.newInstance(maxConstructorIndex, args);
+            return (T) constructorInvokerFactory.newInstance(maxConstructorIndex, args);
         };
     }
 
@@ -229,8 +229,8 @@ public final class BeanCopier {
      * @return 复制函数
      */
     private static <O, T> BiFunction<O, T, T> createBeanToBeanCopier(BeanCopierIdentifier identifier) {
-        final MethodInvokerHelper originMethodInvokerHelper = MethodInvokerHelper.of(identifier.originClass());
-        final MethodInvokerHelper targetMethodInvokerHelper = MethodInvokerHelper.of(identifier.targetClass());
+        final MethodInvokerFactory originMethodInvokerFactory = MethodInvokerFactory.of(identifier.originClass());
+        final MethodInvokerFactory targetMethodInvokerFactory = MethodInvokerFactory.of(identifier.targetClass());
 
         // 来源对象是Record不需要构建getter前缀
         final Map<String, Method> originGetterMethodMap = ByteBeanCopierUtil.calcBeanMethodMap(identifier.originClass());
@@ -253,13 +253,13 @@ public final class BeanCopier {
             }
 
             // 目标类型 setter 找不到对应的 getter 方法时，跳过。
-            final int originGetterIndex = originMethodInvokerHelper.getMethodIndex(getterName);
+            final int originGetterIndex = originMethodInvokerFactory.getMethodIndex(getterName);
             if (originGetterIndex == ExceptionCode.INVALID_INDEX) {
                 return;
             }
 
             // 目标类型 setter 方法参数类型与来源类型组件类型不同时，跳过。
-            final int targetSetterIndex = targetMethodInvokerHelper.getMethodIndex(setterName, setterMethod.getParameterTypes()[0]);
+            final int targetSetterIndex = targetMethodInvokerFactory.getMethodIndex(setterName, setterMethod.getParameterTypes()[0]);
             if (targetSetterIndex == ExceptionCode.INVALID_INDEX) {
                 return;
             }
@@ -272,9 +272,9 @@ public final class BeanCopier {
         return (origin, target) -> {
             // 仅来源值非 null 时覆盖目标字段。
             for (BeanCopyAction beanCopyAction : actionArray) {
-                final Object getterValue = originMethodInvokerHelper.invoke(beanCopyAction.originGetterIndex(), origin);
+                final Object getterValue = originMethodInvokerFactory.invoke(beanCopyAction.originGetterIndex(), origin);
                 if (getterValue != null) {
-                    targetMethodInvokerHelper.invoke1(beanCopyAction.targetSetterIndex(), target, getterValue);
+                    targetMethodInvokerFactory.invoke1(beanCopyAction.targetSetterIndex(), target, getterValue);
                 }
             }
             return target;
@@ -290,7 +290,7 @@ public final class BeanCopier {
      * @return 复制函数
      */
     private static <O, T> BiFunction<O, T, T> createRecordToRecordCopier(BeanCopierIdentifier identifier) {
-        final MethodInvokerHelper originMethodInvokerHelper = MethodInvokerHelper.of(identifier.originClass());
+        final MethodInvokerFactory originMethodInvokerFactory = MethodInvokerFactory.of(identifier.originClass());
         final Map<String, Method> originGetterMethodMap = ByteBeanCopierUtil.calcBeanMethodMap(identifier.originClass());
         final Constructor<?> maxParameterConstructor = ByteBeanCopierUtil.calcMaxParameterConstructor(identifier.targetClass());
         final Parameter[] parameters = maxParameterConstructor.getParameters();
@@ -310,11 +310,11 @@ public final class BeanCopier {
                 continue;
             }
 
-            getterIndexArray[i] = originMethodInvokerHelper.getMethodIndex(parameter.getName());
+            getterIndexArray[i] = originMethodInvokerFactory.getMethodIndex(parameter.getName());
         }
 
-        final ConstructorInvokerHelper constructorInvokerHelper = ConstructorInvokerHelper.of(identifier.targetClass());
-        final int maxConstructorIndex = constructorInvokerHelper.getConstructorIndex(maxParameterConstructor.getParameterTypes());
+        final ConstructorInvokerFactory constructorInvokerFactory = ConstructorInvokerFactory.of(identifier.targetClass());
+        final int maxConstructorIndex = constructorInvokerFactory.getConstructorIndex(maxParameterConstructor.getParameterTypes());
         return (origin, target) -> {
             final Object[] args = new Object[getterIndexArray.length];
             for (int i = 0; i < getterIndexArray.length; i++) {
@@ -324,9 +324,9 @@ public final class BeanCopier {
                     continue;
                 }
 
-                args[i] = originMethodInvokerHelper.invoke(getterIndex, origin);
+                args[i] = originMethodInvokerFactory.invoke(getterIndex, origin);
             }
-            return (T) constructorInvokerHelper.newInstance(maxConstructorIndex, args);
+            return (T) constructorInvokerFactory.newInstance(maxConstructorIndex, args);
         };
     }
 

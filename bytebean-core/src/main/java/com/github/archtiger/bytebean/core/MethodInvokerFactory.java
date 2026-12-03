@@ -17,7 +17,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 
 /**
- * 方法访问器Helper，提供方法索引管理和缓存能力。
+ * 方法访问器Factory，提供方法索引管理和缓存能力。
  * <p>
  * 该类继承自{@link MethodInvoker}，在提供方法调用能力的同时，
  * 维护了方法名称和参数类型到索引的映射，并支持按目标类进行缓存。
@@ -33,13 +33,13 @@ import java.util.Arrays;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public final class MethodInvokerHelper extends MethodInvoker {
+public final class MethodInvokerFactory extends MethodInvoker {
 
     /**
-     * MethodInvokerHelper缓存，按目标Class索引。
+     * MethodInvokerFactory缓存，按目标Class索引。
      * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
      */
-    private static final Cache<Class<?>, MethodInvokerHelper> METHOD_INVOKER_HELPER_CACHE =
+    private static final Cache<Class<?>, MethodInvokerFactory> METHOD_INVOKER_FACTORY_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -61,7 +61,7 @@ public final class MethodInvokerHelper extends MethodInvoker {
      */
     private final Class<?>[][] methodParamTypes;
 
-    private MethodInvokerHelper(MethodInvoker methodInvoker,
+    private MethodInvokerFactory(MethodInvoker methodInvoker,
                                 String[] methodNames,
                                 Class<?>[][] methodParamTypes
     ) {
@@ -74,10 +74,10 @@ public final class MethodInvokerHelper extends MethodInvoker {
      * 创建方法访问助手
      *
      * @param targetClass 目标类
-     * @return MethodInvokerHelper 实例，若生成失败则返回 null
+     * @return MethodInvokerFactory 实例，若生成失败则返回 null
      */
-    public static MethodInvokerHelper of(Class<?> targetClass) {
-        return METHOD_INVOKER_HELPER_CACHE.get(targetClass, k -> {
+    public static MethodInvokerFactory of(Class<?> targetClass) {
+        return METHOD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);
             if (!methodGroup.ok()) {
                 return null;
@@ -97,7 +97,7 @@ public final class MethodInvokerHelper extends MethodInvoker {
                 if (generate.ok()) {
                     try {
                         final MethodInvoker methodInvoker = generate.methodInvokerClass().getDeclaredConstructor().newInstance();
-                        return new MethodInvokerHelper(methodInvoker, methodNames, methodParamTypes);
+                        return new MethodInvokerFactory(methodInvoker, methodNames, methodParamTypes);
                     } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                              NoSuchMethodException e) {
                         throw new RuntimeException(e);
@@ -107,7 +107,7 @@ public final class MethodInvokerHelper extends MethodInvoker {
 
             // 否则,使用 MethodHandleInvoker 实现类
             final MethodHandleInvoker methodHandleInvoker = MethodHandleInvoker.of(targetClass);
-            return new MethodInvokerHelper(methodHandleInvoker, methodNames, methodParamTypes);
+            return new MethodInvokerFactory(methodHandleInvoker, methodNames, methodParamTypes);
         });
 
     }

@@ -9,7 +9,7 @@ package com.github.archtiger.bytebean.core.invoker;
  * </p>
  * <p><b>使用示例：</b></p>
  * <pre>{@code
- * FieldInvoker invoker = FieldInvokerHelper.of(MyClass.class);
+ * FieldInvoker invoker = FieldInvokerFactory.of(MyClass.class);
  * int ageIndex = invoker.getFieldSetterIndexOrThrow("age");
  *
  * // 写入字段
@@ -27,7 +27,7 @@ public abstract class FieldInvoker {
     /**
      * 读取指定索引的字段值（引用类型）。
      *
-     * @param index    字段索引，通过 {@code FieldInvokerHelper} 获取
+     * @param index    字段索引，通过 {@code FieldInvokerFactory} 获取
      * @param instance 目标对象实例，非null
      * @return 字段值，如果字段为null则返回null
      * @throws IllegalArgumentException 如果索引超出范围
@@ -38,7 +38,7 @@ public abstract class FieldInvoker {
     /**
      * 设置指定索引的字段值（引用类型）。
      *
-     * @param index    字段索引，通过 {@code FieldInvokerHelper} 获取
+     * @param index    字段索引，通过 {@code FieldInvokerFactory} 获取
      * @param instance 目标对象实例，非null
      * @param value    要设置的值，可为null
      * @throws IllegalArgumentException 如果索引超出范围或字段为final

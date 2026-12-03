@@ -70,7 +70,33 @@ public final class ConstructorInvokerGenerator {
         }
 
         // 步骤3: 使用 ByteBuddy 动态生成类
-        final Class<? extends ConstructorInvoker> invokerClass = new ByteBuddy()
+        final Class<? extends ConstructorInvoker> invokerClass = generateClass(targetClass, invokerName, constructors);
+
+        return ConstructorInvokerResult.success(invokerClass, Collections.unmodifiableList(constructors));
+    }
+
+    /**
+     * 为目标类生成 ConstructorAccess 接口的实现类
+     *
+     * @param targetClass 目标类
+     * @return 生成的 ConstructorAccess 实现类
+     */
+    public static ConstructorInvokerResult generate(Class<?> targetClass) {
+        return CACHE.get(targetClass);
+    }
+
+    /**
+     * 使用 ByteBuddy 生成 ConstructorAccess 接口的实现类
+     *
+     * @param targetClass 目标类
+     * @param invokerName 生成类的全限定名
+     * @param constructors 目标类的构造器列表
+     * @return 生成的 ConstructorAccess 实现类
+     */
+    private static Class<? extends ConstructorInvoker> generateClass(Class<?> targetClass,
+                                                                     String invokerName,
+                                                                     List<Constructor<?>> constructors) {
+        return new ByteBuddy()
                 .subclass(ConstructorInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
                 // 设置生成类的名称
@@ -92,17 +118,5 @@ public final class ConstructorInvokerGenerator {
                 .make()
                 .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
                 .getLoaded();
-
-        return ConstructorInvokerResult.success(invokerClass, Collections.unmodifiableList(constructors));
-    }
-
-    /**
-     * 为目标类生成 ConstructorAccess 接口的实现类
-     *
-     * @param targetClass 目标类
-     * @return 生成的 ConstructorAccess 实现类
-     */
-    public static ConstructorInvokerResult generate(Class<?> targetClass) {
-        return CACHE.get(targetClass);
     }
 }

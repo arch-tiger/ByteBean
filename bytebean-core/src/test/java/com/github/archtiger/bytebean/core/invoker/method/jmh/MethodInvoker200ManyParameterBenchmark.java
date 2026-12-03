@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.method.jmh;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
-import com.github.archtiger.bytebean.core.MethodInvokerHelper;
+import com.github.archtiger.bytebean.core.MethodInvokerFactory;
 import com.github.archtiger.bytebean.core.invoker.entity.Field200Entity;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
@@ -42,8 +42,8 @@ public class MethodInvoker200ManyParameterBenchmark {
     private MethodAccess reflectasmMethodAccess;
     private int reflectasmSetterIndex;
 
-    // ========== MethodInvokerHelper ==========
-    private MethodInvokerHelper methodInvokerHelper;
+    // ========== MethodInvokerFactory ==========
+    private MethodInvokerFactory methodInvokerFactory;
     private int methodInvokerHelperSetterIndex;
 
     // ========== Hutool ReflectUtil ==========
@@ -77,9 +77,9 @@ public class MethodInvoker200ManyParameterBenchmark {
         reflectasmSetterIndex = reflectasmMethodAccess.getIndex(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
-        // 获取 MethodInvokerHelper 索引 - 参数类型为 5个 Integer.class
-        methodInvokerHelper = MethodInvokerHelper.of(Field200Entity.class);
-        methodInvokerHelperSetterIndex = methodInvokerHelper.getMethodIndex(methodName,
+        // 获取 MethodInvokerFactory 索引 - 参数类型为 5个 Integer.class
+        methodInvokerFactory = MethodInvokerFactory.of(Field200Entity.class);
+        methodInvokerHelperSetterIndex = methodInvokerFactory.getMethodIndex(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
         // 获取 Hutool ReflectUtil 方法
@@ -116,12 +116,12 @@ public class MethodInvoker200ManyParameterBenchmark {
         bh.consume(entity);
     }
 
-    // ==================== MethodInvokerHelper ====================
+    // ==================== MethodInvokerFactory ====================
 
     @Benchmark
     public void test_MethodInvokerHelper_Setter(Blackhole bh) throws Exception {
         for (int i = 0; i < TEST_COUNT; i++) {
-            methodInvokerHelper.invoke(methodInvokerHelperSetterIndex, entity, V1, V2, V3, V4, V5);
+            methodInvokerFactory.invoke(methodInvokerHelperSetterIndex, entity, V1, V2, V3, V4, V5);
         }
         bh.consume(entity);
     }
@@ -149,8 +149,8 @@ public class MethodInvoker200ManyParameterBenchmark {
         // ReflectASM
         reflectasmMethodAccess = null;
 
-        // MethodInvokerHelper
-        methodInvokerHelper = null;
+        // MethodInvokerFactory
+        methodInvokerFactory = null;
 
         // Hutool ReflectUtil
         hutoolSetter = null;

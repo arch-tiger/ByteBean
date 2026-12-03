@@ -9,7 +9,7 @@ package com.github.archtiger.bytebean.core.invoker;
  * </p>
  * <p><b>使用示例：</b></p>
  * <pre>{@code
- * MethodInvoker invoker = MethodInvokerHelper.of(MyClass.class);
+ * MethodInvoker invoker = MethodInvokerFactory.of(MyClass.class);
  * int addIndex = invoker.getMethodIndexOrThrow("add", int.class, int.class);
  *
  * // 使用可变参数方法

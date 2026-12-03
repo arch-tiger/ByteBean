@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.invoker.method.jmh;
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import com.github.archtiger.bytebean.core.MethodInvokerHelper;
+import com.github.archtiger.bytebean.core.MethodInvokerFactory;
 import com.github.archtiger.bytebean.core.invoker.entity.Field500Entity;
 import org.openjdk.jmh.annotations.*;
 
@@ -49,8 +49,8 @@ public class MethodInvoker500Benchmark {
     private List<Integer> reflectasmGetterIndexes;
     private List<Integer> reflectasmSetterIndexes;
     
-    // ========== MethodInvokerHelper ==========
-    private MethodInvokerHelper methodInvokerHelper;
+    // ========== MethodInvokerFactory ==========
+    private MethodInvokerFactory methodInvokerFactory;
     private List<Integer> methodInvokerHelperGetterIndexes;
     private List<Integer> methodInvokerHelperSetterIndexes;
 
@@ -82,8 +82,8 @@ public class MethodInvoker500Benchmark {
         reflectasmGetterIndexes = new ArrayList<>(TEST_COUNT);
         reflectasmSetterIndexes = new ArrayList<>(TEST_COUNT);
         
-        // 初始化 MethodInvokerHelper
-        methodInvokerHelper = MethodInvokerHelper.of(Field500Entity.class);
+        // 初始化 MethodInvokerFactory
+        methodInvokerFactory = MethodInvokerFactory.of(Field500Entity.class);
         methodInvokerHelperGetterIndexes = new ArrayList<>(TEST_COUNT);
         methodInvokerHelperSetterIndexes = new ArrayList<>(TEST_COUNT);
 
@@ -122,15 +122,15 @@ public class MethodInvoker500Benchmark {
             reflectasmGetterIndexes.add(reflectasmGetterIndex);
             reflectasmSetterIndexes.add(reflectasmSetterIndex);
             
-            // 获取 MethodInvokerHelper 索引 - 参数类型为 Integer.class
-            int methodInvokerHelperGetterIndex = methodInvokerHelper.getMethodIndex(getterName);
-            int methodInvokerHelperSetterIndex = methodInvokerHelper.getMethodIndex(setterName, Integer.class);
+            // 获取 MethodInvokerFactory 索引 - 参数类型为 Integer.class
+            int methodInvokerHelperGetterIndex = methodInvokerFactory.getMethodIndex(getterName);
+            int methodInvokerHelperSetterIndex = methodInvokerFactory.getMethodIndex(setterName, Integer.class);
             methodInvokerHelperGetterIndexes.add(methodInvokerHelperGetterIndex);
             methodInvokerHelperSetterIndexes.add(methodInvokerHelperSetterIndex);
 
-            // 获取 MethodHandleInvoker 索引 - 参数类型为 Integer.class（从 MethodInvokerHelper 获取）
-            int methodHandleInvokerGetterIndex = methodInvokerHelper.getMethodIndex(getterName);
-            int methodHandleInvokerSetterIndex = methodInvokerHelper.getMethodIndex(setterName, Integer.class);
+            // 获取 MethodHandleInvoker 索引 - 参数类型为 Integer.class（从 MethodInvokerFactory 获取）
+            int methodHandleInvokerGetterIndex = methodInvokerFactory.getMethodIndex(getterName);
+            int methodHandleInvokerSetterIndex = methodInvokerFactory.getMethodIndex(setterName, Integer.class);
             methodHandleInvokerGetterIndexes.add(methodHandleInvokerGetterIndex);
             methodHandleInvokerSetterIndexes.add(methodHandleInvokerSetterIndex);
 
@@ -194,13 +194,13 @@ public class MethodInvoker500Benchmark {
         }
     }
 
-    // ==================== MethodInvokerHelper (varargs) ====================
+    // ==================== MethodInvokerFactory (varargs) ====================
 
     @Benchmark
     public void test_MethodInvokerHelper_Getter_Varargs() throws Exception {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperGetterIndexes.get(i);
-            Object result = methodInvokerHelper.invoke(index, entity);
+            Object result = methodInvokerFactory.invoke(index, entity);
         }
     }
 
@@ -208,7 +208,7 @@ public class MethodInvoker500Benchmark {
     public void test_MethodInvokerHelper_Setter_Varargs() throws Exception {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperSetterIndexes.get(i);
-            methodInvokerHelper.invoke1(index, entity, testValue);
+            methodInvokerFactory.invoke1(index, entity, testValue);
         }
     }
 
@@ -265,8 +265,8 @@ public class MethodInvoker500Benchmark {
         reflectasmGetterIndexes = null;
         reflectasmSetterIndexes = null;
         
-        // MethodInvokerHelper
-        methodInvokerHelper = null;
+        // MethodInvokerFactory
+        methodInvokerFactory = null;
         methodInvokerHelperGetterIndexes = null;
         methodInvokerHelperSetterIndexes = null;
 
