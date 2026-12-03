@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker;
+package com.github.archtiger.bytebean.core.bytebuddy;
 
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
