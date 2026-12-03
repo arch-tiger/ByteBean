@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
+import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
@@ -80,12 +81,12 @@ public class FieldInvokerFactory implements FieldInvoker {
             final String[] fieldNames = fields.stream().map(Field::getName).toArray(String[]::new);
             final int[] modifiers = fields.stream().mapToInt(Field::getModifiers).toArray();
 
-            // 优先使用 ByteCode 策略；生成器返回 null 时回退到 VarHandle 策略
-            final Class<? extends FieldInvoker> invokerClass =
+            // 优先使用 ByteCode 策略；生成失败时回退到 VarHandle 策略
+            final BytecodeGenerateResult<Class<? extends FieldInvoker>> generateResult =
                     FieldByteCodeInvokerGenerator.generateClass(targetClass);
-            // null 表示生成器判定超出 ByteCode 能力范围，此时回退到 VarHandle 策略
-            if (invokerClass != null) {
+            if (generateResult.ok()) {
                 try {
+                    final Class<? extends FieldInvoker> invokerClass = generateResult.invokerClass();
                     final FieldInvoker fieldInvoker = invokerClass.getDeclaredConstructor().newInstance();
                     return new FieldInvokerFactory(fieldInvoker, fieldNames, modifiers);
                 } catch (InstantiationException | IllegalAccessException | InvocationTargetException |

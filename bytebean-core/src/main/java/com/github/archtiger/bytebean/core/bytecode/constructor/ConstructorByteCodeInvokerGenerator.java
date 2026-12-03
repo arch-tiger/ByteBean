@@ -2,6 +2,7 @@ package com.github.archtiger.bytebean.core.bytecode.constructor;
 
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
+import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -9,10 +10,10 @@ import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.description.modifier.TypeManifestation;
 import net.bytebuddy.description.modifier.Visibility;
-import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
+import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.jar.asm.ClassWriter;
-import org.jetbrains.annotations.Nullable;
 
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.util.List;
 
@@ -21,15 +22,26 @@ import java.util.List;
  * <p>
  * 只负责生成 {@link ConstructorInvoker} 实现类：通过索引和 tableswitch 直接调用构造器，
  * 避免反射开销，并支持参数自动拆装箱。
+ * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 构造器。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
  *
  * @author ZIJIDELU
  */
 public final class ConstructorByteCodeInvokerGenerator {
     /**
-     * 按目标类缓存生成的 Class，保证同一 Class 只生成一个构造器访问器类。
+     * 用于为目标类创建 private lookup，生成目标类的 nestmate 隐藏类。
      */
-    private static final SimpleClassValue<Class<? extends ConstructorInvoker>> CACHE =
+    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
+
+    /**
+     * 用于记录降级原因，默认 DEBUG 级别不输出。
+     */
+    private static final System.Logger LOG = System.getLogger(ConstructorByteCodeInvokerGenerator.class.getName());
+
+    /**
+     * 按目标类缓存生成结果，保证同一 Class 只计算一次。
+     */
+    private static final SimpleClassValue<BytecodeGenerateResult<?>> CACHE =
             new SimpleClassValue<>(ConstructorByteCodeInvokerGenerator::doGenerate);
 
     private ConstructorByteCodeInvokerGenerator() {
@@ -41,27 +53,26 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成的 ConstructorInvoker 实现类，无法生成时为 null
      */
-    @Nullable
-    public static Class<? extends ConstructorInvoker> generateClass(Class<?> targetClass) {
-        return CACHE.get(targetClass);
+    @SuppressWarnings("unchecked")
+    public static BytecodeGenerateResult<Class<? extends ConstructorInvoker>> generateClass(Class<?> targetClass) {
+        return (BytecodeGenerateResult<Class<? extends ConstructorInvoker>>) CACHE.get(targetClass);
     }
 
     /**
      * 生成目标类对应的构造器访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成的 ConstructorInvoker 实现类，无法生成时为 null
+     * @return 生成结果，包含访问器类或不可用原因
      */
-    @Nullable
-    private static Class<? extends ConstructorInvoker> doGenerate(final Class<?> targetClass) {
+    private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
         final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
-        // 无可访问构造器时生成访问器没有意义；返回 null 由 ClassValue 缓存，避免后续重复解析
+        // 无可访问构造器时生成访问器没有意义
         if (constructors.isEmpty()) {
-            return null;
+            return BytecodeGenerateResult.FAIL;
         }
         // tableswitch 分支和生成类体积受 JVM 字节码上限约束，超出 ByteCode 能力范围时交给 Handle 策略
         if (constructors.size() > ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE) {
-            return null;
+            return BytecodeGenerateResult.FAIL;
         }
 
         final String invokerName = ClassNameUtil.calcInvokerName(targetClass, ConstructorInvoker.class);
@@ -69,17 +80,18 @@ public final class ConstructorByteCodeInvokerGenerator {
     }
 
     /**
-     * 使用 ByteBuddy 生成 ConstructorInvoker 实现类。
+     * 使用 ByteBuddy 生成 ConstructorInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
      * @param constructors 目标类的构造器列表
-     * @return 生成的 ConstructorInvoker 实现类
+     * @return 生成结果，包含访问器类或不可用原因
      */
-    private static Class<? extends ConstructorInvoker> createClass(Class<?> targetClass,
+    private static BytecodeGenerateResult<?> createClass(Class<?> targetClass,
                                                                      String invokerName,
                                                                      List<Constructor<?>> constructors) {
-        return new ByteBuddy()
+        byte[] bytecode;
+        try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
                 .subclass(Object.class)
                 .implement(ConstructorInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
@@ -98,10 +110,23 @@ public final class ConstructorByteCodeInvokerGenerator {
                 .visit(new AsmVisitorWrapper.ForDeclaredMethods()
                         .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
                 )
-                // 生成字节码
+                // 生成字节码并通过 NESTMATE 定义为目标类的隐藏类
                 .make()
-                .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
-                .getLoaded()
-                .asSubclass(ConstructorInvoker.class);
+        ) {
+            bytecode = unloaded.getBytes();
+        }
+        try {
+            MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            return BytecodeGenerateResult.success(
+                    privateLookup
+                            .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
+                            .lookupClass()
+                            .asSubclass(ConstructorInvoker.class));
+        } catch (IllegalAccessException e) {
+            LOG.log(System.Logger.Level.DEBUG,
+                    "Cannot define nestmate ConstructorInvoker for " + targetClass.getName()
+                            + ", falling back to MethodHandle strategy", e);
+            return BytecodeGenerateResult.FAIL;
+        }
     }
 }

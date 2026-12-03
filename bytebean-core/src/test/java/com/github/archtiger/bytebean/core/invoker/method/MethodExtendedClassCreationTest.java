@@ -51,7 +51,7 @@ class MethodExtendedClassCreationTest {
                     startLatch.await();
 
                     // 每个线程只调用一次 generateClass，确保真正的并发访问
-                    Class<?> result = MethodByteCodeInvokerGenerator.generateClass(testClass);
+                    Class<?> result = MethodByteCodeInvokerGenerator.generateClass(testClass).invokerClass();
                     assertNotNull(result, "Invoker class should not be null");
                     results.add(result);
                 } catch (Throwable t) {

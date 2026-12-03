@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import com.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
+import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 
@@ -76,12 +77,12 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
                     .map(Constructor::getParameterTypes)
                     .toArray(Class[][]::new);
 
-            // 优先使用 ByteCode 策略；生成器返回 null 时回退到 MethodHandle 策略
-            final Class<? extends ConstructorInvoker> invokerClass =
+            // 优先使用 ByteCode 策略；生成失败时回退到 MethodHandle 策略
+            final BytecodeGenerateResult<Class<? extends ConstructorInvoker>> generateResult =
                     ConstructorByteCodeInvokerGenerator.generateClass(targetClass);
-            // null 表示生成器判定超出 ByteCode 能力范围，此时回退到 MethodHandle 策略
-            if (invokerClass != null) {
+            if (generateResult.ok()) {
                 try {
+                    final Class<? extends ConstructorInvoker> invokerClass = generateResult.invokerClass();
                     final ConstructorInvoker constructorInvoker = invokerClass.getDeclaredConstructor().newInstance();
                     return new ConstructorInvokerFactory(constructorInvoker, constructorParameterTypes);
                 } catch (InstantiationException | IllegalAccessException | InvocationTargetException |

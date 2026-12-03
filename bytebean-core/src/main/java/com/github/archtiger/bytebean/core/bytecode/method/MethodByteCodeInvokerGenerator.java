@@ -2,6 +2,7 @@ package com.github.archtiger.bytebean.core.bytecode.method;
 
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
+import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -10,29 +11,39 @@ import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.description.modifier.MethodManifestation;
 import net.bytebuddy.description.modifier.TypeManifestation;
 import net.bytebuddy.description.modifier.Visibility;
-import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
+import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.jar.asm.ClassWriter;
-import org.jetbrains.annotations.Nullable;
 
+import java.lang.invoke.MethodHandles;
 
 /**
  * 方法访问器类的生成与缓存。
  * <p>
  * 只负责生成 {@link MethodInvoker} 实现类：通过索引和 tableswitch 直接调用方法，避免反射开销。
+ * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 方法。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
  *
  * @author ZIJIDELU
  */
 public final class MethodByteCodeInvokerGenerator {
     /**
-     * 按目标类缓存生成的 Class，保证同一 Class 只生成一个方法访问器类。
+     * 用于为目标类创建 private lookup，生成目标类的 nestmate 隐藏类。
      */
-    private static final SimpleClassValue<Class<? extends MethodInvoker>> CACHE =
+    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
+
+    /**
+     * 用于记录降级原因，默认 DEBUG 级别不输出。
+     */
+    private static final System.Logger LOG = System.getLogger(MethodByteCodeInvokerGenerator.class.getName());
+
+    /**
+     * 按目标类缓存生成结果，保证同一 Class 只计算一次。
+     */
+    private static final SimpleClassValue<BytecodeGenerateResult<?>> CACHE =
             new SimpleClassValue<>(MethodByteCodeInvokerGenerator::doGenerate);
 
     private MethodByteCodeInvokerGenerator() {
     }
-
 
     /**
      * 返回目标类唯一的方法访问器类；无法生成时返回 null，失败结果同样会被缓存。
@@ -40,27 +51,26 @@ public final class MethodByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成的 MethodInvoker 实现类，无法生成时为 null
      */
-    @Nullable
-    public static Class<? extends MethodInvoker> generateClass(Class<?> targetClass) {
-        return CACHE.get(targetClass);
+    @SuppressWarnings("unchecked")
+    public static BytecodeGenerateResult<Class<? extends MethodInvoker>> generateClass(Class<?> targetClass) {
+        return (BytecodeGenerateResult<Class<? extends MethodInvoker>>) CACHE.get(targetClass);
     }
 
     /**
      * 生成目标类对应的方法访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成的 MethodInvoker 实现类，无法生成时为 null
+     * @return 生成结果，包含访问器类或不可用原因
      */
-    @Nullable
-    private static Class<? extends MethodInvoker> doGenerate(final Class<?> targetClass) {
+    private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
         final MethodGroup methodGroup = MethodGroup.of(targetClass);
-        // 无可访问方法时生成访问器没有意义；返回 null 由 ClassValue 缓存，避免后续重复解析
+        // 无可访问方法时生成访问器没有意义
         if (!methodGroup.ok()) {
-            return null;
+            return BytecodeGenerateResult.FAIL;
         }
         // tableswitch 分支过多会触及 JVM 单方法 64KB 字节码上限，超出 ByteCode 能力范围时交给 Handle 策略
         if (methodGroup.methodAllList().size() > ByteBeanConstant.METHOD_SHARDING_THRESHOLD_VALUE) {
-            return null;
+            return BytecodeGenerateResult.FAIL;
         }
 
         final String invokerName = ClassNameUtil.calcInvokerName(targetClass, MethodInvoker.class);
@@ -68,16 +78,16 @@ public final class MethodByteCodeInvokerGenerator {
     }
 
     /**
-     * 使用 ByteBuddy 生成 MethodInvoker 实现类。
+     * 使用 ByteBuddy 生成 MethodInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
      * @param methodGroup 目标类的方法分组信息
-     * @return 生成的 MethodInvoker 实现类
+     * @return 生成结果，包含访问器类或不可用原因
      */
-    private static Class<? extends MethodInvoker> createClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
-
-        return new ByteBuddy()
+    private static BytecodeGenerateResult<?> createClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
+        byte[] bytecode;
+        try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
                 .subclass(Object.class)
                 .implement(MethodInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
@@ -164,10 +174,23 @@ public final class MethodByteCodeInvokerGenerator {
                 .visit(new AsmVisitorWrapper.ForDeclaredMethods()
                         .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
                 )
-                // 生成字节码
+                // 生成字节码并通过 NESTMATE 定义为目标类的隐藏类
                 .make()
-                .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
-                .getLoaded()
-                .asSubclass(MethodInvoker.class);
+        ) {
+            bytecode = unloaded.getBytes();
+        }
+        try {
+            MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            return BytecodeGenerateResult.success(
+                    privateLookup
+                            .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
+                            .lookupClass()
+                            .asSubclass(MethodInvoker.class));
+        } catch (IllegalAccessException e) {
+            LOG.log(System.Logger.Level.DEBUG,
+                    "Cannot define nestmate MethodInvoker for " + targetClass.getName()
+                            + ", falling back to MethodHandle strategy", e);
+            return BytecodeGenerateResult.FAIL;
+        }
     }
 }

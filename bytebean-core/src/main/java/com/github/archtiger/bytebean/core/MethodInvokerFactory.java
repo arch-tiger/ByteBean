@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
+import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
@@ -88,12 +89,12 @@ public final class MethodInvokerFactory implements MethodInvoker {
                 methodParamTypes[i] = methodIdentify.method().getParameterTypes();
             }
 
-            // 优先使用 ByteCode 策略；生成器返回 null 时回退到 MethodHandle 策略
-            final Class<? extends MethodInvoker> invokerClass =
+            // 优先使用 ByteCode 策略；生成失败时回退到 MethodHandle 策略
+            final BytecodeGenerateResult<Class<? extends MethodInvoker>> generateResult =
                     MethodByteCodeInvokerGenerator.generateClass(targetClass);
-            // null 表示生成器判定超出 ByteCode 能力范围，此时回退到 MethodHandle 策略
-            if (invokerClass != null) {
+            if (generateResult.ok()) {
                 try {
+                    final Class<? extends MethodInvoker> invokerClass = generateResult.invokerClass();
                     final MethodInvoker methodInvoker = invokerClass.getDeclaredConstructor().newInstance();
                     return new MethodInvokerFactory(methodInvoker, methodNames, methodParamTypes);
                 } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
