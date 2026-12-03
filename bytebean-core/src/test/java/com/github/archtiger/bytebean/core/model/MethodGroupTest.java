@@ -1,5 +1,7 @@
 package com.github.archtiger.bytebean.core.model;
 
+import com.github.archtiger.bytebean.core.support.model.MethodGroup;
+import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;

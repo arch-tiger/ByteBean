@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
-import com.github.archtiger.bytebean.core.utils.ByteBeanReflectUtil;
+import com.github.archtiger.bytebean.core.support.utils.ByteBeanReflectUtil;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;

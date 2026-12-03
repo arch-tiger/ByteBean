@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
-import com.github.archtiger.bytebean.core.model.MethodInvokerResult;
+import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

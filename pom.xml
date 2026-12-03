@@ -26,6 +26,7 @@
         <maven-surefire-plugin.version>3.2.2</maven-surefire-plugin.version>
         <lombok.version>1.18.42</lombok.version>
         <hutool.version>5.8.42</hutool.version>
+        <caffeine.version>3.3.1</caffeine.version>
         <bytebuddy.version>1.18.2</bytebuddy.version>
         <reflectasm.version>1.11.9</reflectasm.version>
         <jmh.version>1.37</jmh.version>
@@ -53,6 +54,11 @@
                 <groupId>cn.hutool</groupId>
                 <artifactId>hutool-core</artifactId>
                 <version>${hutool.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.ben-manes.caffeine</groupId>
+                <artifactId>caffeine</artifactId>
+                <version>${caffeine.version}</version>
             </dependency>
             <dependency>
                 <groupId>net.bytebuddy</groupId>

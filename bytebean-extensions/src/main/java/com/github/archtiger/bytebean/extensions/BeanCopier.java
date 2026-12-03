@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.extensions;
 import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
 import com.github.archtiger.bytebean.core.ConstructorInvokerHelper;
 import com.github.archtiger.bytebean.core.MethodInvokerHelper;
-import com.github.archtiger.bytebean.core.constant.ExceptionCode;
+import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.extensions.utils.ByteBeanCopierUtil;
 import com.github.archtiger.bytebean.extensions.model.BeanCopierIdentifier;
 import com.github.archtiger.bytebean.extensions.model.BeanCopyAction;

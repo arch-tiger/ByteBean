@@ -1,0 +1,212 @@
+package com.github.archtiger.bytebean.core.invoker;
+
+import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.dynamic.scaffold.InstrumentedType;
+import net.bytebuddy.implementation.Implementation;
+import net.bytebuddy.implementation.bytecode.ByteCodeAppender;
+import net.bytebuddy.jar.asm.Opcodes;
+import net.bytebuddy.jar.asm.Type;
+import net.bytebuddy.matcher.ElementMatchers;
+import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.runner.Runner;
+import org.openjdk.jmh.runner.options.Options;
+import org.openjdk.jmh.runner.options.OptionsBuilder;
+
+import java.lang.invoke.*;
+import java.lang.reflect.Field;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+
+/**
+ * 私有字段读写访问器性能对比：ByteBuddy 生成访问器 vs 反射 vs VarHandle vs LambdaMetafactory。
+ */
+@BenchmarkMode(Mode.AverageTime) // 测试平均耗时
+@OutputTimeUnit(TimeUnit.NANOSECONDS) // 单位：纳秒
+@State(Scope.Thread)
+@Warmup(iterations = 5, time = 1) // 预热5次，每次1秒
+@Measurement(iterations = 5, time = 1) // 测量5次，每次1秒
+@Fork(1) // 派生1个独立JVM进程执行
+@SuppressWarnings("unchecked")
+public class ByteBuddyFieldAccessorBenchmark {
+
+    private static final String FIELD_NAME = "content";
+    private static final String FIELD_DESCRIPTOR = "Ljava/lang/String;";
+    private static final String DOCUMENT_INTERNAL_NAME = Type.getInternalName(Document.class);
+
+    // 模拟业务实体，字段为 private
+    public static class Document {
+        private String content;
+        private int vectorId;
+
+        public Document(String content, int vectorId) {
+            this.content = content;
+            this.vectorId = vectorId;
+        }
+
+        public String getContent() {
+            return content;
+        }
+
+        public void setContent(String content) {
+            this.content = content;
+        }
+    }
+
+    // ByteBuddy 生成的访问器需要实现的抽象协议
+    public abstract static class ContentAccessor {
+        public abstract String get(Document document);
+
+        public abstract void set(Document document, String value);
+    }
+
+    private Document document;
+
+    // 1. ByteBuddy 生成的访问器
+    private ContentAccessor byteBuddyAccessor;
+
+    // 2. 传统反射
+    private Field reflectiveField;
+
+    // 3. VarHandle
+    private VarHandle contentVarHandle;
+
+    // 4. LambdaMetafactory
+    private Function<Document, String> lambdaGetter;
+    private BiConsumer<Document, String> lambdaSetter;
+
+    @Setup
+    public void setup() throws Throwable {
+        document = new Document("AI检索系统底层架构设计", 1001);
+
+        // 初始化 ByteBuddy 访问器：
+        // 私有字段只有嵌套类（nestmate）才能直接访问，
+        // 因此用 defineHiddenClass(NESTMATE) 让生成的类与 Document 处于同一 nest。
+        byte[] accessorBytes = new ByteBuddy()
+                .subclass(ContentAccessor.class)
+                .name(ByteBuddyFieldAccessorBenchmark.class.getName() + "$GeneratedAccessor")
+                .method(ElementMatchers.named("get")).intercept(fieldAccess(true))
+                .method(ElementMatchers.named("set")).intercept(fieldAccess(false))
+                .make()
+                .getBytes();
+        MethodHandles.Lookup documentLookup = MethodHandles.privateLookupIn(Document.class, MethodHandles.lookup());
+        byteBuddyAccessor = (ContentAccessor) documentLookup
+                .defineHiddenClass(accessorBytes, true, MethodHandles.Lookup.ClassOption.NESTMATE)
+                .lookupClass()
+                .getDeclaredConstructor()
+                .newInstance();
+
+        // 初始化反射
+        reflectiveField = Document.class.getDeclaredField(FIELD_NAME);
+        reflectiveField.setAccessible(true);
+
+        // 初始化 VarHandle
+        contentVarHandle = documentLookup.findVarHandle(Document.class, FIELD_NAME, String.class);
+
+        // 初始化 LambdaMetafactory
+        MethodHandles.Lookup lookup = MethodHandles.lookup();
+        MethodHandle getterHandle = lookup.findVirtual(
+                Document.class, "getContent", MethodType.methodType(String.class));
+        CallSite getterSite = LambdaMetafactory.metafactory(
+                lookup,
+                "apply",
+                MethodType.methodType(Function.class),
+                MethodType.methodType(Object.class, Object.class),
+                getterHandle,
+                MethodType.methodType(String.class, Document.class)
+        );
+        lambdaGetter = (Function<Document, String>) getterSite.getTarget().invokeExact();
+
+        MethodHandle setterHandle = lookup.findVirtual(
+                Document.class, "setContent", MethodType.methodType(void.class, String.class));
+        CallSite setterSite = LambdaMetafactory.metafactory(
+                lookup,
+                "accept",
+                MethodType.methodType(BiConsumer.class),
+                MethodType.methodType(void.class, Object.class, Object.class),
+                setterHandle,
+                MethodType.methodType(void.class, Document.class, String.class)
+        );
+        lambdaSetter = (BiConsumer<Document, String>) setterSite.getTarget().invokeExact();
+    }
+
+    @Benchmark
+    public String byteBuddyGet() {
+        return byteBuddyAccessor.get(document);
+    }
+
+    @Benchmark
+    public void byteBuddySet() {
+        byteBuddyAccessor.set(document, "AI检索系统底层架构设计");
+    }
+
+    @Benchmark
+    public String reflectionGet() throws IllegalAccessException {
+        return (String) reflectiveField.get(document);
+    }
+
+    @Benchmark
+    public void reflectionSet() throws IllegalAccessException {
+        reflectiveField.set(document, "AI检索系统底层架构设计");
+    }
+
+    @Benchmark
+    public String varHandleGet() {
+        return (String) contentVarHandle.get(document);
+    }
+
+    @Benchmark
+    public void varHandleSet() {
+        contentVarHandle.set(document, "AI检索系统底层架构设计");
+    }
+
+    @Benchmark
+    public String lambdaMetafactoryGet() {
+        return lambdaGetter.apply(document);
+    }
+
+    @Benchmark
+    public void lambdaMetafactorySet() {
+        lambdaSetter.accept(document, "AI检索系统底层架构设计");
+    }
+
+    /**
+     * 生成直接读写私有字段的字节码：get 走 GETFIELD，set 走 PUTFIELD。
+     */
+    private static Implementation fieldAccess(boolean getter) {
+        return new Implementation() {
+            @Override
+            public InstrumentedType prepare(InstrumentedType instrumentedType) {
+                return instrumentedType;
+            }
+
+            @Override
+            public ByteCodeAppender appender(Target implementationTarget) {
+                return (methodVisitor, context, methodDescription) -> {
+                    methodVisitor.visitCode();
+                    methodVisitor.visitVarInsn(Opcodes.ALOAD, 1);
+                    if (getter) {
+                        methodVisitor.visitFieldInsn(Opcodes.GETFIELD,
+                                DOCUMENT_INTERNAL_NAME, FIELD_NAME, FIELD_DESCRIPTOR);
+                        methodVisitor.visitInsn(Opcodes.ARETURN);
+                        methodVisitor.visitMaxs(1, 2);
+                        return new ByteCodeAppender.Size(1, 2);
+                    }
+                    methodVisitor.visitVarInsn(Opcodes.ALOAD, 2);
+                    methodVisitor.visitFieldInsn(Opcodes.PUTFIELD,
+                            DOCUMENT_INTERNAL_NAME, FIELD_NAME, FIELD_DESCRIPTOR);
+                    methodVisitor.visitInsn(Opcodes.RETURN);
+                    methodVisitor.visitMaxs(2, 3);
+                    return new ByteCodeAppender.Size(2, 3);
+                };
+            }
+        };
+    }
+
+    public static void main(String[] args) throws Exception {
+        Options opt = new OptionsBuilder()
+                .include(ByteBuddyFieldAccessorBenchmark.class.getSimpleName())
+                .build();
+        new Runner(opt).run();
+    }
+}
