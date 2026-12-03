@@ -2,9 +2,9 @@ package com.github.archtiger.bytebean.core;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.archtiger.bytebean.core.invoker.MethodInvoker;
+import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import com.github.archtiger.bytebean.core.invoker.method.MethodInvokerGenerator;
+import com.github.archtiger.bytebean.core.bytecode.method.MethodInvokerGenerator;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;

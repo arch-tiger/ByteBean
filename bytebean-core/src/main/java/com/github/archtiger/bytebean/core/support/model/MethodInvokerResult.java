@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.support.model;
 
-import com.github.archtiger.bytebean.core.invoker.MethodInvoker;
+import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 
 import java.lang.reflect.Method;
 import java.util.Collections;

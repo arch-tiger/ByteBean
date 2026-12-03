@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker;
+package com.github.archtiger.bytebean.core.invoker.method;
 
 /**
  * 方法访问器接口，提供高性能的方法调用能力。

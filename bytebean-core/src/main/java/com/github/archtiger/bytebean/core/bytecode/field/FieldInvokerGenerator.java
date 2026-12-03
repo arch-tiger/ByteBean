@@ -1,12 +1,8 @@
-package com.github.archtiger.bytebean.core.invoker.field;
+package com.github.archtiger.bytebean.core.bytecode.field;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
-import com.github.archtiger.bytebean.core.bytecode.field.FieldGetterByteCode;
-import com.github.archtiger.bytebean.core.bytecode.field.FieldSetterByteCode;
-import com.github.archtiger.bytebean.core.bytecode.field.PrimitiveFieldGetterByteCode;
-import com.github.archtiger.bytebean.core.bytecode.field.PrimitiveFieldSetterByteCode;
-import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
+import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;

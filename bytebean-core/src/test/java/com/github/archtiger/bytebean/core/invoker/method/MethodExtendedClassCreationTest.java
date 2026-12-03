@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
+import com.github.archtiger.bytebean.core.bytecode.method.MethodInvokerGenerator;
 import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
 import org.junit.jupiter.api.Test;
 

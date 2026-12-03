@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.support.model;
 
-import com.github.archtiger.bytebean.core.invoker.ConstructorInvoker;
+import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 
 import java.lang.reflect.Constructor;
 import java.util.Collections;

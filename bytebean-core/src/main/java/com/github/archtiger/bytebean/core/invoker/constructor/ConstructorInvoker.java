@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker;
+package com.github.archtiger.bytebean.core.invoker.constructor;
 
 /**
  * 构造器访问器接口，提供通过索引快速调用构造器的能力。

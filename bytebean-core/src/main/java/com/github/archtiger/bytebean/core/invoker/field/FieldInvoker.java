@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker;
+package com.github.archtiger.bytebean.core.invoker.field;
 
 /**
  * 字段访问器接口，提供高性能的字段读写能力。
