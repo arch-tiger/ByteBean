@@ -3,6 +3,7 @@ package com.github.archtiger.bytebean.core.bytecode.constructor;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccess;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -14,7 +15,6 @@ import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.jar.asm.ClassWriter;
 
 import java.lang.invoke.MethodHandles;
-import java.lang.reflect.Constructor;
 import java.util.List;
 
 /**
@@ -65,7 +65,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
-        final List<Constructor<?>> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
+        final List<ConstructorAccess> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
         // 无可访问构造器时生成访问器没有意义
         if (constructors.isEmpty()) {
             return BytecodeGenerateResult.FAIL;
@@ -82,14 +82,14 @@ public final class ConstructorByteCodeInvokerGenerator {
     /**
      * 使用 ByteBuddy 生成 ConstructorInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
      *
-     * @param targetClass 目标类
-     * @param invokerName 生成类的全限定名
+     * @param targetClass  目标类
+     * @param invokerName  生成类的全限定名
      * @param constructors 目标类的构造器列表
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> createClass(Class<?> targetClass,
-                                                                     String invokerName,
-                                                                     List<Constructor<?>> constructors) {
+                                                         String invokerName,
+                                                         List<ConstructorAccess> constructors) {
         byte[] bytecode;
         try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
                 .subclass(Object.class)

@@ -1,13 +1,13 @@
 package com.github.archtiger.bytebean.core;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
+import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Method;
@@ -58,8 +58,8 @@ public final class MethodInvokerFactory implements MethodInvoker {
     private final Class<?>[][] methodParamTypes;
 
     private MethodInvokerFactory(MethodInvoker methodInvoker,
-                                String[] methodNames,
-                                Class<?>[][] methodParamTypes
+                                 String[] methodNames,
+                                 Class<?>[][] methodParamTypes
     ) {
         this.methodNames = methodNames;
         this.methodParamTypes = methodParamTypes;

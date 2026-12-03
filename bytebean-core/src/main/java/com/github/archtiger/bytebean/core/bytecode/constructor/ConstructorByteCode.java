@@ -1,13 +1,14 @@
 package com.github.archtiger.bytebean.core.bytecode.constructor;
 
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccess;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
-import net.bytebuddy.utility.nullability.NeverNull;
 import net.bytebuddy.implementation.bytecode.ByteCodeAppender;
 import net.bytebuddy.jar.asm.Label;
 import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.jar.asm.Type;
+import net.bytebuddy.utility.nullability.NeverNull;
 
 import java.lang.reflect.Constructor;
 import java.util.List;
@@ -23,15 +24,15 @@ import java.util.List;
  */
 public final class ConstructorByteCode implements Implementation {
     private final Class<?> targetClass;
-    private final List<Constructor<?>> constructors;
+    private final List<ConstructorAccess> constructors;
 
     /**
      * 创建构造器字节码实现
      *
-     * @param targetClass 目标类
-     * @param constructors 构造器列表
+     * @param targetClass  目标类
+     * @param constructors 构造器访问元数据列表
      */
-    public ConstructorByteCode(Class<?> targetClass, List<Constructor<?>> constructors) {
+    public ConstructorByteCode(Class<?> targetClass, List<ConstructorAccess> constructors) {
         this.targetClass = targetClass;
         this.constructors = constructors;
     }
@@ -70,7 +71,7 @@ public final class ConstructorByteCode implements Implementation {
             // 步骤3: 为每个构造器生成对应的 case 分支
             // ============================================================
             for (int i = 0; i < constructors.size(); i++) {
-                Constructor<?> constructor = constructors.get(i);
+                Constructor<?> constructor = constructors.get(i).constructor();
                 mv.visitLabel(labels[i]);
 
                 // ========================================================

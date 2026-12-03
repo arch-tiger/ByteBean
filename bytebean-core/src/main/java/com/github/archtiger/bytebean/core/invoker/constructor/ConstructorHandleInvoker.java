@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.constructor;
 
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccess;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 
 import java.lang.invoke.MethodHandle;
@@ -55,11 +56,11 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
      * @return ConstructorHandleInvoker 实例
      */
     public static ConstructorHandleInvoker of(Class<?> targetClass) {
-        List<Constructor<?>> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
+        List<ConstructorAccess> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
         MethodHandle[] constructorHandles = new MethodHandle[constructors.size()];
         try {
             for (int i = 0; i < constructors.size(); i++) {
-                Constructor<?> constructor = constructors.get(i);
+                Constructor<?> constructor = constructors.get(i).constructor();
                 if (constructor.getParameterCount() == 0) {
                     constructorHandles[i] = LOOKUP.unreflectConstructor(constructor)
                             .asType(MethodType.methodType(Object.class));

@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.support.resolver;
 
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccess;
 import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.model.MethodAccess;
 import com.github.archtiger.bytebean.core.support.utils.ReflectUtil;
@@ -33,7 +34,7 @@ public final class ByteBeanMemberResolver {
     /**
      * 解析字段访问元数据，按索引顺序排列。
      * <p>
-     * 数据来源为 {@link ReflectUtil#getDeclaredFields(Class)} 的缓存结果（含目标类及父类的全部字段），
+     * 数据来源为 {@link ReflectUtil#getFields(Class)} 的缓存结果（含目标类及父类的全部字段），
      * 在此一次性应用操作规则：
      * <ul>
      *   <li>排除 static、transient、synthetic 字段；</li>
@@ -47,7 +48,7 @@ public final class ByteBeanMemberResolver {
      * @return 字段访问元数据列表；无可用字段时返回空列表
      */
     public static List<FieldAccess> resolveFields(Class<?> targetClass) {
-        final List<Field> declaredFields = ReflectUtil.getDeclaredFields(targetClass);
+        final List<Field> declaredFields = ReflectUtil.getFields(targetClass);
         if (declaredFields.isEmpty()) {
             return Collections.emptyList();
         }
@@ -85,8 +86,8 @@ public final class ByteBeanMemberResolver {
     /**
      * 解析方法访问元数据，按索引顺序排列。
      * <p>
-     * 数据来源为 {@link ReflectUtil#getMethods(Class)} 的缓存结果（已按签名去重、保留子类声明），
-     * 在此一次性应用操作规则：仅保留 public 实例方法，排除 Object 类方法。
+     * 数据来源为 {@link ReflectUtil#getMethods(Class)} 的 Hutool 语义原始视图，
+     * 在此一次性应用 ByteBean 操作规则：仅保留 public 实例方法，排除 Object 方法和接口默认方法。
      * 排序规则：按方法名，再按方法描述符。
      *
      * @param targetClass 目标类
@@ -101,11 +102,13 @@ public final class ByteBeanMemberResolver {
         final List<MethodAccess> methodList = new ArrayList<>();
         for (Method method : methods) {
             final int modifiers = method.getModifiers();
-            // 只保留 public 实例方法，排除 Object 声明的方法
+            final Class<?> declaringClass = method.getDeclaringClass();
+            // 只保留 public 实例方法，排除 Object 方法和接口默认方法
             final boolean invokable = Modifier.isPublic(modifiers)
                     && !Modifier.isStatic(modifiers)
                     && !Modifier.isPrivate(modifiers)
-                    && method.getDeclaringClass() != Object.class;
+                    && declaringClass != Object.class
+                    && !(declaringClass.isInterface() && declaringClass != targetClass);
             // 不可调用的方法不进入索引空间
             if (invokable) {
                 methodList.add(new MethodAccess(method, invokable));
@@ -121,34 +124,33 @@ public final class ByteBeanMemberResolver {
     }
 
     /**
-     * 解析构造器列表，按索引顺序排列。
+     * 解析构造器访问元数据，按索引顺序排列。
      * <p>
      * 包含目标类自身声明的全部构造器，排除 private 构造器（构造器不继承，故不涉及父类）。
      * 排序规则：先按参数数量，再按构造器描述符；无参构造器排在最前，索引为 0。
      *
      * @param targetClass 目标类
-     * @return 构造器列表；无可用构造器时返回空列表
+     * @return 构造器访问元数据列表；无可用构造器时返回空列表
      */
-    public static List<Constructor<?>> resolveConstructors(Class<?> targetClass) {
-        Constructor<?>[] constructors = targetClass.getDeclaredConstructors();
-        if (constructors.length == 0) {
+    public static List<ConstructorAccess> resolveConstructors(Class<?> targetClass) {
+        final List<Constructor<?>> constructors = ReflectUtil.getDeclaredConstructors(targetClass);
+        if (constructors.isEmpty()) {
             return Collections.emptyList();
         }
 
-        List<Constructor<?>> constructorList = new ArrayList<>();
+        final List<ConstructorAccess> constructorList = new ArrayList<>();
         for (Constructor<?> constructor : constructors) {
-            // 跳过私有构造方法
-            if (Modifier.isPrivate(constructor.getModifiers())) {
-                continue;
+            final boolean invokable = !Modifier.isPrivate(constructor.getModifiers());
+            // 不可调用的构造器不进入索引空间
+            if (invokable) {
+                constructorList.add(new ConstructorAccess(constructor, invokable));
             }
-
-            constructorList.add(constructor);
         }
 
         // 排序规则: 先按参数数量排序，再按参数类型描述符排序
         constructorList.sort(Comparator
-                .comparing((Constructor<?> c) -> c.getParameterTypes().length)
-                .thenComparing(Type::getConstructorDescriptor)
+                .comparing((ConstructorAccess access) -> access.constructor().getParameterTypes().length)
+                .thenComparing(access -> Type.getConstructorDescriptor(access.constructor()))
         );
 
         return constructorList;
