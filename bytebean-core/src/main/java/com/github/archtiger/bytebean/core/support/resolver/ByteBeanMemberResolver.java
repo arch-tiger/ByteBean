@@ -87,7 +87,7 @@ public final class ByteBeanMemberResolver {
      * 解析方法访问元数据，按索引顺序排列。
      * <p>
      * 数据来源为 {@link ReflectUtil#getMethods(Class)} 的 Hutool 语义原始视图，
-     * 在此一次性应用 ByteBean 操作规则：仅保留 public 实例方法，排除 Object 方法和接口默认方法。
+     * 在此一次性应用 ByteBean 操作规则：仅保留 public 实例方法，排除 Object 类方法。
      * 排序规则：按方法名，再按方法描述符。
      *
      * @param targetClass 目标类
@@ -103,12 +103,11 @@ public final class ByteBeanMemberResolver {
         for (Method method : methods) {
             final int modifiers = method.getModifiers();
             final Class<?> declaringClass = method.getDeclaringClass();
-            // 只保留 public 实例方法，排除 Object 方法和接口默认方法
+            // 只保留 public 实例方法，排除 Object 类方法；接口默认方法按普通实例方法处理
             final boolean invokable = Modifier.isPublic(modifiers)
                     && !Modifier.isStatic(modifiers)
                     && !Modifier.isPrivate(modifiers)
-                    && declaringClass != Object.class
-                    && !(declaringClass.isInterface() && declaringClass != targetClass);
+                    && declaringClass != Object.class;
             // 不可调用的方法不进入索引空间
             if (invokable) {
                 methodList.add(new MethodAccess(method, invokable));

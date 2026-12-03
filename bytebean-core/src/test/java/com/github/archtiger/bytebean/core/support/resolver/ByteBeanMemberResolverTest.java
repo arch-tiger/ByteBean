@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * resolver 完成。本类分别验证字段、方法、构造器三类成员的过滤、去重与排序结果：
  * <ul>
  *   <li>字段：排除 static/transient/父类 private，同名字段保留子类声明，final 不可写；</li>
- *   <li>方法：只保留 public 实例方法，排除 Object/static/private/接口默认方法，覆写保留子类声明；</li>
+ *   <li>方法：只保留 public 实例方法，排除 Object/static/private 方法，接口默认方法按普通方法处理，覆写保留子类声明；</li>
  *   <li>构造器：排除 private，按参数数量与描述符排序。</li>
  * </ul>
  * 测试夹具刻意把不同可见性、继承、覆写和重载场景集中到少量类中，便于集中断言规则边界。
@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ByteBeanMemberResolverTest {
 
     /**
-     * 提供接口默认方法，用于验证 resolver 会排除接口默认方法。
+     * 提供接口默认方法，用于验证 resolver 会将 public 实例默认方法纳入索引。
      */
     interface DefaultMethodHolder {
         default void defaultMethod() {
@@ -203,7 +203,8 @@ class ByteBeanMemberResolverTest {
      * 验证方法解析规则：
      * <ol>
      *   <li>只保留 public 实例方法；</li>
-     *   <li>排除 Object/static/private/protected/default/接口默认方法；</li>
+     *   <li>排除 Object/static/private/protected/default 方法；</li>
+     *   <li>接口默认方法属于 public 实例方法，纳入索引；</li>
      *   <li>覆写方法只保留子类声明；</li>
      *   <li>按“方法名 + 方法描述符”排序。</li>
      * </ol>
@@ -215,9 +216,11 @@ class ByteBeanMemberResolverTest {
                 .map(access -> access.method().getName())
                 .toList();
 
+        // 接口默认方法 defaultMethod 也按普通 public 实例方法参与排序
         // overloaded(int) 的描述符排在 overloaded(String) 之前，因此两个 overloaded 相邻
         assertEquals(List.of(
                 "childPublic",
+                "defaultMethod",
                 "getValue",
                 "overloaded",
                 "overloaded",
@@ -226,8 +229,8 @@ class ByteBeanMemberResolverTest {
         ), names);
         assertTrue(accesses.stream().allMatch(access -> access.invokable()));
 
-        // 接口默认方法不属于 ByteBean 方法索引
-        assertFalse(names.contains("defaultMethod"));
+        // 接口默认方法属于 ByteBean 方法索引
+        assertTrue(names.contains("defaultMethod"));
         // 非 public、static 方法均不进入索引
         assertFalse(names.contains("parentPrivate"));
         assertFalse(names.contains("parentProtected"));
@@ -246,8 +249,7 @@ class ByteBeanMemberResolverTest {
     }
 
     /**
-     * 验证目标类本身是接口时，接口自身声明的方法可以进入索引；
-     * 这里排除的是“其他接口的默认方法”，不是目标接口自己的方法。
+     * 验证目标类本身是接口时，接口自身声明的 public 实例方法可以进入索引。
      */
     @Test
     void resolveMethodsKeepsTargetInterfaceMethods() {
