@@ -3,14 +3,12 @@ package com.github.archtiger.bytebean.core;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
-import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 
@@ -90,17 +88,9 @@ public final class MethodInvokerFactory implements MethodInvoker {
             }
 
             // 优先使用 ByteCode 策略；生成失败时回退到 MethodHandle 策略
-            final BytecodeGenerateResult<Class<? extends MethodInvoker>> generateResult =
-                    MethodByteCodeInvokerGenerator.generateClass(targetClass);
-            if (generateResult.ok()) {
-                try {
-                    final Class<? extends MethodInvoker> invokerClass = generateResult.invokerClass();
-                    final MethodInvoker methodInvoker = invokerClass.getDeclaredConstructor().newInstance();
-                    return new MethodInvokerFactory(methodInvoker, methodNames, methodParamTypes);
-                } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
-                         NoSuchMethodException e) {
-                    throw new RuntimeException(e);
-                }
+            final MethodByteCodeInvoker methodByteCodeInvoker = MethodByteCodeInvoker.of(targetClass);
+            if (methodByteCodeInvoker != null) {
+                return new MethodInvokerFactory(methodByteCodeInvoker, methodNames, methodParamTypes);
             }
 
             // 使用 MethodHandleInvoker 实现类

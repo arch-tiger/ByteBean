@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.support.model;
 
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 字节码访问器生成结果。

@@ -3,14 +3,12 @@ package com.github.archtiger.bytebean.core;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
-import com.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
-import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
+import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
 import java.util.List;
 
@@ -82,17 +80,9 @@ public class FieldInvokerFactory implements FieldInvoker {
             final int[] modifiers = fields.stream().mapToInt(Field::getModifiers).toArray();
 
             // 优先使用 ByteCode 策略；生成失败时回退到 VarHandle 策略
-            final BytecodeGenerateResult<Class<? extends FieldInvoker>> generateResult =
-                    FieldByteCodeInvokerGenerator.generateClass(targetClass);
-            if (generateResult.ok()) {
-                try {
-                    final Class<? extends FieldInvoker> invokerClass = generateResult.invokerClass();
-                    final FieldInvoker fieldInvoker = invokerClass.getDeclaredConstructor().newInstance();
-                    return new FieldInvokerFactory(fieldInvoker, fieldNames, modifiers);
-                } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
-                         NoSuchMethodException e) {
-                    throw new RuntimeException(e);
-                }
+            final FieldByteCodeInvoker fieldByteCodeInvoker = FieldByteCodeInvoker.of(targetClass);
+            if (fieldByteCodeInvoker != null) {
+                return new FieldInvokerFactory(fieldByteCodeInvoker, fieldNames, modifiers);
             }
 
             final FieldVarHandleInvoker fieldVarHandleInvoker = FieldVarHandleInvoker.of(targetClass);

@@ -1,16 +1,14 @@
 package com.github.archtiger.bytebean.core;
 
+import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
+import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
+import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
-import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
-import com.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
-import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
-import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -78,20 +76,13 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
                     .toArray(Class[][]::new);
 
             // 优先使用 ByteCode 策略；生成失败时回退到 MethodHandle 策略
-            final BytecodeGenerateResult<Class<? extends ConstructorInvoker>> generateResult =
-                    ConstructorByteCodeInvokerGenerator.generateClass(targetClass);
-            if (generateResult.ok()) {
-                try {
-                    final Class<? extends ConstructorInvoker> invokerClass = generateResult.invokerClass();
-                    final ConstructorInvoker constructorInvoker = invokerClass.getDeclaredConstructor().newInstance();
-                    return new ConstructorInvokerFactory(constructorInvoker, constructorParameterTypes);
-                } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
-                         NoSuchMethodException e) {
-                    throw new RuntimeException(e);
-                }
+            final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
+            if (constructorByteCodeInvoker != null) {
+                return new ConstructorInvokerFactory(constructorByteCodeInvoker, constructorParameterTypes);
             }
 
             final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
+
             return new ConstructorInvokerFactory(constructorHandleInvoker, constructorParameterTypes);
         });
 

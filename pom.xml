@@ -30,7 +30,7 @@
         <reflectasm.version>1.11.9</reflectasm.version>
         <jmh.version>1.37</jmh.version>
         <junit.version>5.14.2</junit.version>
-        <jetbrains.annotations.version>13.0</jetbrains.annotations.version>
+        <jspecify.version>1.0.1</jspecify.version>
     </properties>
 
     <dependencyManagement>
@@ -84,9 +84,9 @@
                 <scope>test</scope>
             </dependency>
             <dependency>
-                <groupId>org.jetbrains</groupId>
-                <artifactId>annotations</artifactId>
-                <version>${jetbrains.annotations.version}</version>
+                <groupId>org.jspecify</groupId>
+                <artifactId>jspecify</artifactId>
+                <version>${jspecify.version}</version>
             </dependency>
         </dependencies>
 
