@@ -7,35 +7,27 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.function.Function;
 
 /**
- * 反射工具类，行为对齐 Hutool ReflectUtil。
+ * 反射工具类。
  * <p>
  * 设计约定：
  * <ul>
- *   <li>字段、方法、构造器各自只缓存一份“原始反射视图”，不再为不同可见性/继承组合重复建缓存；</li>
- *   <li>对外方法从原始视图按行为语义过滤返回，过滤本身不缓存；</li>
- *   <li>所有对外返回的列表都是不可变列表，避免调用方修改缓存内容；</li>
+ *   <li>字段、方法、构造器各自只缓存一份“原始反射视图”，不为不同可见性或继承组合重复建缓存；</li>
+ *   <li>对外方法从原始视图按自身行为语义过滤返回，过滤结果不缓存；</li>
+ *   <li>所有返回的列表都是不可变列表，避免调用方修改缓存内容；</li>
  *   <li>缓存 key/value 均使用弱引用，目标类可被 JVM 卸载时缓存随之回收。</li>
  * </ul>
  * <p>
- * 这里刻意不按 JDK {@code Class#getXxx()} 的语义实现，而是对齐 Hutool：
+ * 三类原始视图的定义：
  * <ul>
- *   <li>{@link #getFields(Class)} 返回目标类及父类链的全部字段，子类字段在前；</li>
- *   <li>{@link #getMethods(Class)} 返回目标类、父类链、Object 方法以及接口默认方法；</li>
- *   <li>{@link #getConstructors(Class)} 返回目标类自身声明的全部构造器，包括 private。</li>
+ *   <li>{@link #getFields(Class)}：目标类及父类链声明的全部字段，子类字段在前；</li>
+ *   <li>{@link #getMethods(Class)}：目标类、父类链声明的方法、接口默认方法和 Object 方法；</li>
+ *   <li>{@link #getConstructors(Class)}：目标类自身声明的全部构造器，包括 private。</li>
  * </ul>
- * ByteBean 自己的成员规则由
- * {@link com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver}
- * 在这些原始视图上二次过滤完成。
+ * 本工具类只提供反射数据的收集、过滤与缓存，不决定这些成员是否可被业务使用。
  *
  * @author archtiger
  */
@@ -65,8 +57,7 @@ public final class ReflectUtil {
     /**
      * 构造器原始视图缓存。
      * <p>
-     * 值由 {@link #collectConstructors(Class)} 生成，语义同 Hutool
-     * {@code ReflectUtil#getConstructors}：仅目标类自身声明的全部构造器，包含 private。
+     * 值由 {@link #collectConstructors(Class)} 生成：仅目标类自身声明的全部构造器，包含 private。
      * 构造器不继承，因此不涉及父类链。
      */
     private static final LoadingCache<Class<?>, List<Constructor<?>>> CONSTRUCTORS_CACHE =
@@ -78,8 +69,14 @@ public final class ReflectUtil {
     /**
      * 返回目标类自身声明的字段。
      * <p>
-     * 语义同 Hutool {@code ReflectUtil#getFieldsDirectly(clazz, false)}：
-     * 从 {@link #getFields(Class)} 的原始视图中按 {@code declaringClass == beanClass} 过滤。
+     * 行为：从 {@link #getFields(Class)} 的原始视图中过滤出
+     * {@code field.getDeclaringClass() == beanClass} 的字段。
+     * <ul>
+     *   <li>只包含目标类自身声明字段，不包含父类字段；</li>
+     *   <li>包含 private、protected、包私有、public 字段；</li>
+     *   <li>包含 static、transient、synthetic 字段；</li>
+     *   <li>返回的是新生成的不可变列表，过滤结果不缓存。</li>
+     * </ul>
      *
      * @param beanClass 目标类，非 null
      * @return 不可变字段列表；无声明字段时为空列表
@@ -92,9 +89,14 @@ public final class ReflectUtil {
     /**
      * 返回目标类及父类链的全部字段。
      * <p>
-     * 语义同 Hutool {@code ReflectUtil#getFields}：子类字段在前，父类字段在后。
-     * 包含 private/static/transient/synthetic 字段；父子类同名字段同时存在。
-     * 该结果是缓存中的原始视图，调用方不可修改。
+     * 行为：从目标类开始沿 {@code getSuperclass()} 向上收集各级 {@code getDeclaredFields()}。
+     * <ul>
+     *   <li>子类字段在前，父类字段在后；</li>
+     *   <li>包含 private、protected、包私有、public 字段；</li>
+     *   <li>包含 static、transient、synthetic 字段；</li>
+     *   <li>父子类同名字段同时保留，不做去重；</li>
+     *   <li>返回缓存中的原始不可变视图，调用方不可修改。</li>
+     * </ul>
      *
      * @param beanClass 目标类，非 null
      * @return 不可变字段列表
@@ -108,12 +110,13 @@ public final class ReflectUtil {
     /**
      * 按是否包含父类字段过滤字段原始视图。
      * <p>
-     * 语义同 Hutool {@code ReflectUtil#getFieldsDirectly(clazz, withSuperClassFields)}：
+     * 行为：
      * <ul>
-     *   <li>{@code true}：直接返回 {@link #getFields(Class)} 的原始视图；</li>
-     *   <li>{@code false}：只保留声明类等于 beanClass 的字段。</li>
+     *   <li>{@code withSuperClassFields=true}：直接返回 {@link #getFields(Class)} 的原始视图；</li>
+     *   <li>{@code withSuperClassFields=false}：只保留声明类等于 beanClass 的字段；</li>
+     *   <li>过滤结果不缓存；</li>
+     *   <li>返回的列表不可修改。</li>
      * </ul>
-     * 过滤结果不缓存。
      *
      * @param beanClass            目标类，非 null
      * @param withSuperClassFields 是否包含父类字段
@@ -133,8 +136,15 @@ public final class ReflectUtil {
     /**
      * 返回目标类自身声明的方法。
      * <p>
-     * 语义同 Hutool {@code ReflectUtil#getMethodsDirectly(clazz, false, false)}。
-     * 只包含声明类等于 beanClass 的方法；不包含父类方法、Object 方法和接口默认方法。
+     * 行为：从 {@link #getMethods(Class)} 的原始视图中过滤出
+     * {@code method.getDeclaringClass() == beanClass} 的方法。
+     * <ul>
+     *   <li>只包含目标类自身声明方法，不包含父类方法；</li>
+     *   <li>不包含 Object 方法和接口默认方法；</li>
+     *   <li>包含 private、protected、包私有、public 方法；</li>
+     *   <li>包含 static 和 bridge 方法；</li>
+     *   <li>返回的是新生成的不可变列表，过滤结果不缓存。</li>
+     * </ul>
      *
      * @param beanClass 目标类，非 null
      * @return 不可变方法列表
@@ -145,12 +155,16 @@ public final class ReflectUtil {
     }
 
     /**
-     * 返回 Hutool 语义的方法原始视图。
+     * 返回方法原始视图。
      * <p>
-     * 对于普通类，包含：目标类及父类链声明的方法、各级类实现的接口默认方法、Object 方法。
-     * 包含 private/static/bridge 方法，按 {@link #methodUniqueKey(Method)} 去重。
-     * 对于接口类型，直接使用 {@code Class#getMethods()}。
-     * 该结果是缓存中的原始视图，调用方不可修改。
+     * 行为：
+     * <ul>
+     *   <li>普通类：收集目标类及父类链声明的方法、各级类实现的接口默认方法和 Object 方法；</li>
+     *   <li>接口类型：直接返回 {@code beanClass.getMethods()} 的结果；</li>
+     *   <li>包含 private、protected、包私有、public 方法，以及 static 和 bridge 方法；</li>
+     *   <li>按 {@link #methodUniqueKey(Method)} 去重，保留首次出现的方法，即子类声明优先；</li>
+     *   <li>返回缓存中的原始不可变视图，调用方不可修改。</li>
+     * </ul>
      *
      * @param beanClass 目标类，非 null
      * @return 不可变方法列表
@@ -164,14 +178,14 @@ public final class ReflectUtil {
     /**
      * 按继承与 Object 开关过滤方法原始视图。
      * <p>
-     * 语义同 Hutool {@code ReflectUtil#getMethodsDirectly(clazz, withSupers, withMethodFromObject)}：
+     * 行为：
      * <ul>
      *   <li>总是保留 beanClass 自身声明的方法；</li>
-     *   <li>{@code withSupers=false} 时只保留 beanClass 自身声明的方法；</li>
-     *   <li>{@code withSupers=true} 时额外保留父类链方法和 beanClass 可Assignable的接口方法；</li>
-     *   <li>{@code withMethodFromObject=false} 时移除 Object 声明的方法。</li>
+     *   <li>{@code withSupers=false}：只保留 beanClass 自身声明的方法；</li>
+     *   <li>{@code withSupers=true}：额外保留父类链方法，以及 beanClass 可 assignable 的接口方法；</li>
+     *   <li>{@code withMethodFromObject=false}：移除 Object 声明的方法；</li>
+     *   <li>过滤结果不缓存，返回的列表不可修改。</li>
      * </ul>
-     * 注意：过滤结果不缓存，所有判断都基于 {@link #getMethods(Class)} 的原始视图。
      *
      * @param beanClass            目标类，非 null
      * @param withSupers           是否包含父类或接口方法
@@ -202,8 +216,12 @@ public final class ReflectUtil {
     /**
      * 返回目标类自身声明的全部构造器。
      * <p>
-     * 语义同 Hutool {@code ReflectUtil#getConstructors}：包含 public/protected/包私有/private。
-     * 构造器不继承，因此父类构造器不会出现。
+     * 行为：返回 {@code beanClass.getDeclaredConstructors()} 的缓存视图。
+     * <ul>
+     *   <li>包含 public、protected、包私有和 private 构造器；</li>
+     *   <li>构造器不继承，因此不包含父类构造器；</li>
+     *   <li>返回缓存中的原始不可变列表，调用方不可修改。</li>
+     * </ul>
      *
      * @param beanClass 目标类，非 null
      * @return 不可变构造器列表
@@ -217,7 +235,8 @@ public final class ReflectUtil {
     /**
      * 返回目标类自身声明的全部构造器。
      * <p>
-     * 与 {@link #getConstructors(Class)} 完全等价，是为了与 Hutool/ByteBean 常见命名保持一致。
+     * 行为与 {@link #getConstructors(Class)} 完全一致，复用同一份缓存。
+     * 该别名用于表达“构造器本身只有声明视图，没有继承视图”。
      *
      * @param beanClass 目标类，非 null
      * @return 不可变构造器列表
@@ -228,9 +247,14 @@ public final class ReflectUtil {
     }
 
     /**
-     * 直接反射获取构造器列表，不读缓存。
+     * 直接反射获取目标类自身声明的全部构造器，不读缓存。
      * <p>
-     * 语义同 Hutool {@code ReflectUtil#getConstructorsDirectly}，返回列表仍是不可变的。
+     * 行为：调用 {@code beanClass.getDeclaredConstructors()} 并转换为不可变列表。
+     * <ul>
+     *   <li>包含 private 构造器；</li>
+     *   <li>每次调用都会重新反射，不与 {@link #getConstructors(Class)} 共享列表实例；</li>
+     *   <li>返回的列表不可修改。</li>
+     * </ul>
      *
      * @param beanClass 目标类，非 null
      * @return 不可变构造器列表
@@ -303,7 +327,7 @@ public final class ReflectUtil {
      * 收集指定类直接实现接口中的非抽象方法。
      * <p>
      * 通过接口的 {@code getMethods()} 获取 public 方法后过滤掉 abstract 方法，
-     * 与 Hutool ReflectUtil 的接口默认方法收集策略一致。
+     * 只保留接口默认方法。
      *
      * @param beanClass 目标类
      * @return 接口默认方法列表
@@ -337,7 +361,7 @@ public final class ReflectUtil {
     }
 
     /**
-     * 生成 Hutool ReflectUtil 风格的方法唯一键。
+     * 生成方法唯一键。
      * <p>
      * 格式为：{@code 返回类型全限定名#方法名:参数类型1,参数类型2...}。
      * 无参方法不带冒号；该键用于覆写/桥接方法的去重。
@@ -371,7 +395,7 @@ public final class ReflectUtil {
         return Caffeine.newBuilder()
                 .weakKeys()
                 .weakValues()
-                .build(key -> loader.apply(key));
+                .build(loader::apply);
     }
 
     /**
