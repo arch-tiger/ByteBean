@@ -13,6 +13,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+/**
+ * BeanCopier 行为测试。
+ * <p>
+ * 覆盖 Bean 与 Record 互转、null 值不覆盖、未匹配字段保留、
+ * isXxx getter 识别、类型不匹配处理以及复杂类型字段复制等场景。
+ */
 class BeanCopierTest {
 
     // ==================== bean -> bean tests ====================
@@ -320,6 +326,9 @@ class BeanCopierTest {
 
     // ==================== Test data classes ====================
 
+    /**
+     * Bean 到 Bean 复制场景的来源 Bean，提供 name/age/enabled 标准 getter/setter。
+     */
     static class SourceBean {
         private String name;
         private Integer age;
@@ -350,6 +359,9 @@ class BeanCopierTest {
         }
     }
 
+    /**
+     * Bean 到 Record 复制场景的来源 Bean，仅提供与 Record 组件匹配的 name/age。
+     */
     static class SourceBeanForRecord {
         private String name;
         private Integer age;
@@ -371,6 +383,9 @@ class BeanCopierTest {
         }
     }
 
+    /**
+     * Bean 复制目标对象，包含额外 note 字段，用于验证未匹配字段保持原值。
+     */
     static class TargetBean {
         private String name;
         private Integer age;
@@ -410,36 +425,107 @@ class BeanCopierTest {
         }
     }
 
+    /**
+     * Bean 到 Record 复制场景的来源 Record，包含额外字段 extra。
+     *
+     * @param name    名称
+     * @param age     年龄
+     * @param enabled 是否启用
+     * @param extra   额外字段
+     */
     public record SourceRecord(String name, Integer age, Boolean enabled, String extra) {
     }
 
+    /**
+     * Record 到 Record 复制场景的来源 Record 基础夹具。
+     *
+     * @param name 名称
+     * @param age  年龄
+     */
     public record SourceRecordForRecord(String name, Integer age) {
     }
 
+    /**
+     * Record 到 Record 复制场景的来源 Record 变体二。
+     *
+     * @param name 名称
+     * @param age  年龄
+     */
     public record SourceRecordForRecord2(String name, Integer age) {
     }
 
+    /**
+     * Record 到 Record 复制场景的来源 Record 变体三。
+     *
+     * @param name 名称
+     * @param age  年龄
+     */
     public record SourceRecordForRecord3(String name, Integer age) {
     }
 
+    /**
+     * Record 复制目标夹具，包含目标特有的 city 字段。
+     *
+     * @param name 名称
+     * @param age  年龄
+     * @param city 城市
+     */
     public record TargetRecord(String name, Integer age, String city) {
     }
 
+    /**
+     * Record 复制目标夹具变体二。
+     *
+     * @param name 名称
+     * @param age  年龄
+     * @param city 城市
+     */
     public record TargetRecord2(String name, Integer age, String city) {
     }
 
+    /**
+     * Record 复制目标夹具变体三。
+     *
+     * @param name 名称
+     * @param age  年龄
+     * @param city 城市
+     */
     public record TargetRecord3(String name, Integer age, String city) {
     }
 
+    /**
+     * Record 复制目标夹具变体四。
+     *
+     * @param name 名称
+     * @param age  年龄
+     * @param city 城市
+     */
     public record TargetRecord4(String name, Integer age, String city) {
     }
 
+    /**
+     * Record 复制目标夹具变体五。
+     *
+     * @param name 名称
+     * @param age  年龄
+     * @param city 城市
+     */
     public record TargetRecord5(String name, Integer age, String city) {
     }
 
+    /**
+     * Record 复制目标夹具变体六。
+     *
+     * @param name 名称
+     * @param age  年龄
+     * @param city 城市
+     */
     public record TargetRecord6(String name, Integer age, String city) {
     }
 
+    /**
+     * 包含 isXxx 布尔 getter 的来源 Bean，用于验证 BeanCopier 的 isGetter 识别规则。
+     */
     static class SourceBeanWithIsGetter {
         private String name;
         private boolean enabled;
@@ -470,6 +556,9 @@ class BeanCopierTest {
         }
     }
 
+    /**
+     * 包含 isXxx 布尔 getter 的目标 Bean，用于验证 isGetter 与 setter 的配对。
+     */
     static class TargetBeanWithIsGetter {
         private String name;
         private boolean enabled;
@@ -500,6 +589,9 @@ class BeanCopierTest {
         }
     }
 
+    /**
+     * 类型不匹配场景的来源 Bean：value 为 String。
+     */
     static class SourceBeanWithTypeMismatch {
         private String name;
         private String value;
@@ -521,6 +613,9 @@ class BeanCopierTest {
         }
     }
 
+    /**
+     * 类型不匹配场景的目标 Bean：value 为 Integer，用于验证不兼容类型处理。
+     */
     static class TargetBeanWithTypeMismatch {
         private String name;
         private Integer value;
@@ -542,6 +637,9 @@ class BeanCopierTest {
         }
     }
 
+    /**
+     * 复杂类型场景的来源 Bean：包含 List 与 Map 字段，用于验证引用类型复制。
+     */
     static class SourceBeanWithComplexTypes {
         private String name;
         private List<String> tags;
@@ -572,6 +670,9 @@ class BeanCopierTest {
         }
     }
 
+    /**
+     * 复杂类型场景的目标 Bean：与来源 Bean 持有相同泛型字段结构。
+     */
     static class TargetBeanWithComplexTypes {
         private String name;
         private List<String> tags;

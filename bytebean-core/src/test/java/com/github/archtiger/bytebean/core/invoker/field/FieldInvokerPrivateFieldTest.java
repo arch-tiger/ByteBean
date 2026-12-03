@@ -35,6 +35,9 @@ class FieldInvokerPrivateFieldTest {
         );
     }
 
+    /**
+     * 当前类私有字段夹具，用于验证 NESTMATE 私有字段访问能力。
+     */
     static class PrivateEntity {
         private String name;
         private int age;

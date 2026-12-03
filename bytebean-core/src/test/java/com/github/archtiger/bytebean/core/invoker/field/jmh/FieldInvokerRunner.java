@@ -3,6 +3,10 @@ package com.github.archtiger.bytebean.core.invoker.field.jmh;
 import java.io.IOException;
 
 /**
+ * FieldInvoker JMH 基准统一启动器。
+ * <p>
+ * 集中运行不同字段数量下的 FieldInvoker 性能基准类。
+ *
  * @author ZIJIDELU
  * @datetime 2026/1/21 14:21
  */

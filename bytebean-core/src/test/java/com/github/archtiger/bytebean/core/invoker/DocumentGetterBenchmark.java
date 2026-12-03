@@ -10,6 +10,11 @@ import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
+/**
+ * 文档实体 getter 调用性能基准。
+ * <p>
+ * 对比反射、MethodHandle、LambdaMetafactory 等方式读取 getter 的平均耗时。
+ */
 @BenchmarkMode(Mode.AverageTime) // 测试平均耗时
 @OutputTimeUnit(TimeUnit.NANOSECONDS) // 单位：纳秒
 @State(Scope.Thread)
@@ -18,7 +23,9 @@ import java.util.function.Function;
 @Fork(1) // 派生1个独立JVM进程执行
 public class DocumentGetterBenchmark {
 
-    // 模拟你的文档实体类
+    /**
+     * 模拟业务文档实体，提供 String 与 int 两个字段的 getter。
+     */
     public static class Document {
         private String content;
         private int vectorId;

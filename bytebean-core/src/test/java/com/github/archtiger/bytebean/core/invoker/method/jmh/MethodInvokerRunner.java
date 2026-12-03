@@ -3,7 +3,9 @@ package com.github.archtiger.bytebean.core.invoker.method.jmh;
 import java.io.IOException;
 
 /**
- * MethodInvokerRunner
+ * MethodInvoker JMH 基准统一启动器。
+ * <p>
+ * 集中运行不同方法数量下的 MethodInvoker 性能基准类。
  *
  * @author ArchTiger
  * @date 2026/1/21 21:23

@@ -34,7 +34,9 @@ public class ByteBuddyFieldAccessorBenchmark {
     private static final String FIELD_DESCRIPTOR = "Ljava/lang/String;";
     private static final String DOCUMENT_INTERNAL_NAME = Type.getInternalName(Document.class);
 
-    // 模拟业务实体，字段为 private
+    /**
+     * 模拟业务文档实体，字段为 private，用于对比不同私有字段访问方式。
+     */
     public static class Document {
         private String content;
         private int vectorId;

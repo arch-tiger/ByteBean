@@ -991,7 +991,9 @@ class FieldVarHandleInvokerTest {
 
     @Test
     void testVarHandleWithFinalField() {
-        // 创建一个包含 final 字段的测试类
+        /**
+         * 包含 final 字段与可变字段的局部测试类，用于验证 final 字段只读规则。
+         */
         class FinalFieldEntity {
             final int finalField = 100;
             int normalField;

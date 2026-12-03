@@ -67,10 +67,16 @@ class ByteBuddyPrivateFieldAccessTest {
         assertEquals("secret", field.get(new Target()));
     }
 
+    /**
+     * 生成的字段读取器接口：接收目标对象并返回字段值。
+     */
     public interface PrivateFieldGetter {
         Object get(Object target);
     }
 
+    /**
+     * 包含 private final 字段的目标对象，用于验证生成字节码的访问权限。
+     */
     public static class Target {
         private final String secret = "secret";
     }
@@ -78,6 +84,10 @@ class ByteBuddyPrivateFieldAccessTest {
     /**
      * 生成 {@code ALOAD 1 -> CHECKCAST -> GETFIELD -> ARETURN}，
      * 直接从目标对象读取指定字段，不做任何访问检查绕过。
+     *
+     * @param owner     字段声明类
+     * @param fieldName 字段名
+     * @param fieldType 字段类型
      */
     private record DirectFieldRead(Class<?> owner,
                                    String fieldName,

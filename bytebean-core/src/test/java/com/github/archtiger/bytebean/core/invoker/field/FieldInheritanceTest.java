@@ -24,6 +24,9 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class FieldInheritanceTest {
 
+    /**
+     * 父类夹具，覆盖不同可见性与 final 字段的继承规则。
+     */
     static class Parent {
         public String publicField = "parent-public";
         protected int protectedField = 10;
@@ -36,6 +39,9 @@ class FieldInheritanceTest {
         }
     }
 
+    /**
+     * 子类夹具，覆盖当前类私有字段与父类同名字段的遮蔽规则。
+     */
     static class Child extends Parent {
         private String childField = "child";
         // 与父类同名字段，子类声明应优先
