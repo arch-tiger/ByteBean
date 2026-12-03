@@ -14,53 +14,6 @@ ByteBean 是一个面向 Java 17 的高性能 Bean 访问库，目标是用“�
 - 缓存机制：`FieldInvokerHelper`、`MethodInvokerHelper`、`ConstructorInvokerHelper` 按目标类缓存。
 - 扩展能力：`bytebean-extensions` 提供 `BeanCopier`，支持 Bean/Record 互转复制。
 
-## 模块结构
-
-- `bytebean-api`：对外抽象接口（`FieldInvoker`、`MethodInvoker`、`ConstructorInvoker` 等）。
-- `bytebean-core`：核心实现（调用器生成、Helper、反射筛选与排序、JMH 基准测试）。
-- `bytebean-extensions`：扩展工具（`BeanCopier`）。
-
-## 环境要求
-
-- JDK 17+
-- Maven 3.8+
-
-## 构建与测试
-
-在项目根目录执行：
-
-```bash
-mvn clean test
-```
-
-如果你要把模块安装到本地仓库供其他项目依赖：
-
-```bash
-mvn clean install
-```
-
-## 依赖方式
-
-### 1) 仅使用核心能力
-
-```xml
-<dependency>
-    <groupId>com.github.archtiger</groupId>
-    <artifactId>bytebean-core</artifactId>
-    <version>0.0.1</version>
-</dependency>
-```
-
-### 2) 使用 BeanCopier 扩展
-
-```xml
-<dependency>
-    <groupId>com.github.archtiger</groupId>
-    <artifactId>bytebean-extensions</artifactId>
-    <version>0.0.1</version>
-</dependency>
-```
-
 ## 快速上手
 
 ### 字段访问（FieldInvokerHelper）
@@ -175,35 +128,111 @@ TargetBean copied = BeanCopier.copy(source, target);
 // copied.note = "keep"
 ```
 
+## 项目架构
 
+项目为 Maven 多模块工程，根 `pom.xml` 聚合两个模块：
+
+```
+bytebean/
+├── pom.xml                      父 POM，统一 Java 17 与依赖版本
+├── bytebean-core/               核心能力：索引访问、调用器生成与策略切换
+└── bytebean-extensions/         扩展能力：Bean/Record 复制
+```
+
+### bytebean-core
+
+按职责分为四层，对外入口是根包下的三个 Factory：
+
+| 层次 | 包 / 类 | 职责 |
+| :--- | :------ | :--- |
+| 访问入口 | `FieldInvokerFactory`、`MethodInvokerFactory`、`ConstructorInvokerFactory` | 按目标类缓存访问器，提供「成员名/签名 → 索引」查询，并实现对应 Invoker 接口，委托给底层调用器 |
+| 调用器接口 | `invoker/{field,method,constructor}` | 定义 `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 接口，及两套实现：`XxxByteCodeInvoker`（字节码路径）与 `XxxHandleInvoker` / `XxxVarHandleInvoker`（Handle 路径） |
+| 字节码生成 | `bytecode/{field,method,constructor}` | 基于 ByteBuddy + ASM 生成访问器类；字段按 getter/setter 及基本类型特化，方法按参数个数与返回类型特化，构造器按参数分派 |
+| 支撑设施 | `support/{constant,model,utils}` | 策略阈值与错误码、`MethodGroup` / `BytecodeGenerateResult` / `SimpleClassValue` 等模型，以及反射筛选与排序工具 |
+
+**策略选择**：Factory 优先使用字节码调用器；当成员数量超过阈值（方法 400 / 字段 500 / 构造器 20）、或无 `privateLookup` 权限、或字节码生成失败时，自动回退到 `MethodHandle` / `VarHandle` 调用器。生成结果按目标类缓存，失败结果同样缓存，避免重复尝试。
+
+**索引机制**：每个目标类的成员按固定规则排序并建立连续索引（字段按名称+类型描述符，方法按名称+方法描述符，构造器按参数数量+描述符）。调用方只需传入索引，运行时由 `tableswitch`（字节码路径）或数组下标（Handle 路径）直接分派，无反射查找开销。
+
+### bytebean-extensions
+
+依赖 `bytebean-core`，提供 `BeanCopier`：基于 core 的字段/方法索引能力，实现 Bean 与 Record 之间的高效复制。`model` 包描述复制方向与字段配对（`BeanCopierIdentifier`、`BeanCopyAction`），`utils` 包提供反射辅助。
+
+## 环境要求
+
+- JDK 17+
+- Maven 3.8+
+
+## 构建与测试
+
+在项目根目录执行：
+
+```bash
+mvn clean test
+```
+
+如果你要把模块安装到本地仓库供其他项目依赖：
+
+```bash
+mvn clean install
+```
+
+## 依赖方式
+
+### 1) 仅使用核心能力
+
+```xml
+<dependency>
+    <groupId>com.github.archtiger</groupId>
+    <artifactId>bytebean-core</artifactId>
+    <version>0.0.1</version>
+</dependency>
+```
+
+### 2) 使用 BeanCopier 扩展
+
+```xml
+<dependency>
+    <groupId>com.github.archtiger</groupId>
+    <artifactId>bytebean-extensions</artifactId>
+    <version>0.0.1</version>
+</dependency>
+```
 
 ## 操作规则
 
-### 字段读取
+ByteBean 使用**统一的字段索引空间**：所有可访问字段共享同一套索引，`getFieldGetterIndex` 与 `getFieldSetterIndex` 基于同一份 `fieldNames[]` 查询。读写权限的差异不通过维护两套索引实现，而是在"索引查询"和"运行时"两层分别拦截。
 
-| 权限 / 修饰符 | 当前类 | 父类 |
-| :------------ | :----- | :--- |
-| `public`      | ✅      | ✅    |
-| `protected`   | ✅      | ✅    |
-| `default`     | ✅      | ✅    |
-| `private`     | ✅      | ❌    |
-| `final`       | ✅      | ✅    |
-| `static`      | ❌      | ❌    |
-| `transient`   | ❌      | ❌    |
-| `synthetic`   | ❌      | ❌    |
+### 字段进入索引（可读）
+
+| 字段类型 | 进入索引 | 说明 |
+| :------- | :------- | :--- |
+| 当前类 `public` / `protected` / `default` | ✅ | |
+| 当前类 `private` | ✅ | 通过 NESTMATE 隐藏类或 `privateLookup` 访问 |
+| 父类 `public` / `protected` / `default` | ✅ | |
+| 父类 `private` | ❌ | JVM nest 不跨继承链，不应访问 |
+| `final` | ✅ | 可读 |
+| `static` | ❌ | 类字段，不是实例字段 |
+| `transient` | ❌ | 不参与 Bean 复制 |
+| `synthetic` | ❌ | 编译器生成字段，如 `this$0` |
 
 ### 字段写入
 
-| 权限 / 修饰符 | 当前类 | 父类 |
-| :------------ | :----- | :--- |
-| `public`      | ✅      | ✅    |
-| `protected`   | ✅      | ✅    |
-| `default`     | ✅      | ✅    |
-| `private`     | ✅      | ❌    |
-| `final`       | ❌      | ❌    |
-| `static`      | ❌      | ❌    |
-| `transient`   | ❌      | ❌    |
-| `synthetic`   | ❌      | ❌    |
+写入权限在两层拦截：
+
+1. **索引查询阶段**：`getFieldSetterIndex` 对不可写字段返回 `-1`（`ExceptionCode.INVALID_INDEX`）。
+2. **运行时**：生成的字节码（或 VarHandle 路径）对非法写入抛出 `IllegalArgumentException`。
+
+| 字段类型 | 可写 | 说明 |
+| :------- | :--- | :--- |
+| 当前类非 `final` 实例字段 | ✅ | |
+| 父类非 `final` 实例字段 | ✅ | |
+| `final` | ❌ | 索引查询返回 `-1`，运行时二次拦截 |
+| `static` | ❌ | |
+| `transient` | ❌ | |
+| `synthetic` | ❌ | |
+
+> 由于 getter 与 setter 共用同一份索引，读取 `final` 字段（如实体 `id`）不受限制，仅写入被禁止。
 
 ## License
 
