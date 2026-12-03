@@ -3,6 +3,7 @@ package com.github.archtiger.bytebean.core.bytecode.field;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
+import net.bytebuddy.utility.nullability.NeverNull;
 import net.bytebuddy.implementation.bytecode.ByteCodeAppender;
 import net.bytebuddy.jar.asm.Label;
 import net.bytebuddy.jar.asm.Opcodes;
@@ -53,7 +54,8 @@ public final class FieldGetterByteCode implements Implementation {
     }
 
     @Override
-    public ByteCodeAppender appender(Target implementationTarget) {
+    @NeverNull
+    public ByteCodeAppender appender(@NeverNull Target implementationTarget) {
         return (mv, ctx, md) -> {
             // 获取目标类的内部名称（ASM 格式）
             String owner = Type.getInternalName(targetClass);
@@ -122,7 +124,8 @@ public final class FieldGetterByteCode implements Implementation {
     }
 
     @Override
-    public InstrumentedType prepare(InstrumentedType instrumentedType) {
+    @NeverNull
+    public InstrumentedType prepare(@NeverNull InstrumentedType instrumentedType) {
         // 预处理阶段，不修改类型信息，直接返回
         return instrumentedType;
     }

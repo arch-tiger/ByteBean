@@ -30,7 +30,8 @@ public class ByteBeanMemberUtil {
     /**
      * 获取指定类的字段集合
      * <p>
-     * 获取当前类所有，非static，非private字段
+     * 获取当前类所有非 static 字段，包含 private 字段。
+     * 排序规则固定，保证字段索引稳定。
      *
      * @param targetClass 目标类
      * @return Field 字段列表
@@ -47,12 +48,6 @@ public class ByteBeanMemberUtil {
             if (Modifier.isStatic(field.getModifiers())) {
                 continue;
             }
-
-            // 跳过私有字段
-            if (Modifier.isPrivate(field.getModifiers())) {
-                continue;
-            }
-
             fieldList.add(field);
         }
 

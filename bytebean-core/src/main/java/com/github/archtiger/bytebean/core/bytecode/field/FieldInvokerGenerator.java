@@ -1,19 +1,20 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.description.modifier.TypeManifestation;
 import net.bytebuddy.description.modifier.Visibility;
-import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
+import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.jar.asm.ClassWriter;
 
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.List;
@@ -30,6 +31,11 @@ import java.util.List;
  * @since 1.0.0
  */
 public final class FieldInvokerGenerator {
+    /**
+     * 用于为目标类创建 private lookup，生成目标类的 nestmate 隐藏类。
+     */
+    private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
+
     /**
      * Class 键与生成结果值均使用弱引用，避免缓存阻止类卸载。
      */
@@ -55,43 +61,38 @@ public final class FieldInvokerGenerator {
             return FieldInvokerResult.fail();
         }
 
-        // 步骤2: 构造生成类的全限定名
+        // 步骤2: 构造生成类的全限定名（与目标类同包，满足 defineHiddenClass 要求）
         final String invokerName = ClassNameUtil.calcInvokerName(targetClass, FieldInvoker.class);
-        try {
-            final Class<?> aClass = Class.forName(invokerName, false, targetClass.getClassLoader())
-                    .asSubclass(FieldInvoker.class);
-            return FieldInvokerResult.success((Class<? extends FieldInvoker>) aClass, Collections.unmodifiableList(fields));
-        } catch (ClassNotFoundException e) {
-            // Class not generated yet, continue with ByteBuddy generation.
-        }
-        // 步骤3: 使用 ByteBuddy 动态生成类
+
+        // 步骤3: 使用 ByteBuddy 生成隐藏类，并定义为目标类的 nestmate 以访问 private 字段
         final Class<? extends FieldInvoker> invokerClass = generateClass(targetClass, invokerName, fields);
 
         return FieldInvokerResult.success(invokerClass, Collections.unmodifiableList(fields));
     }
 
     /**
-     * 为目标类生成 FieldAccess 接口的实现类
+     * 为目标类生成 FieldInvoker 接口的实现类
      *
      * @param targetClass 目标类
-     * @return 生成的 FieldAccess 实现类
+     * @return 生成的 FieldInvoker 实现类
      */
     public static FieldInvokerResult generate(Class<?> targetClass) {
         return CACHE.get(targetClass);
     }
 
     /**
-     * 使用 ByteBuddy 生成 FieldAccess 接口的实现类
+     * 使用 ByteBuddy 生成 FieldInvoker 接口的实现类
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
      * @param fields      目标类的字段列表
-     * @return 生成的 FieldAccess 实现类
+     * @return 生成的 FieldInvoker 实现类
      */
     private static Class<? extends FieldInvoker> generateClass(Class<?> targetClass,
                                                                String invokerName,
                                                                List<Field> fields) {
-        return new ByteBuddy()
+        byte[] bytecode;
+        try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
                 .subclass(Object.class)
                 .implement(FieldInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
@@ -164,10 +165,19 @@ public final class FieldInvokerGenerator {
                 .visit(new AsmVisitorWrapper.ForDeclaredMethods()
                         .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
                 )
-                // 生成字节码
+                // 生成字节码并通过 NESTMATE 定义为目标类的隐藏类
                 .make()
-                .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
-                .getLoaded()
-                .asSubclass(FieldInvoker.class);
+        ) {
+            bytecode = unloaded.getBytes();
+        }
+        try {
+            MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            return privateLookup
+                    .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
+                    .lookupClass()
+                    .asSubclass(FieldInvoker.class);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Failed to generate FieldInvoker for " + targetClass.getName(), e);
+        }
     }
 }

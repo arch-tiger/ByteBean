@@ -1,0 +1,32 @@
+package com.github.archtiger.bytebean.core.invoker.field;
+
+import com.github.archtiger.bytebean.core.FieldInvokerFactory;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * 验证 FieldInvoker 能够读写目标类的 private 字段。
+ */
+class FieldInvokerPrivateFieldTest {
+
+    @Test
+    void canReadAndWritePrivateFields() {
+        FieldInvokerFactory factory = FieldInvokerFactory.of(PrivateEntity.class);
+        PrivateEntity entity = new PrivateEntity();
+
+        int nameIndex = factory.getFieldGetterIndexOrThrow("name");
+        int ageIndex = factory.getFieldGetterIndexOrThrow("age");
+
+        factory.set(nameIndex, entity, "hello");
+        factory.setInt(ageIndex, entity, 42);
+
+        assertEquals("hello", factory.get(nameIndex, entity));
+        assertEquals(42, factory.getInt(ageIndex, entity));
+    }
+
+    static class PrivateEntity {
+        private String name;
+        private int age;
+    }
+}
