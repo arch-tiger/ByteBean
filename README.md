@@ -201,6 +201,8 @@ mvn clean install
 
 ## 操作规则
 
+### 字段操作规则
+
 ByteBean 使用**统一的字段索引空间**：所有可访问字段共享同一套索引，`getFieldGetterIndex` 与 `getFieldSetterIndex` 基于同一份 `fieldNames[]` 查询。读写权限在字段收集阶段一次性计算为 `FieldAccess(field, writable)`，所有 invoker 与字节码生成器统一消费，不再各自判断。
 
 | 字段类型 | 可读 | 可写 | 说明 |
@@ -222,6 +224,45 @@ ByteBean 使用**统一的字段索引空间**：所有可访问字段共享同�
 2. **运行时**：字节码生成的 setter 对不可写索引跳 default 抛 `IllegalArgumentException`；VarHandle 路径同样抛 `IllegalArgumentException`。
 
 > 由于 getter 与 setter 共用同一份索引，读取 `final` 字段（如实体 `id`）不受限制，仅写入被禁止。
+
+### 方法操作规则
+
+ByteBean 使用独立于字段索引的**方法索引空间**：按目标类缓存方法调用器，并通过 `getMethodIndex` / `getMethodIndexOrThrow` 将「方法名 + 参数类型」映射为索引。方法索引与字段索引不能混用。
+
+| 方法类型 | 是否索引 | 说明 |
+| :------- | :------- | :--- |
+| 当前类 / 父类 `public` 实例方法 | ✅ | 沿父类链收集；覆写或隐藏按签名去重，保留子类声明 |
+| `private` / `protected` / 包私有方法 | ❌ | 仅收集 `public` 方法 |
+| `static` 方法 | ❌ | 只支持实例方法 |
+| `Object` 声明的方法 | ❌ | 如 `toString()`、`hashCode()`；子类自身覆写的方法按普通方法处理 |
+| 接口中声明、类自身未声明的方法 | ❌ | 收集阶段不遍历接口 |
+| `final` / `abstract` / `native` / `synthetic` / 桥接方法 | ✅ | 不额外过滤，前提是 `public` 实例方法 |
+
+**索引规则**：方法先按参数个数分为 `0`、`1`、`2`、`3`、`4`、`5`、`6+` 组；组内按方法名与描述符排序（`0` 参方法优先按返回类型排序，`1` 参方法优先按参数类型排序），再按上述分组顺序分配从 `0` 开始的连续索引。
+
+**查询规则**：`getMethodIndex(name, paramTypes...)` 要求方法名完全一致且参数类型逐个 `Class<?>` 完全相等；不比较返回类型，也不做装箱/拆箱、类型拓宽、可变参数展开或父子类参数适配。无匹配返回 `-1`，`getMethodIndexOrThrow` 抛 `IllegalArgumentException`。getter / setter 同样是普通方法：`getX()` 用 `getMethodIndex("getX")`，`setX(T)` 用 `getMethodIndex("setX", T.class)`。
+
+**调用规则**：`invoke` / `invoke1` ~ `invoke5` 返回 `Object`；`intInvoke` 等按返回类型特化；`invokeInt1` 等按单个基本类型入参特化。`Object` 入参对基本类型按精确包装类型拆箱，基本类型返回值装箱，`void` 返回 `null`。字节码路径遇到非法索引或特化类型不匹配抛 `IllegalArgumentException`；回退到 MethodHandle 路径时，底层异常统一包装为 `RuntimeException`。
+
+### 构造器操作规则
+
+ByteBean 使用独立于字段/方法的**构造器索引空间**：构造器没有名称，索引键只有「参数类型数组」。构造器索引与字段索引、方法索引不能混用。
+
+| 构造器类型 | 是否进入索引 | 说明 |
+| :--------- | :----------- | :--- |
+| 当前类 `public` / `protected` / 包私有 | ✅ | 通过 `getDeclaredConstructors()` 收集 |
+| 当前类 `private` | ❌ | 收集阶段排除 |
+| 父类构造器 | ❌ | 构造器不继承，不遍历父类 |
+| varargs 构造器 | ✅ | 按声明的数组类型入索引，如 `String...` 对应 `String[].class`，不展开 |
+| synthetic 构造器 | ✅ | 非 private 的 synthetic 构造器同样进入索引 |
+
+**索引规则**：先按参数个数升序，再按 ASM 构造器描述符字典序排序；按该顺序分配从 `0` 开始的连续索引，无参构造器存在时排在最前。构造器数量超过 `20` 时字节码生成失败并回退到 MethodHandle。
+
+**查询规则**：`getConstructorIndex(Class<?>...)` / `getConstructorIndex(Constructor<?>)` 要求参数类型逐项 `Class<?>` 精确相等；不做装箱/拆箱、类型拓宽、可变参数展开或父子类参数适配。无匹配返回 `-1`，`getConstructorIndexOrThrow` 抛 `IllegalArgumentException`。
+
+**调用规则**：API 只有 `Object newInstance(int index, Object... args)` 和 `Object newInstance()`，没有按参数个数特化的 `newInstanceN`。字节码路径按参数位置从 `Object[]` 取实参：基本类型按精确包装类型拆箱，引用类型做 `CHECKCAST`；`null` 传给基本类型参数会触发 `NullPointerException`，引用参数可传 `null`。`newInstance()` 是无参便捷入口，不经过索引查询，不同策略实现细节不完全一致，不建议把它与索引 `0` 当作完全等价。
+
+**异常约定**：字节码路径非法索引抛 `IllegalArgumentException`；MethodHandle 路径底层 `Throwable` 统一包装为 `RuntimeException`。参数类型/数量不匹配没有统一预校验，可能表现为 `ClassCastException`、`NullPointerException`、`ArrayIndexOutOfBoundsException` 或被包装的异常。构造器本体抛出的异常在字节码路径原样传播，在 MethodHandle 路径被包装。构造器没有字段 `final` setter 那样的运行时二次拦截；生成结果为 FAIL 时自动回退，生成类实例化失败则抛 `RuntimeException`，不再回退。
 
 ## License
 
