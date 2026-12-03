@@ -15,7 +15,6 @@ import net.bytebuddy.jar.asm.ClassWriter;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
-import java.util.Collections;
 import java.util.List;
 
 
@@ -68,7 +67,7 @@ public final class FieldInvokerGenerator {
         // 步骤3: 使用 ByteBuddy 生成隐藏类，并定义为目标类的 nestmate 以访问 private 字段
         final Class<? extends FieldInvoker> invokerClass = generateClass(targetClass, invokerName, fields);
 
-        return FieldInvokerResult.success(invokerClass, Collections.unmodifiableList(fields));
+        return FieldInvokerResult.success(invokerClass);
     }
 
     /**

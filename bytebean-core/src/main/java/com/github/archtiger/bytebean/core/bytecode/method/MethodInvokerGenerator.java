@@ -3,7 +3,6 @@ package com.github.archtiger.bytebean.core.bytecode.method;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
-import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -15,8 +14,6 @@ import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.jar.asm.ClassWriter;
 
-import java.util.Collections;
-import java.util.stream.Collectors;
 
 /**
  * 方法访问器生成与缓存。
@@ -76,12 +73,7 @@ public final class MethodInvokerGenerator {
                     false,
                     targetClass.getClassLoader()
             ).asSubclass(MethodInvoker.class);
-            return MethodInvokerResult.success(
-                    (Class<? extends MethodInvoker>) aClass,
-                    methodGroup.methodAllList().stream()
-                            .map(MethodIdentify::method)
-                            .toList()
-            );
+            return MethodInvokerResult.success((Class<? extends MethodInvoker>) aClass);
         } catch (ClassNotFoundException e) {
             // 尚未生成预编译类，使用 ByteBuddy 动态生成。
         }
@@ -89,10 +81,7 @@ public final class MethodInvokerGenerator {
         // 步骤3: 使用 ByteBuddy 动态生成类
         final Class<? extends MethodInvoker> invokerClass = generateClass(targetClass, invokerName, methodGroup);
 
-        return MethodInvokerResult.success(
-                invokerClass,
-                Collections.unmodifiableList(methodGroup.methodAllList().stream().map(MethodIdentify::method).collect(Collectors.toList()))
-        );
+        return MethodInvokerResult.success(invokerClass);
     }
 
     /**

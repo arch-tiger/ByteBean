@@ -14,7 +14,6 @@ import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.jar.asm.ClassWriter;
 
 import java.lang.reflect.Constructor;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -63,7 +62,7 @@ public final class ConstructorInvokerGenerator {
         try {
             final Class<?> aClass = Class.forName(invokerName, false, targetClass.getClassLoader())
                     .asSubclass(ConstructorInvoker.class);
-            return ConstructorInvokerResult.success((Class<? extends ConstructorInvoker>) aClass, Collections.unmodifiableList(constructors));
+            return ConstructorInvokerResult.success((Class<? extends ConstructorInvoker>) aClass);
         } catch (ClassNotFoundException e) {
             // 尚未生成预编译类，使用 ByteBuddy 动态生成。
         }
@@ -71,7 +70,7 @@ public final class ConstructorInvokerGenerator {
         // 步骤3: 使用 ByteBuddy 动态生成类
         final Class<? extends ConstructorInvoker> invokerClass = generateClass(targetClass, invokerName, constructors);
 
-        return ConstructorInvokerResult.success(invokerClass, Collections.unmodifiableList(constructors));
+        return ConstructorInvokerResult.success(invokerClass);
     }
 
     /**

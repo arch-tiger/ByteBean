@@ -2,42 +2,35 @@ package com.github.archtiger.bytebean.core.support.model;
 
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 
-import java.lang.reflect.Constructor;
-import java.util.Collections;
-import java.util.List;
-
 /**
- * 构造器访问信息
+ * 构造器访问器生成结果。
  *
- * @param constructorInvokerClass 构造器访问器类
- * @param constructors 构造器列表
- * @param ok 是否成功
+ * @param constructorInvokerClass 构造器访问器类，失败时为 null
+ * @param ok 是否生成成功
  * @author ZIJIDELU
  */
 public record ConstructorInvokerResult(
         Class<? extends ConstructorInvoker> constructorInvokerClass,
-        List<Constructor<?>> constructors,
         boolean ok
 ) {
-    private static final ConstructorInvokerResult FAIL = new ConstructorInvokerResult(null, Collections.emptyList(), false);
+    private static final ConstructorInvokerResult FAIL = new ConstructorInvokerResult(null, false);
 
     /**
-     * 创建失败的访问结果
+     * 返回失败的生成结果。
      *
-     * @return 失败的访问结果
+     * @return 失败结果
      */
     public static ConstructorInvokerResult fail() {
         return FAIL;
     }
 
     /**
-     * 创建成功的访问结果
+     * 创建成功的生成结果。
      *
-     * @param constructorAccessClass 构造器访问器类
-     * @param constructors 构造器列表
-     * @return 成功的访问结果
+     * @param constructorInvokerClass 生成的构造器访问器类
+     * @return 成功结果
      */
-    public static ConstructorInvokerResult success(Class<? extends ConstructorInvoker> constructorAccessClass, List<Constructor<?>> constructors) {
-        return new ConstructorInvokerResult(constructorAccessClass, constructors, true);
+    public static ConstructorInvokerResult success(Class<? extends ConstructorInvoker> constructorInvokerClass) {
+        return new ConstructorInvokerResult(constructorInvokerClass, true);
     }
 }

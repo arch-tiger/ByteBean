@@ -2,42 +2,35 @@ package com.github.archtiger.bytebean.core.support.model;
 
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 
-import java.lang.reflect.Method;
-import java.util.Collections;
-import java.util.List;
-
 /**
- * 方法访问信息
+ * 方法访问器生成结果。
  *
- * @param methodInvokerClass 方法访问器类
- * @param methods 方法列表
- * @param ok 是否成功
+ * @param methodInvokerClass 方法访问器类，失败时为 null
+ * @param ok 是否生成成功
  * @author ZIJIDELU
  */
 public record MethodInvokerResult(
         Class<? extends MethodInvoker> methodInvokerClass,
-        List<Method> methods,
         boolean ok
 ) {
-    private static final MethodInvokerResult FAIL = new MethodInvokerResult(null, Collections.emptyList(), false);
+    private static final MethodInvokerResult FAIL = new MethodInvokerResult(null, false);
 
     /**
-     * 创建失败的访问结果
+     * 返回失败的生成结果。
      *
-     * @return 失败的访问结果
+     * @return 失败结果
      */
     public static MethodInvokerResult fail() {
         return FAIL;
     }
 
     /**
-     * 创建成功的访问结果
+     * 创建成功的生成结果。
      *
-     * @param methodAccessClass 方法访问器类
-     * @param methods 方法列表
-     * @return 成功的访问结果
+     * @param methodInvokerClass 生成的方法访问器类
+     * @return 成功结果
      */
-    public static MethodInvokerResult success(Class<? extends MethodInvoker> methodAccessClass, List<Method> methods) {
-        return new MethodInvokerResult(methodAccessClass, methods, true);
+    public static MethodInvokerResult success(Class<? extends MethodInvoker> methodInvokerClass) {
+        return new MethodInvokerResult(methodInvokerClass, true);
     }
 }

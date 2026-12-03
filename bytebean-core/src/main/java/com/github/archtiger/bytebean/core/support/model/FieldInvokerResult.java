@@ -2,42 +2,35 @@ package com.github.archtiger.bytebean.core.support.model;
 
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 
-import java.lang.reflect.Field;
-import java.util.Collections;
-import java.util.List;
-
 /**
- * 字段访问信息
+ * 字段访问器生成结果。
  *
- * @param fieldInvokerClass 字段访问器类
- * @param fields 字段列表
- * @param ok 是否成功
+ * @param fieldInvokerClass 字段访问器类，失败时为 null
+ * @param ok 是否生成成功
  * @author ZIJIDELU
  */
 public record FieldInvokerResult(
         Class<? extends FieldInvoker> fieldInvokerClass,
-        List<Field> fields,
         boolean ok
 ) {
-    private static final FieldInvokerResult FAIL = new FieldInvokerResult(null, Collections.emptyList(), false);
+    private static final FieldInvokerResult FAIL = new FieldInvokerResult(null, false);
 
     /**
-     * 创建失败的访问结果
+     * 返回失败的生成结果。
      *
-     * @return 失败的访问结果
+     * @return 失败结果
      */
     public static FieldInvokerResult fail() {
         return FAIL;
     }
 
     /**
-     * 创建成功的访问结果
+     * 创建成功的生成结果。
      *
-     * @param fieldAccessClass 字段访问器类
-     * @param fields 字段列表
-     * @return 成功的访问结果
+     * @param fieldInvokerClass 生成的字段访问器类
+     * @return 成功结果
      */
-    public static FieldInvokerResult success(Class<? extends FieldInvoker> fieldAccessClass, List<Field> fields) {
-        return new FieldInvokerResult(fieldAccessClass, fields, true);
+    public static FieldInvokerResult success(Class<? extends FieldInvoker> fieldInvokerClass) {
+        return new FieldInvokerResult(fieldInvokerClass, true);
     }
 }
