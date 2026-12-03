@@ -6,7 +6,7 @@ import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.model.FieldAccess;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import org.jspecify.annotations.Nullable;
 
@@ -70,7 +70,7 @@ public class FieldInvokerFactory implements FieldInvoker {
     @Nullable
     public static FieldInvokerFactory of(Class<?> targetClass) {
         return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
-            final List<FieldAccess> fields = ByteBeanMemberUtil.getFields(targetClass);
+            final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass);
             // 没有可访问字段时无法建立索引映射，也不存在可访问的成员，直接返回 null
             if (fields.isEmpty()) {
                 return null;

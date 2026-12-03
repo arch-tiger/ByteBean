@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -44,7 +44,7 @@ class FieldInheritanceTest {
 
     @Test
     void testParentFieldsEnterIndex() {
-        List<String> names = ByteBeanMemberUtil.getFields(Child.class).stream()
+        List<String> names = ByteBeanMemberResolver.resolveFields(Child.class).stream()
                 .map(access -> access.field().getName())
                 .collect(Collectors.toList());
 

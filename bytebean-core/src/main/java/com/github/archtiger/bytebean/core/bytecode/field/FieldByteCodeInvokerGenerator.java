@@ -5,7 +5,7 @@ import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
@@ -65,7 +65,7 @@ public final class FieldByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
-        final List<FieldAccess> fields = ByteBeanMemberUtil.getFields(targetClass);
+        final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass);
         // 无可访问字段时生成访问器没有意义
         if (fields.isEmpty()) {
             return BytecodeGenerateResult.FAIL;

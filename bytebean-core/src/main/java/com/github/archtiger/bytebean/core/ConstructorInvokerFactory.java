@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCod
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
@@ -66,7 +66,7 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
     @Nullable
     public static ConstructorInvokerFactory of(Class<?> targetClass) {
         return CONSTRUCTOR_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
-            final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
+            final List<Constructor<?>> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
             // 没有可访问构造器时无法建立索引映射，也不存在可访问的成员，直接返回 null
             if (constructors.isEmpty()) {
                 return null;

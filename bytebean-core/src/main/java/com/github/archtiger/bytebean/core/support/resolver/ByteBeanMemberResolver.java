@@ -1,6 +1,7 @@
-package com.github.archtiger.bytebean.core.support.utils;
+package com.github.archtiger.bytebean.core.support.resolver;
 
 import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.utils.ReflectUtil;
 import net.bytebuddy.jar.asm.Type;
 
 import java.lang.reflect.Constructor;
@@ -15,38 +16,42 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 反射工具类
+ * ByteBean 成员解析器。
  * <p>
- * 提供获取类中字段、方法和构造器的工具方法。
+ * 将 {@link ReflectUtil} 收集的原始反射数据按 ByteBean 规则解析为带稳定索引的成员列表：
+ * 字段附带读写权限（{@link FieldAccess}），方法与构造器按固定规则排序。
+ * 同一目标类的索引空间跨调用一致。
  *
  * @author ZIJIDELU
  */
-public class ByteBeanMemberUtil {
+public final class ByteBeanMemberResolver {
 
-    /**
-     * 私有构造函数，防止实例化。
-     */
-    private ByteBeanMemberUtil() {
+    private ByteBeanMemberResolver() {
     }
 
     /**
-     * 获取指定类的字段访问元数据集合。
+     * 解析字段访问元数据，按索引顺序排列。
      * <p>
-     * 字段来源为 {@link ReflectUtil#getDeclaredFields(Class)} 的缓存结果，包含目标类及父类的全部字段，
-     * 在此一次性应用字段操作规则：排除 static、transient、synthetic、父类 private 字段；
-     * 其余字段均可读，final 字段标记为不可写。子类的同名字段优先于父类字段。
-     * 排序规则固定，保证字段索引稳定。
+     * 数据来源为 {@link ReflectUtil#getDeclaredFields(Class)} 的缓存结果（含目标类及父类的全部字段），
+     * 在此一次性应用操作规则：
+     * <ul>
+     *   <li>排除 static、transient、synthetic 字段；</li>
+     *   <li>排除父类 private 字段（JVM nest 不跨继承链）；</li>
+     *   <li>子类与父类同名字段时保留子类声明；</li>
+     *   <li>final 字段可读，但 {@link FieldAccess#writable()} 为 false。</li>
+     * </ul>
+     * 排序规则：按字段名，再按类型描述符，保证索引稳定。
      *
      * @param targetClass 目标类
-     * @return 字段访问元数据列表，按索引顺序排列
+     * @return 字段访问元数据列表；无可用字段时返回空列表
      */
-    public static List<FieldAccess> getFields(Class<?> targetClass) {
+    public static List<FieldAccess> resolveFields(Class<?> targetClass) {
         final List<Field> declaredFields = ReflectUtil.getDeclaredFields(targetClass);
         if (declaredFields.isEmpty()) {
             return Collections.emptyList();
         }
 
-        // 子类字段在前，父类字段在后；同名字段保留子类声明
+        // 缓存列表按继承链顺序排列（子类在前），首次出现的同名字段即为子类声明
         final Set<String> seenNames = new HashSet<>();
         final List<FieldAccess> fieldList = new ArrayList<>();
         for (Field field : declaredFields) {
@@ -59,6 +64,7 @@ public class ByteBeanMemberUtil {
             if (field.getDeclaringClass() != targetClass && Modifier.isPrivate(modifiers)) {
                 continue;
             }
+            // 同名字段只保留首次出现的（子类声明）
             if (!seenNames.add(field.getName())) {
                 continue;
             }
@@ -76,14 +82,16 @@ public class ByteBeanMemberUtil {
     }
 
     /**
-     * 获取指定类的方法集合
+     * 解析方法列表，按索引顺序排列。
      * <p>
-     * 获取当前类及父类所有，非static，非private方法。
+     * 数据来源为 {@link ReflectUtil#getMethods(Class)} 的缓存结果（已按签名去重、保留子类声明），
+     * 进一步排除 Object 类方法、静态方法和私有方法。
+     * 排序规则：按方法名，再按方法描述符。
      *
      * @param targetClass 目标类
-     * @return Method 方法列表
+     * @return 方法列表；无可用方法时返回空列表
      */
-    public static List<Method> getMethods(Class<?> targetClass) {
+    public static List<Method> resolveMethods(Class<?> targetClass) {
         List<Method> methods = ReflectUtil.getMethods(targetClass);
         if (methods.isEmpty()) {
             return Collections.emptyList();
@@ -118,14 +126,15 @@ public class ByteBeanMemberUtil {
     }
 
     /**
-     * 获取指定类的构造方法集合
+     * 解析构造器列表，按索引顺序排列。
      * <p>
-     * 获取当前类所有，非private构造方法。
+     * 包含目标类自身声明的全部构造器，排除 private 构造器（构造器不继承，故不涉及父类）。
+     * 排序规则：先按参数数量，再按构造器描述符；无参构造器排在最前，索引为 0。
      *
      * @param targetClass 目标类
-     * @return Constructor 构造方法列表
+     * @return 构造器列表；无可用构造器时返回空列表
      */
-    public static List<Constructor<?>> getConstructors(Class<?> targetClass) {
+    public static List<Constructor<?>> resolveConstructors(Class<?> targetClass) {
         Constructor<?>[] constructors = targetClass.getDeclaredConstructors();
         if (constructors.length == 0) {
             return Collections.emptyList();

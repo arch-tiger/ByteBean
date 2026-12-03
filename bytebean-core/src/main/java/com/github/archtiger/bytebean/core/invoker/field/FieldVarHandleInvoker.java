@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.support.model.FieldAccess;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -52,7 +52,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      * @return FieldVarHandleInvoker 实例
      */
     public static FieldVarHandleInvoker of(Class<?> targetClass) {
-        List<FieldAccess> fields = ByteBeanMemberUtil.getFields(targetClass);
+        List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass);
         VarHandle[] varHandles = new VarHandle[fields.size()];
         boolean[] writable = new boolean[fields.size()];
         try {

@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.entity;
 
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -26,6 +26,6 @@ public class Field10Entity {
     public Integer field10;
 
     public static void main(String[] args) {
-        ByteBeanMemberUtil.getMethods(Field10Entity.class).forEach(System.out::println);
+        ByteBeanMemberResolver.resolveMethods(Field10Entity.class).forEach(System.out::println);
     }
 }

@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.support.model;
 
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import net.bytebuddy.jar.asm.Type;
 
 import java.lang.reflect.Method;
@@ -46,7 +46,7 @@ public record MethodGroup(
     );
 
     private static MethodGroup doCreate(Class<?> targetClass) {
-        List<Method> methods = ByteBeanMemberUtil.getMethods(targetClass);
+        List<Method> methods = ByteBeanMemberResolver.resolveMethods(targetClass);
         if (methods.isEmpty()) {
             return FAIL_METHOD_GROUP;
         }

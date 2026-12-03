@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
@@ -65,7 +65,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
-        final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
+        final List<Constructor<?>> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
         // 无可访问构造器时生成访问器没有意义
         if (constructors.isEmpty()) {
             return BytecodeGenerateResult.FAIL;
