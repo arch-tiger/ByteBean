@@ -33,7 +33,7 @@ import java.util.Arrays;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public final class MethodInvokerFactory extends MethodInvoker {
+public final class MethodInvokerFactory implements MethodInvoker {
 
     /**
      * MethodInvokerFactory缓存，按目标Class索引。

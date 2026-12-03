@@ -33,7 +33,7 @@ import java.util.List;
  * @author archtiger
  * @since 1.0.0
  */
-public class FieldInvokerFactory extends FieldInvoker {
+public class FieldInvokerFactory implements FieldInvoker {
 
     /**
      * FieldInvokerFactory缓存，按目标Class索引。

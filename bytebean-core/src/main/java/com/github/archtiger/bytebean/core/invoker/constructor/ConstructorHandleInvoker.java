@@ -24,7 +24,7 @@ import java.util.List;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public final class ConstructorHandleInvoker extends ConstructorInvoker {
+public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
     /**
      * MethodHandles.Lookup实例，用于创建MethodHandle。

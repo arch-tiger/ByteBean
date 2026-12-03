@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker;
 
 /**
- * 构造器访问器抽象类，提供通过索引快速调用构造器的能力。
+ * 构造器访问器接口，提供通过索引快速调用构造器的能力。
  * <p>
  * 该接口定义了构造器调用的标准方法，支持带参数和无参数的构造器调用。
  * 实现类通常会根据构造器数量选择不同的策略（字节码生成或MethodHandle）来优化性能。
@@ -10,7 +10,7 @@ package com.github.archtiger.bytebean.core.invoker;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public abstract class ConstructorInvoker {
+public interface ConstructorInvoker {
 
     /**
      * 使用指定索引和参数调用构造器创建新实例。
@@ -21,7 +21,7 @@ public abstract class ConstructorInvoker {
      * @throws IllegalArgumentException 如果索引超出范围或参数类型不匹配
      * @throws RuntimeException       如果构造器调用失败
      */
-    public abstract Object newInstance(int index, Object... args);
+    Object newInstance(int index, Object... args);
 
     /**
      * 调用默认构造器（无参数构造器）创建新实例。
@@ -33,5 +33,5 @@ public abstract class ConstructorInvoker {
      * @throws IllegalStateException 如果目标类没有无参构造器
      * @throws RuntimeException     如果构造器调用失败
      */
-    public abstract Object newInstance();
+    Object newInstance();
 }

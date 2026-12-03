@@ -97,7 +97,8 @@ public final class ConstructorInvokerGenerator {
                                                                      String invokerName,
                                                                      List<Constructor<?>> constructors) {
         return new ByteBuddy()
-                .subclass(ConstructorInvoker.class)
+                .subclass(Object.class)
+                .implement(ConstructorInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
                 // 设置生成类的名称
                 .name(invokerName)
@@ -117,6 +118,7 @@ public final class ConstructorInvokerGenerator {
                 // 生成字节码
                 .make()
                 .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
-                .getLoaded();
+                .getLoaded()
+                .asSubclass(ConstructorInvoker.class);
     }
 }

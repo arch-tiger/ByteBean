@@ -24,7 +24,7 @@ import java.util.List;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public final class FieldVarHandleInvoker extends FieldInvoker {
+public final class FieldVarHandleInvoker implements FieldInvoker {
 
     /**
      * MethodHandles.Lookup实例，用于创建VarHandle。

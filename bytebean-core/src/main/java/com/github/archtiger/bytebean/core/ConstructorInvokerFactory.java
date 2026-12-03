@@ -33,7 +33,7 @@ import java.util.List;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public class ConstructorInvokerFactory extends ConstructorInvoker {
+public class ConstructorInvokerFactory implements ConstructorInvoker {
 
     /**
      * ConstructorInvokerFactory缓存，按目标Class索引。

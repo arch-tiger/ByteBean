@@ -96,7 +96,8 @@ public final class FieldInvokerGenerator {
                                                                String invokerName,
                                                                List<Field> fields) {
         return new ByteBuddy()
-                .subclass(FieldInvoker.class)
+                .subclass(Object.class)
+                .implement(FieldInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
                 // 设置生成类的名称
                 .name(invokerName)
@@ -170,6 +171,7 @@ public final class FieldInvokerGenerator {
                 // 生成字节码
                 .make()
                 .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
-                .getLoaded();
+                .getLoaded()
+                .asSubclass(FieldInvoker.class);
     }
 }

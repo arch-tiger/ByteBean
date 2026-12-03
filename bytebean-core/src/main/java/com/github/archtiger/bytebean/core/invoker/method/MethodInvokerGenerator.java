@@ -110,7 +110,8 @@ public final class MethodInvokerGenerator {
     private static Class<? extends MethodInvoker> generateClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
 
         return new ByteBuddy()
-                .subclass(MethodInvoker.class)
+                .subclass(Object.class)
+                .implement(MethodInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
                 .name(invokerName)
                 // 定义 invoke 方法: Object invoke(int index, Object instance, Object... arguments)
@@ -198,6 +199,7 @@ public final class MethodInvokerGenerator {
                 // 生成字节码
                 .make()
                 .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
-                .getLoaded();
+                .getLoaded()
+                .asSubclass(MethodInvoker.class);
     }
 }

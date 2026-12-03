@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker;
 
 /**
- * 字段访问器抽象类，提供高性能的字段读写能力。
+ * 字段访问器接口，提供高性能的字段读写能力。
  * <p>
  * 该接口定义了对类字段的通用访问方法，支持引用类型和所有基本类型的读写操作。
  * 实现类通常通过字节码生成或MethodHandle技术来优化字段访问性能，
@@ -22,7 +22,7 @@ package com.github.archtiger.bytebean.core.invoker;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public abstract class FieldInvoker {
+public interface FieldInvoker {
 
     /**
      * 读取指定索引的字段值（引用类型）。
@@ -33,7 +33,7 @@ public abstract class FieldInvoker {
      * @throws IllegalArgumentException 如果索引超出范围
      * @throws RuntimeException       如果字段访问失败
      */
-    public abstract Object get(int index, Object instance);
+    Object get(int index, Object instance);
 
     /**
      * 设置指定索引的字段值（引用类型）。
@@ -44,7 +44,7 @@ public abstract class FieldInvoker {
      * @throws IllegalArgumentException 如果索引超出范围或字段为final
      * @throws RuntimeException       如果字段写入失败
      */
-    public abstract void set(int index, Object instance, Object value);
+    void set(int index, Object instance, Object value);
 
     // 基本类型 getter
 
@@ -56,7 +56,7 @@ public abstract class FieldInvoker {
      * @return byte 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 byte
      */
-    public abstract byte getByte(int index, Object instance);
+    byte getByte(int index, Object instance);
 
     /**
      * 读取指定索引的 short 类型字段值。
@@ -66,7 +66,7 @@ public abstract class FieldInvoker {
      * @return short 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 short
      */
-    public abstract short getShort(int index, Object instance);
+    short getShort(int index, Object instance);
 
     /**
      * 读取指定索引的 int 类型字段值。
@@ -76,7 +76,7 @@ public abstract class FieldInvoker {
      * @return int 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 int
      */
-    public abstract int getInt(int index, Object instance);
+    int getInt(int index, Object instance);
 
     /**
      * 读取指定索引的 long 类型字段值。
@@ -86,7 +86,7 @@ public abstract class FieldInvoker {
      * @return long 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 long
      */
-    public abstract long getLong(int index, Object instance);
+    long getLong(int index, Object instance);
 
     /**
      * 读取指定索引的 float 类型字段值。
@@ -96,7 +96,7 @@ public abstract class FieldInvoker {
      * @return float 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 float
      */
-    public abstract float getFloat(int index, Object instance);
+    float getFloat(int index, Object instance);
 
     /**
      * 读取指定索引的 double 类型字段值。
@@ -106,7 +106,7 @@ public abstract class FieldInvoker {
      * @return double 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 double
      */
-    public abstract double getDouble(int index, Object instance);
+    double getDouble(int index, Object instance);
 
     /**
      * 读取指定索引的 boolean 类型字段值。
@@ -116,7 +116,7 @@ public abstract class FieldInvoker {
      * @return boolean 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 boolean
      */
-    public abstract boolean getBoolean(int index, Object instance);
+    boolean getBoolean(int index, Object instance);
 
     /**
      * 读取指定索引的 char 类型字段值。
@@ -126,7 +126,7 @@ public abstract class FieldInvoker {
      * @return char 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 char
      */
-    public abstract char getChar(int index, Object instance);
+    char getChar(int index, Object instance);
 
     // 基本类型 setter
 
@@ -138,7 +138,7 @@ public abstract class FieldInvoker {
      * @param value    要设置的 byte 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 byte
      */
-    public abstract void setByte(int index, Object instance, byte value);
+    void setByte(int index, Object instance, byte value);
 
     /**
      * 设置指定索引的 short 类型字段值。
@@ -148,7 +148,7 @@ public abstract class FieldInvoker {
      * @param value    要设置的 short 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 short
      */
-    public abstract void setShort(int index, Object instance, short value);
+    void setShort(int index, Object instance, short value);
 
     /**
      * 设置指定索引的 int 类型字段值。
@@ -158,7 +158,7 @@ public abstract class FieldInvoker {
      * @param value    要设置的 int 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 int
      */
-    public abstract void setInt(int index, Object instance, int value);
+    void setInt(int index, Object instance, int value);
 
     /**
      * 设置指定索引的 long 类型字段值。
@@ -168,7 +168,7 @@ public abstract class FieldInvoker {
      * @param value    要设置的 long 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 long
      */
-    public abstract void setLong(int index, Object instance, long value);
+    void setLong(int index, Object instance, long value);
 
     /**
      * 设置指定索引的 float 类型字段值。
@@ -178,7 +178,7 @@ public abstract class FieldInvoker {
      * @param value    要设置的 float 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 float
      */
-    public abstract void setFloat(int index, Object instance, float value);
+    void setFloat(int index, Object instance, float value);
 
     /**
      * 设置指定索引的 double 类型字段值。
@@ -188,7 +188,7 @@ public abstract class FieldInvoker {
      * @param value    要设置的 double 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 double
      */
-    public abstract void setDouble(int index, Object instance, double value);
+    void setDouble(int index, Object instance, double value);
 
     /**
      * 设置指定索引的 boolean 类型字段值。
@@ -198,7 +198,7 @@ public abstract class FieldInvoker {
      * @param value    要设置的 boolean 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 boolean
      */
-    public abstract void setBoolean(int index, Object instance, boolean value);
+    void setBoolean(int index, Object instance, boolean value);
 
     /**
      * 设置指定索引的 char 类型字段值。
@@ -208,5 +208,5 @@ public abstract class FieldInvoker {
      * @param value    要设置的 char 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 char
      */
-    public abstract void setChar(int index, Object instance, char value);
+    void setChar(int index, Object instance, char value);
 }

@@ -30,7 +30,7 @@ import java.util.List;
  * @author ArchTiger
  * @since 1.0.0
  */
-public final class MethodHandleInvoker extends MethodInvoker {
+public final class MethodHandleInvoker implements MethodInvoker {
 
     /**
      * MethodHandles.Lookup实例，用于创建MethodHandle。
