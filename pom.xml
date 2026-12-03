@@ -16,7 +16,6 @@
     </modules>
 
     <properties>
-        <bytebean.version>0.0.1</bytebean.version>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>${java.version}</maven.compiler.source>
@@ -27,7 +26,7 @@
         <lombok.version>1.18.42</lombok.version>
         <hutool.version>5.8.42</hutool.version>
         <caffeine.version>3.3.1</caffeine.version>
-        <bytebuddy.version>1.18.2</bytebuddy.version>
+        <bytebuddy.version>1.18.17</bytebuddy.version>
         <reflectasm.version>1.11.9</reflectasm.version>
         <jmh.version>1.37</jmh.version>
         <junit.version>5.14.2</junit.version>
@@ -39,16 +38,6 @@
                 <groupId>org.projectlombok</groupId>
                 <artifactId>lombok</artifactId>
                 <version>${lombok.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.github.archtiger</groupId>
-                <artifactId>bytebean-core</artifactId>
-                <version>${bytebean.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.github.archtiger</groupId>
-                <artifactId>bytebean-extensions</artifactId>
-                <version>${bytebean.version}</version>
             </dependency>
             <dependency>
                 <groupId>cn.hutool</groupId>

@@ -14,6 +14,7 @@
         <dependency>
             <groupId>com.github.archtiger</groupId>
             <artifactId>bytebean-core</artifactId>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>cn.hutool</groupId>
