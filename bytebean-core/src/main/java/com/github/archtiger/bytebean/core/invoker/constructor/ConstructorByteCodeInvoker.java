@@ -7,11 +7,12 @@ import org.jspecify.annotations.Nullable;
 import java.lang.reflect.InvocationTargetException;
 
 /**
- * Copyright (c) 2026 DaJu. All rights reserved.
+ * 基于字节码生成的构造器访问器。
+ * <p>
+ * 通过 {@link ConstructorByteCodeInvokerGenerator} 获取目标类对应的访问器类并创建实例，
+ * 所有调用直接委托给生成的实例。生成失败时 {@link #of(Class)} 返回 null。
  *
- * @author : LiXin
- * @description : 这里填写类的作用描述
- * @date : 2026/12/03 20:44
+ * @author archtiger
  */
 public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
     private final ConstructorInvoker constructorInvoker;

@@ -16,7 +16,7 @@ import java.util.List;
  * <b>特点：</b>
  * <ul>
  *   <li>使用MethodHandle的asSpreader方法支持可变参数调用</li>
- *   <li>缓存无参构造器，提供快速访问</li>
+ *   <li>缓存索引 0 的构造器 Handle，供无参 newInstance() 快速调用</li>
  *   <li>相比反射调用，性能提升约2-3倍</li>
  * </ul>
  *
@@ -37,8 +37,8 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
     private final MethodHandle[] constructorHandles;
 
     /**
-     * 无参构造器的MethodHandle缓存。
-     * 如果存在无参构造器，此字段会被设置，用于快速调用newInstance()。
+     * 索引 0 对应构造器的 MethodHandle，用于无参 newInstance() 快速调用。
+     * 由构造器排序结果决定是否为无参构造器。
      */
     private final MethodHandle defaultConstructorHandle;
 

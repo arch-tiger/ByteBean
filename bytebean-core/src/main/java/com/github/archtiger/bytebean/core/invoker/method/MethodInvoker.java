@@ -9,17 +9,17 @@ package com.github.archtiger.bytebean.core.invoker.method;
  * </p>
  * <p><b>使用示例：</b></p>
  * <pre>{@code
- * MethodInvoker invoker = MethodInvokerFactory.of(MyClass.class);
- * int addIndex = invoker.getMethodIndexOrThrow("add", int.class, int.class);
+ * MethodInvokerFactory factory = MethodInvokerFactory.of(MyClass.class);
+ * int addIndex = factory.getMethodIndexOrThrow("add", int.class, int.class);
  *
  * // 使用可变参数方法
- * int result = (int) invoker.invoke(addIndex, instance, 10, 20);
+ * int result = (int) factory.invoke(addIndex, instance, 10, 20);
  *
  * // 使用特化方法（性能更优）
- * int result = (int) invoker.invoke2(addIndex, instance, 10, 20);
+ * int result = (int) factory.invoke2(addIndex, instance, 10, 20);
  *
  * // 使用基本类型返回值方法
- * int sum = invoker.intInvoke(addIndex, instance, 10, 20);
+ * int sum = factory.intInvoke(addIndex, instance, 10, 20);
  * }</pre>
  *
  * @author ZIJIDELU

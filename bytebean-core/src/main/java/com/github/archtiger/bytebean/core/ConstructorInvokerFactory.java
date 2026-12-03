@@ -7,6 +7,7 @@ import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Constructor;
 import java.util.Arrays;
@@ -15,7 +16,7 @@ import java.util.List;
 /**
  * 构造器访问器Factory，提供构造器索引管理和缓存能力。
  * <p>
- * 该类继承自{@link ConstructorInvoker}，在提供构造器调用能力的同时，
+ * 该类实现了 {@link ConstructorInvoker}，在提供构造器调用能力的同时，
  * 维护了构造器参数类型到索引的映射，并支持按目标类进行缓存。
  * <p>
  * <b>特点：</b>
@@ -60,8 +61,9 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
      * 创建 ConstructorInvokerFactory 实例
      *
      * @param targetClass 目标类
-     * @return ConstructorInvokerFactory 实例
+     * @return 访问器实例；目标类无可访问构造器时为 null（字节码生成失败会自动回退到其他策略）
      */
+    @Nullable
     public static ConstructorInvokerFactory of(Class<?> targetClass) {
         return CONSTRUCTOR_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);

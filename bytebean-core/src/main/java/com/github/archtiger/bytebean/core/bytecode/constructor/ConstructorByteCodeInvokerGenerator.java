@@ -48,10 +48,10 @@ public final class ConstructorByteCodeInvokerGenerator {
     }
 
     /**
-     * 返回目标类唯一的构造器访问器类；无法生成时返回 null，失败结果同样会被缓存。
+     * 返回目标类唯一的构造器访问器生成结果，结果按目标类缓存。
      *
      * @param targetClass 目标类
-     * @return 生成的 ConstructorInvoker 实现类，无法生成时为 null
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     @SuppressWarnings("unchecked")
     public static BytecodeGenerateResult<Class<? extends ConstructorInvoker>> generateClass(Class<?> targetClass) {
@@ -62,7 +62,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * 生成目标类对应的构造器访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成结果，包含访问器类或不可用原因
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
         final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
@@ -85,7 +85,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
      * @param constructors 目标类的构造器列表
-     * @return 生成结果，包含访问器类或不可用原因
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> createClass(Class<?> targetClass,
                                                                      String invokerName,
@@ -100,23 +100,24 @@ public final class ConstructorByteCodeInvokerGenerator {
                 // 定义 newInstance 方法: Object newInstance(int index, Object... args)
                 .defineMethod("newInstance", Object.class, Visibility.PUBLIC)
                 .withParameters(int.class, Object[].class)
-                // 使用 ConstructorAccessImpl 作为方法实现的字节码生成器
+                // 使用 ConstructorByteCode 作为方法实现的字节码生成器
                 .intercept(new ConstructorByteCode(targetClass, constructors))
                 // 定义 newInstance 方法: Object newInstance()
                 .defineMethod("newInstance", Object.class, Visibility.PUBLIC)
-                // 使用 ConstructorAccessImpl 作为方法实现的字节码生成器
+                // 使用 ConstructorP0ByteCode 作为方法实现的字节码生成器
                 .intercept(new ConstructorP0ByteCode(targetClass))
                 // 自动计算
                 .visit(new AsmVisitorWrapper.ForDeclaredMethods()
                         .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
                 )
-                // 生成字节码并通过 NESTMATE 定义为目标类的隐藏类
+                // 生成字节码
                 .make()
         ) {
             bytecode = unloaded.getBytes();
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            // 通过 NESTMATE 定义为目标类的隐藏类，使生成类可访问目标类的 private 成员
             return BytecodeGenerateResult.success(
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)

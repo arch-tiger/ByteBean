@@ -46,10 +46,10 @@ public final class MethodByteCodeInvokerGenerator {
     }
 
     /**
-     * 返回目标类唯一的方法访问器类；无法生成时返回 null，失败结果同样会被缓存。
+     * 返回目标类唯一的方法访问器生成结果，结果按目标类缓存。
      *
      * @param targetClass 目标类
-     * @return 生成的 MethodInvoker 实现类，无法生成时为 null
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     @SuppressWarnings("unchecked")
     public static BytecodeGenerateResult<Class<? extends MethodInvoker>> generateClass(Class<?> targetClass) {
@@ -60,7 +60,7 @@ public final class MethodByteCodeInvokerGenerator {
      * 生成目标类对应的方法访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成结果，包含访问器类或不可用原因
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
         final MethodGroup methodGroup = MethodGroup.of(targetClass);
@@ -83,7 +83,7 @@ public final class MethodByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
      * @param methodGroup 目标类的方法分组信息
-     * @return 生成结果，包含访问器类或不可用原因
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> createClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
         byte[] bytecode;
@@ -174,13 +174,14 @@ public final class MethodByteCodeInvokerGenerator {
                 .visit(new AsmVisitorWrapper.ForDeclaredMethods()
                         .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
                 )
-                // 生成字节码并通过 NESTMATE 定义为目标类的隐藏类
+                // 生成字节码
                 .make()
         ) {
             bytecode = unloaded.getBytes();
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            // 通过 NESTMATE 定义为目标类的隐藏类，使生成类可访问目标类的 private 成员
             return BytecodeGenerateResult.success(
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)

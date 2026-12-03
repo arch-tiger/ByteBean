@@ -48,10 +48,10 @@ public final class FieldByteCodeInvokerGenerator {
     }
 
     /**
-     * 返回目标类唯一的字段访问器类；无法生成时返回 null，失败结果同样会被缓存。
+     * 返回目标类唯一的字段访问器生成结果，结果按目标类缓存。
      *
      * @param targetClass 目标类
-     * @return 生成的 FieldInvoker 实现类，无法生成时为 null
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     @SuppressWarnings("unchecked")
     public static BytecodeGenerateResult<Class<? extends FieldInvoker>> generateClass(Class<?> targetClass) {
@@ -62,7 +62,7 @@ public final class FieldByteCodeInvokerGenerator {
      * 生成目标类对应的字段访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成结果，包含访问器类或不可用原因
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
         final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
@@ -85,7 +85,7 @@ public final class FieldByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名，与目标类同包
      * @param fields      目标类的字段列表
-     * @return 生成结果，包含访问器类或不可用原因
+     * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> createClass(Class<?> targetClass,
                                                                String invokerName,
@@ -103,12 +103,12 @@ public final class FieldByteCodeInvokerGenerator {
                 // int.class, Object.class: 参数类型（索引和目标对象）
                 .defineMethod("get", Object.class, Visibility.PUBLIC)
                 .withParameters(int.class, Object.class)
-                // 使用 GetterImpl 作为方法实现的字节码生成器
+                // 使用 FieldGetterByteCode 作为方法实现的字节码生成器
                 .intercept(new FieldGetterByteCode(targetClass, fields))
                 // 定义 set 方法: void set(int index, Object instance, Object value)
                 .defineMethod("set", void.class, Visibility.PUBLIC)
                 .withParameters(int.class, Object.class, Object.class)
-                // 使用 SetterImpl 作为方法实现的字节码生成器
+                // 使用 FieldSetterByteCode 作为方法实现的字节码生成器
                 .intercept(new FieldSetterByteCode(targetClass, fields))
                 // 基本类型 getter 方法
                 .defineMethod("getByte", byte.class, Visibility.PUBLIC)
@@ -164,13 +164,14 @@ public final class FieldByteCodeInvokerGenerator {
                 .visit(new AsmVisitorWrapper.ForDeclaredMethods()
                         .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
                 )
-                // 生成字节码并通过 NESTMATE 定义为目标类的隐藏类
+                // 生成字节码
                 .make()
         ) {
             bytecode = unloaded.getBytes();
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            // 通过 NESTMATE 定义为目标类的隐藏类，使生成类可访问目标类的 private 成员
             return BytecodeGenerateResult.success(
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)

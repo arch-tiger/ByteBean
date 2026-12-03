@@ -23,14 +23,14 @@ public interface ConstructorInvoker {
     Object newInstance(int index, Object... args);
 
     /**
-     * 调用默认构造器（无参数构造器）创建新实例。
+     * 调用索引 0 对应的构造器创建新实例。
      * <p>
-     * 此方法要求目标类必须存在公共的无参构造器。
+     * 构造器按参数数量排序，索引 0 通常为无参构造器；若目标类没有无参构造器，
+     * 则以首个构造器调用，缺少参数时调用会失败。
      * </p>
      *
      * @return 新创建的对象实例
-     * @throws IllegalStateException 如果目标类没有无参构造器
-     * @throws RuntimeException     如果构造器调用失败
+     * @throws RuntimeException 如果构造器调用失败
      */
     Object newInstance();
 }

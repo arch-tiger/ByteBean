@@ -114,7 +114,7 @@ public class ByteBeanCopierUtil {
      * @return 如果方法名以"is"开头、长度大于2、返回boolean且无参数，返回true
      */
     public static boolean isGetterWithIs(Method method) {
-        // 匹配 boolean/Boolean 返回的 isXxx() 且无参方法。
+        // 匹配 boolean（基本类型）返回的 isXxx() 且无参方法。
         return method.getName().startsWith("is")
                 && method.getName().length() > 2
                 && (method.getReturnType() == boolean.class)
@@ -144,7 +144,7 @@ public class ByteBeanCopierUtil {
      * @return 对应的字段名
      */
     public static String calcFieldNameWithSetter(String setterName) {
-        // 匹配 setXxx(arg) 方法。
+        // 去掉 set 前缀并将首字母小写，得到字段名
         String substring = setterName.substring(3);
         return substring.substring(0, 1).toLowerCase() + substring.substring(1);
     }
@@ -159,13 +159,11 @@ public class ByteBeanCopierUtil {
      * @return 对应的字段名
      */
     public static String calcFieldNameWithGetter(String getterName) {
-        // 匹配 getXxx() 或 isXxx() 方法。
+        // 去掉 is/get 前缀并将首字母小写，得到字段名
         final String substring;
         if (getterName.startsWith("is")) {
-            // 匹配 isXxx() 方法。
             substring = getterName.substring(2);
         } else {
-            // 匹配 getXxx() 方法。
             substring = getterName.substring(3);
         }
 

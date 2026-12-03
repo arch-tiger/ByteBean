@@ -7,6 +7,7 @@ import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -15,7 +16,7 @@ import java.util.List;
 /**
  * 字段访问器Factory，提供字段索引管理和缓存能力。
  * <p>
- * 该类继承自{@link FieldInvoker}，在提供字段读写能力的同时，
+ * 该类实现了 {@link FieldInvoker}，在提供字段读写能力的同时，
  * 维护了字段名称到索引的映射，并支持按目标类进行缓存。
  * <p>
  * <b>特点：</b>
@@ -66,8 +67,9 @@ public class FieldInvokerFactory implements FieldInvoker {
      * 创建 FieldInvokerFactory 实例
      *
      * @param targetClass 目标类
-     * @return FieldInvokerFactory 实例，若生成失败则返回 null
+     * @return 访问器实例；目标类无可访问字段时为 null（字节码生成失败会自动回退到其他策略）
      */
+    @Nullable
     public static FieldInvokerFactory of(Class<?> targetClass) {
         return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);

@@ -219,13 +219,8 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
             MethodHandle[] methodHandles = new MethodHandle[size];
 
-            // 统计各类型数量并计算偏移量
-            // 由于 MethodGroup 已经按类型排序，我们可以假设相同类型的方法索引是连续的（在 method1List 范围内）
-            // 注意：methodAllList = method0List + method1List + ...
-            // 所以我们需要遍历 method1List 来确定各类型的范围
-
-            // 辅助方法：构建紧凑数组
-            // 实际上我们可以直接遍历 methodAllList，因为全局索引就是 methodAllList 的索引
+            // 按参数类型和返回类型分别收集 MethodHandle
+            // 全局索引即 methodAllList 的下标，直接遍历即可
 
             List<MethodHandle> intList = new ArrayList<>();
             int intStart = -1;

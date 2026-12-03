@@ -135,7 +135,7 @@ public final class BeanCopier {
                 return;
             }
 
-            // 来源对象Record找不到对应的Getter
+            // getter 返回类型与 setter 参数类型不匹配时，跳过
             if (!ByteBeanCopierUtil.isMatchGetterAndSetterType(getterMethod, setterMethod)) {
                 return;
             }
@@ -146,7 +146,7 @@ public final class BeanCopier {
                 return;
             }
 
-            // 目标类型 setter 方法参数类型与来源类型组件类型不同时，跳过。
+            // 目标 setter 在 MethodInvokerFactory 中找不到索引时，跳过
             final int targetSetterIndex = targetMethodInvokerFactory.getMethodIndex(setterName, setterMethod.getParameterTypes()[0]);
             if (targetSetterIndex == ExceptionCode.INVALID_INDEX) {
                 return;
@@ -170,7 +170,7 @@ public final class BeanCopier {
     }
 
     /**
-     * bean -> record：仅复制来源存在且值非 null 的字段。
+     * bean -> record：以来源字段值重建新 Record，来源缺失的字段为 null。
      *
      * @param identifier 复制器标识
      * @param <O>        来源类型
@@ -231,7 +231,7 @@ public final class BeanCopier {
         final MethodInvokerFactory originMethodInvokerFactory = MethodInvokerFactory.of(identifier.originClass());
         final MethodInvokerFactory targetMethodInvokerFactory = MethodInvokerFactory.of(identifier.targetClass());
 
-        // 来源对象是Record不需要构建getter前缀
+        // 来源是普通 Bean，需按 calcGetterName 构建 getter 名再查找
         final Map<String, Method> originGetterMethodMap = ByteBeanCopierUtil.calcBeanMethodMap(identifier.originClass());
         // 目标对象
         final Map<String, Method> targetSetterMethodMap = ByteBeanCopierUtil.calcBeanSetterMethodMap(identifier.targetClass());
@@ -240,13 +240,13 @@ public final class BeanCopier {
         targetSetterMethodMap.forEach((setterName, setterMethod) -> {
             final String fieldName = ByteBeanCopierUtil.calcFieldNameWithSetter(setterName);
             final String getterName = ByteBeanCopierUtil.calcGetterName(fieldName, setterMethod.getParameterTypes()[0]);
-            // 来源对象Record找不到对应的Getter
+            // 来源 Bean 中找不到对应 getter 时，跳过
             final Method getterMethod = originGetterMethodMap.get(getterName);
             if (getterMethod == null) {
                 return;
             }
 
-            // 来源对象Record找不到对应的Getter
+            // getter 返回类型与 setter 参数类型不匹配时，跳过
             if (!ByteBeanCopierUtil.isMatchGetterAndSetterType(getterMethod, setterMethod)) {
                 return;
             }
@@ -257,7 +257,7 @@ public final class BeanCopier {
                 return;
             }
 
-            // 目标类型 setter 方法参数类型与来源类型组件类型不同时，跳过。
+            // 目标 setter 在 MethodInvokerFactory 中找不到索引时，跳过
             final int targetSetterIndex = targetMethodInvokerFactory.getMethodIndex(setterName, setterMethod.getParameterTypes()[0]);
             if (targetSetterIndex == ExceptionCode.INVALID_INDEX) {
                 return;
@@ -281,7 +281,7 @@ public final class BeanCopier {
     }
 
     /**
-     * record -> record：仅复制来源存在且值非 null 的字段。
+     * record -> record：以来源字段值重建新 Record，来源缺失的字段为 null。
      *
      * @param identifier 复制器标识
      * @param <O>        来源类型

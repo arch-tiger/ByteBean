@@ -15,11 +15,9 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Copyright (c) 2026 DaJu. All rights reserved.
+ * 反射工具类，按目标类缓存其声明的字段、方法和构造器集合。
  *
- * @author : LiXin
- * @description : 这里填写类的作用描述
- * @date : 2026/12/03 11:51
+ * @author archtiger
  */
 public class ReflectUtil {
 

@@ -8,6 +8,7 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -15,7 +16,7 @@ import java.util.Arrays;
 /**
  * 方法访问器Factory，提供方法索引管理和缓存能力。
  * <p>
- * 该类继承自{@link MethodInvoker}，在提供方法调用能力的同时，
+ * 该类实现了 {@link MethodInvoker}，在提供方法调用能力的同时，
  * 维护了方法名称和参数类型到索引的映射，并支持按目标类进行缓存。
  * <p>
  * <b>特点：</b>
@@ -69,8 +70,9 @@ public final class MethodInvokerFactory implements MethodInvoker {
      * 创建方法访问助手
      *
      * @param targetClass 目标类
-     * @return MethodInvokerFactory 实例，若生成失败则返回 null
+     * @return 访问器实例；目标类无可访问方法时为 null（字节码生成失败会自动回退到其他策略）
      */
+    @Nullable
     public static MethodInvokerFactory of(Class<?> targetClass) {
         return METHOD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);

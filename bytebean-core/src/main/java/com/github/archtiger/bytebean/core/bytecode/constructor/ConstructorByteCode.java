@@ -15,7 +15,7 @@ import java.util.List;
 /**
  * 构造器访问实现类
  * <p>
- * 实现 ConstructorAccess.newInstance(int, Object, Object...) 方法
+ * 实现 {@link com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker#newInstance(int, Object...)} 方法
  * 使用 tableswitch 指令实现高效的构造器调用
  * 支持自动拆装箱功能
  *
