@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.extensions;
 
-import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.ConstructorInvokerHelper;
 import com.github.archtiger.bytebean.core.MethodInvokerHelper;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
@@ -29,7 +30,7 @@ import java.util.function.BiFunction;
  * <p>
  * <b>特点：</b>
  * <ul>
- *   <li>使用WeakKeyValueConcurrentMap缓存复制函数</li>
+ *   <li>使用 Caffeine 缓存复制函数</li>
  *   <li>基于MethodInvoker实现高性能方法调用</li>
  *   <li>自动识别getter/setter方法</li>
  *   <li>支持null值处理策略</li>
@@ -42,9 +43,15 @@ public final class BeanCopier {
 
     /**
      * 复制函数缓存，按来源/目标类型组合索引。
-     * 使用WeakKeyValueConcurrentMap确保在类被卸载时自动清除缓存。
+     * <p>
+     * 键是每次调用新建的 Record，而 Caffeine 的 weakKeys() 使用引用相等，
+     * 会导致缓存永远无法命中，因此这里只使用 weakValues()。
+     * 复制函数被回收时对应条目会被移除，从而释放键中的 Class 引用。
      */
-    private static final Map<BeanCopierIdentifier, BiFunction<?, ?, ?>> BEAN_COPIER_CACHE = new WeakKeyValueConcurrentMap<>();
+    private static final Cache<BeanCopierIdentifier, BiFunction<?, ?, ?>> BEAN_COPIER_CACHE =
+            Caffeine.newBuilder()
+                    .weakValues()
+                    .build();
 
     private BeanCopier() {
         // 工具类不允许实例化。
@@ -71,7 +78,7 @@ public final class BeanCopier {
     public static <O, T> T copy(O origin, T target) {
         // 缓存按来源/目标类型组合构建的复制函数。
         final BeanCopierIdentifier identifier = new BeanCopierIdentifier(origin.getClass(), target.getClass());
-        final BiFunction<O, T, T> copier = (BiFunction<O, T, T>) BEAN_COPIER_CACHE.computeIfAbsent(identifier, BeanCopier::createCopier);
+        final BiFunction<O, T, T> copier = (BiFunction<O, T, T>) BEAN_COPIER_CACHE.get(identifier, BeanCopier::createCopier);
         return copier.apply(origin, target);
     }
 

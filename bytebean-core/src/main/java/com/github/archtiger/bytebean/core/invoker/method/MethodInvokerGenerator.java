@@ -8,7 +8,7 @@ import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
-import com.github.archtiger.bytebean.core.support.utils.NameUtil;
+import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.description.modifier.MethodManifestation;
@@ -74,7 +74,7 @@ public final class MethodInvokerGenerator {
         }
 
         // 步骤2: 构造生成类的全限定名
-        final String invokerName = NameUtil.calcInvokerName(targetClass, MethodInvoker.class);
+        final String invokerName = ClassNameUtil.calcInvokerName(targetClass, MethodInvoker.class);
         try {
             final Class<?> aClass = Class.forName(
                     invokerName,

@@ -10,7 +10,7 @@ import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
-import com.github.archtiger.bytebean.core.support.utils.NameUtil;
+import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.description.modifier.TypeManifestation;
@@ -60,7 +60,7 @@ public final class FieldInvokerGenerator {
         }
 
         // 步骤2: 构造生成类的全限定名
-        final String invokerName = NameUtil.calcInvokerName(targetClass, FieldInvoker.class);
+        final String invokerName = ClassNameUtil.calcInvokerName(targetClass, FieldInvoker.class);
         try {
             final Class<?> aClass = Class.forName(invokerName, false, targetClass.getClassLoader())
                     .asSubclass(FieldInvoker.class);
