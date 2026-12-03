@@ -421,101 +421,101 @@ class FieldVarHandleInvokerTest {
 
     @Test
     void testIndexOutOfBoundsGet() {
-        // VarHandle 对于越界索引会抛出 IndexOutOfBoundsException
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        // 非法索引统一抛出 IllegalArgumentException，与字节码路径一致
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.get(-1, entity);
         });
 
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.get(100, entity);
         });
 
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.get(Integer.MIN_VALUE, entity);
         });
 
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.get(Integer.MAX_VALUE, entity);
         });
     }
 
     @Test
     void testIndexOutOfBoundsSet() {
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.set(-1, entity, "value");
         });
 
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.set(100, entity, "value");
         });
 
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.set(Integer.MIN_VALUE, entity, "value");
         });
 
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.set(Integer.MAX_VALUE, entity, "value");
         });
     }
 
     @Test
     void testIndexOutOfBoundsGetByte() {
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.getByte(-1, entity);
         });
 
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.getByte(100, entity);
         });
     }
 
     @Test
     void testIndexOutOfBoundsSetByte() {
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.setByte(-1, entity, (byte) 42);
         });
 
-        assertThrows(IndexOutOfBoundsException.class, () -> {
+        assertThrows(IllegalArgumentException.class, () -> {
             fieldVarHandleInvoker.setByte(100, entity, (byte) 42);
         });
     }
 
     @Test
     void testIndexOutOfBoundsAllPrimitiveGetters() {
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getShort(-1, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getInt(-1, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getLong(-1, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getFloat(-1, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getDouble(-1, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getBoolean(-1, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getChar(-1, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getShort(-1, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getInt(-1, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getLong(-1, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getFloat(-1, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getDouble(-1, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getBoolean(-1, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getChar(-1, entity));
 
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getShort(100, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getInt(100, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getLong(100, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getFloat(100, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getDouble(100, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getBoolean(100, entity));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.getChar(100, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getShort(100, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getInt(100, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getLong(100, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getFloat(100, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getDouble(100, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getBoolean(100, entity));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.getChar(100, entity));
     }
 
     @Test
     void testIndexOutOfBoundsAllPrimitiveSetters() {
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setShort(-1, entity, (short) 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setInt(-1, entity, 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setLong(-1, entity, 1L));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setFloat(-1, entity, 1.0f));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setDouble(-1, entity, 1.0));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setBoolean(-1, entity, true));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setChar(-1, entity, 'A'));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setShort(-1, entity, (short) 1));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setInt(-1, entity, 1));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setLong(-1, entity, 1L));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setFloat(-1, entity, 1.0f));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setDouble(-1, entity, 1.0));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setBoolean(-1, entity, true));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setChar(-1, entity, 'A'));
 
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setShort(100, entity, (short) 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setInt(100, entity, 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setLong(100, entity, 1L));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setFloat(100, entity, 1.0f));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setDouble(100, entity, 1.0));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setBoolean(100, entity, true));
-        assertThrows(IndexOutOfBoundsException.class, () -> fieldVarHandleInvoker.setChar(100, entity, 'A'));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setShort(100, entity, (short) 1));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setInt(100, entity, 1));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setLong(100, entity, 1L));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setFloat(100, entity, 1.0f));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setDouble(100, entity, 1.0));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setBoolean(100, entity, true));
+        assertThrows(IllegalArgumentException.class, () -> fieldVarHandleInvoker.setChar(100, entity, 'A'));
     }
 
     // ==================== null 值测试 ====================

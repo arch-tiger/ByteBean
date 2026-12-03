@@ -70,13 +70,22 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
     }
 
     /**
-     * 检查索引对应字段是否可写：越界保持与 {@link #varHandles} 访问一致的越界异常，
+     * 检查索引是否在有效范围内。
+     * 索引是 ByteBean 定义的成员索引，非法索引属于参数错误，统一抛出 IllegalArgumentException，
+     * 与字节码路径 {@code AsmUtil.throwIAEForField} 保持一致。
+     */
+    private void checkIndex(int index) {
+        if (index < 0 || index >= varHandles.length) {
+            throw new IllegalArgumentException("Invalid field index: " + index);
+        }
+    }
+
+    /**
+     * 检查索引对应字段是否可写。
      * 不可写字段（如 final）抛出 IllegalArgumentException，与字节码路径对齐。
      */
     private void checkWritable(int index) {
-        if (index < 0 || index >= writable.length) {
-            throw new IndexOutOfBoundsException("Field index out of bounds: " + index);
-        }
+        checkIndex(index);
         if (!writable[index]) {
             throw new IllegalArgumentException("Cannot write field at index: " + index);
         }
@@ -84,6 +93,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
 
     @Override
     public Object get(int index, Object instance) {
+        checkIndex(index);
         return varHandles[index].get(instance);
     }
 
@@ -95,41 +105,49 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
 
     @Override
     public byte getByte(int index, Object instance) {
+        checkIndex(index);
         return (byte) varHandles[index].get(instance);
     }
 
     @Override
     public short getShort(int index, Object instance) {
+        checkIndex(index);
         return (short) varHandles[index].get(instance);
     }
 
     @Override
     public int getInt(int index, Object instance) {
+        checkIndex(index);
         return (int) varHandles[index].get(instance);
     }
 
     @Override
     public long getLong(int index, Object instance) {
+        checkIndex(index);
         return (long) varHandles[index].get(instance);
     }
 
     @Override
     public float getFloat(int index, Object instance) {
+        checkIndex(index);
         return (float) varHandles[index].get(instance);
     }
 
     @Override
     public double getDouble(int index, Object instance) {
+        checkIndex(index);
         return (double) varHandles[index].get(instance);
     }
 
     @Override
     public boolean getBoolean(int index, Object instance) {
+        checkIndex(index);
         return (boolean) varHandles[index].get(instance);
     }
 
     @Override
     public char getChar(int index, Object instance) {
+        checkIndex(index);
         return (char) varHandles[index].get(instance);
     }
 

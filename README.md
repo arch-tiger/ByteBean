@@ -214,6 +214,8 @@ ByteBean 使用**统一的字段索引空间**：所有可访问字段共享同�
 | `transient` | ❌ | ❌ | 不参与 Bean 复制 |
 | `synthetic` | ❌ | ❌ | 编译器生成字段，如 `this$0` |
 
+**异常约定**：非法索引与非法写入统一抛出 `IllegalArgumentException`，与字节码路径（`AsmUtil.throwIAEForField`）保持一致。索引是 ByteBean 定义的成员下标，不是数组下标，因此不使用 `IndexOutOfBoundsException`。
+
 **写入拦截分两层**：
 
 1. **索引查询阶段**：`getFieldSetterIndex` 对不可写字段返回 `-1`（`ExceptionCode.INVALID_INDEX`）。
