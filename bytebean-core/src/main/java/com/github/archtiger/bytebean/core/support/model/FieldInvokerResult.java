@@ -13,7 +13,6 @@ import java.util.List;
  * @param fields 字段列表
  * @param ok 是否成功
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public record FieldInvokerResult(
         Class<? extends FieldInvoker> fieldInvokerClass,

@@ -30,7 +30,6 @@ import java.util.List;
  * </ul>
  *
  * @author archtiger
- * @since 1.0.0
  */
 public class FieldInvokerFactory implements FieldInvoker {
 

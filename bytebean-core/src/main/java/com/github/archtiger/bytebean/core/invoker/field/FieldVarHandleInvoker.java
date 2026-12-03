@@ -21,7 +21,6 @@ import java.util.List;
  * </ul>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class FieldVarHandleInvoker implements FieldInvoker {
 

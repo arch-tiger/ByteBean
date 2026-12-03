@@ -8,7 +8,6 @@ import java.lang.reflect.Method;
  * @param method 方法对象
  * @param index 方法索引
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public record MethodIdentify(
         Method method,

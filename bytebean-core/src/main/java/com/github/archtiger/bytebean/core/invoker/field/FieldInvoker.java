@@ -20,7 +20,6 @@ package com.github.archtiger.bytebean.core.invoker.field;
  * }</pre>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public interface FieldInvoker {
 

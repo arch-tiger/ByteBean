@@ -7,7 +7,6 @@ package com.github.archtiger.bytebean.extensions.model;
  * </p>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  * @param originClass 来源对象类
  * @param targetClass 目标对象类
  */

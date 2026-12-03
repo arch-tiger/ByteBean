@@ -31,7 +31,6 @@ import java.util.List;
  * 相比引用类型getter方法，此实现避免了装箱开销，性能提升约30%。
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class PrimitiveFieldGetterByteCode implements Implementation {
 

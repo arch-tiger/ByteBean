@@ -37,7 +37,6 @@ import java.util.function.BiFunction;
  * </ul>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class BeanCopier {
 

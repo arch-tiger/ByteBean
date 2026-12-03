@@ -8,7 +8,6 @@ import net.bytebuddy.jar.asm.Type;
  * 辅助类，用于 ASM 字节码生成时的一些辅助操作
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public class AsmUtil {
 

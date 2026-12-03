@@ -18,19 +18,18 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 构造器访问生成器
+ * 构造器访问器生成与缓存。
  * <p>
- * 为目标类生成一个能够通过索引访问所有构造器的辅助类。
- * 使用字节码的 tableswitch 指令实现高效的构造器调用，避免反射开销。
- * 支持自动拆装箱功能。
- * </p>
+ * 为目标类生成 {@link ConstructorInvoker} 实现：通过索引和 tableswitch 直接调用构造器，
+ * 避免反射开销，并支持参数自动拆装箱。
+ * 优先复用已存在的生成类，不存在时通过 ByteBuddy 动态生成。
+ * 每个目标类只生成一次，缓存随目标类卸载而回收。
  *
  * @author ZIJIDELU
- * @since 2026/1/11 21:44
  */
 public final class ConstructorInvokerGenerator {
     /**
-     * 每个目标类只生成一次；目标类被卸载时，对应结果自动回收。
+     * 按目标类缓存生成结果，保证同一 Class 只生成一个构造器访问器类。
      */
     private static final SimpleClassValue<ConstructorInvokerResult> CACHE =
             new SimpleClassValue<>(ConstructorInvokerGenerator::doCreate);
@@ -38,6 +37,12 @@ public final class ConstructorInvokerGenerator {
     private ConstructorInvokerGenerator() {
     }
 
+    /**
+     * 收集目标类的构造器并生成访问器类。
+     *
+     * @param targetClass 目标类
+     * @return 生成结果；构造器为空或超过阈值时返回失败结果
+     */
     private static ConstructorInvokerResult doCreate(final Class<?> targetClass) {
 
         // 步骤1: 收集目标类的所有可访问的构造器
@@ -60,7 +65,7 @@ public final class ConstructorInvokerGenerator {
                     .asSubclass(ConstructorInvoker.class);
             return ConstructorInvokerResult.success((Class<? extends ConstructorInvoker>) aClass, Collections.unmodifiableList(constructors));
         } catch (ClassNotFoundException e) {
-            // Class not generated yet, continue with ByteBuddy generation.
+            // 尚未生成预编译类，使用 ByteBuddy 动态生成。
         }
 
         // 步骤3: 使用 ByteBuddy 动态生成类
@@ -70,22 +75,22 @@ public final class ConstructorInvokerGenerator {
     }
 
     /**
-     * 为目标类生成 ConstructorAccess 接口的实现类
+     * 返回目标类对应的生成结果，同一目标类始终返回同一份结果。
      *
      * @param targetClass 目标类
-     * @return 生成的 ConstructorAccess 实现类
+     * @return 构造器访问器生成结果
      */
     public static ConstructorInvokerResult generate(Class<?> targetClass) {
         return CACHE.get(targetClass);
     }
 
     /**
-     * 使用 ByteBuddy 生成 ConstructorAccess 接口的实现类
+     * 使用 ByteBuddy 生成 ConstructorInvoker 实现类。
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
      * @param constructors 目标类的构造器列表
-     * @return 生成的 ConstructorAccess 实现类
+     * @return 生成的 ConstructorInvoker 实现类
      */
     private static Class<? extends ConstructorInvoker> generateClass(Class<?> targetClass,
                                                                      String invokerName,

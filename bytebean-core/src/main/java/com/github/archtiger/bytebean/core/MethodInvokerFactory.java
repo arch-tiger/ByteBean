@@ -30,7 +30,6 @@ import java.util.Arrays;
  * </ul>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class MethodInvokerFactory implements MethodInvoker {
 

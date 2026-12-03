@@ -20,14 +20,13 @@ import java.util.List;
 
 
 /**
- * 字段访问生成器
+ * 字段访问器生成与缓存。
  * <p>
- * 为目标类生成一个能够通过索引访问所有字段的辅助类。
- * 使用字节码的 tableswitch 指令实现高效的字段访问，避免反射开销。
- * </p>
+ * 为目标类生成 {@link FieldInvoker} 实现：通过索引和 tableswitch 直接读写字段，避免反射开销。
+ * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 字段。
+ * 每个目标类只生成一次，缓存随目标类卸载而回收。
  *
  * @author archtiger
- * @since 1.0.0
  */
 public final class FieldInvokerGenerator {
     /**
@@ -36,7 +35,7 @@ public final class FieldInvokerGenerator {
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     /**
-     * 每个目标类只生成一次隐藏类；目标类被卸载时，对应结果自动回收。
+     * 按目标类缓存生成结果，保证同一 Class 只生成一个隐藏类。
      */
     private static final SimpleClassValue<FieldInvokerResult> CACHE =
             new SimpleClassValue<>(FieldInvokerGenerator::doCreate);
@@ -44,6 +43,12 @@ public final class FieldInvokerGenerator {
     private FieldInvokerGenerator() {
     }
 
+    /**
+     * 收集目标类的非静态字段并生成访问器类。
+     *
+     * @param targetClass 目标类
+     * @return 生成结果；字段为空或超过阈值时返回失败结果
+     */
     private static FieldInvokerResult doCreate(final Class<?> targetClass) {
 
         // 步骤1: 收集目标类的所有非静态字段
@@ -67,20 +72,20 @@ public final class FieldInvokerGenerator {
     }
 
     /**
-     * 为目标类生成 FieldInvoker 接口的实现类
+     * 返回目标类对应的生成结果，同一目标类始终返回同一份结果。
      *
      * @param targetClass 目标类
-     * @return 生成的 FieldInvoker 实现类
+     * @return 字段访问器生成结果
      */
     public static FieldInvokerResult generate(Class<?> targetClass) {
         return CACHE.get(targetClass);
     }
 
     /**
-     * 使用 ByteBuddy 生成 FieldInvoker 接口的实现类
+     * 使用 ByteBuddy 生成 FieldInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
      *
      * @param targetClass 目标类
-     * @param invokerName 生成类的全限定名
+     * @param invokerName 生成类的全限定名，与目标类同包
      * @param fields      目标类的字段列表
      * @return 生成的 FieldInvoker 实现类
      */

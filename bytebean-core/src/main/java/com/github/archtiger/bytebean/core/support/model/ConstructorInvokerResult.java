@@ -13,7 +13,6 @@ import java.util.List;
  * @param constructors 构造器列表
  * @param ok 是否成功
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public record ConstructorInvokerResult(
         Class<? extends ConstructorInvoker> constructorInvokerClass,

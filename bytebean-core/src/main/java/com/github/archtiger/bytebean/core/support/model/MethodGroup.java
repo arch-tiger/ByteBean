@@ -22,7 +22,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @param method4List 四参方法列表
  * @param method5List 五参方法列表
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public record MethodGroup(
         boolean ok,

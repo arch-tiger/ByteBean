@@ -35,7 +35,6 @@ import java.util.List;
  * </p>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class PrimitiveMethodByteCode implements Implementation {
 

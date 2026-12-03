@@ -23,7 +23,6 @@ package com.github.archtiger.bytebean.core.invoker.method;
  * }</pre>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public interface MethodInvoker {
     /**

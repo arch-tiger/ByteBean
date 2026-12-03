@@ -8,7 +8,6 @@ import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
  * 提供生成调用器类名称的工具方法。
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public class ClassNameUtil {
 

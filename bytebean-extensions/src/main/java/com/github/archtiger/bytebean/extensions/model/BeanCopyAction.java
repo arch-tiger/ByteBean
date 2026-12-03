@@ -8,7 +8,6 @@ package com.github.archtiger.bytebean.extensions.model;
  * </p>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  * @param originGetterIndex 来源对象的getter方法索引
  * @param targetSetterIndex 目标对象的setter方法索引
  */

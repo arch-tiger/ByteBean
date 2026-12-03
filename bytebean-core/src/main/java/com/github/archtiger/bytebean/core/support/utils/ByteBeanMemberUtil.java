@@ -17,7 +17,6 @@ import java.util.List;
  * 提供获取类中字段、方法和构造器的工具方法。
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public class ByteBeanMemberUtil {
 

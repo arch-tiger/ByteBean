@@ -13,7 +13,6 @@ import java.util.function.Function;
  *
  * @param <T> 缓存值类型
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class SimpleClassValue<T> extends ClassValue<T> {
 

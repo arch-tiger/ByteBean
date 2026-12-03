@@ -19,7 +19,6 @@ import java.util.List;
  * 该类使用ASM字节码操作技术，通过tableswitch指令实现方法索引到方法调用的快速分发。
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class MethodByteCode implements Implementation {
 

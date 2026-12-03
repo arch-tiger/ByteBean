@@ -4,7 +4,6 @@ package com.github.archtiger.bytebean.core.support.constant;
  * 常量
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public interface ByteBeanConstant {
     /**

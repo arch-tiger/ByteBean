@@ -19,17 +19,17 @@ import java.util.Collections;
 import java.util.stream.Collectors;
 
 /**
- * 方法访问生成器
+ * 方法访问器生成与缓存。
  * <p>
- * 为目标类生成一个能够通过索引访问所有方法的辅助类。
- * 使用字节码的 tableswitch 指令实现高效的方法调用，避免反射开销。
+ * 为目标类生成 {@link MethodInvoker} 实现：通过索引和 tableswitch 直接调用方法，避免反射开销。
+ * 优先复用已存在的生成类，不存在时通过 ByteBuddy 动态生成。
+ * 每个目标类只生成一次，缓存随目标类卸载而回收。
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class MethodInvokerGenerator {
     /**
-     * 每个目标类只生成一次；目标类被卸载时，对应结果自动回收。
+     * 按目标类缓存生成结果，保证同一 Class 只生成一个方法访问器类。
      */
     private static final SimpleClassValue<MethodInvokerResult> CACHE =
             new SimpleClassValue<>(MethodInvokerGenerator::doCreate);
@@ -39,20 +39,20 @@ public final class MethodInvokerGenerator {
 
 
     /**
-     * 为目标类生成 MethodAccess 接口的实现类
+     * 返回目标类对应的生成结果，同一目标类始终返回同一份结果。
      *
      * @param targetClass 目标类
-     * @return 生成的 MethodAccess 实现类
+     * @return 方法访问器生成结果
      */
     public static MethodInvokerResult generate(Class<?> targetClass) {
         return CACHE.get(targetClass);
     }
 
     /**
-     * 生成 MethodAccess 接口的实现类
+     * 收集目标类的方法并生成访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成的 MethodAccess 实现类
+     * @return 生成结果；方法为空或超过阈值时返回失败结果
      */
     private static MethodInvokerResult doCreate(final Class<?> targetClass) {
         // 步骤1: 收集目标类的所有非静态、可访问的方法
@@ -83,7 +83,7 @@ public final class MethodInvokerGenerator {
                             .toList()
             );
         } catch (ClassNotFoundException e) {
-            // Class not generated yet, continue with ByteBuddy generation.
+            // 尚未生成预编译类，使用 ByteBuddy 动态生成。
         }
 
         // 步骤3: 使用 ByteBuddy 动态生成类
@@ -96,11 +96,12 @@ public final class MethodInvokerGenerator {
     }
 
     /**
-     * 使用 ByteBuddy 生成 MethodAccess 接口的实现类
+     * 使用 ByteBuddy 生成 MethodInvoker 实现类。
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
-     * @return 生成的 MethodAccess 实现类
+     * @param methodGroup 目标类的方法分组信息
+     * @return 生成的 MethodInvoker 实现类
      */
     private static Class<? extends MethodInvoker> generateClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
 

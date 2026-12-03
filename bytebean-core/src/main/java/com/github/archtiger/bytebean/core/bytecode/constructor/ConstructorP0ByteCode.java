@@ -27,7 +27,6 @@ import net.bytebuddy.jar.asm.Type;
  * <b>API对应：</b> {@code Object newInstance()}
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class ConstructorP0ByteCode implements Implementation {
 

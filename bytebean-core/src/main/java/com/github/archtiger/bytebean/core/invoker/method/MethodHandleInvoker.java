@@ -27,7 +27,6 @@ import java.util.List;
  * </ul>
  *
  * @author ArchTiger
- * @since 1.0.0
  */
 public final class MethodHandleInvoker implements MethodInvoker {
 

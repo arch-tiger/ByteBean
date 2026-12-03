@@ -8,7 +8,6 @@ package com.github.archtiger.bytebean.core.invoker.constructor;
  * </p>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public interface ConstructorInvoker {
 

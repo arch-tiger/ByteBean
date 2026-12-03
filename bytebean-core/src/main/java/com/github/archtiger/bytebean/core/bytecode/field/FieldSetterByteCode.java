@@ -30,7 +30,6 @@ import java.util.List;
  * 相比反射调用，此字节码实现可提供3-5倍的性能提升。
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class FieldSetterByteCode implements Implementation {
 

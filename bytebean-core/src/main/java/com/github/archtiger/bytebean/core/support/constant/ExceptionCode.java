@@ -4,7 +4,6 @@ package com.github.archtiger.bytebean.core.support.constant;
  * 异常码
  *
  * @author ArchTiger
- * @since 1.0.0
  */
 public interface ExceptionCode {
     /**

@@ -27,7 +27,6 @@ import java.util.stream.Collectors;
  * </ul>
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public class ByteBeanCopierUtil {
 

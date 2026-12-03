@@ -41,7 +41,6 @@ import java.util.List;
  * 相比引用类型setter方法，此实现避免了拆箱开销，性能提升约30%。
  *
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public final class PrimitiveFieldSetterByteCode implements Implementation {
 

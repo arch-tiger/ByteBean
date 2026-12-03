@@ -13,7 +13,6 @@ import java.util.List;
  * @param methods 方法列表
  * @param ok 是否成功
  * @author ZIJIDELU
- * @since 1.0.0
  */
 public record MethodInvokerResult(
         Class<? extends MethodInvoker> methodInvokerClass,
