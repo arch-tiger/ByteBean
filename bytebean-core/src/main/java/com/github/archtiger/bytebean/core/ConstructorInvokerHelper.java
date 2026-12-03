@@ -6,7 +6,7 @@ import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleI
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvokerGenerator;
 import com.github.archtiger.bytebean.core.support.model.ConstructorInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanReflectUtil;
+import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.utils.ExceptionUtil;
 
@@ -65,7 +65,7 @@ public class ConstructorInvokerHelper extends ConstructorInvoker {
      */
     public static ConstructorInvokerHelper of(Class<?> targetClass) {
         return CONSTRUCTOR_INVOKER_HELPER_CACHE.computeIfAbsent(targetClass, k -> {
-            final List<Constructor<?>> constructors = ByteBeanReflectUtil.getConstructors(targetClass);
+            final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
             final Class<?>[][] constructorParameterTypes = constructors
                     .stream()
                     .map(Constructor::getParameterTypes)

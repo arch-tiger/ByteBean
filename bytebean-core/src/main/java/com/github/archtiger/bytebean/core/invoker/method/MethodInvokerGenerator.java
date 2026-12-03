@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
-import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.github.archtiger.bytebean.core.bytecode.method.*;
 import com.github.archtiger.bytebean.core.invoker.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
@@ -17,7 +18,6 @@ import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.jar.asm.ClassWriter;
 
 import java.util.Collections;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -30,7 +30,14 @@ import java.util.stream.Collectors;
  * @since 1.0.0
  */
 public final class MethodInvokerGenerator {
-    private static final Map<Class<?>, MethodInvokerResult> CACHE = new WeakKeyValueConcurrentMap<>();
+    /**
+     * Class 键与生成结果值均使用弱引用，避免缓存阻止类卸载。
+     */
+    private static final LoadingCache<Class<?>, MethodInvokerResult> CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build(MethodInvokerGenerator::doCreate);
 
     private MethodInvokerGenerator() {
     }
@@ -43,7 +50,7 @@ public final class MethodInvokerGenerator {
      * @return 生成的 MethodAccess 实现类
      */
     public static MethodInvokerResult generate(Class<?> targetClass) {
-        return CACHE.computeIfAbsent(targetClass, MethodInvokerGenerator::doCreate);
+        return CACHE.get(targetClass);
     }
 
     /**

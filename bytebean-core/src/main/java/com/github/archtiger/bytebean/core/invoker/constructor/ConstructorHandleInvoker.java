@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.constructor;
 
 import com.github.archtiger.bytebean.core.invoker.ConstructorInvoker;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanReflectUtil;
+import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -57,7 +57,7 @@ public final class ConstructorHandleInvoker extends ConstructorInvoker {
      * @return ConstructorHandleInvoker 实例
      */
     public static ConstructorHandleInvoker of(Class<?> targetClass) {
-        List<Constructor<?>> constructors = ByteBeanReflectUtil.getConstructors(targetClass);
+        List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
         MethodHandle[] constructorHandles = new MethodHandle[constructors.size()];
         try {
             for (int i = 0; i < constructors.size(); i++) {

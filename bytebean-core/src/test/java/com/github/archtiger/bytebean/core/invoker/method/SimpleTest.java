@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import cn.hutool.core.util.ReflectUtil;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanReflectUtil;
+import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 
 import java.lang.reflect.Method;
 
@@ -60,7 +60,7 @@ public class SimpleTest {
             System.out.println(method.getName());
         }
         System.out.println("======================================");
-        for (Method method : ByteBeanReflectUtil.getMethods(B.class)) {
+        for (Method method : ByteBeanMemberUtil.getMethods(B.class)) {
             System.out.println(method.getName());
         }
     }

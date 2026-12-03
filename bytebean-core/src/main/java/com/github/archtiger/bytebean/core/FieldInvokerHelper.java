@@ -6,7 +6,7 @@ import com.github.archtiger.bytebean.core.invoker.field.FieldInvokerGenerator;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanReflectUtil;
+import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.utils.ExceptionUtil;
 
@@ -71,7 +71,7 @@ public class FieldInvokerHelper extends FieldInvoker {
      */
     public static FieldInvokerHelper of(Class<?> targetClass) {
         return FIELD_INVOKER_HELPER_CACHE.computeIfAbsent(targetClass, k -> {
-            final List<Field> fields = ByteBeanReflectUtil.getFields(targetClass);
+            final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
             if (fields.isEmpty()) {
                 return null;
             }

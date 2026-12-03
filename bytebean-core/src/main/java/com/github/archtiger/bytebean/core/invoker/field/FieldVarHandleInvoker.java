@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanReflectUtil;
+import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -48,7 +48,7 @@ public final class FieldVarHandleInvoker extends FieldInvoker {
      * @return FieldVarHandleInvoker 实例
      */
     public static FieldVarHandleInvoker of(Class<?> targetClass) {
-        List<Field> fields = ByteBeanReflectUtil.getFields(targetClass);
+        List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
         VarHandle[] varHandles = new VarHandle[fields.size()];
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);

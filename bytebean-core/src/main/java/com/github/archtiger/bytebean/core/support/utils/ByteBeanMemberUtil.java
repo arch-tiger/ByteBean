@@ -1,6 +1,5 @@
 package com.github.archtiger.bytebean.core.support.utils;
 
-import cn.hutool.core.util.ReflectUtil;
 import net.bytebuddy.jar.asm.Type;
 
 import java.lang.reflect.Constructor;
@@ -20,12 +19,12 @@ import java.util.List;
  * @author ZIJIDELU
  * @since 1.0.0
  */
-public class ByteBeanReflectUtil {
+public class ByteBeanMemberUtil {
 
     /**
      * 私有构造函数，防止实例化。
      */
-    private ByteBeanReflectUtil() {
+    private ByteBeanMemberUtil() {
     }
 
     /**
@@ -76,8 +75,8 @@ public class ByteBeanReflectUtil {
      * @return Method 方法列表
      */
     public static List<Method> getMethods(Class<?> targetClass) {
-        Method[] methods = ReflectUtil.getMethods(targetClass);
-        if (methods.length == 0) {
+        List<Method> methods = ReflectUtil.getMethods(targetClass);
+        if (methods.isEmpty()) {
             return Collections.emptyList();
         }
 

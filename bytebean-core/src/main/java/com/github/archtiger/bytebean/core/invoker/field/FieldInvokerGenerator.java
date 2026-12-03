@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
-import cn.hutool.core.map.reference.WeakKeyValueConcurrentMap;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.github.archtiger.bytebean.core.bytecode.field.FieldGetterByteCode;
 import com.github.archtiger.bytebean.core.bytecode.field.FieldSetterByteCode;
 import com.github.archtiger.bytebean.core.bytecode.field.PrimitiveFieldGetterByteCode;
@@ -8,7 +9,7 @@ import com.github.archtiger.bytebean.core.bytecode.field.PrimitiveFieldSetterByt
 import com.github.archtiger.bytebean.core.invoker.FieldInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
-import com.github.archtiger.bytebean.core.support.utils.ByteBeanReflectUtil;
+import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.utils.NameUtil;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.asm.AsmVisitorWrapper;
@@ -20,7 +21,6 @@ import net.bytebuddy.jar.asm.ClassWriter;
 import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 
 /**
@@ -34,7 +34,14 @@ import java.util.Map;
  * @since 1.0.0
  */
 public final class FieldInvokerGenerator {
-    private static final Map<Class<?>, FieldInvokerResult> CACHE = new WeakKeyValueConcurrentMap<>();
+    /**
+     * Class 键与生成结果值均使用弱引用，避免缓存阻止类卸载。
+     */
+    private static final LoadingCache<Class<?>, FieldInvokerResult> CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build(FieldInvokerGenerator::doCreate);
 
     private FieldInvokerGenerator() {
     }
@@ -42,7 +49,7 @@ public final class FieldInvokerGenerator {
     private static FieldInvokerResult doCreate(final Class<?> targetClass) {
 
         // 步骤1: 收集目标类的所有非静态字段
-        final List<Field> fields = ByteBeanReflectUtil.getFields(targetClass);
+        final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
         if (fields.isEmpty()) {
             return FieldInvokerResult.fail();
         }
@@ -149,7 +156,7 @@ public final class FieldInvokerGenerator {
      * @return 生成的 FieldAccess 实现类
      */
     public static FieldInvokerResult generate(Class<?> targetClass) {
-        return CACHE.computeIfAbsent(targetClass, FieldInvokerGenerator::doCreate);
+        return CACHE.get(targetClass);
     }
 
 }
