@@ -35,6 +35,23 @@ public final class MethodInvokerGenerator {
     private MethodInvokerGenerator() {
     }
 
+
+    /**
+     * 为目标类生成 MethodAccess 接口的实现类
+     *
+     * @param targetClass 目标类
+     * @return 生成的 MethodAccess 实现类
+     */
+    public static MethodInvokerResult generate(Class<?> targetClass) {
+        return CACHE.computeIfAbsent(targetClass, MethodInvokerGenerator::doCreate);
+    }
+
+    /**
+     * 生成 MethodAccess 接口的实现类
+     *
+     * @param targetClass 目标类
+     * @return 生成的 MethodAccess 实现类
+     */
     private static MethodInvokerResult doCreate(final Class<?> targetClass) {
         // 步骤1: 收集目标类的所有非静态、可访问的方法
         final MethodGroup methodGroup = MethodGroup.of(targetClass);
@@ -52,15 +69,40 @@ public final class MethodInvokerGenerator {
         // 步骤2: 构造生成类的全限定名
         final String invokerName = NameUtil.calcInvokerName(targetClass, MethodInvoker.class);
         try {
-            final Class<?> aClass = Class.forName(invokerName, false, targetClass.getClassLoader())
-                    .asSubclass(MethodInvoker.class);
-            return MethodInvokerResult.success((Class<? extends MethodInvoker>) aClass, methodGroup.methodAllList().stream().map(MethodIdentify::method).collect(Collectors.toList()));
+            final Class<?> aClass = Class.forName(
+                    invokerName,
+                    false,
+                    targetClass.getClassLoader()
+            ).asSubclass(MethodInvoker.class);
+            return MethodInvokerResult.success(
+                    (Class<? extends MethodInvoker>) aClass,
+                    methodGroup.methodAllList().stream()
+                            .map(MethodIdentify::method)
+                            .toList()
+            );
         } catch (ClassNotFoundException e) {
             // Class not generated yet, continue with ByteBuddy generation.
         }
 
         // 步骤3: 使用 ByteBuddy 动态生成类
-        final Class<? extends MethodInvoker> invokerClass = new ByteBuddy()
+        final Class<? extends MethodInvoker> invokerClass = generateClass(targetClass, invokerName, methodGroup);
+
+        return MethodInvokerResult.success(
+                invokerClass,
+                Collections.unmodifiableList(methodGroup.methodAllList().stream().map(MethodIdentify::method).collect(Collectors.toList()))
+        );
+    }
+
+    /**
+     * 使用 ByteBuddy 生成 MethodAccess 接口的实现类
+     *
+     * @param targetClass 目标类
+     * @param invokerName 生成类的全限定名
+     * @return 生成的 MethodAccess 实现类
+     */
+    private static Class<? extends MethodInvoker> generateClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
+
+        return new ByteBuddy()
                 .subclass(MethodInvoker.class)
                 .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
                 .name(invokerName)
@@ -150,20 +192,5 @@ public final class MethodInvokerGenerator {
                 .make()
                 .load(targetClass.getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
                 .getLoaded();
-
-        return MethodInvokerResult.success(
-                invokerClass,
-                Collections.unmodifiableList(methodGroup.methodAllList().stream().map(MethodIdentify::method).collect(Collectors.toList()))
-        );
-    }
-
-    /**
-     * 为目标类生成 MethodAccess 接口的实现类
-     *
-     * @param targetClass 目标类
-     * @return 生成的 MethodAccess 实现类
-     */
-    public static MethodInvokerResult generate(Class<?> targetClass) {
-        return CACHE.computeIfAbsent(targetClass, MethodInvokerGenerator::doCreate);
     }
 }
