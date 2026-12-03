@@ -47,10 +47,8 @@ public class ExceptionUtil {
      * @return IllegalArgumentException实例，包含方法名和参数类型信息
      */
     public static IllegalArgumentException methodNotFound(String methodName, Class<?>[] parameterTypes) {
-        return new IllegalArgumentException(String.format("Cannot find method %s with parameter types: [%s]",
-                methodName,
-                Arrays.toString(parameterTypes)
-        ));
+        return new IllegalArgumentException("Cannot find method " + methodName
+                + " with parameter types: [" + Arrays.toString(parameterTypes) + "]");
     }
 
     /**
@@ -60,8 +58,7 @@ public class ExceptionUtil {
      * @return IllegalArgumentException实例，包含参数类型信息
      */
     public static IllegalArgumentException constructorNotFound(Class<?>[] parameterTypes) {
-        return new IllegalArgumentException(String.format("Cannot find constructor with parameter types: [%s]",
-                Arrays.toString(parameterTypes)
-        ));
+        return new IllegalArgumentException("Cannot find constructor with parameter types: ["
+                + Arrays.toString(parameterTypes) + "]");
     }
 }
