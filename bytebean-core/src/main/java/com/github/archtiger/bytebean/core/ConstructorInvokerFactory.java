@@ -9,7 +9,6 @@ import com.github.archtiger.bytebean.core.support.model.ConstructorInvokerResult
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import com.github.archtiger.bytebean.core.support.utils.ExceptionUtil;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -133,7 +132,8 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
     public int getConstructorIndexOrThrow(Class<?>... paramTypes) {
         int constructorIndex = getConstructorIndex(paramTypes);
         if (constructorIndex == ExceptionCode.INVALID_INDEX) {
-            throw ExceptionUtil.constructorNotFound(paramTypes);
+            throw new IllegalArgumentException("Cannot find constructor with parameter types: ["
+                    + Arrays.toString(paramTypes) + "]");
         }
 
         return constructorIndex;

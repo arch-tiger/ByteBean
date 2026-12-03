@@ -9,7 +9,6 @@ import com.github.archtiger.bytebean.core.support.model.FieldInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import com.github.archtiger.bytebean.core.support.utils.ExceptionUtil;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -129,7 +128,7 @@ public class FieldInvokerFactory implements FieldInvoker {
     public int getFieldGetterIndexOrThrow(String fieldName) {
         int fieldGetterIndex = getFieldGetterIndex(fieldName);
         if (fieldGetterIndex == ExceptionCode.INVALID_INDEX) {
-            throw ExceptionUtil.fieldNotGet(fieldName);
+            throw new IllegalArgumentException("Cannot get field: " + fieldName);
         }
 
         return fieldGetterIndex;
@@ -162,7 +161,7 @@ public class FieldInvokerFactory implements FieldInvoker {
     public int getFieldSetterIndexOrThrow(String fieldName) {
         int fieldSetterIndex = getFieldSetterIndex(fieldName);
         if (fieldSetterIndex == ExceptionCode.INVALID_INDEX) {
-            throw ExceptionUtil.fieldNotSet(fieldName);
+            throw new IllegalArgumentException("Cannot set field: " + fieldName);
         }
 
         return fieldSetterIndex;

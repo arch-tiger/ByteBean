@@ -10,7 +10,6 @@ import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.model.MethodInvokerResult;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import com.github.archtiger.bytebean.core.support.utils.ExceptionUtil;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -151,7 +150,8 @@ public final class MethodInvokerFactory implements MethodInvoker {
     public int getMethodIndexOrThrow(String methodName, Class<?>... paramTypes) {
         int methodIndex = getMethodIndex(methodName, paramTypes);
         if (methodIndex == ExceptionCode.INVALID_INDEX) {
-            throw ExceptionUtil.methodNotFound(methodName, paramTypes);
+            throw new IllegalArgumentException("Cannot find method " + methodName
+                    + " with parameter types: [" + Arrays.toString(paramTypes) + "]");
         }
 
         return methodIndex;
