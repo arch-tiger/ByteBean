@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
-import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 
@@ -73,16 +72,19 @@ public class FieldInvokerFactory implements FieldInvoker {
     public static FieldInvokerFactory of(Class<?> targetClass) {
         return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
+            // 没有可访问字段时无法建立索引映射，也不存在可访问的成员，直接返回 null
+            if (fields.isEmpty()) {
+                return null;
+            }
+
             final String[] fieldNames = fields.stream().map(Field::getName).toArray(String[]::new);
             final int[] modifiers = fields.stream().mapToInt(Field::getModifiers).toArray();
 
-            // 若字段数量小于等于阈值，则使用 ByteCode 策略生成 FieldInvoker
-            if (fields.size() <= ByteBeanConstant.FIELD_SHARDING_THRESHOLD_VALUE) {
-                final Class<? extends FieldInvoker> invokerClass =
-                        FieldByteCodeInvokerGenerator.generateClass(targetClass);
-                if (invokerClass == null) {
-                    return null;
-                }
+            // 优先使用 ByteCode 策略；生成器返回 null 时回退到 VarHandle 策略
+            final Class<? extends FieldInvoker> invokerClass =
+                    FieldByteCodeInvokerGenerator.generateClass(targetClass);
+            // null 表示生成器判定超出 ByteCode 能力范围，此时回退到 VarHandle 策略
+            if (invokerClass != null) {
                 try {
                     final FieldInvoker fieldInvoker = invokerClass.getDeclaredConstructor().newInstance();
                     return new FieldInvokerFactory(fieldInvoker, fieldNames, modifiers);

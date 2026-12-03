@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import com.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
-import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 
@@ -67,18 +66,21 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
     public static ConstructorInvokerFactory of(Class<?> targetClass) {
         return CONSTRUCTOR_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final List<Constructor<?>> constructors = ByteBeanMemberUtil.getConstructors(targetClass);
+            // 没有可访问构造器时无法建立索引映射，也不存在可访问的成员，直接返回 null
+            if (constructors.isEmpty()) {
+                return null;
+            }
+
             final Class<?>[][] constructorParameterTypes = constructors
                     .stream()
                     .map(Constructor::getParameterTypes)
                     .toArray(Class[][]::new);
 
-            // 构造器数量小于等于阈值时，使用 ByteCode 策略生成 ConstructorInvoker
-            if (constructors.size() <= ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE) {
-                final Class<? extends ConstructorInvoker> invokerClass =
-                        ConstructorByteCodeInvokerGenerator.generateClass(targetClass);
-                if (invokerClass == null) {
-                    return null;
-                }
+            // 优先使用 ByteCode 策略；生成器返回 null 时回退到 MethodHandle 策略
+            final Class<? extends ConstructorInvoker> invokerClass =
+                    ConstructorByteCodeInvokerGenerator.generateClass(targetClass);
+            // null 表示生成器判定超出 ByteCode 能力范围，此时回退到 MethodHandle 策略
+            if (invokerClass != null) {
                 try {
                     final ConstructorInvoker constructorInvoker = invokerClass.getDeclaredConstructor().newInstance();
                     return new ConstructorInvokerFactory(constructorInvoker, constructorParameterTypes);

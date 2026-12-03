@@ -7,7 +7,6 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 
 import java.lang.reflect.InvocationTargetException;
@@ -76,6 +75,11 @@ public final class MethodInvokerFactory implements MethodInvoker {
     public static MethodInvokerFactory of(Class<?> targetClass) {
         return METHOD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);
+            // 没有可访问方法时无法建立索引映射，也不存在可访问的成员，直接返回 null
+            if (!methodGroup.ok()) {
+                return null;
+            }
+
             final String[] methodNames = new String[methodGroup.methodAllList().size()];
             final Class<?>[][] methodParamTypes = new Class<?>[methodGroup.methodAllList().size()][];
             for (int i = 0; i < methodGroup.methodAllList().size(); i++) {
@@ -84,13 +88,11 @@ public final class MethodInvokerFactory implements MethodInvoker {
                 methodParamTypes[i] = methodIdentify.method().getParameterTypes();
             }
 
-            // 若方法数量小于等于阈值，则使用 ByteCode 策略生成 MethodInvoker
-            if (methodGroup.methodAllList().size() <= ByteBeanConstant.METHOD_SHARDING_THRESHOLD_VALUE) {
-                final Class<? extends MethodInvoker> invokerClass =
-                        MethodByteCodeInvokerGenerator.generateClass(targetClass);
-                if (invokerClass == null) {
-                    return null;
-                }
+            // 优先使用 ByteCode 策略；生成器返回 null 时回退到 MethodHandle 策略
+            final Class<? extends MethodInvoker> invokerClass =
+                    MethodByteCodeInvokerGenerator.generateClass(targetClass);
+            // null 表示生成器判定超出 ByteCode 能力范围，此时回退到 MethodHandle 策略
+            if (invokerClass != null) {
                 try {
                     final MethodInvoker methodInvoker = invokerClass.getDeclaredConstructor().newInstance();
                     return new MethodInvokerFactory(methodInvoker, methodNames, methodParamTypes);
@@ -100,7 +102,7 @@ public final class MethodInvokerFactory implements MethodInvoker {
                 }
             }
 
-            // 否则,使用 MethodHandleInvoker 实现类
+            // 使用 MethodHandleInvoker 实现类
             final MethodHandleInvoker methodHandleInvoker = MethodHandleInvoker.of(targetClass);
             return new MethodInvokerFactory(methodHandleInvoker, methodNames, methodParamTypes);
         });

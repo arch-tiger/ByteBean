@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ByteBeanMemberUtil;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -61,7 +62,12 @@ public final class FieldByteCodeInvokerGenerator {
     @Nullable
     private static Class<? extends FieldInvoker> doGenerate(final Class<?> targetClass) {
         final List<Field> fields = ByteBeanMemberUtil.getFields(targetClass);
+        // 无可访问字段时生成访问器没有意义；返回 null 由 ClassValue 缓存，避免后续重复解析
         if (fields.isEmpty()) {
+            return null;
+        }
+        // tableswitch 分支和生成类体积受 JVM 方法字节码上限约束，超出 ByteCode 能力范围时交给 Handle 策略
+        if (fields.size() > ByteBeanConstant.FIELD_SHARDING_THRESHOLD_VALUE) {
             return null;
         }
 

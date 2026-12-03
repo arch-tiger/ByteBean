@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.bytecode.method;
 
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -53,7 +54,12 @@ public final class MethodByteCodeInvokerGenerator {
     @Nullable
     private static Class<? extends MethodInvoker> doGenerate(final Class<?> targetClass) {
         final MethodGroup methodGroup = MethodGroup.of(targetClass);
+        // 无可访问方法时生成访问器没有意义；返回 null 由 ClassValue 缓存，避免后续重复解析
         if (!methodGroup.ok()) {
+            return null;
+        }
+        // tableswitch 分支过多会触及 JVM 单方法 64KB 字节码上限，超出 ByteCode 能力范围时交给 Handle 策略
+        if (methodGroup.methodAllList().size() > ByteBeanConstant.METHOD_SHARDING_THRESHOLD_VALUE) {
             return null;
         }
 
