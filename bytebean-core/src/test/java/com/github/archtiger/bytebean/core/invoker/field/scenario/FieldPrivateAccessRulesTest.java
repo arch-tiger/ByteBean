@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.field.scenario;
 
-import com.github.archtiger.bytebean.core.FieldInvokerFactory;
+import com.github.archtiger.bytebean.core.FieldAccessors;
 import com.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import org.junit.jupiter.api.Test;
 
@@ -14,7 +14,7 @@ class FieldPrivateAccessRulesTest {
 
     @Test
     void canReadAndWritePrivateFields() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(PrivateEntity.class);
+        FieldAccessors factory = FieldAccessors.of(PrivateEntity.class);
         PrivateEntity entity = new PrivateEntity();
 
         int nameIndex = factory.getFieldGetterIndexOrThrow("name");

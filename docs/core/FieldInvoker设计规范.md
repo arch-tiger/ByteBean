@@ -11,7 +11,7 @@ FieldInvoker 体系按「**基础访问器** ← **聚合工厂**」两层拆分
 | 层级 | 类 | 职责 | 字段范围 | 核心能力 |
 | :--- | :--- | :--- | :--- | :--- |
 | 基础 | `FieldByteCodeInvoker` / `FieldVarHandleInvoker` | 单类字段的直接读写 | **仅当前类声明**的字段（`declaringClass == targetClass`） | 字节码 tableswitch / VarHandle 直接访问 |
-| 聚合 | `FieldInvokerFactory` | 父子类字段的统一索引空间与路由 | **目标类 + 全部父类**的字段 | 多基础 invoker 拼装 + 字段名查询 + 缓存 |
+| 聚合 | `FieldAccessors` | 父子类字段的统一索引空间与路由 | **目标类 + 全部父类**的字段 | 多基础 invoker 拼装 + 字段名查询 + 缓存 |
 
 > 接口 `FieldInvoker` 是两层共用的契约：两层都实现这个接口，上层只依赖接口不关心底层是哪个实现。
 
@@ -225,7 +225,7 @@ String privateValue = (String) factory.get(privateIndex, child);
 | 分层 | 测试用例 | 承载文件 |
 | :--- | :--- | :--- |
 | 基础层（镜像测试） | FT-001 ~ FT-038、FT-045 ~ FT-048、EB-001 ~ EB-053 | `FieldByteCodeInvokerTest` / `FieldVarHandleInvokerTest` 及 Boundary |
-| 聚合层（工厂职责） | FT-039 ~ FT-043 | `FieldInvokerFactoryTest` |
+| 聚合层（工厂职责） | FT-039 ~ FT-043 | `FieldAccessorsTest` |
 | 规则覆盖矩阵 | 测试用例文档「README 字段操作规则 → 用例覆盖矩阵」 | 统一由基础层镜像测试 + 工厂职责测试共同覆盖 |
 
 ---

@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodInvokerFactory} 单元测试。
+ * {@link MethodAccessors} 单元测试。
  * <p>
  * 覆盖工厂入口自身职责：
  * <ul>
@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>工厂作为 {@link com.github.archtiger.bytebean.core.invoker.method.MethodInvoker} 能完成方法调用。</li>
  * </ul>
  */
-class MethodInvokerFactoryTest {
+class MethodAccessorsTest {
 
     /**
      * 方法夹具：包含实例方法、重载方法、私有方法和静态方法。
@@ -57,8 +57,8 @@ class MethodInvokerFactoryTest {
      */
     @Test
     void ofCachesFactoryByTargetClass() {
-        MethodInvokerFactory first = MethodInvokerFactory.of(FactoryEntity.class);
-        MethodInvokerFactory second = MethodInvokerFactory.of(FactoryEntity.class);
+        MethodAccessors first = MethodAccessors.of(FactoryEntity.class);
+        MethodAccessors second = MethodAccessors.of(FactoryEntity.class);
 
         assertNotNull(first);
         assertSame(first, second);
@@ -69,7 +69,7 @@ class MethodInvokerFactoryTest {
      */
     @Test
     void methodIndexLookupUsesNameAndParameterTypes() {
-        MethodInvokerFactory factory = MethodInvokerFactory.of(FactoryEntity.class);
+        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
         assertNotNull(factory);
 
         int addIndex = factory.getMethodIndex("add", int.class, int.class);
@@ -85,7 +85,7 @@ class MethodInvokerFactoryTest {
      */
     @Test
     void methodIndexLookupAcceptsReflectMethod() throws Exception {
-        MethodInvokerFactory factory = MethodInvokerFactory.of(FactoryEntity.class);
+        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
         assertNotNull(factory);
 
         Method method = FactoryEntity.class.getMethod("getValue");
@@ -100,7 +100,7 @@ class MethodInvokerFactoryTest {
      */
     @Test
     void factoryDelegatesMethodInvocation() {
-        MethodInvokerFactory factory = MethodInvokerFactory.of(FactoryEntity.class);
+        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
         assertNotNull(factory);
         FactoryEntity entity = new FactoryEntity();
 

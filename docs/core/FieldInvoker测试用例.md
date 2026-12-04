@@ -1,8 +1,8 @@
 # FieldInvoker 测试用例
 
-> 本文档是 `FieldInvoker` / `FieldInvokerFactory` 字段访问的**唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
-> 测试代码的类名、包路径、拆分方式以 `docs/测试规范.md` 为准；**代码中的用例、预期与编号以本文档为准**。
-> 本文档只承载**镜像测试**两类：完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`）；
+> 本文档是 `FieldInvoker` / `FieldAccessors` 字段访问的 **唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
+> 测试代码的类名、包路径、拆分方式以 `docs/测试规范.md` 为准； **代码中的用例、预期与编号以本文档为准**。
+> 本文档只承载 **镜像测试**两类：完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`）；
 > 领域功能测试（`DF-xxx`）与 JMH 性能测试（`PF-xxx`）按需另立文档。本文档不含任何实现代码，也不承担接口设计职责。
 
 ---
@@ -60,7 +60,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 2. 字段查询不到（字段名不存在，或字段因 `static`、被子类同名字段替换而未进入索引）时，`getFieldGetterIndex` / `getFieldSetterIndex` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。`getFieldGetterIndexOrThrow` / `getFieldSetterIndexOrThrow` 分别抛 `IllegalArgumentException("Cannot get field: " + name)` / `IllegalArgumentException("Cannot set field: " + name)`。`【本文档约定】`（README 只规定「不访问 / 不参与」，未规定返回形式）
 3. getter 与 setter 共用同一份字段索引空间：「可读」由字段是否进入索引空间决定，「可写」单独判定；字段是否进入索引按 README 12 条规则计算，不再按 `private` 可见性排除父类字段。`final` 字段可读不可写。`【README·字段规则】`（`final` 行）+ `【本文档约定】`（索引实现）
 4. 索引分配：先按字段名，再按类型描述符；从 `0` 开始连续分配，无跳号、无重复。`【README·架构】`索引机制
-5. 两条实现路径：字节码路径（字段数 ≤ 500）与 Handle 路径（字段数 > 500）。**镜像测试直接调用实现类，不受工厂阈值限制**；工厂的策略选择与回退由 `FieldInvokerFactoryTest` 单独覆盖（FT-039 ~ FT-043）。`【README·架构】`策略选择
+5. 两条实现路径：字节码路径（字段数 ≤ 500）与 Handle 路径（字段数 > 500）。 **镜像测试直接调用实现类，不受工厂阈值限制**；工厂的策略选择与回退由 `FieldAccessorsTest` 单独覆盖（FT-039 ~ FT-043）。`【README·架构】`策略选择
 6. 特化入口（`getX` / `setX`）与通用入口（`get` / `set`）的类型处理契约不同：特化入口以「索引对应字段的类型」为前提，类型不符属非法索引类错误 → `IllegalArgumentException`；通用入口不约束字段类型，仅当**值**在运行时强转失败时由 JVM 抛 `ClassCastException`。`【本文档约定】`
 7. 本文档所有用例默认**单线程**执行；并发场景归领域功能测试。
 8. 字段的读写权限在**字段收集阶段一次性计算**为 `FieldAccess(field, writable)`，所有 invoker 与字节码生成器统一消费；同一字段在两条路径上的可读 / 可写判定必须一致。`【本文档约定】`（README 只给出规则结论表，不规定实现机制）
@@ -72,7 +72,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | :--- | :--- | :--- | :--- |
 | 完整功能测试 | `FT-xxx` | `invoker/field/FieldByteCodeInvokerTest`、`invoker/field/FieldVarHandleInvokerTest` | 镜像测试，同一条用例在两文件各写一次、编号相同 |
 | 极端边界测试 | `EB-xxx` | `invoker/field/FieldByteCodeInvokerBoundaryTest`、`invoker/field/FieldVarHandleInvokerBoundaryTest` | 同上 |
-| 工厂职责用例 | `FT-039` ~ `FT-043` | `FieldInvokerFactoryTest` | 策略选择 / 回退 / 缓存 / 空字段，不写入两条路径的镜像文件 |
+| 工厂职责用例 | `FT-039` ~ `FT-043` | `FieldAccessorsTest` | 策略选择 / 回退 / 缓存 / 空字段，不写入两条路径的镜像文件 |
 
 字段权限规则另由领域功能测试 `invoker/field/scenario/FieldInheritanceRulesTest` 从规则维度覆盖，其编号按 `DF-xxx` 另行登记，不在本文档范围。
 
@@ -151,7 +151,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 # 第一部分 · 完整功能测试（`FT-xxx`）
 
-覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配、策略与缓存。用例编号 `FT-xxx`；`FT-001 ~ FT-038`、`FT-045 ~ FT-048` 写入两条路径的镜像文件，`FT-039 ~ FT-043` 写入 `FieldInvokerFactoryTest`；`FT-015 ~ FT-017` 已废弃、仅保留占位。
+覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配、策略与缓存。用例编号 `FT-xxx`；`FT-001 ~ FT-038`、`FT-045 ~ FT-048` 写入两条路径的镜像文件，`FT-039 ~ FT-043` 写入 `FieldAccessorsTest`；`FT-015 ~ FT-017` 已废弃、仅保留占位。
 
 ## 3.1 统一索引空间与查询契约（FT-001 ~ FT-007）
 
@@ -234,7 +234,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | FT-034 | 引用类型字段设 `null` 后可再写 | 夹具 A，对 `stringField` 先写 `null` 再写新值 | 先读回 `null`，再读回新值 | `【本文档约定】``set` 的 value 允许为 `null` |
 | FT-035 | Integer 引用字段装箱值往返 | 夹具 A，对 `integerField` 写入若干 Integer 值 | 读回值一致且运行时类型为 `Integer` | `【本文档约定】``get` 返回 `Object` |
 
-## 3.7 策略选择、缓存与空字段（FT-039 ~ FT-043，归属 `FieldInvokerFactoryTest`）
+## 3.7 策略选择、缓存与空字段（FT-039 ~ FT-043，归属 `FieldAccessorsTest`）
 
 对应 README「核心特性」自动策略切换与「缓存机制」。
 

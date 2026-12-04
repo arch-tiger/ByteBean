@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.support.model;
 
+import com.github.archtiger.bytebean.core.MethodAccessors;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 
 import java.lang.reflect.Method;
@@ -13,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 目标类的方法分组模型：把可访问方法按参数数量拆分，并为每个方法分配一个稳定的全局索引。
  * <p>
  * 本类是方法索引空间的唯一来源。字节码生成器根据这里的列表顺序生成 {@code tableswitch} 分支，
- * {@link com.github.archtiger.bytebean.core.MethodInvokerFactory} 根据这里的索引建立方法查找表，
+ * {@link MethodAccessors} 根据这里的索引建立方法查找表，
  * 因此列表顺序和 {@link MethodIdentify#index()} 一旦确定，就不能在不同消费方之间发生变化。
  * <p>
  * 分组约定：

@@ -145,7 +145,7 @@ bytebean/
 
 | 层次 | 包 / 类 | 职责 |
 | :--- | :------ | :--- |
-| 访问入口 | `FieldInvokerFactory`、`MethodInvokerFactory`、`ConstructorInvokerFactory` | 按目标类缓存访问器，提供「成员名/签名 → 索引」查询，并实现对应 Invoker 接口，委托给底层调用器 |
+| 访问入口 | `FieldAccessors`、`MethodAccessors`、`ConstructorAccessors` | 按目标类缓存访问器，提供「成员名/签名 → 索引」查询，并实现对应 Invoker 接口，委托给底层调用器 |
 | 调用器接口 | `invoker/{field,method,constructor}` | 定义 `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 接口，及两套实现：`XxxByteCodeInvoker`（字节码路径）与 `XxxHandleInvoker` / `XxxVarHandleInvoker`（Handle 路径） |
 | 字节码生成 | `bytecode/{field,method,constructor}` | 基于 ByteBuddy + ASM 生成访问器类；字段按 getter/setter 及基本类型特化，方法按参数个数与返回类型特化，构造器按参数分派 |
 | 支撑设施 | `support/{constant,model,utils}` | 策略阈值与错误码、`MethodGroup` / `BytecodeGenerateResult` / `SimpleClassValue` 等模型，以及反射筛选与排序工具 |

@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.method.jmh;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
-import com.github.archtiger.bytebean.core.MethodInvokerFactory;
+import com.github.archtiger.bytebean.core.MethodAccessors;
 import com.github.archtiger.bytebean.core.fixtures.entity.Field50Entity;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
@@ -43,7 +43,7 @@ public class MethodInvoker50ManyParameterBenchmark {
     private int reflectasmSetterIndex;
 
     // ========== MethodInvokerFactory ==========
-    private MethodInvokerFactory methodInvokerFactory;
+    private MethodAccessors methodAccessors;
     private int methodInvokerHelperSetterIndex;
 
     // ========== Hutool ReflectUtil ==========
@@ -78,8 +78,8 @@ public class MethodInvoker50ManyParameterBenchmark {
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
         // 获取 MethodInvokerFactory 索引 - 参数类型为 5个 Integer.class
-        methodInvokerFactory = MethodInvokerFactory.of(Field50Entity.class);
-        methodInvokerHelperSetterIndex = methodInvokerFactory.getMethodIndex(methodName,
+        methodAccessors = MethodAccessors.of(Field50Entity.class);
+        methodInvokerHelperSetterIndex = methodAccessors.getMethodIndex(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
         // 获取 Hutool ReflectUtil 方法
@@ -121,7 +121,7 @@ public class MethodInvoker50ManyParameterBenchmark {
     @Benchmark
     public void test_MethodInvokerHelper_Setter(Blackhole bh) throws Exception {
         for (int i = 0; i < TEST_COUNT; i++) {
-            methodInvokerFactory.invoke(methodInvokerHelperSetterIndex, entity, V1, V2, V3, V4, V5);
+            methodAccessors.invoke(methodInvokerHelperSetterIndex, entity, V1, V2, V3, V4, V5);
         }
         bh.consume(entity);
     }
@@ -150,7 +150,7 @@ public class MethodInvoker50ManyParameterBenchmark {
         reflectasmMethodAccess = null;
 
         // MethodInvokerFactory
-        methodInvokerFactory = null;
+        methodAccessors = null;
 
         // Hutool ReflectUtil
         hutoolSetter = null;

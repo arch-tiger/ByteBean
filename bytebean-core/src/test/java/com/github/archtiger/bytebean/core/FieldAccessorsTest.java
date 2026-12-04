@@ -13,14 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
- * {@link FieldInvokerFactory} 完整功能测试（工厂职责用例）。
+ * {@link FieldAccessors} 完整功能测试（工厂职责用例）。
  * <p>
  * 依据 {@code docs/core/FieldInvoker测试用例.md} 第 3.7 节，本文件承载工厂职责用例
  * FT-039 ~ FT-043：策略选择、回退、两路径一致性、缓存与空字段；
  * 字段权限、索引查询等镜像用例（FT-001 ~ FT-038、FT-044）由
  * {@code FieldByteCodeInvokerTest} / {@code FieldVarHandleInvokerTest} 承载。
  */
-class FieldInvokerFactoryTest {
+class FieldAccessorsTest {
 
     // ==================== 3.7 策略选择、缓存与空字段（FT-039 ~ FT-043） ====================
 
@@ -37,7 +37,7 @@ class FieldInvokerFactoryTest {
         assertNotNull(byteCodeInvoker, "字段数 ≤ 500 时字节码调用器应可用");
 
         // 工厂入口同样走字节码策略，读写正常
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
         assertNotNull(factory, "工厂应对夹具 A 返回访问器");
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
         int intFieldIndex = factory.getFieldGetterIndexOrThrow("intField");
@@ -57,7 +57,7 @@ class FieldInvokerFactoryTest {
         assertNull(FieldByteCodeInvoker.of(LargeFieldsEntity.class), "字段数 > 500 时字节码调用器应返回 null");
 
         // 工厂入口自动回退到 VarHandle 策略，读写仍然可用
-        FieldInvokerFactory factory = FieldInvokerFactory.of(LargeFieldsEntity.class);
+        FieldAccessors factory = FieldAccessors.of(LargeFieldsEntity.class);
         assertNotNull(factory, "工厂应自动回退到 Handle 路径");
         LargeFieldsEntity large = new LargeFieldsEntity();
         int index = factory.getFieldGetterIndexOrThrow("field1");
@@ -78,7 +78,7 @@ class FieldInvokerFactoryTest {
         assertNotNull(byteCodeInvoker, "字节码访问器应可用");
         assertNotNull(varHandleInvoker, "Handle 访问器应可用");
 
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
         int intFieldIndex = factory.getFieldGetterIndexOrThrow("intField");
         int stringFieldIndex = factory.getFieldGetterIndexOrThrow("stringField");
         int doubleFieldIndex = factory.getFieldGetterIndexOrThrow("doubleField");
@@ -109,8 +109,8 @@ class FieldInvokerFactoryTest {
      */
     @Test
     void ft042_factoryCachesByTargetClass() {
-        FieldInvokerFactory first = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
-        FieldInvokerFactory second = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors first = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors second = FieldAccessors.of(AllTypesFieldTestEntity.class);
         assertSame(first, second, "同一目标类应返回缓存的同一工厂实例");
     }
 
@@ -122,7 +122,7 @@ class FieldInvokerFactoryTest {
      */
     @Test
     void ft043_emptyEntityYieldsNullFactoryAndInvoker() {
-        assertNull(FieldInvokerFactory.of(EmptyFieldEntity.class), "无可访问字段时工厂应返回 null");
+        assertNull(FieldAccessors.of(EmptyFieldEntity.class), "无可访问字段时工厂应返回 null");
         assertNull(FieldByteCodeInvoker.of(EmptyFieldEntity.class), "无可访问字段时字节码调用器应返回 null");
     }
 }

@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field.scenario;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 
-import com.github.archtiger.bytebean.core.FieldInvokerFactory;
+import com.github.archtiger.bytebean.core.FieldAccessors;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
@@ -65,7 +65,7 @@ class FieldInheritanceRulesTest {
 
     @Test
     void testParentPublicAndProtectedFieldsReadableWritable() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(Child.class);
+        FieldAccessors factory = FieldAccessors.of(Child.class);
         assertNotNull(factory);
         Child child = new Child();
 
@@ -88,7 +88,7 @@ class FieldInheritanceRulesTest {
 
     @Test
     void testParentPrivateFieldNotAccessible() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(Child.class);
+        FieldAccessors factory = FieldAccessors.of(Child.class);
         assertNotNull(factory);
 
         assertEquals(ExceptionCode.INVALID_INDEX, factory.getFieldGetterIndex("privateField"));
@@ -98,7 +98,7 @@ class FieldInheritanceRulesTest {
 
     @Test
     void testChildFieldShadowsParentField() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(Child.class);
+        FieldAccessors factory = FieldAccessors.of(Child.class);
         assertNotNull(factory);
         Child child = new Child();
 
@@ -113,7 +113,7 @@ class FieldInheritanceRulesTest {
 
     @Test
     void testParentFinalFieldReadableButNotWritable() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(Child.class);
+        FieldAccessors factory = FieldAccessors.of(Child.class);
         assertNotNull(factory);
         Child child = new Child();
 
@@ -127,7 +127,7 @@ class FieldInheritanceRulesTest {
     @Test
     void testVarHandlePathMatchesByteCodePath() {
         FieldVarHandleInvoker invoker = FieldVarHandleInvoker.of(Child.class);
-        FieldInvokerFactory factory = FieldInvokerFactory.of(Child.class);
+        FieldAccessors factory = FieldAccessors.of(Child.class);
         assertNotNull(factory);
         Child child = new Child();
 

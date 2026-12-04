@@ -15,58 +15,71 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 构造器访问器Factory，提供构造器索引管理和缓存能力。
+ * 构造器访问器集合，聚合目标类的全部可访问构造器，
+ * 维护参数类型 → 索引的映射并委托给底层 {@link ConstructorInvoker} 执行实例化。
  * <p>
- * 该类实现了 {@link ConstructorInvoker}，在提供构造器调用能力的同时，
- * 维护了构造器参数类型到索引的映射，并支持按目标类进行缓存。
+ * 该类同时实现了 {@link ConstructorInvoker} 接口，对调用方呈现为单个高性能构造器调用器；
+ * 底层优先使用字节码生成策略，生成失败时自动回退到 MethodHandle 实现。
  * <p>
- * <b>特点：</b>
+ * <b>核心职责：</b>
  * <ul>
- *   <li>使用 Caffeine 弱引用缓存，避免内存泄漏</li>
- *   <li>支持通过参数类型获取构造器索引</li>
- *   <li>支持构造器重载的精确匹配</li>
- *   <li>根据构造器数量自动选择字节码或MethodHandle实现</li>
+ *   <li>解析目标类的全部可访问构造器，分配统一索引空间</li>
+ *   <li>维护构造器参数类型数组，支持重载精确匹配</li>
+ *   <li>将实例化调用委托给单一底层 {@link ConstructorInvoker}（构造器不涉及继承链路由）</li>
+ *   <li>使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除</li>
  * </ul>
  *
  * @author ZIJIDELU
  */
-public class ConstructorInvokerFactory implements ConstructorInvoker {
+public class ConstructorAccessors implements ConstructorInvoker {
 
     /**
-     * ConstructorInvokerFactory缓存，按目标Class索引。
-     * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
+     * ConstructorAccessors 全局缓存，按目标 Class 索引。
+     * 使用 Caffeine 弱引用，在目标 Class 被卸载时自动清除缓存条目。
      */
-    private static final Cache<Class<?>, ConstructorInvokerFactory> CONSTRUCTOR_INVOKER_FACTORY_CACHE =
+    private static final Cache<Class<?>, ConstructorAccessors> CONSTRUCTOR_ACCESSORS_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
                     .build();
 
     /**
-     * 实际的构造器访问器实现，可能是字节码生成或MethodHandle实现。
+     * 底层构造器调用器。
+     * 构造器不涉及继承链路由（构造器不可继承），整个目标类共享一个 invoker；
+     * 优先字节码实现，失败回退 MethodHandle。
      */
     private final ConstructorInvoker constructorInvoker;
 
     /**
-     * 构造器参数类型数组，按索引顺序排列。
-     * 每个元素是一个Class[]，表示对应索引构造器的参数类型列表。
+     * 构造器参数类型数组，与 {@link #constructorInvoker} 的索引空间一一对应。
+     * 下标 i 处的 Class[] 即目标类第 i 个构造器的参数类型列表，
+     * 用于调用方按参数类型定位目标构造器索引。
      */
     private final Class<?>[][] constructorParameterTypes;
 
-    private ConstructorInvokerFactory(ConstructorInvoker constructorInvoker, Class<?>[][] constructorParameterTypes) {
+    /**
+     * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
+     *
+     * @param constructorInvoker        底层构造器调用器（字节码优先，失败回退 MethodHandle）
+     * @param constructorParameterTypes 构造器参数类型数组，与索引空间对齐
+     */
+    private ConstructorAccessors(ConstructorInvoker constructorInvoker, Class<?>[][] constructorParameterTypes) {
         this.constructorInvoker = constructorInvoker;
         this.constructorParameterTypes = constructorParameterTypes;
     }
 
     /**
-     * 创建 ConstructorInvokerFactory 实例
+     * 为目标类创建 ConstructorAccessors 实例（有缓存）。
+     * <p>
+     * 解析目标类的全部可访问构造器，分配统一索引空间；
+     * 底层 invoker 优先字节码实现，生成失败时回退 MethodHandle。
      *
-     * @param targetClass 目标类
-     * @return 访问器实例；目标类无可访问构造器时为 null（字节码生成失败会自动回退到其他策略）
+     * @param targetClass 目标类，不能为 null
+     * @return ConstructorAccessors 实例；目标类无可访问构造器时返回 null
      */
     @Nullable
-    public static ConstructorInvokerFactory of(Class<?> targetClass) {
-        return CONSTRUCTOR_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
+    public static ConstructorAccessors of(Class<?> targetClass) {
+        return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass, k -> {
             final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
             // 没有可访问构造器时无法建立索引映射，也不存在可访问的成员，直接返回 null
             if (constructors.isEmpty()) {
@@ -82,12 +95,12 @@ public class ConstructorInvokerFactory implements ConstructorInvoker {
             // 优先使用 ByteCode 策略；生成失败时回退到 MethodHandle 策略
             final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
             if (constructorByteCodeInvoker != null) {
-                return new ConstructorInvokerFactory(constructorByteCodeInvoker, constructorParameterTypes);
+                return new ConstructorAccessors(constructorByteCodeInvoker, constructorParameterTypes);
             }
 
             final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
 
-            return new ConstructorInvokerFactory(constructorHandleInvoker, constructorParameterTypes);
+            return new ConstructorAccessors(constructorHandleInvoker, constructorParameterTypes);
         });
 
     }

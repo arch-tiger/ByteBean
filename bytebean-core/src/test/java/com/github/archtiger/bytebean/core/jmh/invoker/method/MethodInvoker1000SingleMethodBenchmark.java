@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.method.jmh;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
-import com.github.archtiger.bytebean.core.MethodInvokerFactory;
+import com.github.archtiger.bytebean.core.MethodAccessors;
 import com.github.archtiger.bytebean.core.fixtures.entity.Field1000Entity;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
@@ -48,7 +48,7 @@ public class MethodInvoker1000SingleMethodBenchmark {
     private List<Integer> reflectasmSetterIndexes;
     
     // ========== MethodInvokerFactory ==========
-    private MethodInvokerFactory methodInvokerFactory;
+    private MethodAccessors methodAccessors;
     private List<Integer> methodInvokerHelperGetterIndexes;
     private List<Integer> methodInvokerHelperSetterIndexes;
     
@@ -76,7 +76,7 @@ public class MethodInvoker1000SingleMethodBenchmark {
         reflectasmSetterIndexes = new ArrayList<>(TEST_COUNT);
         
         // 初始化 MethodInvokerFactory
-        methodInvokerFactory = MethodInvokerFactory.of(Field1000Entity.class);
+        methodAccessors = MethodAccessors.of(Field1000Entity.class);
         methodInvokerHelperGetterIndexes = new ArrayList<>(TEST_COUNT);
         methodInvokerHelperSetterIndexes = new ArrayList<>(TEST_COUNT);
         
@@ -111,8 +111,8 @@ public class MethodInvoker1000SingleMethodBenchmark {
             reflectasmSetterIndexes.add(reflectasmSetterIndex);
             
             // 获取 MethodInvokerFactory 索引 - 参数类型为 Integer.class
-            int methodInvokerHelperGetterIndex = methodInvokerFactory.getMethodIndex(getterName);
-            int methodInvokerHelperSetterIndex = methodInvokerFactory.getMethodIndex(setterName, Integer.class);
+            int methodInvokerHelperGetterIndex = methodAccessors.getMethodIndex(getterName);
+            int methodInvokerHelperSetterIndex = methodAccessors.getMethodIndex(setterName, Integer.class);
             methodInvokerHelperGetterIndexes.add(methodInvokerHelperGetterIndex);
             methodInvokerHelperSetterIndexes.add(methodInvokerHelperSetterIndex);
             
@@ -147,7 +147,7 @@ public class MethodInvoker1000SingleMethodBenchmark {
     public void test_MethodInvokerHelper_Getter_Varargs(Blackhole bh) throws Exception {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperGetterIndexes.get(i);
-            Object result = methodInvokerFactory.invoke(index, entity);
+            Object result = methodAccessors.invoke(index, entity);
             bh.consume(result);
         }
     }
@@ -156,7 +156,7 @@ public class MethodInvoker1000SingleMethodBenchmark {
     public void test_MethodInvokerHelper_Setter_Varargs(Blackhole bh) throws Exception {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperSetterIndexes.get(i);
-            methodInvokerFactory.invoke(index, entity, testValue);
+            methodAccessors.invoke(index, entity, testValue);
         }
     }
     
@@ -197,7 +197,7 @@ public class MethodInvoker1000SingleMethodBenchmark {
         reflectasmSetterIndexes = null;
         
         // MethodInvokerFactory
-        methodInvokerFactory = null;
+        methodAccessors = null;
         methodInvokerHelperGetterIndexes = null;
         methodInvokerHelperSetterIndexes = null;
         

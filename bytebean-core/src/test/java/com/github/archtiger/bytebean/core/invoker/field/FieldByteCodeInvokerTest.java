@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
-import com.github.archtiger.bytebean.core.FieldInvokerFactory;
+import com.github.archtiger.bytebean.core.FieldAccessors;
 import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 本文件承载 FT-001 ~ FT-026、FT-028 ~ FT-038、FT-044；FT-027 为 Handle 路径专属用例，
  * FT-039 ~ FT-043 为工厂职责用例，均由 {@code FieldInvokerFactoryTest} 承载。
  * <p>
- * 说明：字段索引由 {@link FieldInvokerFactory} 提供（两条实现路径共用同一份索引空间），
+ * 说明：字段索引由 {@link FieldAccessors} 提供（两条实现路径共用同一份索引空间），
  * 本文件只关注 {@link FieldByteCodeInvoker} 自身的读写行为。
  * 极端边界用例见 {@link FieldByteCodeInvokerBoundaryTest}。
  */
@@ -87,7 +87,7 @@ class FieldByteCodeInvokerTest {
      * @return 字段索引，字段不存在时为 -1
      */
     private static int indexOf(Class<?> targetClass, String fieldName) {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(targetClass);
+        FieldAccessors factory = FieldAccessors.of(targetClass);
         assertNotNull(factory, "目标类应存在可访问字段：" + targetClass);
         return factory.getFieldGetterIndex(fieldName);
     }
@@ -100,7 +100,7 @@ class FieldByteCodeInvokerTest {
      * @return 可写字段索引，字段不存在或不可写时为 -1
      */
     private static int setterIndexOf(Class<?> targetClass, String fieldName) {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(targetClass);
+        FieldAccessors factory = FieldAccessors.of(targetClass);
         assertNotNull(factory, "目标类应存在可访问字段：" + targetClass);
         return factory.getFieldSetterIndex(fieldName);
     }
@@ -143,7 +143,7 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft004_missingFieldReturnsMinusOne() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
         assertEquals(-1, factory.getFieldGetterIndex("notExist"), "不存在字段的 getter 索引应为 -1");
         assertEquals(-1, factory.getFieldSetterIndex("notExist"), "不存在字段的 setter 索引应为 -1");
     }
@@ -153,7 +153,7 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft005_getterStrictLookupThrowsForMissingField() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> factory.getFieldGetterIndexOrThrow("notExist"));
         assertTrue(ex.getMessage().contains("Cannot get field"), "异常消息应含 Cannot get field");
@@ -164,7 +164,7 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft006_setterStrictLookupThrowsForMissingField() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> factory.getFieldSetterIndexOrThrow("notExist"));
         assertTrue(ex.getMessage().contains("Cannot set field"), "异常消息应含 Cannot set field");
@@ -175,7 +175,7 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft007_strictLookupMatchesNormalLookup() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
         assertEquals(factory.getFieldGetterIndex("intField"),
                 factory.getFieldGetterIndexOrThrow("intField"),
                 "严格查询命中时索引应与普通查询一致");
@@ -353,7 +353,7 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft047_parentPrivateFieldStrictLookupHits() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(ChildEntity.class);
+        FieldAccessors factory = FieldAccessors.of(ChildEntity.class);
         // 严格查询不应抛异常，且返回有效索引
         int getterIdx = factory.getFieldGetterIndexOrThrow("privateField");
         int setterIdx = factory.getFieldSetterIndexOrThrow("privateField");
@@ -594,7 +594,7 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft038_indexLookupIsStable() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
         int first = factory.getFieldGetterIndex("intField");
         for (int i = 0; i < 5; i++) {
             assertEquals(first, factory.getFieldGetterIndex("intField"), "多次查询应返回相同索引");

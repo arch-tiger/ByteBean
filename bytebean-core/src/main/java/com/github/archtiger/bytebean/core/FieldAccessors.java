@@ -15,36 +15,40 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 字段访问器Factory，提供字段索引管理和缓存能力。
+ * 字段访问器集合，聚合目标类及其父类的所有可访问字段，
+ * 维护统一索引空间并委托给对应声明类的 {@link FieldInvoker} 执行读写。
  * <p>
- * 该类实现了 {@link FieldInvoker}，在提供字段读写能力的同时，
- * 维护了字段名称到索引的映射，并支持按目标类进行缓存。
+ * 该类同时实现了 {@link FieldInvoker} 接口，对调用方呈现为单个高性能字段访问器；
+ * 内部将字段索引映射到具体声明类的基础 invoker（优先字节码、失败回退 VarHandle），
+ * 并支持按目标 Class 进行全局缓存。
  * <p>
- * <b>特点：</b>
+ * <b>核心职责：</b>
  * <ul>
- *   <li>使用 Caffeine 弱引用缓存，避免内存泄漏</li>
- *   <li>支持通过字段名获取索引</li>
- *   <li>当字段不存在或为final时，抛出IllegalArgumentException</li>
- *   <li>根据字段数量自动选择字节码或VarHandle实现</li>
+ *   <li>解析目标类继承链上的全部可访问字段，分配唯一索引</li>
+ *   <li>根据字段声明类路由到对应的基础 {@link FieldInvoker} 执行读写</li>
+ *   <li>提供字段名 → 索引的查询能力（含 get / set 独立入口）</li>
+ *   <li>使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除</li>
  * </ul>
  *
  * @author archtiger
  */
-public class FieldInvokerFactory implements FieldInvoker {
+public class FieldAccessors implements FieldInvoker {
 
     /**
-     * FieldInvokerFactory缓存，按目标Class索引。
-     * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
+     * FieldAccessors 全局缓存，按目标 Class 索引。
+     * 使用 Caffeine 弱引用，在目标 Class 被卸载时自动清除缓存条目。
      */
-    private static final Cache<Class<?>, FieldInvokerFactory> FIELD_INVOKER_FACTORY_CACHE =
+    private static final Cache<Class<?>, FieldAccessors> FIELD_ACCESSORS_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
                     .build();
 
     /**
-     * 实际的字段访问器数组
-     * 可能是字节码生成或VarHandle实现。
+     * 与 fieldNames / writable 并行的字段访问器数组。
+     * 下标 i 处的 FieldInvoker 负责 fieldNames[i] 字段的实际读写，
+     * 该 invoker 是按字段声明类（declaringClass）创建的基础 invoker，
+     * 同一声明类的字段共享同一个 invoker 实例。
      */
     private final FieldInvoker[] fieldInvokers;
 
@@ -58,23 +62,35 @@ public class FieldInvokerFactory implements FieldInvoker {
      */
     private final boolean[] writable;
 
-    private FieldInvokerFactory(FieldInvoker[] fieldInvokers,
-                                String[] fieldNames,
-                                boolean[] writable) {
+    /**
+     * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
+     * 三份并行数组的下标必须严格对齐：fieldInvokers[i] / fieldNames[i] / writable[i] 指向同一个字段。
+     *
+     * @param fieldInvokers 按字段声明类路由的基础访问器数组
+     * @param fieldNames    字段名称数组，按统一索引空间排列
+     * @param writable      字段可写标记数组，与 fieldNames 一一对应
+     */
+    private FieldAccessors(FieldInvoker[] fieldInvokers,
+                           String[] fieldNames,
+                           boolean[] writable) {
         this.fieldInvokers = fieldInvokers;
         this.fieldNames = fieldNames;
         this.writable = writable;
     }
 
     /**
-     * 创建 FieldInvokerFactory 实例
+     * 为目标类创建 FieldAccessors 实例（有缓存）。
+     * <p>
+     * 解析目标类及其父类的全部可访问字段，分配统一索引空间；
+     * 按字段的声明类（declaringClass）路由到对应的基础 FieldInvoker，
+     * 同一声明类的字段共享同一个 invoker。
      *
-     * @param targetClass 目标类
-     * @return 访问器实例；目标类无可访问字段时为 null（字节码生成失败会自动回退到其他策略）
+     * @param targetClass 目标类，不能为 null
+     * @return FieldAccessors 实例；目标类无可访问字段时返回 null（缓存中该 key 映射为 null）
      */
     @Nullable
-    public static FieldInvokerFactory of(Class<?> targetClass) {
-        return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
+    public static FieldAccessors of(Class<?> targetClass) {
+        return FIELD_ACCESSORS_CACHE.get(targetClass, k -> {
             final List<FieldAccessMeta> fieldAccessMetaList = ByteBeanMemberResolver.resolveFields(targetClass);
             // 没有可访问字段时无法建立索引映射，也不存在可访问的成员，直接返回 null
             if (fieldAccessMetaList.isEmpty()) {
@@ -107,7 +123,7 @@ public class FieldInvokerFactory implements FieldInvoker {
                 fieldInvokers[i] = currentInvoker;
             }
 
-            return new FieldInvokerFactory(fieldInvokers, fieldNames, writable);
+            return new FieldAccessors(fieldInvokers, fieldNames, writable);
         });
 
     }

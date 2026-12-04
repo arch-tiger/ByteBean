@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.constructor.scenario;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
 
-import com.github.archtiger.bytebean.core.ConstructorInvokerFactory;
+import com.github.archtiger.bytebean.core.ConstructorAccessors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -20,19 +20,19 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ConstructorInvokerScenarioTest {
     private ConstructorInvoker constructorInvoker;
-    private ConstructorInvokerFactory constructorInvokerFactory;
+    private ConstructorAccessors constructorAccessors;
 
     @BeforeEach
     void setUp() {
-        constructorInvokerFactory = ConstructorInvokerFactory.of(TestConstructorEntity.class);
-        constructorInvoker = constructorInvokerFactory;
+        constructorAccessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        constructorInvoker = constructorAccessors;
     }
 
     @Test
     void testNoArgsConstructor() {
         assertTrue(constructorInvoker.newInstance() instanceof TestConstructorEntity);
         // 测试无参构造器
-        Object instance = constructorInvoker.newInstance(constructorInvokerFactory.getConstructorIndex());
+        Object instance = constructorInvoker.newInstance(constructorAccessors.getConstructorIndex());
         assertNotNull(instance);
         assertTrue(instance instanceof TestConstructorEntity);
     }
@@ -40,7 +40,7 @@ class ConstructorInvokerScenarioTest {
     @Test
     void testSingleIntConstructor() {
         // 测试 int 参数构造器
-        int constructorIndex = constructorInvokerFactory.getConstructorIndex(int.class);
+        int constructorIndex = constructorAccessors.getConstructorIndex(int.class);
         Object instance = constructorInvoker.newInstance(constructorIndex, 42);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
@@ -50,7 +50,7 @@ class ConstructorInvokerScenarioTest {
     @Test
     void testSingleIntConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Integer 对象
-        Object instance = constructorInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), Integer.valueOf(100));
+        Object instance = constructorInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), Integer.valueOf(100));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(100, entity.getIntValue());
@@ -59,7 +59,7 @@ class ConstructorInvokerScenarioTest {
     @Test
     void testSingleStringConstructor() {
         // 测试 String 参数构造器
-        Object instance = constructorInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(String.class), "test");
+        Object instance = constructorInvoker.newInstance(constructorAccessors.getConstructorIndex(String.class), "test");
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals("test", entity.getStringValue());
@@ -68,7 +68,7 @@ class ConstructorInvokerScenarioTest {
     @Test
     void testTwoIntLongConstructor() {
         // 测试 int, long 参数构造器
-        Object instance = constructorInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class), 10, 20L);
+        Object instance = constructorInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class), 10, 20L);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(10, entity.getIntValue());
@@ -78,7 +78,7 @@ class ConstructorInvokerScenarioTest {
     @Test
     void testTwoIntLongConstructorWithBoxedValues() {
         // 测试自动拆箱：传入包装类型
-        Object instance = constructorInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class), Integer.valueOf(100), Long.valueOf(200L));
+        Object instance = constructorInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class), Integer.valueOf(100), Long.valueOf(200L));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(100, entity.getIntValue());
@@ -100,7 +100,7 @@ class ConstructorInvokerScenarioTest {
     @Test
     void testNullStringArgument() {
         // 测试 String 参数为 null
-        Object instance = constructorInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(String.class), (String) null);
+        Object instance = constructorInvoker.newInstance(constructorAccessors.getConstructorIndex(String.class), (String) null);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertNull(entity.getStringValue());

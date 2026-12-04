@@ -14,52 +14,66 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 
 /**
- * 方法访问器Factory，提供方法索引管理和缓存能力。
+ * 方法访问器集合，聚合目标类及其父类的全部可访问方法，
+ * 维护方法名+参数类型 → 索引的映射并委托给底层 {@link MethodInvoker} 执行调用。
  * <p>
- * 该类实现了 {@link MethodInvoker}，在提供方法调用能力的同时，
- * 维护了方法名称和参数类型到索引的映射，并支持按目标类进行缓存。
+ * 该类同时实现了 {@link MethodInvoker} 接口，对调用方呈现为单个高性能方法调用器；
+ * 底层优先使用字节码生成策略，生成失败时自动回退到 MethodHandle 实现。
  * <p>
- * <b>特点：</b>
+ * <b>核心职责：</b>
  * <ul>
- *   <li>使用 Caffeine 弱引用缓存，避免内存泄漏</li>
- *   <li>支持通过方法名和参数类型获取索引</li>
- *   <li>支持方法重载的精确匹配</li>
- *   <li>根据方法数量自动选择字节码或MethodHandle实现</li>
+ *   <li>通过 {@link MethodGroup} 拉平继承链上的全部可访问方法，分配统一索引空间</li>
+ *   <li>维护 methodNames / methodParamTypes 并行数组，支持重载精确匹配</li>
+ *   <li>将方法调用委托给单一底层 {@link MethodInvoker}（方法解析时已由 MethodGroup 统一处理继承链）</li>
+ *   <li>使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除</li>
  * </ul>
  *
  * @author ZIJIDELU
  */
-public final class MethodInvokerFactory implements MethodInvoker {
+public final class MethodAccessors implements MethodInvoker {
 
     /**
-     * MethodInvokerFactory缓存，按目标Class索引。
-     * 使用 Caffeine 弱引用缓存，在目标 Class 被卸载时自动清除缓存。
+     * MethodAccessors 全局缓存，按目标 Class 索引。
+     * 使用 Caffeine 弱引用，在目标 Class 被卸载时自动清除缓存条目。
      */
-    private static final Cache<Class<?>, MethodInvokerFactory> METHOD_INVOKER_FACTORY_CACHE =
+    private static final Cache<Class<?>, MethodAccessors> METHOD_ACCESSORS_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
                     .build();
 
     /**
-     * 实际的方法访问器实现，可能是字节码生成或MethodHandle实现。
+     * 底层方法调用器。
+     * 方法解析时已由 {@link MethodGroup} 统一处理继承链，整个目标类共享一个 invoker；
+     * 优先字节码实现，失败回退 MethodHandle。
      */
     private final MethodInvoker methodInvoker;
 
     /**
-     * 方法名称数组，按索引顺序排列。
+     * 方法名称数组，与 methodParamTypes / methodInvoker 的索引空间对齐。
+     * 下标 i 处的字符串即目标类第 i 个方法名，
+     * 与 {@link #methodParamTypes}[i] 配合唯一标识一个方法。
      */
     private final String[] methodNames;
 
     /**
-     * 方法参数类型数组，按索引顺序排列。
-     * 每个元素是一个Class[]，表示对应索引方法的参数类型列表。
+     * 方法参数类型数组，与 methodNames / methodInvoker 的索引空间对齐。
+     * 每个元素是一个 Class[]，表示对应索引方法的参数类型列表，
+     * 与 {@link #methodNames}[i] 配合唯一标识一个重载方法。
      */
     private final Class<?>[][] methodParamTypes;
 
-    private MethodInvokerFactory(MethodInvoker methodInvoker,
-                                 String[] methodNames,
-                                 Class<?>[][] methodParamTypes
+    /**
+     * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
+     * 三份并行数组的下标必须严格对齐：methodInvoker / methodNames / methodParamTypes 指向同一个方法。
+     *
+     * @param methodInvoker   底层方法调用器（字节码优先，失败回退 MethodHandle）
+     * @param methodNames     方法名称数组，按统一索引空间排列
+     * @param methodParamTypes 方法参数类型数组，与 methodNames 一一对应
+     */
+    private MethodAccessors(MethodInvoker methodInvoker,
+                            String[] methodNames,
+                            Class<?>[][] methodParamTypes
     ) {
         this.methodNames = methodNames;
         this.methodParamTypes = methodParamTypes;
@@ -67,14 +81,17 @@ public final class MethodInvokerFactory implements MethodInvoker {
     }
 
     /**
-     * 创建方法访问助手
+     * 为目标类创建 MethodAccessors 实例（有缓存）。
+     * <p>
+     * 通过 {@link MethodGroup} 拉平目标类继承链上的全部可访问方法，分配统一索引空间；
+     * 底层 invoker 优先字节码实现，生成失败时回退 MethodHandle。
      *
-     * @param targetClass 目标类
-     * @return 访问器实例；目标类无可访问方法时为 null（字节码生成失败会自动回退到其他策略）
+     * @param targetClass 目标类，不能为 null
+     * @return MethodAccessors 实例；目标类无可访问方法时返回 null
      */
     @Nullable
-    public static MethodInvokerFactory of(Class<?> targetClass) {
-        return METHOD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
+    public static MethodAccessors of(Class<?> targetClass) {
+        return METHOD_ACCESSORS_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);
             // 没有可访问方法时无法建立索引映射，也不存在可访问的成员，直接返回 null
             if (!methodGroup.ok()) {
@@ -94,12 +111,12 @@ public final class MethodInvokerFactory implements MethodInvoker {
             // 优先使用 ByteCode 策略；生成失败时回退到 MethodHandle 策略
             final MethodByteCodeInvoker methodByteCodeInvoker = MethodByteCodeInvoker.of(targetClass);
             if (methodByteCodeInvoker != null) {
-                return new MethodInvokerFactory(methodByteCodeInvoker, methodNames, methodParamTypes);
+                return new MethodAccessors(methodByteCodeInvoker, methodNames, methodParamTypes);
             }
 
             // 使用 MethodHandleInvoker 实现类
             final MethodHandleInvoker methodHandleInvoker = MethodHandleInvoker.of(targetClass);
-            return new MethodInvokerFactory(methodHandleInvoker, methodNames, methodParamTypes);
+            return new MethodAccessors(methodHandleInvoker, methodNames, methodParamTypes);
         });
 
     }

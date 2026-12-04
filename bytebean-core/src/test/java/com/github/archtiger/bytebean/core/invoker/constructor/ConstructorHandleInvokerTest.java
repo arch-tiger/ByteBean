@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.constructor;
 import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
 
-import com.github.archtiger.bytebean.core.ConstructorInvokerFactory;
+import com.github.archtiger.bytebean.core.ConstructorAccessors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -24,12 +24,12 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ConstructorHandleInvokerTest {
     private ConstructorHandleInvoker constructorHandleInvoker;
-    private ConstructorInvokerFactory constructorInvokerFactory;
+    private ConstructorAccessors constructorAccessors;
 
     @BeforeEach
     void setUp() {
         constructorHandleInvoker = ConstructorHandleInvoker.of(TestConstructorEntity.class);
-        constructorInvokerFactory = ConstructorInvokerFactory.of(TestConstructorEntity.class);
+        constructorAccessors = ConstructorAccessors.of(TestConstructorEntity.class);
     }
 
     // ==================== 无参构造器测试 ====================
@@ -66,7 +66,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleIntConstructor() {
         // 测试 int 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), 42);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), 42);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(42, entity.getIntValue());
@@ -75,7 +75,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleIntConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Integer 对象
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), Integer.valueOf(100));
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), Integer.valueOf(100));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(100, entity.getIntValue());
@@ -84,7 +84,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleLongConstructor() {
         // 测试 long 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(long.class), 1000L);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(long.class), 1000L);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(1000L, entity.getLongValue());
@@ -93,7 +93,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleLongConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Long 对象
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(long.class), Long.valueOf(2000L));
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(long.class), Long.valueOf(2000L));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(2000L, entity.getLongValue());
@@ -102,7 +102,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleFloatConstructor() {
         // 测试 float 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class), 3.14f);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class), 3.14f);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(3.14f, entity.getFloatValue(), 0.0001f);
@@ -111,7 +111,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleFloatConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Float 对象
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class), Float.valueOf(2.5f));
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class), Float.valueOf(2.5f));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(2.5f, entity.getFloatValue(), 0.0001f);
@@ -120,7 +120,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleDoubleConstructor() {
         // 测试 double 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(double.class), 2.71828);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(double.class), 2.71828);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(2.71828, entity.getDoubleValue(), 0.000001);
@@ -129,7 +129,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleDoubleConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Double 对象
-        int constructorIndex = constructorInvokerFactory.getConstructorIndex(double.class);
+        int constructorIndex = constructorAccessors.getConstructorIndex(double.class);
         Object instance = constructorHandleInvoker.newInstance(constructorIndex, Double.valueOf(1.5));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
@@ -139,12 +139,12 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleBooleanConstructor() {
         // 测试 boolean 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(boolean.class), true);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(boolean.class), true);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertTrue(entity.isBooleanValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(boolean.class), false);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(boolean.class), false);
         entity = (TestConstructorEntity) instance;
         assertFalse(entity.isBooleanValue());
     }
@@ -152,7 +152,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleBooleanConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Boolean 对象
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(boolean.class), Boolean.valueOf(true));
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(boolean.class), Boolean.valueOf(true));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertTrue(entity.isBooleanValue());
@@ -161,7 +161,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleByteConstructor() {
         // 测试 byte 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class), (byte) 42);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class), (byte) 42);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals((byte) 42, entity.getByteValue());
@@ -170,7 +170,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleByteConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Byte 对象
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class), Byte.valueOf((byte) 100));
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class), Byte.valueOf((byte) 100));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals((byte) 100, entity.getByteValue());
@@ -179,7 +179,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleShortConstructor() {
         // 测试 short 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(short.class), (short) 123);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(short.class), (short) 123);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals((short) 123, entity.getShortValue());
@@ -188,7 +188,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleShortConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Short 对象
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(short.class), Short.valueOf((short) 200));
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(short.class), Short.valueOf((short) 200));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals((short) 200, entity.getShortValue());
@@ -197,7 +197,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleCharConstructor() {
         // 测试 char 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(char.class), 'A');
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(char.class), 'A');
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals('A', entity.getCharValue());
@@ -206,7 +206,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleCharConstructorWithBoxedValue() {
         // 测试自动拆箱：传入 Character 对象
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(char.class), Character.valueOf('Z'));
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(char.class), Character.valueOf('Z'));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals('Z', entity.getCharValue());
@@ -215,7 +215,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleStringConstructor() {
         // 测试 String 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(String.class), "test");
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(String.class), "test");
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals("test", entity.getStringValue());
@@ -224,7 +224,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleStringConstructorWithNull() {
         // 测试 String 参数为 null
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(String.class), (String) null);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(String.class), (String) null);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertNull(entity.getStringValue());
@@ -233,7 +233,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleIntegerConstructor() {
         // 测试 Integer 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(Integer.class), 42);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(Integer.class), 42);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(42, entity.getIntegerValue().intValue());
@@ -242,7 +242,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testSingleIntegerConstructorWithNull() {
         // 测试 Integer 参数为 null
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(Integer.class), (Integer) null);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(Integer.class), (Integer) null);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertNull(entity.getIntegerValue());
@@ -253,7 +253,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testTwoIntLongConstructor() {
         // 测试 int, long 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class), 10, 20L);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class), 10, 20L);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(10, entity.getIntValue());
@@ -263,7 +263,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testTwoIntLongConstructorWithBoxedValues() {
         // 测试自动拆箱：传入包装类型
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class), Integer.valueOf(100), Long.valueOf(200L));
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class), Integer.valueOf(100), Long.valueOf(200L));
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(100, entity.getIntValue());
@@ -273,7 +273,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testTwoIntStringConstructor() {
         // 测试 int, String 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, String.class), 42, "hello");
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, String.class), 42, "hello");
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(42, entity.getIntValue());
@@ -283,7 +283,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testTwoStringIntConstructor() {
         // 测试 String, int 参数构造器（参数顺序不同）
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(String.class, int.class), "world", 99);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(String.class, int.class), "world", 99);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals("world", entity.getStringValue());
@@ -293,7 +293,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testThreeIntLongDoubleConstructor() {
         // 测试 int, long, double 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class, double.class), 1, 2L, 3.0);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class, double.class), 1, 2L, 3.0);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(1, entity.getIntValue());
@@ -304,7 +304,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testFourByteShortIntLongConstructor() {
         // 测试 byte, short, int, long 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class, short.class, int.class, long.class), (byte) 1, (short) 2, 3, 4L);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class, short.class, int.class, long.class), (byte) 1, (short) 2, 3, 4L);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals((byte) 1, entity.getByteValue());
@@ -316,7 +316,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testFourFloatDoubleBooleanCharConstructor() {
         // 测试 float, double, boolean, char 参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class, double.class, boolean.class, char.class), 1.0f, 2.0, true, 'X');
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class, double.class, boolean.class, char.class), 1.0f, 2.0, true, 'X');
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(1.0f, entity.getFloatValue(), 0.0001f);
@@ -328,7 +328,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testEightPrimitivesConstructor() {
         // 测试所有基本类型参数构造器
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class),
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class),
                 (byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A');
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
@@ -345,7 +345,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testEightPrimitivesConstructorWithBoxedValues() {
         // 测试所有基本类型参数构造器（使用包装类型，测试自动拆箱）
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class),
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class),
                 Byte.valueOf((byte) 10), Short.valueOf((short) 20), Integer.valueOf(30),
                 Long.valueOf(40L), Float.valueOf(50.0f), Double.valueOf(60.0),
                 Boolean.valueOf(true), Character.valueOf('Z'));
@@ -366,19 +366,19 @@ class ConstructorHandleInvokerTest {
     @Test
     void testIntBoundaryValues() {
         // 测试 int 边界值
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), Integer.MIN_VALUE);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), Integer.MIN_VALUE);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(Integer.MIN_VALUE, entity.getIntValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), Integer.MAX_VALUE);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), Integer.MAX_VALUE);
         entity = (TestConstructorEntity) instance;
         assertEquals(Integer.MAX_VALUE, entity.getIntValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), 0);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), 0);
         entity = (TestConstructorEntity) instance;
         assertEquals(0, entity.getIntValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), -1);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), -1);
         entity = (TestConstructorEntity) instance;
         assertEquals(-1, entity.getIntValue());
     }
@@ -386,15 +386,15 @@ class ConstructorHandleInvokerTest {
     @Test
     void testLongBoundaryValues() {
         // 测试 long 边界值
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(long.class), Long.MIN_VALUE);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(long.class), Long.MIN_VALUE);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(Long.MIN_VALUE, entity.getLongValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(long.class), Long.MAX_VALUE);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(long.class), Long.MAX_VALUE);
         entity = (TestConstructorEntity) instance;
         assertEquals(Long.MAX_VALUE, entity.getLongValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(long.class), 0L);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(long.class), 0L);
         entity = (TestConstructorEntity) instance;
         assertEquals(0L, entity.getLongValue());
     }
@@ -402,29 +402,29 @@ class ConstructorHandleInvokerTest {
     @Test
     void testFloatBoundaryValues() {
         // 测试 float 边界值
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class), Float.MIN_VALUE);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class), Float.MIN_VALUE);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(Float.MIN_VALUE, entity.getFloatValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class), Float.MAX_VALUE);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class), Float.MAX_VALUE);
         entity = (TestConstructorEntity) instance;
         assertEquals(Float.MAX_VALUE, entity.getFloatValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class), Float.POSITIVE_INFINITY);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class), Float.POSITIVE_INFINITY);
         entity = (TestConstructorEntity) instance;
         assertTrue(Float.isInfinite(entity.getFloatValue()));
         assertTrue(entity.getFloatValue() > 0);
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class), Float.NEGATIVE_INFINITY);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class), Float.NEGATIVE_INFINITY);
         entity = (TestConstructorEntity) instance;
         assertTrue(Float.isInfinite(entity.getFloatValue()));
         assertTrue(entity.getFloatValue() < 0);
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class), Float.NaN);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class), Float.NaN);
         entity = (TestConstructorEntity) instance;
         assertTrue(Float.isNaN(entity.getFloatValue()));
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(float.class), 0.0f);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(float.class), 0.0f);
         entity = (TestConstructorEntity) instance;
         assertEquals(0.0f, entity.getFloatValue(), 0.0f);
     }
@@ -432,25 +432,25 @@ class ConstructorHandleInvokerTest {
     @Test
     void testDoubleBoundaryValues() {
         // 测试 double 边界值
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(double.class), Double.MIN_VALUE);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(double.class), Double.MIN_VALUE);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(Double.MIN_VALUE, entity.getDoubleValue(), 0.0);
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(double.class), Double.MAX_VALUE);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(double.class), Double.MAX_VALUE);
         entity = (TestConstructorEntity) instance;
         assertEquals(Double.MAX_VALUE, entity.getDoubleValue(), 0.0);
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(double.class), Double.POSITIVE_INFINITY);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(double.class), Double.POSITIVE_INFINITY);
         entity = (TestConstructorEntity) instance;
         assertTrue(Double.isInfinite(entity.getDoubleValue()));
         assertTrue(entity.getDoubleValue() > 0);
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(double.class), Double.NEGATIVE_INFINITY);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(double.class), Double.NEGATIVE_INFINITY);
         entity = (TestConstructorEntity) instance;
         assertTrue(Double.isInfinite(entity.getDoubleValue()));
         assertTrue(entity.getDoubleValue() < 0);
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(double.class), Double.NaN);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(double.class), Double.NaN);
         entity = (TestConstructorEntity) instance;
         assertTrue(Double.isNaN(entity.getDoubleValue()));
     }
@@ -458,15 +458,15 @@ class ConstructorHandleInvokerTest {
     @Test
     void testByteBoundaryValues() {
         // 测试 byte 边界值
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class), Byte.MIN_VALUE);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class), Byte.MIN_VALUE);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(Byte.MIN_VALUE, entity.getByteValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class), Byte.MAX_VALUE);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class), Byte.MAX_VALUE);
         entity = (TestConstructorEntity) instance;
         assertEquals(Byte.MAX_VALUE, entity.getByteValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class), (byte) 0);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class), (byte) 0);
         entity = (TestConstructorEntity) instance;
         assertEquals((byte) 0, entity.getByteValue());
     }
@@ -474,11 +474,11 @@ class ConstructorHandleInvokerTest {
     @Test
     void testShortBoundaryValues() {
         // 测试 short 边界值
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(short.class), Short.MIN_VALUE);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(short.class), Short.MIN_VALUE);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(Short.MIN_VALUE, entity.getShortValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(short.class), Short.MAX_VALUE);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(short.class), Short.MAX_VALUE);
         entity = (TestConstructorEntity) instance;
         assertEquals(Short.MAX_VALUE, entity.getShortValue());
     }
@@ -486,19 +486,19 @@ class ConstructorHandleInvokerTest {
     @Test
     void testCharBoundaryValues() {
         // 测试 char 边界值
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(char.class), Character.MIN_VALUE);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(char.class), Character.MIN_VALUE);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(Character.MIN_VALUE, entity.getCharValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(char.class), Character.MAX_VALUE);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(char.class), Character.MAX_VALUE);
         entity = (TestConstructorEntity) instance;
         assertEquals(Character.MAX_VALUE, entity.getCharValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(char.class), '\u0000');
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(char.class), '\u0000');
         entity = (TestConstructorEntity) instance;
         assertEquals('\u0000', entity.getCharValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(char.class), '中');
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(char.class), '中');
         entity = (TestConstructorEntity) instance;
         assertEquals('中', entity.getCharValue());
     }
@@ -508,7 +508,7 @@ class ConstructorHandleInvokerTest {
         // 测试 String 特殊值
         String[] testStrings = {"", " ", "test", "中文", "null", "\n", "\t", "\\", "\""};
         for (String str : testStrings) {
-            Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(String.class), str);
+            Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(String.class), str);
             TestConstructorEntity entity = (TestConstructorEntity) instance;
             assertEquals(str, entity.getStringValue());
         }
@@ -536,7 +536,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testNullStringArgument() {
         // 测试 String 参数为 null
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(String.class), (String) null);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(String.class), (String) null);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertNull(entity.getStringValue());
@@ -545,7 +545,7 @@ class ConstructorHandleInvokerTest {
     @Test
     void testNullIntegerArgument() {
         // 测试 Integer 参数为 null
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(Integer.class), (Integer) null);
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(Integer.class), (Integer) null);
         assertNotNull(instance);
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertNull(entity.getIntegerValue());
@@ -561,19 +561,19 @@ class ConstructorHandleInvokerTest {
         assertNotNull(instance);
 
         // 单参数构造器
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), 1);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), 1);
         assertNotNull(instance);
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(long.class), 2L);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(long.class), 2L);
         assertNotNull(instance);
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(String.class), "test");
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(String.class), "test");
         assertNotNull(instance);
 
         // 多参数构造器
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class), 10, 20L);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class), 10, 20L);
         assertNotNull(instance);
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class, double.class), 1, 2L, 3.0);
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class, double.class), 1, 2L, 3.0);
         assertNotNull(instance);
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class),
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class),
                 (byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A');
         assertNotNull(instance);
     }
@@ -582,7 +582,7 @@ class ConstructorHandleInvokerTest {
     void testMultipleInstances() {
         // 测试创建多个实例
         for (int i = 0; i < 10; i++) {
-            Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), i);
+            Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), i);
             assertNotNull(instance);
             TestConstructorEntity entity = (TestConstructorEntity) instance;
             assertEquals(i, entity.getIntValue());
@@ -592,13 +592,13 @@ class ConstructorHandleInvokerTest {
     @Test
     void testMixedPrimitiveAndBoxedValues() {
         // 测试混合使用基本类型和包装类型（自动拆箱）
-        Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class),
+        Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class),
                 100, Long.valueOf(200L)); // int 基本类型 + Long 包装类型
         TestConstructorEntity entity = (TestConstructorEntity) instance;
         assertEquals(100, entity.getIntValue());
         assertEquals(200L, entity.getLongValue());
 
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class, long.class),
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class, long.class),
                 Integer.valueOf(300), 400L); // Integer 包装类型 + long 基本类型
         entity = (TestConstructorEntity) instance;
         assertEquals(300, entity.getIntValue());
@@ -609,7 +609,7 @@ class ConstructorHandleInvokerTest {
     void testRapidInstantiation() {
         // 快速连续创建实例
         for (int i = 0; i < 1000; i++) {
-            Object instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(int.class), i);
+            Object instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(int.class), i);
             assertNotNull(instance);
             TestConstructorEntity entity = (TestConstructorEntity) instance;
             assertEquals(i, entity.getIntValue());
@@ -626,7 +626,7 @@ class ConstructorHandleInvokerTest {
         // 最后一个构造器需要知道总构造器数
         // 根据 TestConstructorEntity，应该有 18 个构造器（0-17）
         // 测试最后一个构造器
-        instance = constructorHandleInvoker.newInstance(constructorInvokerFactory.getConstructorIndex(byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class),
+        instance = constructorHandleInvoker.newInstance(constructorAccessors.getConstructorIndex(byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class),
                 (byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A');
         assertNotNull(instance);
     }

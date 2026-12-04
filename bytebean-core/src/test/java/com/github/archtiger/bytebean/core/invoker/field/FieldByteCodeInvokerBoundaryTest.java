@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
-import com.github.archtiger.bytebean.core.FieldInvokerFactory;
+import com.github.archtiger.bytebean.core.FieldAccessors;
 import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.ThresholdFieldsEntity;
@@ -64,7 +64,7 @@ class FieldByteCodeInvokerBoundaryTest {
     void setUp() {
         entity = new AllTypesFieldTestEntity();
         invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
 
         booleanFieldIndex = factory.getFieldGetterIndex("booleanField");
         byteFieldIndex = factory.getFieldGetterIndex("byteField");
@@ -697,7 +697,7 @@ class FieldByteCodeInvokerBoundaryTest {
         assertNotNull(thresholdInvoker, "字段数等于阈值 500 时字节码调用器应生成成功");
 
         // 经工厂读写首、中、末字段
-        FieldInvokerFactory factory = FieldInvokerFactory.of(ThresholdFieldsEntity.class);
+        FieldAccessors factory = FieldAccessors.of(ThresholdFieldsEntity.class);
         assertNotNull(factory, "工厂应对阈值类返回访问器");
         ThresholdFieldsEntity thresholdEntity = new ThresholdFieldsEntity();
         String[] probeNames = {"field1", "field250", "field500"};
@@ -737,7 +737,7 @@ class FieldByteCodeInvokerBoundaryTest {
         assertEquals(int.class, fields.get(0).field().getType(), "保留的应为子类 int 字段");
 
         // 经索引读取子类 int 字段，值为 7
-        FieldInvokerFactory factory = FieldInvokerFactory.of(SameNameDiffTypeChildEntity.class);
+        FieldAccessors factory = FieldAccessors.of(SameNameDiffTypeChildEntity.class);
         int dupIndex = factory.getFieldGetterIndex("dup");
         assertTrue(dupIndex >= 0, "dup 应有有效索引");
         assertEquals(7, sameNameInvoker.getInt(dupIndex, child), "应读得子类 int 字段值 7");
@@ -751,7 +751,7 @@ class FieldByteCodeInvokerBoundaryTest {
      */
     @Test
     void eb050_nullAndEmptyFieldNameQueries() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
 
         assertEquals(-1, factory.getFieldGetterIndex(null), "null 字段名查询应返回 -1");
         assertEquals(-1, factory.getFieldGetterIndex(""), "空串字段名查询应返回 -1");
