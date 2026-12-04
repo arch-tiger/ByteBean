@@ -101,7 +101,7 @@ public final class PrimitiveMethodByteCode implements Implementation {
             // ============================================================
             for (int i = 0; i < identifyMethodList.size(); i++) {
                 MethodIdentify identifyMethod = identifyMethodList.get(i);
-                Method method = identifyMethod.method();
+                Method method = identifyMethod.access().method(); // 通过 access() 统一获取底层反射方法
 
                 mv.visitLabel(labels[i]);
 

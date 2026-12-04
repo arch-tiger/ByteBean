@@ -26,8 +26,8 @@ class MethodByteCodeInvokerTest {
      */
     private static int methodIndex(MethodGroup group, String name, Class<?>... parameterTypes) {
         return group.methodAllList().stream()
-                .filter(identify -> identify.method().getName().equals(name))
-                .filter(identify -> java.util.Arrays.equals(identify.method().getParameterTypes(), parameterTypes))
+                .filter(identify -> identify.access().method().getName().equals(name))
+                .filter(identify -> java.util.Arrays.equals(identify.access().method().getParameterTypes(), parameterTypes))
                 .findFirst()
                 .map(MethodIdentify::index)
                 .orElseThrow();

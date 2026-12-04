@@ -10,12 +10,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * ByteBean 成员解析器。
@@ -89,9 +84,13 @@ public final class ByteBeanMemberResolver {
      * 数据来源为 {@link ReflectUtil#getMethods(Class)} 的 Hutool 语义原始视图，
      * 在此一次性应用 ByteBean 操作规则：仅保留 public 实例方法，排除 Object 类方法。
      * 排序规则：按方法名，再按方法描述符。
+     * <p>
+     * 排序契约：返回列表的顺序是下游 {@code MethodGroup} 分桶和索引分配的基础。
+     * {@code MethodGroup} 会按该顺序把方法追加到各参数数量桶，并依赖稳定排序保持
+     * “方法名 + 描述符”的相对顺序，因此这里不能随意调整排序规则。
      *
      * @param targetClass 目标类
-     * @return 方法访问元数据列表；无可用方法时返回空列表
+     * @return 按“方法名 + 方法描述符”排序的方法访问元数据列表；无可用方法时返回空列表
      */
     public static List<MethodAccess> resolveMethods(Class<?> targetClass) {
         final List<Method> methods = ReflectUtil.getMethods(targetClass);
@@ -114,6 +113,8 @@ public final class ByteBeanMemberResolver {
             }
         }
 
+        // 按“方法名 + 描述符”排序：该顺序会被 MethodGroup 直接继承，用于确定全局索引顺序。
+        // 下游的 0/1 参桶会在此基础上按类型权重做稳定排序，因此这里的相对顺序不能被破坏。
         methodList.sort(Comparator
                 .comparing((MethodAccess access) -> access.method().getName())
                 .thenComparing(access -> Type.getMethodDescriptor(access.method()))

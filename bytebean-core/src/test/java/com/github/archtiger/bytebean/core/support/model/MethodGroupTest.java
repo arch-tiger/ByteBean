@@ -65,7 +65,7 @@ class MethodGroupTest {
 
         // 首先从 methodAllList 收集所有方法及其索引
         for (MethodIdentify mi : group.methodAllList()) {
-            allMethods.add(mi.method());
+            allMethods.add(mi.access().method());
             methodToIndexMap[mi.index()] = mi;
         }
 
@@ -88,9 +88,9 @@ class MethodGroupTest {
             if (reference == null) {
                 fail(String.format("索引 %d 在列表 '%s' 中无效，不在 methodAllList 中", index, listName));
             }
-            if (!reference.method().equals(mi.method())) {
+            if (!reference.access().method().equals(mi.access().method())) {
                 fail(String.format("索引 %d 在列表 '%s' 中对应的方法不一致，期望: %s，实际: %s",
-                        index, listName, reference.method().getName(), mi.method().getName()));
+                        index, listName, reference.access().method().getName(), mi.access().method().getName()));
             }
         }
     }
@@ -110,7 +110,7 @@ class MethodGroupTest {
             MethodIdentify mi = allMethods.get(i);
             assertEquals(i, mi.index(),
                     String.format("methodAllList 中的索引不连续，期望 %d，实际 %d，方法: %s",
-                            i, mi.index(), mi.method().getName()));
+                            i, mi.index(), mi.access().method().getName()));
         }
     }
 
@@ -154,24 +154,24 @@ class MethodGroupTest {
 
         // 找到 overloaded(int a) 方法（在 method1List 中）
         MethodIdentify overloadedInMethod1 = group.method1List().stream()
-                .filter(mi -> mi.method().getName().equals("overloaded") && mi.method().getParameterCount() == 1)
+                .filter(mi -> mi.access().method().getName().equals("overloaded") && mi.access().method().getParameterCount() == 1)
                 .findFirst()
                 .orElseThrow();
 
         // 找到 overloaded(int, int) 方法（在 method2List 中）
         MethodIdentify overloadedInMethod2 = group.method2List().stream()
-                .filter(mi -> mi.method().getName().equals("overloaded") && mi.method().getParameterCount() == 2)
+                .filter(mi -> mi.access().method().getName().equals("overloaded") && mi.access().method().getParameterCount() == 2)
                 .findFirst()
                 .orElseThrow();
 
         // 在 methodAllList 中找到相同的方法
         MethodIdentify sameMethod1InIdentifyList = group.methodAllList().stream()
-                .filter(mi -> mi.method().equals(overloadedInMethod1.method()))
+                .filter(mi -> mi.access().method().equals(overloadedInMethod1.access().method()))
                 .findFirst()
                 .orElseThrow();
 
         MethodIdentify sameMethod2InIdentifyList = group.methodAllList().stream()
-                .filter(mi -> mi.method().equals(overloadedInMethod2.method()))
+                .filter(mi -> mi.access().method().equals(overloadedInMethod2.access().method()))
                 .findFirst()
                 .orElseThrow();
 
@@ -235,7 +235,7 @@ class MethodGroupTest {
 
         for (MethodIdentify mi : group.methodAllList()) {
             assertFalse(allIndices.contains(mi.index()),
-                    String.format("全局索引 %d 重复，方法: %s", mi.index(), mi.method().getName()));
+                    String.format("全局索引 %d 重复，方法: %s", mi.index(), mi.access().method().getName()));
             allIndices.add(mi.index());
         }
 

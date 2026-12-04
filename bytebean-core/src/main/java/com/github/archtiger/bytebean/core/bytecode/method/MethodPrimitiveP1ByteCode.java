@@ -112,7 +112,8 @@ public final class MethodPrimitiveP1ByteCode implements Implementation {
             // 4. 生成 Case 分支
             // ============================================================
             for (int i = 0; i < identifyMethodList.size(); i++) {
-                Method method = identifyMethodList.get(i).method();
+                // 先从 MethodIdentify 取得 MethodAccess，再读取底层反射方法。
+                Method method = identifyMethodList.get(i).access().method();
                 mv.visitLabel(labels[i]);
 
                 // 【必须保留】防御性检查

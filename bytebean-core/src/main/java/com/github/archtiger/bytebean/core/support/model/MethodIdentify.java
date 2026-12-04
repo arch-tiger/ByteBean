@@ -1,9 +1,11 @@
 package com.github.archtiger.bytebean.core.support.model;
 
-import java.lang.reflect.Method;
-
 /**
- * 方法唯一标识
+ * 方法唯一标识。
+ * <p>
+ * 底层反射方法统一通过 {@link #access()} 取得 {@link MethodAccess} 后再调用
+ * {@link MethodAccess#method()} 获取，本 record 不再提供 {@code method()} 转发方法，
+ * 避免同一份元数据出现两个访问入口。
  *
  * @param access 方法访问元数据
  * @param index  方法索引
@@ -13,13 +15,4 @@ public record MethodIdentify(
         MethodAccess access,
         int index
 ) {
-
-    /**
-     * 获取底层反射方法，兼容原有调用方。
-     *
-     * @return 反射方法
-     */
-    public Method method() {
-        return access.method();
-    }
 }

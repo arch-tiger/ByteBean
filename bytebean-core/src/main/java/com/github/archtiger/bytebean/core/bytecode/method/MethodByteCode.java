@@ -80,7 +80,7 @@ public final class MethodByteCode implements Implementation {
             // ============================================================
             for (int i = 0; i < methodIdentifyList.size(); i++) {
                 MethodIdentify methodIdentify = methodIdentifyList.get(i);
-                Method method = methodIdentify.method();
+                Method method = methodIdentify.access().method(); // 通过 access() 统一获取底层反射方法
                 mv.visitLabel(labels[i]);
 
                 // 加载强转后的 Target Instance

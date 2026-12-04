@@ -1,7 +1,6 @@
 package com.github.archtiger.bytebean.core.support.model;
 
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import net.bytebuddy.jar.asm.Type;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -28,14 +27,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 使用约定：调用方应先检查 {@link #ok()}，只有成功分组时列表才有业务意义；
  * 返回列表应作为只读数据使用，不应修改其内容，否则会破坏缓存实例的共享一致性。
  *
- * @param ok             分组是否成功；目标类没有可访问方法时为 {@code false}
- * @param methodAllList  全部可访问方法，按全局索引递增排列；失败时为空列表
- * @param method0List    无参方法列表；失败时为空列表
- * @param method1List    单参方法列表；失败时为空列表
- * @param method2List    双参方法列表；失败时为空列表
- * @param method3List    三参方法列表；失败时为空列表
- * @param method4List    四参方法列表；失败时为空列表
- * @param method5List    五参方法列表；失败时为空列表
+ * @param ok            分组是否成功；目标类没有可访问方法时为 {@code false}
+ * @param methodAllList 全部可访问方法，按全局索引递增排列；失败时为空列表
+ * @param method0List   无参方法列表；失败时为空列表
+ * @param method1List   单参方法列表；失败时为空列表
+ * @param method2List   双参方法列表；失败时为空列表
+ * @param method3List   三参方法列表；失败时为空列表
+ * @param method4List   四参方法列表；失败时为空列表
+ * @param method5List   五参方法列表；失败时为空列表
  * @author ZIJIDELU
  */
 public record MethodGroup(
@@ -77,19 +76,37 @@ public record MethodGroup(
     );
 
     /**
+     * 带类型排序权重的方法条目，仅用于 0 参和 1 参桶。
+     * <p>
+     * 权重在分桶时一次性计算并保存，避免排序比较器在 {@code O(n log n)} 次比较中
+     * 反复调用 {@link Method#getReturnType()}、{@link Method#getParameterTypes()} 和权重换算。
+     * 2~5 参及其他参数桶不需要特殊权重，直接保存 {@link MethodAccess} 即可。
+     *
+     * @param access    原始方法访问元数据
+     * @param typeOrder 预计算的类型排序权重，数值越小排序越靠前
+     */
+    private record MethodSortItem(MethodAccess access, int typeOrder) {
+    }
+
+    /**
      * 为指定目标类创建方法分组，由 {@link #CACHE} 在缓存未命中时调用。
      * <p>
      * 处理流程：
      * <ol>
      *   <li>解析目标类的可访问方法；没有可访问方法时直接返回失败哨兵；</li>
-     *   <li>按参数数量把方法分入 0~5 参特化表和“其他参数数量”表；</li>
-     *   <li>对每个桶内部排序，确定稳定的方法顺序；</li>
+     *   <li>按参数数量把方法分入 0~5 参特化表和“其他参数数量”表，并为 0/1 参桶预计算类型权重；</li>
+     *   <li>2~5 参及其他参数桶直接沿用上游排序；0/1 参桶只按预计算权重做稳定排序；</li>
      *   <li>按固定顺序遍历各桶，从 0 开始连续分配全局索引；</li>
      *   <li>按相同的顺序拼接总表，并构造 {@link MethodGroup}。</li>
      * </ol>
      * <p>
      * 索引分配顺序是“0 参、1 参、2 参、3 参、4 参、5 参、其他参数数量”，
      * 总表顺序必须与此一致，否则特化表索引与总表索引会产生歧义。
+     * <p>
+     * 排序优化约定：{@link ByteBeanMemberResolver#resolveMethods(Class)} 返回的方法列表已按
+     * “方法名 + 方法描述符”排序，本方法分桶时只按原顺序追加，因此各桶天然继承该顺序。
+     * 0/1 参桶使用稳定排序按类型权重重排，相同权重内仍保持“方法名 + 描述符”的顺序，
+     * 这与旧的复合比较器语义完全一致，同时避免在本方法中重复计算描述符。
      *
      * @param targetClass 目标类，非 {@code null}；由 {@link ClassValue#get(Class)} 保证非空
      * @return 成功时返回带完整索引的分组模型；目标类无可访问方法时返回 {@link #FAIL_METHOD_GROUP}
@@ -97,6 +114,7 @@ public record MethodGroup(
     private static MethodGroup doCreate(Class<?> targetClass) {
         // 这里的 resolveMethods 已经应用 ByteBean 的访问规则：只保留可调用实例方法并排除 Object 方法，
         // 因此当前方法无需再次判断可见性或 invokable 状态。
+        // 同时它已按“方法名 + 描述符”排序，后续分桶只需按原顺序追加即可继承该顺序。
         List<MethodAccess> methods = ByteBeanMemberResolver.resolveMethods(targetClass);
         // 没有可访问方法时，后续分组、索引和字节码生成都没有意义，直接返回共享失败结果。
         if (methods.isEmpty()) {
@@ -105,8 +123,9 @@ public record MethodGroup(
 
         // 按参数数量分桶：0~5 参方法进入对应特化表，超过 5 参的方法进入 otherMethodList。
         // if/else 链保证每个方法只会进入一个桶，避免同一方法被重复分配索引。
-        List<MethodAccess> method0List = new ArrayList<>();
-        List<MethodAccess> method1List = new ArrayList<>();
+        // 0 参桶保存返回类型权重，1 参桶保存参数类型权重；其余桶不需要权重。
+        List<MethodSortItem> method0List = new ArrayList<>();
+        List<MethodSortItem> method1List = new ArrayList<>();
         List<MethodAccess> method2List = new ArrayList<>();
         List<MethodAccess> method3List = new ArrayList<>();
         List<MethodAccess> method4List = new ArrayList<>();
@@ -115,14 +134,16 @@ public record MethodGroup(
         List<MethodAccess> otherMethodList = new ArrayList<>();
 
         for (MethodAccess access : methods) {
-            // MethodIdentify.method() 最终返回的反射方法，这里读取其参数数量作为分桶依据。
+            // MethodAccess.method() 返回底层反射方法，这里读取其参数数量作为分桶依据。
             Method method = access.method();
             int paramCount = method.getParameterCount();
             // 参数数量已在同一个方法上确定，因此以下分支互斥，且一定命中其中一个分支。
             if (paramCount == 0) {
-                method0List.add(access);
+                // 无参方法按返回值类型组织特化表，权重在入桶时计算一次，避免排序阶段反复调用反射。
+                method0List.add(new MethodSortItem(access, getReturnTypeOrder(method.getReturnType())));
             } else if (paramCount == 1) {
-                method1List.add(access);
+                // 单参方法按参数类型组织特化表；paramCount 为 1 保证参数数组下标 0 一定存在。
+                method1List.add(new MethodSortItem(access, getParamTypeOrder(method.getParameterTypes()[0])));
             } else if (paramCount == 2) {
                 method2List.add(access);
             } else if (paramCount == 3) {
@@ -136,48 +157,13 @@ public record MethodGroup(
             }
         }
 
-        // 通用比较器：先按方法名，再按 JVM 方法描述符。
-        // 描述符包含参数类型和返回值类型，可稳定区分同名重载；参数数量已经由外层分桶确定。
-        // 排序结果决定后续索引分配顺序，因此比较逻辑必须保持确定性。
-        final Comparator<MethodAccess> methodComparator = Comparator
-                .comparing((MethodAccess access) -> access.method().getName())
-                .thenComparing(access -> Type.getMethodDescriptor(access.method()));
-
-        // 单参方法特化排序：优先让基本类型参数聚集，同类型权重内再使用通用比较器。
-        // 该比较器只用于 method1List，因此 getParameterTypes()[0] 一定存在，不会越界。
-        final Comparator<MethodAccess> method1Comparator = (a1, a2) -> {
-            int typeOrder1 = getParamTypeOrder(a1.method().getParameterTypes()[0]);
-            int typeOrder2 = getParamTypeOrder(a2.method().getParameterTypes()[0]);
-            // 类型权重不同时直接按权重排序，保证基本类型方法排在引用类型方法之前。
-            if (typeOrder1 != typeOrder2) {
-                return Integer.compare(typeOrder1, typeOrder2);
-            }
-            // 权重相同时按通用规则排序，保证同一权重内部的顺序稳定。
-            return methodComparator.compare(a1, a2);
-        };
-
-        // 无参方法特化排序：优先让基本类型返回值聚集，同类型权重内再使用通用比较器。
-        // 无参方法没有参数可比，因此用返回值类型组织特化表，便于字节码侧按返回类型分组处理。
-        final Comparator<MethodAccess> method0Comparator = (a1, a2) -> {
-            int typeOrder1 = getReturnTypeOrder(a1.method().getReturnType());
-            int typeOrder2 = getReturnTypeOrder(a2.method().getReturnType());
-            // 类型权重不同时直接按权重排序，保证返回基本类型的方法排在引用类型方法之前。
-            if (typeOrder1 != typeOrder2) {
-                return Integer.compare(typeOrder1, typeOrder2);
-            }
-            // 权重相同时按通用规则排序，保证同一权重内部的顺序稳定。
-            return methodComparator.compare(a1, a2);
-        };
-
-        // 排序完成后，各列表顺序即索引分配顺序。
-        // 0 参和 1 参使用特化比较器；其余桶使用通用比较器。
-        method0List.sort(method0Comparator);
-        method1List.sort(method1Comparator);
-        method2List.sort(methodComparator);
-        method3List.sort(methodComparator);
-        method4List.sort(methodComparator);
-        method5List.sort(methodComparator);
-        otherMethodList.sort(methodComparator);
+        // resolveMethods 已按“方法名 + 描述符”排序，分桶只是按原顺序追加，
+        // 因此 2~5 参和其他参数桶已经有序，无需再次排序，也不需要在这里计算描述符。
+        // 0/1 参桶只需按预计算的类型权重重排；List.sort 是稳定排序，
+        // 所以相同权重内会保留上游的“方法名 + 描述符”顺序，与旧的复合比较器语义一致。
+        final Comparator<MethodSortItem> typeOrderComparator = Comparator.comparingInt(MethodSortItem::typeOrder);
+        method0List.sort(typeOrderComparator);
+        method1List.sort(typeOrderComparator);
 
         // 用 AtomicInteger 作为 stream lambda 外的可变索引游标：
         // Java lambda 只能捕获 final 或事实上不可变的局部变量，因此不能直接捕获 int 计数器；
@@ -187,13 +173,14 @@ public record MethodGroup(
         // 总表容器：最后按与索引分配完全相同的顺序填充。
         List<MethodIdentify> identifyMethodAllList = new ArrayList<>();
 
-        // 以下每个 stream 都按桶内已排序顺序处理，把 MethodAccess 包装成带全局索引的 MethodIdentify。
+        // 以下每个 stream 都按桶内最终顺序处理，把方法包装成带全局索引的 MethodIdentify。
+        // 0/1 参桶从 MethodSortItem 中取出原始方法；其余桶直接处理 MethodAccess。
         // 桶之间按 0 参 -> 5 参 -> 其他参数数量的顺序依次消耗索引，保证索引不重复、不跳号。
         List<MethodIdentify> identifyMethod0List = method0List.stream()
-                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
+                .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                 .toList();
         List<MethodIdentify> identifyMethod1List = method1List.stream()
-                .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
+                .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                 .toList();
         List<MethodIdentify> identifyMethod2List = method2List.stream()
                 .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))

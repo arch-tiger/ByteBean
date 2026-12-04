@@ -271,7 +271,8 @@ public final class MethodHandleInvoker implements MethodInvoker {
             int charReturnStart = -1;
 
             for (int i = 0; i < size; i++) {
-                Method method = methodGroup.methodAllList().get(i).method();
+                // 统一从 access() 取得 MethodAccess，再获取底层反射方法。
+                Method method = methodGroup.methodAllList().get(i).access().method();
                 try {
                     MethodHandle methodHandle = privateLookup.unreflect(method);
                     // 核心优化：将MethodHandle适配为通用的 (Object, Object...)Object 类型

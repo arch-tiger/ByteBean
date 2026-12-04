@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * 验证 ByteBuddy 生成的字节码能否直接访问目标类的 private 字段。
  */
-class ByteBuddyPrivateFieldAccessTest {
+class PrivateFieldAccessTest {
 
     @Test
     void generatedBytecodeCannotReadPrivateField() throws Exception {

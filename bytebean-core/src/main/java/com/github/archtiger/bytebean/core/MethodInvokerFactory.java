@@ -85,8 +85,10 @@ public final class MethodInvokerFactory implements MethodInvoker {
             final Class<?>[][] methodParamTypes = new Class<?>[methodGroup.methodAllList().size()][];
             for (int i = 0; i < methodGroup.methodAllList().size(); i++) {
                 MethodIdentify methodIdentify = methodGroup.methodAllList().get(i);
-                methodNames[i] = methodIdentify.method().getName();
-                methodParamTypes[i] = methodIdentify.method().getParameterTypes();
+                // 统一通过 access() 取得访问元数据，再读取底层反射方法。
+                Method method = methodIdentify.access().method();
+                methodNames[i] = method.getName();
+                methodParamTypes[i] = method.getParameterTypes();
             }
 
             // 优先使用 ByteCode 策略；生成失败时回退到 MethodHandle 策略
