@@ -309,7 +309,7 @@ README 未规定的机制（异常类型、构造器查询返回值、参数匹�
 | 索引分配顺序 | FT-001、FT-013（实现细节，间接覆盖） | 按参数数量升序、再按构造器描述符；无参构造器固定索引 0 |
 | 构造器查询返回值 | FT-005、EB-029、EB-031、EB-032 | 查询不到返回 `-1`（`ExceptionCode.INVALID_INDEX`）；不做类型拓宽，`int` ≠ `Integer`；`null` 数组返回 `-1` |
 | 非法索引的异常类型与消息 | EB-001 ~ EB-006、EB-033 | 统一 `IllegalArgumentException`，不用 `IndexOutOfBoundsException`；消息形如 `Invalid constructor index: <index>` |
-| **已知差异（排序待对齐）** | EB-005、EB-006 | 字节码路径抛 `IllegalArgumentException(Invalid constructor index: n)`；MethodHandle 路径当前由 `constructorHandles[index]` 越界抛出 `ArrayIndexOutOfBoundsException` 并被包装为 `RuntimeException`，异常类型与消息**与字节码路径不一致**。**已落地**：镜像边界测试经钩子分别断言（字节码按约定形态、Handle 按实测形态），建议对齐到公共约定 5（`AsmUtil` 中该前缀目前为内联字面量，未提为命名常量），对齐后须收紧断言 |
+| **已知差异（已修复）** | EB-005、EB-006 | 历史差异：MethodHandle 路径曾由 `constructorHandles[index]` 越界抛 `ArrayIndexOutOfBoundsException` 并包装为 `RuntimeException`。**已修复**：`ConstructorHandleInvoker.newInstance` 入口新增索引边界校验，统一抛 `IllegalArgumentException("Invalid constructor index: <n>")`；前缀集中到 `AsmUtil.INVALID_CONSTRUCTOR_INDEX_PREFIX`，两条路径异常类型与消息一致，镜像边界测试断言已收紧为约定形态 |
 | 参数数量 / 类型不匹配 | EB-007 ~ EB-014 | 引用类型不兼容抛 `ClassCastException`；数量不符抛异常；基本类型拆箱遇 `null` 抛 `NullPointerException`；引用类型参数允许 `null` |
 | 自动拆装箱口径 | FT-019 | 基本类型参数可传对应包装类型；查询匹配仍按声明的基本类型 |
 | varargs / synthetic 口径 | FT-010 ~ FT-012、EB-018 | varargs 按数组整体匹配、不展开；synthetic 首参为外部实例、须显式传入 |
@@ -322,16 +322,16 @@ README 未规定的机制（异常类型、构造器查询返回值、参数匹�
 
 > 依据第 4.1 节与上文「已知差异」行的约定（「落地镜像边界测试时须以实测为准并在本附录登记」），以下为镜像测试落地时的实测结果登记。
 > 凡标注「按文档契约断言」的条目，测试在对应路径上按本文档预期断言、实际运行失败，用于暴露实现与契约的差距（依据测试规范「文档与代码冲突时以文档为准，先修代码」）；
-> 主代码对齐契约后，对应用例应自然转绿，测试断言不变。
+> 主代码对齐契约后，对应用例应自然转绿，测试断言不变；已修复的条目以 ~~删除线~~ 与「（已修复）」标记，保留原文以便追溯缺陷与修复方式。
 
-| 实测差异 | 对应用例 | 实测行为与落地口径 |
+| 实测差异 | 对应用例 | 实测行为、落地口径与修复状态 |
 | :--- | :--- | :--- |
-| Handle 路径对非 public 构造器整体构建失败 | FT-006 ~ FT-009 | `ConstructorHandleInvoker.of` 以本类 Lookup 逐个 `unreflectConstructor`，目标类存在 protected / 包私有 / private 构造器时在**构建阶段**即抛 `RuntimeException(IllegalAccessException)`（连带的 public 构造器用例一并失败）。按文档契约断言，Handle 路径实际运行失败以暴露实现缺陷；修复方向：对非 public 构造器先 `setAccessible(true)` 或改用目标类 Lookup |
-| Handle 路径 varargs 构造器为平铺收集语义 | FT-011 | `unreflectConstructor` 对 varargs 构造器产出 varargs collector 语义 handle，实测把 args 元素序列当作 varargs 元素平铺收集；按 README「按数组类型整体匹配、不展开」契约传入数组实例（`new Object[]{new String[]{"a","b"}}`）时抛 `ClassCastException`（Cannot cast String[] to String）。按文档契约断言，Handle 路径实际运行失败以暴露实现缺陷；修复方向：对 varargs 构造器 `asFixedArity` 后再 `asSpreader` |
+| ~~Handle 路径对非 public 构造器整体构建失败~~（已修复） | FT-006 ~ FT-009 | 历史差异：`ConstructorHandleInvoker.of` 以本类 Lookup 逐个 `unreflectConstructor`，目标类存在 protected / 包私有 / private 构造器时在构建阶段即抛 `RuntimeException(IllegalAccessException)`。**已修复**：改用 `MethodHandles.privateLookupIn(targetClass, LOOKUP)` 取得目标类私有访问权限后再反射；约束：目标类所在包需对调用方模块开放（classpath/unnamed module 下成立）。FT-006 ~ FT-009 已全绿 |
+| Handle 路径 varargs 构造器为平铺收集语义（待修复） | FT-011 | `unreflectConstructor` 对 varargs 构造器产出 varargs collector 语义 handle，实测把 args 元素序列当作 varargs 元素平铺收集；按 README「按数组类型整体匹配、不展开」契约传入数组实例（`new Object[]{new String[]{"a","b"}}`）时抛 `ClassCastException`（Cannot cast String[] to String）。按文档契约断言，Handle 路径实际运行失败以暴露实现缺陷；修复方向：对 varargs 构造器 `asFixedArity` 后再 `asSpreader` |
 | 字节码路径无参入口硬编码 `()V` | FT-015 | 目标类无无参构造器时，`ConstructorP0ByteCode` 生成的 `newInstance()` 仍调用 `<init>()V`，实测抛 `NoSuchMethodError`（Error），违反 `ConstructorInvoker.newInstance()` Javadoc 的 `RuntimeException` 契约。按文档契约断言，字节码路径实际运行失败以暴露实现缺陷；修复方向：无无参构造器时按索引 0 构造器描述符生成或运行时抛 `RuntimeException` |
 | 字节码路径静默忽略多余参数 | EB-010 | 向 `(int)` 构造器多传一个参数时，字节码 case 分支只读取所需元素，实测实例化**成功**（静默忽略多余参数），违反本附录「数量不符抛异常」约定。按文档契约断言，字节码路径实际运行失败以暴露实现缺陷 |
-| Handle 路径无参 handle 不接受 args 数组 | EB-014 | 无参构造器 handle 被 `asType(()Object)` 固化为零参签名，`newInstance(0, (Object[]) null)` 实测抛 `RuntimeException(WrongMethodTypeException)`，违反本附录「无参构造器调用成功（不读取 args）」约定。按文档契约断言，Handle 路径实际运行失败以暴露实现缺陷 |
-| 非法索引异常形态（沿用上文「已知差异」行） | EB-001 ~ EB-006 | 按上文登记口径落地：字节码路径断言 `IllegalArgumentException("Invalid constructor index: n")`；Handle 路径按实测断言顶层 `RuntimeException` 且消息含索引值，主代码对齐后须收紧 |
+| ~~Handle 路径无参 handle 不接受 args 数组~~（已修复） | EB-014 | 历史差异：无参构造器 handle 被 `asType(()Object)` 固化为零参签名，`newInstance(0, (Object[]) null)` 抛 `RuntimeException(WrongMethodTypeException)`。**已修复**：`newInstance(int, Object...)` 先经索引取到 `constructorParameterTypes[index]`，参数数组为空时直接调用无参 `newInstance()`（`invokeExact()`），不读取 args；该判断基于目标索引自身的参数元数据，语义正确（无参构造器按排序约定固定在索引 0）。EB-014 已绿 |
+| ~~非法索引异常形态~~（已修复，见上文「已知差异」行） | EB-001 ~ EB-006 | 两条路径现均按公共约定 5 断言 `IllegalArgumentException("Invalid constructor index: n")`；Handle 路径镜像测试断言已收紧，不再使用实测形态口径 |
 | 夹具 A 含 `(Integer)` 构造器与「返回 -1」预期矛盾 | EB-013、EB-032 | `getConstructorIndex(Integer.class)` 按 `Arrays.equals` 精确匹配命中夹具 A 的 `(Integer)` 构造器（实测返回 7），「返回 -1」的字面预期在本夹具上不可达，属本文档内部矛盾。测试按公共约定 4 的意图落地：断言 `int` 与 `Integer` 索引互不相同、互不误匹配，并以不含 `(Integer)` 构造器的夹具 B 验证 `Integer.class` 查询返回 -1。**待修订**：后续版本应将 EB-013 / EB-032 的操作步骤改到不含 `(Integer)` 构造器的夹具上，或改写预期为「不误匹配 int 构造器」 |
 | FT-011 调用写法约束 | FT-011 | `newInstance(int, Object...)` 自身为 varargs 方法，测试传数组实例须显式包装为 `new Object[]{array}`，否则数组被语言规则当作 args 数组吞并（字节码路径抛 CCE）。已在用例注释中说明，非实现差异 |
 
@@ -341,3 +341,4 @@ README 未规定的机制（异常类型、构造器查询返回值、参数匹�
 | :--- | :--- | :--- |
 | 2026-12-04 | 初始版本，基于 README 构造器操作规则 6 条有效行与现有 `ConstructorAccessors` / `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker` 实现逻辑编写 | 新增 FT-001 ~ FT-028、EB-001 ~ EB-034；登记 MethodHandle 路径非法索引异常类型差异（附录 B） |
 | 2026-12-04 | 镜像测试落地：新增共用抽象基类 `AbstractConstructorInvokerTest` / `AbstractConstructorInvokerBoundaryTest` 与四个镜像文件（`ConstructorByteCodeInvokerTest` / `ConstructorHandleInvokerTest` / `ConstructorByteCodeInvokerBoundaryTest` / `ConstructorHandleInvokerBoundaryTest`），重写 `ConstructorAccessorsTest`；按第 0.5 节说明移除历史混合层测试 `ConstructorInvokerTest`（其职责由上述文件全部承载，无编号废弃）；新增夹具 B / C / D / E / F | 无编号变更；落地实测差异按附录 B「落地实测登记」小节逐条登记（FT-006 ~ FT-009、FT-011、FT-015、EB-010、EB-014 按文档契约断言以暴露实现缺陷，EB-013 / EB-032 的夹具矛盾点待修订） |
+| 2026-12-04 | 主代码修复同步：① `AsmUtil` 新增 `INVALID_CONSTRUCTOR_INDEX_PREFIX` 常量并替换内联字面量，`ConstructorAccessors` / `ConstructorHandleInvoker` 非法索引消息统一引用；② `ConstructorHandleInvoker.of` 改用 `privateLookupIn` 支持非 public 构造器；③ `ConstructorHandleInvoker.newInstance` 增加索引校验与无参构造器零参调用分支 | 无编号变更、无用例预期调整；附录 B 登记的三项历史差异（非 public 构造器构建失败、无参 handle 不接受 args、非法索引异常形态）标记为已修复，Handle 路径镜像测试非法索引断言收紧为公共约定 5 形态；FT-006 ~ FT-009、EB-001 ~ EB-006、EB-014 已转绿，剩余 FT-011 / FT-015 / EB-010 三处仍按文档契约断言待修复 |

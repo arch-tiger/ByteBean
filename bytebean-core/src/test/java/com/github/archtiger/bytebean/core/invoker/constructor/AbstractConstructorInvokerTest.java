@@ -177,11 +177,9 @@ abstract class AbstractConstructorInvokerTest {
      * <p>
      * 依据：README「当前类 · 全部权限」行（访问契约，实现不得偏离）。
      * <p>
-     * <b>已知实现差异：</b>MethodHandle 路径 {@code of} 对夹具 B（同声明四个权限构造器）
-     * 在构建阶段因 protected / 包私有 / private 构造器不可反射而整体抛
-     * {@code RuntimeException(IllegalAccessException)}，连带的 public 构造器用例无法执行；
-     * 本用例按文档契约断言（依据测试规范「文档与代码冲突时以文档为准」），
-     * MethodHandle 路径实际运行失败以暴露该实现缺陷，差异已在用例文档附录 B 登记待对齐。
+     * 历史差异已修复：MethodHandle 路径曾因本类 Lookup 无法反射非 public 构造器而在构建阶段整体失败；
+     * 现改用 {@code privateLookupIn} 取得目标类私有访问权限，FT-006 ~ FT-009 两条路径均已转绿
+     * （约束：目标类所在包需对调用方模块开放）。详见用例文档附录 B「落地实测登记」。
      */
     @Test
     void ft006_publicConstructorIndexableAndCreatable() {
@@ -200,10 +198,8 @@ abstract class AbstractConstructorInvokerTest {
      * <p>
      * 依据：README「当前类 · 全部权限」行（访问契约，实现不得偏离）。
      * <p>
-     * <b>已知实现差异：</b>MethodHandle 路径 {@code of} 阶段对非 public 构造器抛
-     * {@code RuntimeException(IllegalAccessException)}，与 README「全部权限可创建」契约不符；
-     * 本用例按文档契约断言（依据测试规范「文档与代码冲突时以文档为准」），
-     * MethodHandle 路径实际运行失败以暴露该实现缺陷，差异已在用例文档附录 B 登记待对齐。
+     * 历史差异已修复：同 FT-006，MethodHandle 路径改用 {@code privateLookupIn} 后 protected 构造器可创建，
+     * 两条路径均已转绿。详见用例文档附录 B「落地实测登记」。
      */
     @Test
     void ft007_protectedConstructorIndexableAndCreatable() {
@@ -222,7 +218,8 @@ abstract class AbstractConstructorInvokerTest {
      * <p>
      * 依据：README「当前类 · 全部权限」行（访问契约，实现不得偏离）。
      * <p>
-     * <b>已知实现差异：</b>同 FT-007，MethodHandle 路径按文档契约断言、实际运行失败以暴露实现缺陷。
+     * 历史差异已修复：同 FT-006，MethodHandle 路径改用 {@code privateLookupIn} 后包私有构造器可创建，
+     * 两条路径均已转绿。详见用例文档附录 B「落地实测登记」。
      */
     @Test
     void ft008_defaultConstructorIndexableAndCreatable() {
@@ -244,7 +241,9 @@ abstract class AbstractConstructorInvokerTest {
      * <p>
      * 依据：README「当前类 · 全部权限」行（访问契约，实现不得偏离）。
      * <p>
-     * <b>已知实现差异：</b>同 FT-007，MethodHandle 路径按文档契约断言、实际运行失败以暴露实现缺陷。
+     * 历史差异已修复：MethodHandle 路径改用 {@code privateLookupIn} 访问 private 构造器，
+     * 且 {@code newInstance(int, Object...)} 对无参构造器（索引取到的参数数组为空）直接走
+     * 零参 handle 的 {@code invokeExact()}，夹具 H 的无参调用也已转绿。详见用例文档附录 B。
      */
     @Test
     void ft009_privateConstructorIndexableAndCreatable() {

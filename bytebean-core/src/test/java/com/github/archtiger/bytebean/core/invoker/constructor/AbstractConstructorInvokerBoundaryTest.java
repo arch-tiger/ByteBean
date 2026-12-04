@@ -34,11 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 本身即 {@code RuntimeException} 子类。基类统一断言顶层 {@code RuntimeException}
  * （「被正确拦截、不误成功」），并以 cause 链尽头校验文档约定的根因类型。
  * <p>
- * <b>已知实现差异（用例文档附录 B 已登记）：</b>非法索引在字节码路径抛
- * {@code IllegalArgumentException("Invalid constructor index: <n>")}；MethodHandle
- * 路径由 {@code constructorHandles[index]} 越界被包装为 {@code RuntimeException}，
- * 异常类型与消息与字节码路径不一致（附录 B 明示「落地镜像边界测试时须以实测为准」，
- * 经抽象钩子 {@link #assertInvalidIndexRejected(int, Runnable)} 分别断言）。
+ * 非法索引历史差异已修复：两条路径现均按公共约定 5 抛
+ * {@code IllegalArgumentException("Invalid constructor index: <n>")}；
+ * 经抽象钩子 {@link #assertInvalidIndexRejected(int, Executable)} 由两个镜像文件
+ * 分别承载（当前形态一致，约束未来任何一条路径漂移时立即暴露）。
  * <p>
  * 完整功能用例见 {@code AbstractConstructorInvokerTest}。
  */
@@ -74,8 +73,8 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * <p>
      * 输入：非法索引与触发调用的动作；输出：无（断言失败时抛 AssertionError）。
      * 约束：公共约定 5 要求统一抛 {@code IllegalArgumentException}、消息形如
-     * {@code Invalid constructor index: <index>}；MethodHandle 路径当前形态与之一致性
-     * 登记在用例文档附录 B（已知差异、待对齐），按附录 B「以实测为准」分别落地。
+     * {@code Invalid constructor index: <index>}；两条路径均已对齐该形态，
+     * 由两个镜像文件分别实现（历史差异修复记录见用例文档附录 B）。
      *
      * @param index     被传入的非法索引
      * @param invocation 触发非法调用的动作（JUnit Executable，允许抛出任意异常）
@@ -130,7 +129,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * EB-001：索引为 -1 时调用被拒绝。
      * <p>
      * 依据：公共约定 5（统一 IllegalArgumentException，消息含索引值）；
-     * MethodHandle 路径形态差异见附录 B 登记口径。
+     * 两条路径现均按约定形态断言（历史差异已修复，见附录 B）。
      */
     @Test
     void eb001_negativeIndexRejected() {
@@ -173,8 +172,8 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * EB-005：非法索引的异常类型不是 {@code IndexOutOfBoundsException}。
      * <p>
      * 依据：公共约定 5（统一异常类型，不使用 IndexOutOfBoundsException）；
-     * 两条路径顶层异常均非 IndexOutOfBoundsException（附录 B 登记的 MethodHandle
-     * 差异体现在异常类型与消息上，由 EB-001 ~ EB-004 / EB-006 承载，本条仅断言排除项）。
+     * 两条路径现均抛 {@code IllegalArgumentException}，本条仅断言排除项，
+     * 异常类型与消息的正面断言由 EB-001 ~ EB-004 / EB-006 承载。
      */
     @Test
     void eb005_rejectionIsNotIndexOutOfBoundsException() {
@@ -188,7 +187,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * EB-006：非法索引的异常消息可读且包含索引值。
      * <p>
      * 依据：公共约定 5（消息形如 {@code Invalid constructor index: <index>}）；
-     * 字节码路径按约定消息断言，MethodHandle 路径按附录 B 实测口径断言消息含索引值。
+     * 两条路径均按约定消息格式断言（经 {@link #assertInvalidIndexRejected(int, Executable)} 钩子）。
      */
     @Test
     void eb006_rejectionMessageContainsIndex() {
@@ -302,11 +301,10 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * <p>
      * 依据：公共约定 4.2 组契约。
      * <p>
-     * <b>已知实现差异：</b>MethodHandle 路径对无参构造器的 {@code newInstance(0, (Object[]) null)}
-     * 实测抛 {@code RuntimeException}（WrongMethodTypeException：无参 handle 不接受 args 参数），
-     * 与本条「无参构造器调用成功」契约不符。本用例按文档契约断言
-     * （依据测试规范「文档与代码冲突时以文档为准」），MethodHandle 路径实际运行失败
-     * 以暴露该实现缺陷，差异已在用例文档附录 B 登记待对齐。
+     * 历史差异已修复：MethodHandle 路径曾对无参构造器的 {@code newInstance(0, (Object[]) null)}
+     * 抛 {@code RuntimeException(WrongMethodTypeException)}；现 {@code newInstance} 先按索引
+     * 取参数数组，为空时直接走零参 handle 的 {@code invokeExact()}，不读取 args，
+     * 两条路径均已转绿。详见用例文档附录 B「落地实测登记」。
      */
     @Test
     void eb014_nullArgsArrayHandledByArity() {
