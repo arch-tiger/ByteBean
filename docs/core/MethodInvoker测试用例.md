@@ -1,0 +1,376 @@
+# MethodInvoker 测试用例
+
+> 本文档是 `MethodInvoker` / `MethodAccessors` 方法调用的 **唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
+> 测试代码的类名、包路径、拆分方式以 `docs/测试规范.md` 为准； **代码中的用例、预期与编号以本文档为准**。
+> 本文档只承载 **镜像测试**两类：完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`）；
+> 领域功能测试（`DF-xxx`）与 JMH 性能测试（`PF-xxx`）按需另立文档。本文档不含任何实现代码，也不承担接口设计职责。
+
+---
+
+## 〇、定位、依据与公共约定
+
+### 0.1 编写依据
+
+本文档以 `README.md`「操作规则 · 方法操作规则」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可索引 / 可调用」成立，标记 `❌` 的行由完整功能测试验证其「不参与」规则成立；带「替换 / 不进入索引」说明的行还需验证同签名替换后的索引归属；非法索引、`null`、参数类型不符、极端取值等**表格之外**的冲击则由极端边界测试验证拦截行为。
+
+README 未规定的机制（异常类型、方法查询返回值、重载匹配口径、索引分配顺序、分桶策略等）一律在本文档中显式约定，并标注为 `【本文档约定】`，不冒充 README 契约。
+
+### 0.2 依据分层与标注
+
+| 标注 | 含义 | 范围 |
+| :--- | :--- | :--- |
+| `【README·方法规则】` | README「操作规则 · 方法操作规则」表格中的行 | 共 5 行有效规则；属访问契约，实现不得偏离 |
+| `【README·架构】` | README 其他章节 | 核心特性、项目架构、索引机制、策略选择、缓存机制 |
+| `【本文档约定】` | 本文档定义的测试契约 | README 未约束的具体行为，测试以实现符合本文档为准 |
+
+**README 方法操作规则总纲**：可访问当前类和继承链的全部实例方法（`public`、`protected`、包私有、`private`，包括父类 `private`），以及接口默认方法；仅排除 `static` 方法和 `Object` 类声明的方法；同签名方法**当前类优先、替换父类定义**。下面 5 行是该总纲的逐项展开。
+
+**README 方法操作规则的 5 条有效行（逐行对齐）**：
+
+| 归属 | 说明 | 可索引 | 可调用 | 备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| 当前类 | 实例方法（全部权限） | ✅ | ✅ | 全部收录；若与父类同签名，当前类定义优先、替换父类方法 |
+| 父类 | 实例方法（全部权限） | ✅ | ✅ | 随继承获得；若子类有同签名方法，父类定义被替换、不进入索引 |
+| 硬约束 | `static` 方法 | ❌ | ❌ | 属于类而非实例，不参与 |
+| 硬约束 | `Object` 声明的方法 | ❌ | ❌ | JVM 限制无法有效处理；子类自行覆写的按普通方法处理 |
+| 修饰符 | `final` / `abstract` / `native` / `synthetic` / 桥接方法 | ✅ | ✅ | 不做额外过滤，只要是实例方法一律收录 |
+
+### 0.3 完整功能测试 vs 极端边界测试
+
+| 维度 | 完整功能测试 `FT-xxx` | 极端边界测试 `EB-xxx` |
+| :--- | :--- | :--- |
+| 回答的问题 | README 方法规则是否成立 | 非法 / 极端输入是否被正确拦截 |
+| 输入 | 合法方法名、合法参数类型、合法索引、正常取值 | 非法索引、不存在的方法、参数数量/类型不符、`null`、极值、阈值两侧 |
+| 预期 | 索引 / 调用结果 / 分桶 / 缓存符合规则 | 抛约定异常或安全处理，且状态不被污染 |
+| 主要依据 | `【README·方法规则】` + `【README·架构】`（含表格中 `❌` 行的「不参与」结论） | `【本文档约定】`（README 表格之外的非法输入拦截形式） |
+| 承载文件 | `XxxTest` | `XxxBoundaryTest` |
+
+**拆分铁律**：同一行为不在两类中重复断言。`FT` 断言「规则是否成立」（例如 `static` 方法查询返回 `-1` 只在 FT-012 断言），`EB` 断言「边界是否被拦截」（例如非法索引抛异常只在 `EB-001 ~ EB-006` 断言）。
+
+### 0.4 公共约定
+
+1. 方法索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法调用统一抛 `IllegalArgumentException`。`【本文档约定】`（README 未规定异常类型）
+2. 方法查询不到（方法名不存在、参数类型不匹配，或方法因 `static` / `Object` 声明、被同签名替换而未进入索引）时，`getMethodIndex(name, paramTypes)` / `getMethodIndex(method)` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`getMethodIndexOrThrow` 抛 `IllegalArgumentException`，消息格式为 `"Cannot find method " + name + " with parameter types: [" + paramTypes.toString() + "]"`。`【本文档约定】`（README 只规定「不参与」，未规定返回形式）
+3. **重载匹配口径**：方法查询必须同时匹配**方法名 + 参数类型列表**（精确匹配，不做多态兼容或自动拓宽）。同一方法名下参数类型列表不同的重载方法各自占用独立索引。`【本文档约定】`（README 只说「当前类优先」，未规定重载口径）
+4. **索引空间全局唯一**：`MethodAccessors` 持有「目标类 + 全部父类 + 接口默认方法」的**统一索引空间**，没有「基础层局部索引」的概念（与字段体系不同）。索引从 0 开始连续分配，无跳号、无重复。`【README·架构】`索引机制 + `【本文档约定】`
+5. **索引分配顺序**（`MethodGroup.doCreate`）：先按参数数量分桶（0 参 → 1 参 → 2 参 → 3 参 → 4 参 → 5 参 → 其他参数数量），桶内排序规则：
+   - 0 参桶：按**返回值类型权重**排序（基本类型 `int > long > float > double > boolean > byte > short > char`，其余所有类型统一排最后）；同权重内保持上游 `方法名 + 方法描述符` 顺序。
+   - 1 参桶：按**参数类型权重**排序（同上）；同权重内保持上游顺序。
+   - 2~5 参桶及其他参数桶：直接沿用上游 `方法名 + 方法描述符` 排序，不再重排。
+   `【本文档约定】`（README 未规定分桶和排序细节；`ByteBeanMemberResolver.resolveMethods` 先按 `方法名 + 方法描述符` 排序，`MethodGroup` 再做分桶和 0/1 参重排）
+6. 两条实现路径：字节码路径与 MethodHandle 路径。 **镜像测试直接调用基础实现类，不受工厂阈值限制**；`MethodAccessors` 层的策略选择、缓存与回退由 `FT-038 ~ FT-042` 覆盖。`【README·架构】`策略选择
+7. 方法没有「可调用权限」概念（与字段不同）。`final` 方法仍可正常调用，只是不能被 override；`abstract` 方法也可索引、可调用（JVM 会在运行时根据实际类型分派到子类实现）。`【本文档约定】`（README 只说 `final` / `abstract` 标记为可调用，未明确行为）
+8. 本文档所有用例默认**单线程**执行；并发场景归领域功能测试。
+9. 两个实现路径（字节码 / MethodHandle）共享同一份索引空间，由 `MethodGroup` 统一生成；两条路径的调用结果必须一致。`【README·架构】`统一索引空间
+
+### 0.5 用例归属与文件映射
+
+| 类型 | 编号 | 承载测试文件 | 被测层 / 执行入口 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| 完整功能测试 | `FT-xxx` | `invoker/method/MethodByteCodeInvokerTest`、`invoker/method/MethodHandleInvokerTest` | 查询 / 缓存用例经 `MethodAccessors`；调用行为经 `MethodAccessors.invoke`（两条路径共用同一份索引，镜像文件不重复实现） | 镜像测试，同一条用例在两文件各写一次、编号相同 |
+| 极端边界测试 | `EB-xxx` | `invoker/method/MethodByteCodeInvokerBoundaryTest`、`invoker/method/MethodHandleInvokerBoundaryTest` | 边界拦截行为经 `MethodAccessors.invoke` | 同上 |
+| 工厂职责用例 | `FT-038` ~ `FT-042` | `MethodAccessorsTest` | 仅 `MethodAccessors` | 策略选择 / 回退 / 缓存 / 空方法类，不写入两条路径的镜像文件 |
+
+### 0.6 编号维护约定
+
+- 用例编号一经登记**不再变更、不复用**；新增用例在所属分组末尾顺延（如 `FT-050`、`EB-051`）。
+- 编号写入测试方法 Javadoc，与本文档逐条对照。
+- 删除或废弃的编号保留占位并标注「已废弃」，不得直接抹除；变更原因与替代编号登记在附录 C。
+
+---
+
+## 一、README 方法操作规则 → 用例覆盖矩阵
+
+每一行 README 规则都能在本文档中找到对应的 `FT` 用例；`EB` 用例负责验证规则边界之外的非法输入拦截。
+
+| README 规则 | 期望 | 完整功能测试（规则成立） | 极端边界测试（关联） |
+| :--- | :--- | :--- | :--- |
+| 当前类实例方法（全部权限）可索引可调用 | 正常收录 | FT-004 ~ FT-006 | — |
+| 父类实例方法（全部权限）可索引可调用 | 随继承获得 | FT-007 ~ FT-009 | — |
+| 同签名方法当前类优先、替换父类 | 子类定义保留、父类不入索引 | FT-007、FT-016 | —（正向断言覆盖） |
+| `static` 方法不参与 | 查询返回 -1 | FT-012 | —（由 FT 的 -1 断言覆盖） |
+| `Object` 声明的方法不参与 | 查询返回 -1 | FT-013、FT-014 | —（由 FT 的 -1 断言覆盖） |
+| 子类覆写的 Object 方法按普通方法处理 | 正常收录 | FT-015 | — |
+| `final` / `abstract` / `native` / `synthetic` / 桥接方法可索引可调用 | 正常收录 | FT-017 ~ FT-020 | — |
+
+> `—` 表示该 README 行没有独立的极端边界用例：表格只给出「不参与 / 可索引」的规则结论，其边界由 FT 中的 `-1` 或调用成功断言验证；`EB` 只覆盖表格之外的非法输入（非法索引、参数类型不符、`null`、极值、阈值等）。
+
+---
+
+## 二、测试夹具
+
+夹具按 `docs/测试规范.md` 放在 `...core.fixtures.method` 包，声明为 `public`，命名 `XxxEntity`（不得以 `Test` 开头或结尾），**禁止内联在测试类中**。
+
+| 夹具 | 描述 | 主要用途 |
+| :--- | :--- | :--- |
+| **A** `TestMethodEntity`（已存在） | 当前类包含：8 种返回类型的 getter（int / long / float / double / boolean / byte / short / char / String / Integer）、对应的 setter、多参数方法（2~8 参）、全基本类型参数方法、递归方法、数组参数方法 | 基础调用、基本类型特化 API、参数数量 0~8、返回值类型 |
+| **B** `MethodParentEntity` | 父类，包含：`public void parentPublic()`、`protected void parentProtected()`、包私有 `void parentDefault()`、`private void parentPrivate()`、`public final void parentFinal()`、`public static void parentStatic()`、`public void parentToString()` | 父类权限规则、static 排除、final 修饰符 |
+| **C** `MethodChildEntity extends B` | 子类，包含：`public void childPublic()`、`private void childPrivate()`、**同签名覆写** `public void parentPublic()`（遮蔽父类） | 当前类 private 方法、同签名替换规则 |
+| **D** `SameSignatureChildEntity extends MethodParentEntity` | 子类，**同签名覆写**父类所有非 static、非 final 方法（`parentPublic`、`parentProtected`、`parentDefault`、`parentPrivate`、`parentToString`） | 同签名方法当前类优先的完整验证 |
+| **E** `ModifierMethodEntity` | 当前类，包含：`public final void finalMethod()`、`public abstract void abstractMethod()`（抽象类的抽象方法）、`public native void nativeMethod()`（使用 `javassist` 或直接声明为 native） | final / abstract / native 修饰符规则 |
+| **F** `OverloadEntity` | 包含多组重载方法：`public void process(int)` / `public void process(String)` / `public void process(int, String)` | 重载精确匹配规则 |
+| **G** `NoMethodEntity` | 不声明任何实例方法（可仅有 `static` 方法或无方法） | 空方法类边界 |
+| **H** `InterfaceDefaultMethod` | 定义一个含 default 方法的接口，以及其实现类 | 接口默认方法收录规则 |
+
+---
+
+# 第一部分 · 完整功能测试（`FT-xxx`）
+
+覆盖 README 方法操作规则的全部 5 行有效规则，以及正常 API 路径、索引分配、分桶、策略与缓存。用例编号 `FT-xxx`；`FT-001 ~ FT-037` 写入两条路径的镜像文件，`FT-038 ~ FT-042` 写入 `MethodAccessorsTest`。
+
+## 3.1 统一索引空间与查询契约（FT-001 ~ FT-003）
+
+> **被测层：`MethodAccessors`（聚合层）**。本组只验证按方法名 + 参数类型查索引的契约与统一索引空间的稳定性，不区分两条实现路径。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-001 | 查询存在的无参方法返回有效索引 | 夹具 A，分别取 `getInt`、`voidMethod` 的方法索引 | 返回 ≥ 0 的有效索引，且两者不相等 | `【README·架构】`索引机制 |
+| FT-002 | 查询存在的多参方法返回有效索引 | 夹具 A，取 `addTwoInts(int.class, int.class)` 的索引 | 返回 ≥ 0 的有效索引 | `【README·架构】`索引机制 |
+| FT-003 | 查询不存在方法返回 -1、严格查询抛异常 | 夹具 A，`getMethodIndex("notExist")`、`getMethodIndexOrThrow("notExist")` | 前者返回 `-1`；后者抛 `IllegalArgumentException`，消息含 `Cannot find method notExist` | `【本文档约定】` |
+
+## 3.2 当前类方法权限规则（FT-004 ~ FT-006）
+
+对应 README「当前类」行：所有权限的实例方法均可索引、可调用。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-004 | 当前类 `public` 方法可调用 | 夹具 C，索引 `childPublic()` 并调用 | 调用成功，无异常 | `【README·方法规则】`当前类 |
+| FT-005 | 当前类 `private` 方法可索引可调用 | 夹具 C，索引 `childPrivate()` 并调用 | 返回有效索引（≥ 0）；调用成功 | `【README·方法规则】`当前类（全部权限） |
+| FT-006 | 当前类 `protected` / 包私有方法可调用 | 夹具 C（继承自 B），索引 `parentProtected()` / `parentDefault()` 并调用 | 均返回有效索引且调用成功 | `【README·方法规则】`当前类 |
+
+## 3.3 父类方法权限规则与同签名替换（FT-007 ~ FT-009、FT-016）
+
+对应 README「父类」行：所有权限的实例方法均可索引、可调用；若子类有同签名方法，父类定义被替换、不进入索引。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-007 | 父类 `public` / `protected` / 包私有 / `private` 方法可调用 | 夹具 C，索引并调用父类的 `parentPublic()`、`parentProtected()`、`parentDefault()`、`parentPrivate()` | 均返回有效索引且调用成功 | `【README·方法规则】`父类 |
+| FT-008 | 父类 `private` 方法随继承可索引 | 夹具 C，`getMethodIndex("parentPrivate")` | 返回 ≥ 0 的有效索引 | `【README·方法规则】`父类（全部权限） |
+| FT-009 | 父类链方法整体可访问 | 夹具 C，批量查询全部 4 种权限的父类方法索引 | 均返回 ≥ 0 的有效索引 | `【README·方法规则】`父类 |
+| FT-016 | 同签名方法当前类优先、父类不入索引 | 夹具 D（`SameSignatureChildEntity extends B`），批量查询 `parentPublic` / `parentProtected` / `parentDefault` / `parentPrivate` / `parentToString` 的索引；调用这些方法并观察实际执行的是子类还是父类实现 | 每个方法名在索引空间中只出现 1 次（保留子类）；调用时执行的是子类实现（可通过覆写体中的标志位或返回值断言）；父类同签名方法不进入索引 | `【README·方法规则】`父类行「若子类有同签名方法，父类定义被替换、不进入索引」 |
+
+## 3.4 硬约束排除规则（FT-012 ~ FT-015）
+
+对应 README「硬约束」两行：`static` 方法和 `Object` 声明的方法不参与；子类自行覆写的 Object 方法按普通方法处理。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-012 | `static` 方法不进索引 | 夹具 B，`getMethodIndex("parentStatic")`（`parentStatic` 是 `public static void`） | 返回 `-1` | `【README·方法规则】`static 不参与 |
+| FT-013 | `Object` 声明的方法不进索引 | 夹具 A，`getMethodIndex("toString")` / `getMethodIndex("hashCode")` / `getMethodIndex("equals")` / `getMethodIndex("getClass")` / `getMethodIndex("wait")` / `getMethodIndex("notify")` 等 | 全部返回 `-1` | `【README·方法规则】`Object 方法不参与 |
+| FT-014 | `Object.clone()` / `Object.finalize()` 也不进索引 | 夹具 A，查询 `clone` / `finalize` | 均返回 `-1` | `【README·方法规则】`Object 方法不参与 |
+| FT-015 | 子类自行覆写的 Object 方法按普通方法处理 | 夹具 D 覆写了 `toString()` / `hashCode()` / `equals()`；在 D 上查询这三个方法 | 三者均返回 ≥ 0 的有效索引（因为 `declaringClass` 是 D，不是 `Object`），调用时执行子类实现 | `【README·方法规则】`Object 方法行「子类自行覆写的按普通方法处理」 |
+
+## 3.5 修饰符规则（FT-017 ~ FT-020）
+
+对应 README「修饰符」行：`final` / `abstract` / `native` / `synthetic` / 桥接方法均收录，不做额外过滤。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-017 | `final` 方法可索引可调用 | 夹具 B，查询 `parentFinal()` 并调用 | 返回有效索引；调用成功（`final` 不影响调用，只影响 override） | `【README·方法规则】`修饰符 final |
+| FT-018 | `abstract` 方法可索引、可分派调用 | 构造夹具 E 的非抽象子类实例，查询 `abstractMethod()` 并调用（实际类型的实现体） | 返回有效索引；调用分派到子类实现 | `【README·方法规则】`修饰符 abstract |
+| FT-019 | `native` 方法可索引 | 夹具 E，查询 `nativeMethod()` | 返回有效索引（不要求实际可调用成功；native 调用由 JVM 处理，规则只说收录） | `【README·方法规则】`修饰符 native |
+| FT-020 | 桥接方法 / `synthetic` 方法可索引 | 构造带泛型桥接方法的实体类（如 `public class BridgeEntity implements Function<String, Integer>`），查询其桥接方法 | 返回有效索引 | `【README·方法规则】`修饰符桥接 / synthetic |
+
+## 3.6 重载精确匹配（FT-021 ~ FT-023）
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-021 | 重载方法按参数类型精确匹配 | 夹具 F，分别查询 `process(int)`、`process(String)`、`process(int, String)` | 三个方法各自返回 ≥ 0 且互不相同的索引 | `【本文档约定】`重载按方法名 + 参数类型精确匹配 |
+| FT-022 | 只匹配方法名不匹配参数类型时返回 -1 | 夹具 F，`getMethodIndex("process", long.class)`（long 与 int 不兼容） | 返回 `-1` | `【本文档约定】`重载不做自动拓宽 |
+| FT-023 | 参数数组顺序影响匹配结果 | 夹具 F 两参数方法 `process(int, String)`，用 `getMethodIndex("process", String.class, int.class)`（顺序颠倒）查询 | 返回 `-1`（参数顺序必须完全一致） | `【本文档约定】` |
+
+## 3.7 基本类型返回值特化 API（FT-024 ~ FT-031）
+
+对应 `MethodInvoker` 接口的 8 个 `XxxInvoke` 方法。
+
+> **被测层：基础 `MethodInvoker`**。本组验证特化返回值 API 的正常调用；夹具 A 覆盖了 8 种基本类型返回值方法。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-024 | `intInvoke` 正确返回 int | 夹具 A，调用 `getInt()` / `addInt(int)` 的 `intInvoke` 版本 | 返回值为 `int` 类型、值正确 | `【README·架构】`基本类型专用 API |
+| FT-025 | `longInvoke` 正确返回 long | 夹具 A，调用 `getLong()` / `addLong(long)` 的 `longInvoke` 版本 | 返回值为 `long` 类型、值正确 | 同上 |
+| FT-026 | `floatInvoke` / `doubleInvoke` 正确返回浮点值 | 夹具 A，调用 `getFloat()` / `getDouble()` 的对应特化版本 | 返回值类型正确、精度无损 | 同上 |
+| FT-027 | `booleanInvoke` 正确返回 boolean | 夹具 A，调用 `getBoolean()` / `isEven(int)` 的 `booleanInvoke` 版本 | 返回 `boolean` 值正确 | 同上 |
+| FT-028 | `byteInvoke` / `shortInvoke` / `charInvoke` 正确返回对应类型 | 夹具 A，调用 `getByte()` / `getShort()` / `getChar()` 的对应特化版本 | 返回值类型正确、值正确 | 同上 |
+| FT-029 | 基本类型返回值 API 与通用 `invoke` 往返一致 | 夹具 A，对同一方法分别用 `intInvoke` 和 `(Integer) invoke` 调用 | 两者结果相等 | `【本文档约定】`两路径等价 |
+| FT-030 | `Object invoke` 可调用 `void` 方法并返回 `null` | 夹具 A，调用 `voidMethod()` | 返回 `null` | `【README·架构】`快速上手 |
+| FT-031 | `Object invoke` 可调用引用类型返回值方法 | 夹具 A，调用 `getString()` / `getInteger()` | 返回值类型正确、值正确 | 同上 |
+
+## 3.8 基本类型参数单参特化 API（FT-032 ~ FT-034）
+
+对应 `MethodInvoker` 接口的 8 个 `invokeXxx1` 方法。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-032 | `invokeInt1` / `invokeLong1` / `invokeFloat1` / `invokeDouble1` 正确传递基本类型参数 | 夹具 A，用各 `invokeXxx1` 版本调用对应单参数方法（`setInt(int)` / `addInt(int)` / `setLong(long)` / `setFloat(float)` / `setDouble(double)`） | 调用成功、参数值被正确传递 | `【README·架构】`基本类型专用 API |
+| FT-033 | `invokeBoolean1` / `invokeByte1` / `invokeShort1` / `invokeChar1` 正确传递基本类型参数 | 夹具 A，调用对应单参数方法 | 调用成功、参数值正确 | 同上 |
+| FT-034 | 基本类型参数 API 与通用 `invoke1` 往返一致 | 夹具 A，对同一方法分别用 `invokeInt1` 和 `(Integer) invoke1` 传值 | 底层方法接收到的参数值相同 | `【本文档约定】` |
+
+## 3.9 多参数调用与特化 invoke1~5（FT-035 ~ FT-037）
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-035 | 0~5 参方法使用对应参数数量的特化 invoke | 夹具 A，对 `voidMethod()`（0 参）、`addInt(int)`（1 参）、`addTwoInts(int, int)`（2 参）、`addThreeDoubles`（3 参）、`addFourInts`（4 参）、`addFiveInts`（5 参）分别调用 `invoke` / `invoke1` / `invoke2` / `invoke3` / `invoke4` / `invoke5` | 调用成功、返回值正确 | `【README·架构】`基本类型专用 API |
+| FT-036 | 超过 5 参的方法使用通用 `invoke` | 夹具 A，调用 `setAllPrimitives(byte, short, int, long, float, double, boolean, char)`（8 参），只能用通用 `invoke` | 调用成功，所有参数被正确接收 | `【本文档约定】`超过 5 参不进入特化表 |
+| FT-037 | 0 参方法在 `invoke` / `Object invoke(instance)` 两种签名下均可调用 | 夹具 A，对 `getInt()` 分别用 `invoke(index, instance)` 和 `invoke(index, instance, new Object[]{})` 调用 | 两者等价、均返回正确值 | `【本文档约定】` |
+
+## 3.10 策略选择、缓存与空方法类（FT-038 ~ FT-042，归属 `MethodAccessorsTest`）
+
+> **被测层：`MethodAccessors`（聚合层）**。本组验证策略选择、回退、缓存与空方法类判定。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-038 | 工厂按目标类缓存 | 夹具 A，连续两次 `MethodAccessors.of(TestMethodEntity.class)` | 返回同一实例（`==` 为 true） | `【README·架构】`缓存机制 |
+| FT-039 | 两条策略路径结果一致 | 夹具 A，分别用字节码实现与 MethodHandle 实现调用同一批方法 | 返回值完全一致 | `【README·架构】`统一索引空间 |
+| FT-040 | 字节码生成成功时优先选择 | 夹具 A，`MethodAccessors.of(A)` 后底层 invoker 类型为 `MethodByteCodeInvoker`（可通过反射或调用 toString 验证） | 字节码路径被选中 | `【README·架构】`策略选择 |
+| FT-041 | 字节码生成失败时回退到 MethodHandle | 构造导致字节码生成失败的目标类（如包含 JVM 无法生成的特殊方法签名），`MethodAccessors.of` 后底层 invoker 类型为 `MethodHandleInvoker` | 回退成功、调用正常 | `【README·架构】`回退机制 |
+| FT-042 | 无可访问方法时工厂返回 null | 夹具 G（`NoMethodEntity`，无实例方法），`MethodAccessors.of(G)` | 返回 `null` | `【本文档约定】`空方法类返回 null |
+
+---
+
+# 第二部分 · 极端边界情况测试（`EB-xxx`）
+
+覆盖 README 方法操作规则**之外**的非法输入与极端条件，验证「被正确拦截 / 处理后状态不被污染」。用例编号 `EB-xxx`，写入两条路径的镜像边界文件。
+
+## 4.1 非法索引（EB-001 ~ EB-006，两路径一致）
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| EB-001 | 索引为 -1 | 夹具 A，以 -1 作为索引执行通用 `invoke` 与全部特化 invoke | 抛 `IllegalArgumentException` | `【本文档约定】`非法索引 |
+| EB-002 | 索引等于方法总数（越界） | 夹具 A，以方法总数作为索引执行 `invoke` | 抛 `IllegalArgumentException` | `【本文档约定】`非法索引 |
+| EB-003 | 索引为最小整型 | 夹具 A，以 `Integer.MIN_VALUE` 作为索引调用 `invoke` | 抛 `IllegalArgumentException` | `【本文档约定】`极端索引值 |
+| EB-004 | 索引为最大整型 | 夹具 A，以 `Integer.MAX_VALUE` 作为索引调用 `invoke` | 抛 `IllegalArgumentException` | `【本文档约定】`极端索引值 |
+| EB-005 | 异常类型不是 `IndexOutOfBoundsException` | 夹具 A，触发越界调用并断言异常类型 | 异常为 `IllegalArgumentException`，**不是** `IndexOutOfBoundsException` | `【本文档约定】`统一异常类型 |
+| EB-006 | 异常消息可读 | 夹具 A，触发越界调用并捕获异常 | 消息非空且包含索引值 | `【本文档约定】` |
+
+## 4.2 基本类型返回值特化 API 的返回类型不匹配（EB-007 ~ EB-014）
+
+> **契约**：`intInvoke` / `longInvoke` 等特化返回值 API 假定「索引对应方法的返回值类型」与 API 匹配；返回类型不匹配时由 JVM 在运行时强制转换失败暴露。`【本文档约定】`
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| EB-007 | `intInvoke` 调用返回 String 的方法 | 夹具 A，用 `intInvoke` 调用 `getString()`（返回 String） | 抛异常（类型不匹配，实际异常类型由运行时决定，通常为 `ClassCastException`） | `【本文档约定】` |
+| EB-008 | `longInvoke` 调用返回 int 的方法 | 夹具 A，用 `longInvoke` 调用 `getInt()`（返回 int） | 抛异常或静默拓宽（取决于实现；以实际运行结果为准） | `【本文档约定】` |
+| EB-009 | `floatInvoke` 调用返回 int 的方法 | 夹具 A，用 `floatInvoke` 调用 `getInt()` | 抛异常或静默拓宽 | 同上 |
+| EB-010 | `doubleInvoke` 调用返回 String 的方法 | 夹具 A，用 `doubleInvoke` 调用 `getString()` | 抛异常 | 同上 |
+| EB-011 | `booleanInvoke` 调用返回 int 的方法 | 夹具 A，用 `booleanInvoke` 调用 `getInt()` | 抛异常 | 同上 |
+| EB-012 | `byteInvoke` 调用返回 int 的方法 | 夹具 A，用 `byteInvoke` 调用 `getInt()` | 抛异常或静默收窄（需验证是否发生截断） | 同上 |
+| EB-013 | `shortInvoke` 调用返回 int 的方法 | 夹具 A，用 `shortInvoke` 调用 `getInt()` | 抛异常或静默收窄 | 同上 |
+| EB-014 | `charInvoke` 调用返回 int 的方法 | 夹具 A，用 `charInvoke` 调用 `getInt()` | 抛异常或静默收窄 | 同上 |
+
+## 4.3 参数类型不匹配（EB-015 ~ EB-022）
+
+> **契约**：`MethodInvoker` 不做参数类型前置校验；参数类型不匹配由 JVM 强制转换失败暴露。基本类型参数自动拆箱时遇到 `null` 抛 `NullPointerException`；引用类型不兼容抛 `ClassCastException`。`【本文档约定】`
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| EB-015 | 向 `int` 参数传 `String` | 夹具 A，`invoke(setInt 索引, entity, "abc")` | 抛 `ClassCastException` | `【本文档约定】` |
+| EB-016 | 向 `int` 参数传 `long` | 夹具 A，`invoke(setInt 索引, entity, 100L)` | 抛 `ClassCastException`（不会自动拓宽） | `【本文档约定】` |
+| EB-017 | 向 `int` 参数传 `null` | 夹具 A，`invoke(setInt 索引, entity, new Object[]{null})` | 抛 `NullPointerException`（拆箱失败） | `【本文档约定】` |
+| EB-018 | 向 `long` 参数传 `null` | 夹具 A，`invoke(setLong 索引, entity, new Object[]{null})` | 抛 `NullPointerException` | 同上 |
+| EB-019 | 向 `boolean` 参数传 `null` | 夹具 A，`invoke(setBoolean 索引, entity, new Object[]{null})` | 抛 `NullPointerException` | 同上 |
+| EB-020 | 单参特化 API 向基本类型参数传 `Object null` | 夹具 A，`invoke1(setInt 索引, entity, (Object) null)` | 抛 `NullPointerException` | `【本文档约定】` |
+| EB-021 | 向引用类型参数（String）传 `null` | 夹具 A，`invoke1(setString 索引, entity, null)` | 调用成功，目标方法接收到 `null` | `【本文档约定】`引用类型参数允许 null |
+| EB-022 | 向引用类型参数传不兼容类型 | 夹具 A，`invoke1(setString 索引, entity, 123)` | 抛 `ClassCastException` | `【本文档约定】` |
+
+## 4.4 `null` 实例（EB-023 ~ EB-026）
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| EB-023 | 通用 `invoke` 以 `null` 实例调用无参方法 | 夹具 A，`invoke(getInt 索引, null)` | 抛 `NullPointerException` | `【本文档约定】` |
+| EB-024 | 特化 invoke1/invoke2 等以 `null` 实例调用 | 夹具 A，`invoke1(setInt 索引, null, 42)` | 抛 `NullPointerException` | `【本文档约定】` |
+| EB-025 | 基本类型返回值 API 以 `null` 实例调用 | 夹具 A，`intInvoke(getInt 索引, null)` | 抛 `NullPointerException` | 同上 |
+| EB-026 | 基本类型参数 API 以 `null` 实例调用 | 夹具 A，`invokeInt1(setInt 索引, null, 42)` | 抛 `NullPointerException` | 同上 |
+
+## 4.5 数值与字符极值（EB-027 ~ EB-040）
+
+验证极端取值下方法调用的参数传递与返回值不丢失精度、不误判特殊值。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| EB-027 | int 参数极值与边界 | 夹具 A，向 `setInt` 传入 `Integer.MIN_VALUE` / `Integer.MAX_VALUE` / `0` / `-1` / `1` | 方法接收到的值与传入值一致 | `【本文档约定】` |
+| EB-028 | long 参数极值 | 夹具 A，向 `setLong` 传入 `Long.MIN_VALUE` / `Long.MAX_VALUE` | 方法接收到的值一致 | 同上 |
+| EB-029 | float 全量特殊值 | 夹具 A，向 `setFloat` 传入 `MIN_VALUE` / `MAX_VALUE` / `POSITIVE_INFINITY` / `NEGATIVE_INFINITY` / `NaN` / `0.0` / `-0.0` | 方法接收到的值与传入值按 `Float.compare` 语义一致（含 -0.0 与 0.0 可区分、NaN 判等） | `【本文档约定】` |
+| EB-030 | double 全量特殊值 | 夹具 A，向 `setDouble` 传入同 float 的全部特殊值 | 同上，按 `Double.compare` 语义 | 同上 |
+| EB-031 | boolean 两态 | 夹具 A，向 `setBoolean` 传入 `true` / `false` | 方法接收到正确值 | 同上 |
+| EB-032 | byte 边界 | 夹具 A，向 `setByte` 传入 `Byte.MIN_VALUE` / `Byte.MAX_VALUE` / `(byte) 0` / `(byte) -1` | 方法接收到正确值 | 同上 |
+| EB-033 | short 边界 | 夹具 A，向 `setShort` 传入 `Short.MIN_VALUE` / `Short.MAX_VALUE` | 方法接收到正确值 | 同上 |
+| EB-034 | char 边界与 Unicode | 夹具 A，向 `setChar` 传入 `Character.MIN_VALUE` / `MAX_VALUE` / `'\u0000'` / `'中'` / `'\uFFFF'` | 方法接收到正确值 | 同上 |
+| EB-035 | String 特殊值传递 | 夹具 A，向 `setString` 传入空串、空白、换行、制表、反斜杠、双引号、中文字面 `"null"` | 方法接收到的值与传入值完全一致（无转义、与 `null` 值区分） | `【本文档约定】` |
+| EB-036 | `intInvoke` 返回极值 | 夹具 A，调用返回 `Integer.MIN_VALUE` / `Integer.MAX_VALUE` / `0` / `-1` 的方法 | 返回值精确一致 | 同上 |
+| EB-037 | `longInvoke` 返回极值 | 夹具 A，调用返回 `Long.MIN_VALUE` / `Long.MAX_VALUE` 的方法 | 返回值精确一致 | 同上 |
+| EB-038 | `floatInvoke` / `doubleInvoke` 返回浮点特殊值 | 夹具 A，调用返回 `Float.NaN` / `Infinity` / `Double.NaN` 等的方法 | 返回值按 `Float.compare` / `Double.compare` 语义一致 | 同上 |
+| EB-039 | `booleanInvoke` 返回极值 | 夹具 A，调用返回 `true` / `false` 的方法 | 返回值正确 | 同上 |
+| EB-040 | `charInvoke` / `byteInvoke` / `shortInvoke` 返回极值 | 夹具 A，调用返回各类型极值的方法 | 返回值精确一致 | 同上 |
+
+## 4.6 极端调用序列（EB-041 ~ EB-047）
+
+验证高频、多实例、多方法交替调用下索引空间与状态不串扰。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| EB-041 | 高强度连续调用同一方法 | 夹具 A，对 `setInt` 连续调用 1000 次（每次传不同值），间隔穿插 `getInt` 读取 | 每次读取值与当次写入值一致 | `【本文档约定】` |
+| EB-042 | 超高强度连续调用 | 夹具 A，连续调用 10000 次 | 每次读取与写入一致 | `【本文档约定】` |
+| EB-043 | 多方法交替调用互不干扰 | 夹具 A，交替调用 `setInt` / `setLong` / `setFloat` / `setDouble` / `setBoolean` / `setByte` / `setShort` / `setChar` 各 100 次 | 每个字段的最终值与最后一次写入一致，互不串扰 | `【本文档约定】` |
+| EB-044 | 多实例相互独立 | 夹具 A，同一 `MethodAccessors` 对两个实例分别调用 `setInt(42)` 和 `setInt(99)` | 两实例各自的 `intValue` 正确，互不影响 | `【本文档约定】` |
+| EB-045 | 递归方法调用 | 夹具 A，调用 `factorial(10)` | 返回 3628800（递归深度正确） | `【本文档约定】` |
+| EB-046 | 数组参数方法正常传递 | 夹具 A，调用 `sumArray(new int[]{1, 2, 3})` / `getIntArray()` | 参数传递正确、返回数组内容正确 | `【本文档约定】` |
+| EB-047 | 8 参数方法全部基本类型传递 | 夹具 A，调用 `setAllPrimitives((byte)1, (short)2, 3, 4L, 5.0f, 6.0, true, 'A')` 后分别读取 | 8 个字段值全部正确 | `【本文档约定】` |
+
+## 4.7 聚合层边界（EB-048 ~ EB-050）
+
+> **被测层：`MethodAccessors`（聚合层）**。本组验证方法查询与缓存的边界行为。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| EB-048 | `getMethodIndex` 方法名为 `null` / 空串 | 夹具 A，`getMethodIndex(null)` / `getMethodIndex("")` | 均返回 `-1`（不抛 NPE）；空串不会匹配任何真实方法名 | `【本文档约定】` |
+| EB-049 | `getMethodIndexOrThrow` 方法名为 `null` / 空串 | 夹具 A，`getMethodIndexOrThrow(null)` | 抛 `IllegalArgumentException`，消息含 `Cannot find method null` | `【本文档约定】` |
+| EB-050 | 参数类型数组为 `null` | 夹具 A，`getMethodIndex("getInt", (Class<?>[]) null)` | 返回有效索引或 `-1`（取决于 null 数组是否会被展开为空数组）；以实际行为为准 | `【本文档约定】` |
+
+---
+
+## 附录 A · README 方法操作规则覆盖对照
+
+| README 条款 | 对应用例 | 覆盖 |
+| :--- | :--- | :--- |
+| 当前类实例方法（全部权限）可索引可调用 | FT-004 ~ FT-006 | ✅ |
+| 父类实例方法（全部权限）可索引可调用 | FT-007 ~ FT-009 | ✅ |
+| 同签名方法当前类优先、替换父类定义 | FT-007、FT-016 | ✅ |
+| `static` 方法不参与 | FT-012 | ✅ |
+| `Object` 声明的方法不参与 | FT-013、FT-014 | ✅ |
+| 子类覆写的 Object 方法按普通方法处理 | FT-015 | ✅ |
+| `final` 方法可索引可调用 | FT-017 | ✅ |
+| `abstract` 方法可索引、可分派调用 | FT-018 | ✅ |
+| `native` 方法可索引 | FT-019 | ✅ |
+| 桥接 / `synthetic` 方法可索引 | FT-020 | ✅ |
+| README·架构：统一索引空间 | FT-001、FT-039 | ✅ |
+| README·架构：按目标类缓存 | FT-038 | ✅ |
+| README·架构：基本类型专用 API | FT-024 ~ FT-034 | ✅ |
+| README·架构：多参数特化 invoke1~5 | FT-035 ~ FT-036 | ✅ |
+
+## 附录 B · 本文档约定的行为清单
+
+以下行为**不在 README「方法操作规则」范围内**，由本文档定义，测试以实现符合本文档为准：
+
+| 行为 | 对应用例 | 约定要点 |
+| :--- | :--- | :--- |
+| 非法索引的异常类型与消息 | EB-001 ~ EB-006 | 统一 `IllegalArgumentException`，不用 `IndexOutOfBoundsException`；消息含索引值 |
+| 方法查询返回值与严格查询文案 | FT-003、EB-048 ~ EB-050 | 普通查询返回 `-1`；严格查询抛 `IllegalArgumentException("Cannot find method " + name + " with parameter types: [...]")` |
+| 重载精确匹配口径 | FT-021 ~ FT-023 | 必须同时匹配**方法名 + 参数类型列表**（含顺序），不做自动拓宽 |
+| 索引分配顺序（MethodGroup 分桶） | （实现细节，由 FT-039 间接覆盖） | 0 参 → 1 参 → 2 参 → 3 参 → 4 参 → 5 参 → 其他参数数量；0/1 参桶按类型权重重排 |
+| 类型权重排序规则 | （实现细节） | int(1) > long(2) > float(3) > double(4) > boolean(5) > byte(6) > short(7) > char(8) > 引用 / void(9) |
+| 基本类型返回值特化 API 返回类型不匹配 | EB-007 ~ EB-014 | 由运行时强制转换暴露异常（非前置校验） |
+| 参数类型不匹配 | EB-015 ~ EB-022 | 基本类型自动拆箱遇 `null` 抛 NPE；引用类型不兼容抛 `ClassCastException` |
+| `null` 实例 | EB-023 ~ EB-026 | 抛 `NullPointerException` |
+| `null` 参数值 | EB-017 ~ EB-021 | 基本类型参数拆箱失败抛 NPE；引用类型参数允许 `null` |
+| 极值传递精度 | EB-027 ~ EB-040 | 浮点按 `Float.compare` / `Double.compare` 语义，整数按精确值 |
+| 超过 5 参的方法不进入特化表 | FT-036 | 只能用通用 `invoke`，但仍参与索引分配 |
+| 空方法类返回 `null` | FT-042 | 工厂 `MethodAccessors.of(NoMethodEntity.class)` 返回 `null` |
+| 多实例独立 | EB-044 | 同一 `MethodAccessors` 对不同实例互不串扰 |
+| 接口默认方法收录 | （夹具 H 预留） | 随 `ReflectUtil.getMethods` 收录，暂未单列用例 |
+
+## 附录 C · 方法规则变更记录
+
+| 日期 | 规则变更 | 用例影响 |
+| :--- | :--- | :--- |
+| 2026-12-04 | 初始版本，基于 README 方法操作规则 5 条有效行与现有实现逻辑编写 | — |
