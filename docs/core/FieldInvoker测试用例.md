@@ -23,6 +23,8 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | `【README·架构】` | README 其他章节 | 核心特性、项目架构、索引机制、策略选择、缓存机制、快速上手示例 |
 | `【本文档约定】` | 本文档定义的测试契约 | README 未约束的具体行为，测试以实现符合本文档为准 |
 
+**README 字段操作规则总纲**：可访问当前类和父类的全部实例字段（`public`、`protected`、包私有、`private`，包括父类 `private`）；`static` 不参与；`final` 只读；父子同名字段由当前类优先并替换父类定义。下面 12 行是该总纲的逐项展开。
+
 **README 字段操作规则的 12 条有效行（逐行对齐，省略分组标题行）**：
 
 | 归属 | 权限 | 可读 | 可写 | 说明 |
@@ -55,8 +57,8 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 ### 0.4 公共约定
 
 1. 字段索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法写入统一抛 `IllegalArgumentException`，**不使用** `IndexOutOfBoundsException`。`【本文档约定】`（README 未规定异常类型；与字节码路径 `AsmUtil.throwIAEForField` 保持一致）
-2. 字段查询不到（字段名不存在）或字段不可访问时，`getFieldGetterIndex` / `getFieldSetterIndex` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`getFieldGetterIndexOrThrow` / `getFieldSetterIndexOrThrow` 分别抛 `IllegalArgumentException("Cannot get field: " + name)` / `IllegalArgumentException("Cannot set field: " + name)`。`【本文档约定】`（README 只规定「不访问 / 不参与」，未规定返回形式）
-3. getter 与 setter 共用同一份字段索引空间：「可读」由字段是否进入索引空间决定，「可写」单独判定；因此 `final` 字段可读不可写。`【README·字段规则】`（`final` 行）+ `【本文档约定】`（索引实现）
+2. 字段查询不到（字段名不存在，或字段因 `static`、被子类同名字段替换而未进入索引）时，`getFieldGetterIndex` / `getFieldSetterIndex` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。`getFieldGetterIndexOrThrow` / `getFieldSetterIndexOrThrow` 分别抛 `IllegalArgumentException("Cannot get field: " + name)` / `IllegalArgumentException("Cannot set field: " + name)`。`【本文档约定】`（README 只规定「不访问 / 不参与」，未规定返回形式）
+3. getter 与 setter 共用同一份字段索引空间：「可读」由字段是否进入索引空间决定，「可写」单独判定；字段是否进入索引按 README 12 条规则计算，不再按 `private` 可见性排除父类字段。`final` 字段可读不可写。`【README·字段规则】`（`final` 行）+ `【本文档约定】`（索引实现）
 4. 索引分配：先按字段名，再按类型描述符；从 `0` 开始连续分配，无跳号、无重复。`【README·架构】`索引机制
 5. 两条实现路径：字节码路径（字段数 ≤ 500）与 Handle 路径（字段数 > 500）。**镜像测试直接调用实现类，不受工厂阈值限制**；工厂的策略选择与回退由 `FieldInvokerFactoryTest` 单独覆盖（FT-039 ~ FT-043）。`【README·架构】`策略选择
 6. 特化入口（`getX` / `setX`）与通用入口（`get` / `set`）的类型处理契约不同：特化入口以「索引对应字段的类型」为前提，类型不符属非法索引类错误 → `IllegalArgumentException`；通用入口不约束字段类型，仅当**值**在运行时强转失败时由 JVM 抛 `ClassCastException`。`【本文档约定】`
@@ -78,7 +80,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 - 用例编号一经登记**不再变更、不复用**；新增用例在所属分组末尾顺延（如 `FT-049`、`EB-054`）。
 - 编号写入测试方法 Javadoc，与本文档逐条对照。
-- 删除或废弃的编号保留占位并标注「已废弃」，不得直接抹除。
+- 删除或废弃的编号保留占位并标注「已废弃」，不得直接抹除；变更原因与替代编号登记在附录 C。
 
 ---
 
@@ -190,7 +192,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | FT-045 | 父类 `private` 可读 | 夹具 C，取 `privateField` 的 getter 索引并读取 | getter 索引 ≥ 0，读得 `"parent-private"` | `【README·字段规则】`父类 private 可读可写 |
 | FT-046 | 父类 `private` 可写 | 夹具 C，取 `privateField` 的 setter 索引并写入新值后读回 | setter 索引 ≥ 0，写入后读回新值，底层 `B.privateField` 同步变化 | `【README·字段规则】`父类 private 可读可写 |
 | FT-047 | 父类 `private` 严格查询命中 | 夹具 C，`getFieldGetterIndexOrThrow("privateField")` / `getFieldSetterIndexOrThrow("privateField")` | 两者均返回有效索引（≥ 0），不抛异常 | `【README·字段规则】`+ `【本文档约定】`严格查询与普通查询一致 |
-| FT-048 | 父类 `private` 同名字段被替换 | 夹具 L，查询 `dupPrivate` 的 getter 索引并读取 | 索引空间中 `dupPrivate` 只出现 1 次且读到子类值 7；父类 `private String dupPrivate` 不进入索引 | `【README·字段规则】`父类 private 行「若子类有同名字段，父类定义被替换、不进入索引」 |
+| FT-048 | 父类 `private` 同名字段被替换 | 夹具 L，查询 `dupPrivate` 的 getter / setter 索引，读取后写入新值并再次读取 | getter / setter 索引均有效且一致；索引空间中 `dupPrivate` 只出现 1 次，读到子类值 7，写入后仅子类值变化；父类 `private String dupPrivate` 不进入索引 | `【README·字段规则】`父类 private 行「若子类有同名字段，父类定义被替换、不进入索引」 |
 
 ## 3.4 修饰符规则（FT-020 ~ FT-022、FT-044、FT-024 ~ FT-028）
 
@@ -384,3 +386,10 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | 无字段类的返回值 | FT-043、EB-051 | 工厂与字节码调用器返回 `null`；Handle 访问器返回 0 字段实例 |
 | 极端取值语义 | EB-019 ~ EB-034 | 按 `Float.compare` / `Double.compare` 语义判等 |
 | 访问序列与索引稳定性 | FT-032、FT-038、EB-041 ~ EB-047 | 索引稳定；高频 / 逆序 / 多实例访问互不串扰 |
+
+## 附录 C · 字段规则变更记录
+
+| 日期 | 规则变更 | 用例影响 |
+| :--- | :--- | :--- |
+| 2026-12-04 | README「字段操作规则」明确：父类 `private` 实例字段随继承获得、可读可写；仅当子类存在同名字段时，父类定义被替换、不进入索引 | `FT-015` ~ `FT-017` 废弃并保留占位；新增 `FT-045` ~ `FT-048`，分别覆盖父类 `private` 读、写、严格查询与同名替换；`FT-048` 同时覆盖 getter / setter 与写入归属 |
+| 2026-12-04 | 父类 `private` 不再属于越权 / 不可访问场景 | `4.1` 非法索引说明同步调整，不再把父类 `private` 列为越权访问 |
