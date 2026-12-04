@@ -153,8 +153,8 @@ class ByteBeanMemberResolverTest {
     /**
      * 验证字段解析规则：
      * <ol>
-     *   <li>按“字段名 + 类型描述符”排序；</li>
-     *   <li>父类 private/static/transient 字段排除；</li>
+     *   <li>三级排序：类层级（子类在前）→ 类型描述符 → 字段名；</li>
+     *   <li>static 字段排除；父类 private / transient 实例字段按现行规则纳入索引；</li>
      *   <li>子类同名字段保留子类声明；</li>
      *   <li>final 字段 writable=false。</li>
      * </ol>
@@ -165,19 +165,23 @@ class ByteBeanMemberResolverTest {
                 .map(access -> access.field().getName())
                 .toList();
 
-        // 预期顺序按字段名排序；publicField 只出现一次且来自子类
+        // 第一原则：子类字段 childField / publicField 在前（同为 String，按名称升序）；
+        // 第二原则：父类 int 字段（描述符 I）在 String 字段（描述符 Ljava/lang/String;）之前；
+        // 第三原则：同类型内按字段名升序。publicField 只出现一次且来自子类。
         assertEquals(List.of(
                 "childField",
-                "defaultField",
+                "publicField",
                 "finalField",
                 "protectedField",
-                "publicField"
+                "transientField",
+                "defaultField",
+                "privateField"
         ), names);
 
-        // 父类 private、static、transient 字段不进入索引空间
-        assertFalse(names.contains("privateField"));
+        // static 字段不属于实例成员，排除；父类 private / transient 实例字段应进入索引
         assertFalse(names.contains("staticField"));
-        assertFalse(names.contains("transientField"));
+        assertTrue(names.contains("privateField"));
+        assertTrue(names.contains("transientField"));
 
         // 同名字段去重后保留子类声明，且子类 public 字段可写
         ByteBeanMemberResolver.resolveFields(Child.class).stream()

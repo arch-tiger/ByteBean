@@ -611,9 +611,9 @@ class FieldVarHandleInvokerBoundaryTest {
     @Test
     void eb044_bothEndsIndicesSwitchingAccess() {
         for (int i = 0; i < 100; i++) {
-            // 索引 0：booleanField
+            // 三级排序后 booleanField（描述符 Z）位于索引 9
             invoker.setBoolean(booleanFieldIndex, entity, i % 2 == 0);
-            // 索引 9：stringField
+            // stringField（描述符 L）位于索引 7
             invoker.set(stringFieldIndex, entity, "value-" + i);
 
             assertEquals(i % 2 == 0, invoker.getBoolean(booleanFieldIndex, entity), "booleanField 读回应一致");

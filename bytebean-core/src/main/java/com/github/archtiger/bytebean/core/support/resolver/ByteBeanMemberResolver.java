@@ -68,7 +68,13 @@ public final class ByteBeanMemberResolver {
      *   <li>属性：final 字段 {@link FieldAccessMeta#writable()} 为 false，其余均为 true；</li>
      *   <li>所有权限（含父类 private）、transient、synthetic 字段全部收录，不做额外过滤。</li>
      * </ul>
-     * 排序：按字段名 → 字段类型描述符，保证索引稳定。
+     * 排序三级原则（索引分配与下游路由均依赖此顺序）：
+     * <ol>
+     *   <li>类层级优先：目标类自身字段永远排在其父类字段之前，父类按继承链由上到下依次排列；</li>
+     *   <li>类型优先：同一声明类内按字段类型描述符升序；</li>
+     *   <li>字段名优先：类型相同时按字段名升序。</li>
+     * </ol>
+     * 该顺序同时保证「同名字段保留子类声明」与索引跨调用稳定。
      *
      * @param targetClass 目标类
      * @return 字段访问元数据列表；无可用字段时返回空列表
@@ -98,13 +104,37 @@ public final class ByteBeanMemberResolver {
             result.add(new FieldAccessMeta(field, writable));
         }
 
-        // 排序：先按字段名，再按类型描述符；例如 int a, long b, int c → a, c, b
+        // 三级排序：类层级（子类在前）→ 类型描述符 → 字段名。
+        // 同一声明类的字段因此连续排列，FieldAccessors 可按 declaringClass 连续路由。
         result.sort(Comparator
-                .comparing((FieldAccessMeta access) -> access.field().getName())
+                .comparingInt((FieldAccessMeta access) ->
+                        declaringClassDepth(targetClass, access.field().getDeclaringClass()))
                 .thenComparing(access -> Type.getDescriptor(access.field().getType()))
+                .thenComparing(access -> access.field().getName())
         );
 
         return result;
+    }
+
+    /**
+     * 计算字段声明类在目标类继承链中的层级深度，用于排序第一原则。
+     *
+     * <p>目标类自身深度为 0，直接父类为 1，依次递增；深度越小排在越前面，
+     * 从而保证「子类的字段永远在父类字段前面」。不在继承链上的声明类排到末尾，
+     * 避免比较器因取不到层级而抛异常。
+     *
+     * @param targetClass    目标类（继承链起点）
+     * @param declaringClass 字段的实际声明类
+     * @return 声明类相对目标类的层级深度；不在继承链上时为 {@link Integer#MAX_VALUE}
+     */
+    private static int declaringClassDepth(Class<?> targetClass, Class<?> declaringClass) {
+        int depth = 0;
+        Class<?> current = targetClass;
+        while (current != null && current != declaringClass) {
+            current = current.getSuperclass();
+            depth++;
+        }
+        return current == null ? Integer.MAX_VALUE : depth;
     }
 
     // ══════════════════════════════════════════════════════════════

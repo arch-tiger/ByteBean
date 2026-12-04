@@ -1,6 +1,8 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.FieldAccessors;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,10 +30,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * 依据 {@code docs/core/FieldInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
  * 覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配。
- * 本文件承载 FT-001 ~ FT-026、FT-028 ~ FT-038、FT-044；FT-027 为 Handle 路径专属用例，
- * FT-039 ~ FT-043 为工厂职责用例，均由 {@code FieldInvokerFactoryTest} 承载。
+ * 本文件承载 FT-001 ~ FT-026、FT-028 ~ FT-038、FT-044、FT-045 ~ FT-048；FT-027 为 Handle 路径专属用例，
+ * FT-039 ~ FT-043 为工厂职责用例，均由 {@code FieldAccessorsTest} 承载。
  * <p>
- * 说明：字段索引由 {@link FieldAccessors} 提供（两条实现路径共用同一份索引空间），
+ * 索引分层：{@link FieldAccessors} 提供「目标类 + 父类」的统一索引空间，基础 invoker 只提供
+ * 「当前类声明字段」的局部索引；两者不可混用，访问父类字段须先定位声明类与局部索引。
  * 本文件只关注 {@link FieldByteCodeInvoker} 自身的读写行为。
  * 极端边界用例见 {@link FieldByteCodeInvokerBoundaryTest}。
  */
@@ -56,7 +60,7 @@ class FieldByteCodeInvokerTest {
     /**
      * 每个用例前重建夹具 A 实例，并预解析全部字段索引。
      * <p>
-     * 夹具 A 字段为包私有的 10 个字段，索引按字段名升序为 0..9，
+     * 夹具 A 字段为包私有的 10 个字段，索引按「类层级 → 类型描述符 → 字段名」分配为 0..9，
      * 与用例文档「夹具 A 索引分配」表一致。
      */
     @BeforeEach
@@ -103,6 +107,49 @@ class FieldByteCodeInvokerTest {
         FieldAccessors factory = FieldAccessors.of(targetClass);
         assertNotNull(factory, "目标类应存在可访问字段：" + targetClass);
         return factory.getFieldSetterIndex(fieldName);
+    }
+
+    /**
+     * 定位字段的实际声明类，以及该字段在声明类基础 invoker 中的局部索引。
+     *
+     * <p>依据 {@code docs/core/FieldInvoker设计规范.md} 第 2.1 / 3.3 节：基础 invoker 只管理
+     * 当前类声明的字段，索引从 0 连续分配；{@link FieldAccessors} 提供的则是继承链上的统一索引。
+     * 若把统一索引直接传给基础 invoker，会把父类字段的索引误当成子类局部索引而越界，
+     * 因此访问字段前必须先解析出「声明类 + 局部索引」这一对值。
+     *
+     * @param targetClass 目标类（字段查询起点）
+     * @param fieldName   字段名
+     * @return 字段声明类与局部索引；字段不参与索引时返回 {@code null}
+     */
+    private static FieldLocation locationOf(Class<?> targetClass, String fieldName) {
+        // 统一索引空间按字段名查找；resolver 已完成同名遮蔽替换，首个命中即保留的声明
+        final FieldAccessMeta meta = ByteBeanMemberResolver.resolveFields(targetClass).stream()
+                .filter(e -> e.field().getName().equals(fieldName))
+                .findFirst()
+                .orElse(null);
+        if (meta == null) {
+            return null;
+        }
+        final Class<?> declaringClass = meta.field().getDeclaringClass();
+        // 基础 invoker 的字段列表仅含当前类声明字段，顺序与生成器一致（直接沿用 resolver 输出顺序）
+        final List<FieldAccessMeta> declaredFields = ByteBeanMemberResolver.resolveFields(declaringClass).stream()
+                .filter(e -> e.field().getDeclaringClass() == declaringClass)
+                .toList();
+        for (int i = 0; i < declaredFields.size(); i++) {
+            if (declaredFields.get(i).field().getName().equals(fieldName)) {
+                return new FieldLocation(declaringClass, i);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 字段声明类与基础 invoker 局部索引的载体，避免用例中重复解析索引空间。
+     *
+     * @param declaringClass 字段的实际声明类
+     * @param index          字段在该声明类基础 invoker 中的局部索引
+     */
+    private record FieldLocation(Class<?> declaringClass, int index) {
     }
 
     // ==================== 3.1 统一索引空间与查询契约（FT-001 ~ FT-007） ====================
@@ -190,9 +237,11 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft008_currentClassPublicFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "publicField");
+        assertNotNull(location, "publicField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int index = indexOf(ChildEntity.class, "publicField");
+        int index = location.index();
 
         assertEquals("child-public", invoker.get(index, child), "应读得子类字段初值");
         invoker.set(index, child, "updated");
@@ -256,9 +305,11 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft012_parentPublicFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "publicOnly");
+        assertNotNull(location, "publicOnly 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int index = indexOf(ChildEntity.class, "publicOnly");
+        int index = location.index();
 
         assertEquals("parent-public-only", invoker.get(index, child), "应读得父类字段初值");
         invoker.set(index, child, "updated");
@@ -270,9 +321,11 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft013_parentProtectedFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "protectedField");
+        assertNotNull(location, "protectedField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int index = indexOf(ChildEntity.class, "protectedField");
+        int index = location.index();
 
         assertEquals(10, invoker.getInt(index, child), "应读得父类初值 10");
         invoker.setInt(index, child, 11);
@@ -286,9 +339,11 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft014_parentDefaultFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "defaultField");
+        assertNotNull(location, "defaultField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int index = indexOf(ChildEntity.class, "defaultField");
+        int index = location.index();
 
         assertEquals("parent-default", invoker.get(index, child), "应读得父类包私有字段初值");
         invoker.set(index, child, "updated-default");
@@ -323,9 +378,11 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft045_parentPrivateFieldReadable() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "privateField");
+        assertNotNull(location, "privateField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int getterIdx = indexOf(ChildEntity.class, "privateField");
+        int getterIdx = location.index();
         assertTrue(getterIdx >= 0, "父类 private 字段 getter 索引应 ≥ 0");
         assertEquals("parent-private", invoker.get(getterIdx, child), "父类 private 字段应可读");
     }
@@ -336,15 +393,17 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft046_parentPrivateFieldWritable() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "privateField");
+        assertNotNull(location, "privateField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int getterIdx = indexOf(ChildEntity.class, "privateField");
-        int setterIdx = setterIndexOf(ChildEntity.class, "privateField");
+        int getterIdx = location.index();
+        int setterIdx = location.index();
         assertTrue(setterIdx >= 0, "父类 private 字段 setter 索引应 ≥ 0");
         invoker.set(setterIdx, child, "modified");
         assertEquals("modified", invoker.get(getterIdx, child), "写入后应读回新值");
         // 重新构建一个 invoker 验证，索引空间跨调用一致，底层 ParentEntity.privateField 确实被修改
-        FieldByteCodeInvoker invoker2 = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldByteCodeInvoker invoker2 = FieldByteCodeInvoker.of(location.declaringClass());
         assertEquals("modified", invoker2.get(getterIdx, child), "重新构建 invoker 后应仍能读到新值");
     }
 
@@ -368,10 +427,12 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft048_parentPrivateSameNameFieldReplaced() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ShadowPrivateChildEntity.class);
+        FieldLocation location = locationOf(ShadowPrivateChildEntity.class, "dupPrivate");
+        assertNotNull(location, "dupPrivate 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ShadowPrivateChildEntity child = new ShadowPrivateChildEntity();
-        int getterIdx = indexOf(ShadowPrivateChildEntity.class, "dupPrivate");
-        int setterIdx = setterIndexOf(ShadowPrivateChildEntity.class, "dupPrivate");
+        int getterIdx = location.index();
+        int setterIdx = location.index();
         assertTrue(getterIdx >= 0, "dupPrivate getter 索引应有效");
         assertEquals(getterIdx, setterIdx, "getter / setter 应共用同一索引");
         // 读到子类声明（int 值 7），不是父类 private String
@@ -446,14 +507,16 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft044_parentStaticExcludedTransientReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "parentTransientField");
+        assertNotNull(location, "parentTransientField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        // static 不参与
+        // static 不参与：索引查询仍由聚合工厂回答，返回 -1
         assertEquals(-1, indexOf(ChildEntity.class, "parentStaticField"), "父类 static 字段 getter 索引应为 -1");
         assertEquals(-1, setterIndexOf(ChildEntity.class, "parentStaticField"), "父类 static 字段 setter 索引应为 -1");
-        // transient 可读可写
-        int getterIdx = indexOf(ChildEntity.class, "parentTransientField");
-        int setterIdx = setterIndexOf(ChildEntity.class, "parentTransientField");
+        // transient 可读可写：使用声明类局部索引访问
+        int getterIdx = location.index();
+        int setterIdx = location.index();
         assertTrue(getterIdx >= 0, "父类 transient 字段 getter 索引应 ≥ 0");
         assertTrue(setterIdx >= 0, "父类 transient 字段 setter 索引应 ≥ 0");
         invoker.set(setterIdx, child, "modified-transient");
@@ -502,9 +565,11 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft028_parentFinalFieldReadableButNotWritable() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "finalField");
+        assertNotNull(location, "finalField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int index = indexOf(ChildEntity.class, "finalField");
+        int index = location.index();
 
         assertEquals(42, invoker.getInt(index, child), "父类 final 字段应可读，读得 42");
         assertEquals(-1, setterIndexOf(ChildEntity.class, "finalField"), "父类 final 字段 setter 索引应为 -1");
@@ -519,9 +584,11 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft018_sameNameFieldReadPrefersChild() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "publicField");
+        assertNotNull(location, "publicField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int index = indexOf(ChildEntity.class, "publicField");
+        int index = location.index();
         assertEquals("child-public", invoker.get(index, child), "同名字段应读得子类声明");
     }
 
@@ -532,9 +599,11 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft019_sameNameFieldWriteOnlyAffectsChild() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        FieldLocation location = locationOf(ChildEntity.class, "publicField");
+        assertNotNull(location, "publicField 应参与索引");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
-        int index = indexOf(ChildEntity.class, "publicField");
+        int index = location.index();
 
         invoker.set(index, child, "new-value");
         assertEquals("new-value", child.publicField, "子类同名字段应被写入");
@@ -543,23 +612,23 @@ class FieldByteCodeInvokerTest {
     }
 
     /**
-     * FT-036：字段按名称升序分配索引（夹具 A）。
+     * FT-036：按三级原则分配索引（夹具 A 为单类字段，第一原则不产生差异）。
      * <p>
-     * 索引 0..9 依次为 booleanField、byteField、charField、doubleField、floatField、
-     * intField、integerField、longField、shortField、stringField（先名称、再类型描述符）。
+     * 类型描述符升序为 B、C、D、F、I、J、L、L、S、Z；
+     * 两个 L 描述符字段再按名称升序（integerField 在 stringField 之前）。
      */
     @Test
-    void ft036_fieldsIndexedByNameAscending() {
-        assertEquals(0, booleanFieldIndex, "booleanField 索引应为 0");
-        assertEquals(1, byteFieldIndex, "byteField 索引应为 1");
-        assertEquals(2, charFieldIndex, "charField 索引应为 2");
-        assertEquals(3, doubleFieldIndex, "doubleField 索引应为 3");
-        assertEquals(4, floatFieldIndex, "floatField 索引应为 4");
-        assertEquals(5, intFieldIndex, "intField 索引应为 5");
-        assertEquals(6, integerFieldIndex, "integerField 索引应为 6");
-        assertEquals(7, longFieldIndex, "longField 索引应为 7");
-        assertEquals(8, shortFieldIndex, "shortField 索引应为 8");
-        assertEquals(9, stringFieldIndex, "stringField 索引应为 9");
+    void ft036_fieldsIndexedByThreeLevelRule() {
+        assertEquals(0, byteFieldIndex, "byteField 索引应为 0（描述符 B）");
+        assertEquals(1, charFieldIndex, "charField 索引应为 1（描述符 C）");
+        assertEquals(2, doubleFieldIndex, "doubleField 索引应为 2（描述符 D）");
+        assertEquals(3, floatFieldIndex, "floatField 索引应为 3（描述符 F）");
+        assertEquals(4, intFieldIndex, "intField 索引应为 4（描述符 I）");
+        assertEquals(5, longFieldIndex, "longField 索引应为 5（描述符 J）");
+        assertEquals(6, integerFieldIndex, "integerField 索引应为 6（描述符 L，名称升序在前）");
+        assertEquals(7, stringFieldIndex, "stringField 索引应为 7（描述符 L，名称升序在后）");
+        assertEquals(8, shortFieldIndex, "shortField 索引应为 8（描述符 S）");
+        assertEquals(9, booleanFieldIndex, "booleanField 索引应为 9（描述符 Z）");
     }
 
     /**
