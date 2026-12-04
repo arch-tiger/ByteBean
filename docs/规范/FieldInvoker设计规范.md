@@ -158,6 +158,20 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 > **前提条件**：`ByteBeanMemberResolver.resolveFields` 的输出顺序必须保证同一声明类的字段连续排列，且类内排序与基础 invoker 生成时一致；聚合层据此在声明类切换时重置局部索引游标。当前三级排序（类层级 → 类型描述符 → 字段名）满足该前提。
 
+### 3.3.1 与 `MethodAccessors` 的局部索引建立方式对比
+
+两套体系都要做「统一索引 → 局部索引」转换，但建立局部索引的方式不同，这是二者最关键的差异：
+
+| 维度 | `FieldAccessors`（本规范） | `MethodAccessors`（见 `MethodInvoker设计规范.md`） |
+| :--- | :--- | :--- |
+| 全局列表顺序 | 按「类层级 → 类型描述符 → 字段名」排序，同声明类连续 | 按「方法名 → 方法描述符」排序，不按声明类层级 |
+| 局部索引建立 | 遍历统一列表，遇 `declaringClass` 切换时重置游标并从 0 递增 | `MethodGroup.of(declaringClass).filterDeclared(declaringClass)` 重建局部视图，以 `Method` 对象为键显式映射 |
+| 基础 invoker 建表口径 | 基础层用 `resolveFields(...).filter(declaringClass == targetClass)` 取当前类字段 | 字节码 / MethodHandle 均用同一 `filterDeclared` 表达式重建，两条路径同源 |
+| 对排序的依赖 | **强依赖**同一声明类连续；排序改成交错会导致局部索引错配 | **不依赖**同一声明类连续；父类与子类方法交错排列也不会错位 |
+| 映射缺失保护 | 无映射表，顺序错配会静默读错字段 | 局部映射查不到方法时抛 `IllegalStateException` 快速失败 |
+
+> 不要把方法侧的「重建局部视图 + 显式对象键映射」做法直接套用到字段侧而删掉层级排序：字段侧游标法依赖 `resolveFields` 的连续性前提，一旦排序改成交错就会静默错配。对应实现见 `FieldAccessors` 类注释。
+
 ### 3.4 字段操作规则
 
 Factory 严格对齐「字段操作规范」的全部规则：

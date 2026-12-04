@@ -27,6 +27,16 @@ import java.util.Objects;
  * <p>
  * 本类不可变：全部字段均为 final，且方法表在构造期一次性建成，{@link #of(Class)} 返回的实例可安全跨线程共享。
  * 因此声明为 final，禁止子类改写调用入口语义、破坏「统一索引 → 声明类内局部索引」这一路由约定。
+ * <p>
+ * <b>与 {@link FieldAccessors} 的实现差异（局部索引来源）：</b>
+ * 方法侧不要求全局视图中同一声明类的方法连续，也不依赖「子类 → 父类」的层级排序。
+ * 本类为每个声明类重建局部视图 {@code MethodGroup.of(declaringClass).filterDeclared(declaringClass)}，
+ * 以 {@link Method} 对象为键显式查出局部索引；基础 invoker 的字节码与 MethodHandle 两条路径使用同一表达式建表，
+ * 因此即使父类与子类方法在全局列表中按名称交错排列，两层索引也不会错位，映射缺失时快速失败。
+ * 字段侧则相反：{@link FieldAccessors} 依赖 {@code resolveFields} 的层级排序保证同声明类字段连续，
+ * 在声明类切换时重置游标递增得到局部索引；若把字段也改成交错排序，才会导致局部索引错配。
+ * <p>
+ * <b>设计规范：</b>{@code docs/规范/MethodInvoker设计规范.md}（字段侧对照见 {@code docs/规范/FieldInvoker设计规范.md}）。
  *
  * @author archtiger
  */

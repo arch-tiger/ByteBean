@@ -47,6 +47,20 @@
 
 转发表时先校验全局索引，再调用 `invoker.invokeXxx(localIndex, instance, args...)`。全局索引不得直接传给基础 invoker。
 
+### 2.4 与 `FieldAccessors` 的局部索引建立方式对比
+
+两套体系都要做「统一索引 → 局部索引」转换，但建立局部索引的方式不同，这是二者最关键的差异：
+
+| 维度 | `MethodAccessors`（本规范） | `FieldAccessors`（见 `FieldInvoker设计规范.md`） |
+| :--- | :--- | :--- |
+| 全局列表顺序 | 按「方法名 → 方法描述符」排序，不按声明类层级 | 按「类层级 → 类型描述符 → 字段名」排序，同声明类连续 |
+| 局部索引建立 | `MethodGroup.of(declaringClass).filterDeclared(declaringClass)` 重建局部视图，以 `Method` 对象为键显式映射 | 遍历统一列表，遇 `declaringClass` 切换时重置游标并从 0 递增 |
+| 基础 invoker 建表口径 | 字节码 / MethodHandle 均用同一 `filterDeclared` 表达式重建，两条路径同源 | 基础层用 `resolveFields(...).filter(declaringClass == targetClass)` 取当前类字段 |
+| 对排序的依赖 | **不依赖**同一声明类连续；父类与子类方法交错排列也不会错位 | **强依赖**同一声明类连续；排序改成交错会导致局部索引错配 |
+| 映射缺失保护 | 局部映射查不到方法时抛 `IllegalStateException` 快速失败 | 无映射表，顺序错配会静默读错字段 |
+
+> 不要把字段侧的「靠排序保证连续 + 递增游标」做法套用到方法侧。方法侧的正确口径是「同源重建局部视图 + 显式 `Method` 键映射」，这也是 `resolveMethods` 不按子类→父类排序仍然安全的原因。对应实现见 `MethodAccessors` 类注释。
+
 ---
 
 ## 3. 路由规则

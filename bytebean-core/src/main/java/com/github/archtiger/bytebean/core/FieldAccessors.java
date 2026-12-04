@@ -33,6 +33,15 @@ import java.util.Objects;
  *   <li>提供字段名 → 索引的查询能力（含 get / set 独立入口）</li>
  *   <li>使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除</li>
  * </ul>
+ * <p>
+ * <b>与 {@link MethodAccessors} 的实现差异（局部索引来源）：</b>
+ * 字段侧依赖 {@link ByteBeanMemberResolver#resolveFields(Class)} 的三级排序（类层级 → 类型描述符 → 字段名）
+ * 保证同一声明类的字段在统一索引中连续排列；建表时仅在 declaringClass 切换处重置游标并从 0 递增，
+ * 得到基础 invoker 的局部索引。因此字段排序一旦改成交错，局部索引将与基础 invoker 错配。
+ * 方法侧 {@link MethodAccessors} 不使用这种游标法：它按 {@code MethodGroup.of(declaringClass).filterDeclared(declaringClass)}
+ * 以 {@code Method} 对象为键显式映射局部索引，不要求同一声明类的方法在全局列表中连续。
+ * <p>
+ * <b>设计规范：</b>{@code docs/规范/FieldInvoker设计规范.md}（方法侧对照见 {@code docs/规范/MethodInvoker设计规范.md}）。
  *
  * @author archtiger
  */
