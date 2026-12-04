@@ -294,12 +294,10 @@ abstract class AbstractConstructorInvokerTest {
      * {@code String[]} 会被语言规则当作 args 数组整体吞并，须显式包装为
      * {@code new Object[]{...}} 使数组作为单个构造器参数传入。
      * <p>
-     * <b>已知实现差异：</b>字节码路径按契约将 {@code String[]} 作为单个参数整体传递（成功）；
-     * MethodHandle 路径 {@code unreflectConstructor} 对 varargs 构造器产出 varargs collector
-     * 语义的 handle，实测把 args 元素序列当作 varargs 元素平铺收集，传入数组实例时抛
-     * {@code ClassCastException}（Cannot cast String[] to String），违反 README「不展开为
-     * 多个参数」契约。本用例按文档契约断言（依据测试规范「文档与代码冲突时以文档为准」），
-     * MethodHandle 路径实际运行失败以暴露该实现缺陷，差异已在用例文档附录 B 登记待对齐。
+     * 历史差异已修复：MethodHandle 路径曾因 varargs collector 语义把数组元素平铺收集而抛
+     * {@code ClassCastException}；现 {@code of} 对 varargs 构造器先 {@code asFixedArity()}
+     * 再 {@code asSpreader}，handle 按数组整体匹配，两条路径均已转绿。
+     * 详见用例文档附录 B「落地实测登记」。
      */
     @Test
     void ft011_varargsConstructorAcceptsArrayInstance() {

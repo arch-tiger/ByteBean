@@ -89,8 +89,16 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
                     // 有参构造器：通过 asSpreader 把 Object[] 展开为构造器的形参列表，
                     // 使上层可用统一的 newInstance(index, Object... args) 传参；
                     // 约束：调用时 args 长度必须等于构造器参数个数，否则运行时抛错。
-                    constructorHandles[i] = privateLookup.unreflectConstructor(constructor)
-                            .asSpreader(Object[].class, constructor.getParameterCount());
+                    MethodHandle handle = privateLookup.unreflectConstructor(constructor);
+                    // varargs 构造器（如 String...）：unreflectConstructor 默认产出 varargs collector，
+                    // asSpreader 后仍保留 collector 语义，会把传入的数组元素错误地当作 varargs 元素逐个强转
+                    // （传 String[] 实例时报 Cannot cast String[] to String）。
+                    // 先 asFixedArity 固化为普通单参数 handle，asSpreader 后即按数组整体匹配，
+                    // 与 README「varargs 按数组类型整体匹配、不展开」一致，且不增加每次调用开销。
+                    if (constructor.isVarArgs()) {
+                        handle = handle.asFixedArity();
+                    }
+                    constructorHandles[i] = handle.asSpreader(Object[].class, constructor.getParameterCount());
                 }
             }
         } catch (IllegalAccessException e) {
@@ -106,20 +114,22 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
     @Override
     public Object newInstance(int index, Object... args) {
-        // 非法索引消息的改动：由误用的「字段索引」前缀改为构造器专属前缀，
-        // 与字节码路径（AsmUtil.throwIAEForConstructor）保持一致，满足用例文档公共约定 5 的消息格式
         if (index < 0 || index >= constructorParameterTypes.length) {
             throw new IllegalArgumentException(AsmUtil.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
         }
 
-        // 获取构造器参数类型
         final Class<?>[] paramTypes = constructorParameterTypes[index];
-        // 构造器参数类型为空时，调用无参构造器
+
+        // 无参构造
         if (paramTypes.length == 0) {
             return newInstance();
         }
 
         try {
+            // 统一调用方式：handle 在 of 阶段已被 asSpreader(Object[].class, n) 固化为
+            // (Object[])Object 签名（varargs 构造器先 asFixedArity 消除了 collector 语义），
+            // 因此直接 invoke(args) 即可；args 即 spreader 的源数组，参数个数不符时由
+            // spreader 自身抛长度校验异常，类型不符由 JVM 强转失败暴露，无需额外校验开销。
             return constructorHandles[index].invoke(args);
         } catch (Throwable e) {
             throw new RuntimeException(e);
