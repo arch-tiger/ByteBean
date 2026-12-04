@@ -8,6 +8,7 @@ import com.github.archtiger.bytebean.core.fixtures.field.ModifierFieldEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.OuterEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.PrivateFieldEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateChildEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -293,31 +295,90 @@ class FieldByteCodeInvokerTest {
         assertEquals("updated-default", invoker.get(index, child), "写入后应读得新值");
     }
 
+    // ====== 以下用例已废弃，保留占位 ======
     /**
-     * FT-015：父类 private 字段不可读，getter 索引为 -1。
+     * FT-015【已废弃】：原规则断言父类 private 字段不可读、getter 索引为 -1；
+     * README 规则变更后，父类 private 现为可读可写，由 FT-045 取代。
+     */
+    // @Test
+    // void ft015_parentPrivateFieldGetterIndexIsMinusOne() { ... }
+
+    /**
+     * FT-016【已废弃】：原规则断言父类 private 字段不可写、setter 索引为 -1；
+     * README 规则变更后，父类 private 现为可读可写，由 FT-046 取代。
+     */
+    // @Test
+    // void ft016_parentPrivateFieldSetterIndexIsMinusOne() { ... }
+
+    /**
+     * FT-017【已废弃】：原规则断言父类 private 字段严格查询抛 IllegalArgumentException；
+     * README 规则变更后，父类 private 现可查询，由 FT-047 取代。
+     */
+    // @Test
+    // void ft017_parentPrivateFieldStrictLookupThrows() { ... }
+    // ====== 以上用例已废弃 ======
+
+    /**
+     * FT-045：父类 private 字段可读（夹具 C 的 {@code privateField}），getter 索引 ≥ 0，读得 "parent-private"。
      */
     @Test
-    void ft015_parentPrivateFieldGetterIndexIsMinusOne() {
-        assertEquals(-1, indexOf(ChildEntity.class, "privateField"), "父类 private 字段 getter 索引应为 -1");
+    void ft045_parentPrivateFieldReadable() {
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int getterIdx = indexOf(ChildEntity.class, "privateField");
+        assertTrue(getterIdx >= 0, "父类 private 字段 getter 索引应 ≥ 0");
+        assertEquals("parent-private", invoker.get(getterIdx, child), "父类 private 字段应可读");
     }
 
     /**
-     * FT-016：父类 private 字段不可写，setter 索引为 -1。
+     * FT-046：父类 private 字段可写（夹具 C 的 {@code privateField}），setter 索引 ≥ 0，写入新值后读回，
+     * 底层 {@code ParentEntity.privateField} 同步变化（通过 Invoker 再次读取验证）。
      */
     @Test
-    void ft016_parentPrivateFieldSetterIndexIsMinusOne() {
-        assertEquals(-1, setterIndexOf(ChildEntity.class, "privateField"), "父类 private 字段 setter 索引应为 -1");
+    void ft046_parentPrivateFieldWritable() {
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int getterIdx = indexOf(ChildEntity.class, "privateField");
+        int setterIdx = setterIndexOf(ChildEntity.class, "privateField");
+        assertTrue(setterIdx >= 0, "父类 private 字段 setter 索引应 ≥ 0");
+        invoker.set(setterIdx, child, "modified");
+        assertEquals("modified", invoker.get(getterIdx, child), "写入后应读回新值");
+        // 重新构建一个 invoker 验证，索引空间跨调用一致，底层 ParentEntity.privateField 确实被修改
+        FieldByteCodeInvoker invoker2 = FieldByteCodeInvoker.of(ChildEntity.class);
+        assertEquals("modified", invoker2.get(getterIdx, child), "重新构建 invoker 后应仍能读到新值");
     }
 
     /**
-     * FT-017：父类 private 字段严格查询抛 IllegalArgumentException，消息含 "Cannot get field"。
+     * FT-047：父类 private 字段严格查询命中（夹具 C），getter / setter 严格查询均返回有效索引，不抛异常。
      */
     @Test
-    void ft017_parentPrivateFieldStrictLookupThrows() {
+    void ft047_parentPrivateFieldStrictLookupHits() {
         FieldInvokerFactory factory = FieldInvokerFactory.of(ChildEntity.class);
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> factory.getFieldGetterIndexOrThrow("privateField"));
-        assertTrue(ex.getMessage().contains("Cannot get field"), "异常消息应含 Cannot get field");
+        // 严格查询不应抛异常，且返回有效索引
+        int getterIdx = factory.getFieldGetterIndexOrThrow("privateField");
+        int setterIdx = factory.getFieldSetterIndexOrThrow("privateField");
+        assertTrue(getterIdx >= 0, "严格 getter 查询应命中父类 private 字段");
+        assertTrue(setterIdx >= 0, "严格 setter 查询应命中父类 private 字段");
+    }
+
+    /**
+     * FT-048：父类 private 同名字段被替换（夹具 L 的 {@code dupPrivate}），
+     * 索引空间中 {@code dupPrivate} 只出现 1 次（保留子类 {@code public int dupPrivate}），
+     * 读到子类值 7，写入后仅子类值变化，父类 {@code private String dupPrivate} 不进入索引。
+     */
+    @Test
+    void ft048_parentPrivateSameNameFieldReplaced() {
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ShadowPrivateChildEntity.class);
+        ShadowPrivateChildEntity child = new ShadowPrivateChildEntity();
+        int getterIdx = indexOf(ShadowPrivateChildEntity.class, "dupPrivate");
+        int setterIdx = setterIndexOf(ShadowPrivateChildEntity.class, "dupPrivate");
+        assertTrue(getterIdx >= 0, "dupPrivate getter 索引应有效");
+        assertEquals(getterIdx, setterIdx, "getter / setter 应共用同一索引");
+        // 读到子类声明（int 值 7），不是父类 private String
+        assertEquals(7, invoker.getInt(getterIdx, child), "应读到子类字段的 int 值 7");
+        // 写入子类字段，父类 private String 字段不受影响（也无法通过索引访问）
+        invoker.setInt(setterIdx, child, 99);
+        assertEquals(99, invoker.getInt(getterIdx, child), "写入后子类字段应变为 99");
     }
 
     /**
@@ -345,33 +406,59 @@ class FieldByteCodeInvokerTest {
     }
 
     /**
-     * FT-021：transient 字段不进索引（夹具 F 的 {@code transientField}），getter / setter 索引均为 -1。
+     * FT-021：transient 字段可读可写（夹具 F 的 {@code transientField}），getter / setter 索引均 ≥ 0，
+     * 写入新值后读回，底层字段同步变化。
      */
     @Test
-    void ft021_transientFieldExcluded() {
-        assertEquals(-1, indexOf(ModifierFieldEntity.class, "transientField"), "transient 字段 getter 索引应为 -1");
-        assertEquals(-1, setterIndexOf(ModifierFieldEntity.class, "transientField"), "transient 字段 setter 索引应为 -1");
+    void ft021_transientFieldReadWrite() {
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ModifierFieldEntity.class);
+        ModifierFieldEntity entity = new ModifierFieldEntity();
+        int getterIdx = indexOf(ModifierFieldEntity.class, "transientField");
+        int setterIdx = setterIndexOf(ModifierFieldEntity.class, "transientField");
+        assertTrue(getterIdx >= 0, "transient 字段 getter 索引应 ≥ 0");
+        assertTrue(setterIdx >= 0, "transient 字段 setter 索引应 ≥ 0");
+        invoker.setInt(setterIdx, entity, 42);
+        assertEquals(42, invoker.getInt(getterIdx, entity), "transient 字段写入后应读回新值");
     }
 
     /**
-     * FT-022：synthetic 字段不进索引（夹具 G 内部类隐含的 {@code this$0}），getter / setter 索引均为 -1。
+     * FT-022：synthetic 字段可读；final synthetic 字段不可写（夹具 G 内部类隐含的 {@code this$0}）。
+     * {@code this$0} 是 synthetic 且同时为 final，因此 getter 索引 ≥ 0 且可读，setter 索引为 -1。
      */
     @Test
-    void ft022_syntheticFieldExcluded() {
-        assertEquals(-1, indexOf(OuterEntity.InnerEntity.class, "this$0"), "synthetic 字段 getter 索引应为 -1");
-        assertEquals(-1, setterIndexOf(OuterEntity.InnerEntity.class, "this$0"), "synthetic 字段 setter 索引应为 -1");
+    void ft022_syntheticFieldReadableFinalNotWritable() {
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(OuterEntity.InnerEntity.class);
+        OuterEntity outer = new OuterEntity();
+        OuterEntity.InnerEntity inner = outer.new InnerEntity();
+        int getterIdx = indexOf(OuterEntity.InnerEntity.class, "this$0");
+        int setterIdx = setterIndexOf(OuterEntity.InnerEntity.class, "this$0");
+        assertTrue(getterIdx >= 0, "synthetic 字段 getter 索引应 ≥ 0");
+        // this$0 同时为 final，叠加 final 规则 → setter 索引为 -1
+        assertEquals(-1, setterIdx, "final synthetic 字段 setter 索引应为 -1");
+        // getter 能读到外层实例
+        assertSame(outer, invoker.get(getterIdx, inner));
     }
 
     /**
-     * FT-044：父类 static / transient 字段不进索引（夹具 C 查询父类声明的
-     * {@code parentStaticField} / {@code parentTransientField}），4 次查询均返回 -1。
+     * FT-044：父类 static 不参与、transient 可读可写（夹具 C）。
+     * {@code parentStaticField} getter / setter 索引均为 -1；
+     * {@code parentTransientField} getter / setter 索引均 ≥ 0，写入后读回新值。
      */
     @Test
-    void ft044_parentStaticAndTransientFieldsExcluded() {
+    void ft044_parentStaticExcludedTransientReadWrite() {
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        // static 不参与
         assertEquals(-1, indexOf(ChildEntity.class, "parentStaticField"), "父类 static 字段 getter 索引应为 -1");
         assertEquals(-1, setterIndexOf(ChildEntity.class, "parentStaticField"), "父类 static 字段 setter 索引应为 -1");
-        assertEquals(-1, indexOf(ChildEntity.class, "parentTransientField"), "父类 transient 字段 getter 索引应为 -1");
-        assertEquals(-1, setterIndexOf(ChildEntity.class, "parentTransientField"), "父类 transient 字段 setter 索引应为 -1");
+        // transient 可读可写
+        int getterIdx = indexOf(ChildEntity.class, "parentTransientField");
+        int setterIdx = setterIndexOf(ChildEntity.class, "parentTransientField");
+        assertTrue(getterIdx >= 0, "父类 transient 字段 getter 索引应 ≥ 0");
+        assertTrue(setterIdx >= 0, "父类 transient 字段 setter 索引应 ≥ 0");
+        invoker.set(setterIdx, child, "modified-transient");
+        assertEquals("modified-transient", invoker.get(getterIdx, child),
+                "父类 transient 字段写入后应读回新值");
     }
 
     /**
