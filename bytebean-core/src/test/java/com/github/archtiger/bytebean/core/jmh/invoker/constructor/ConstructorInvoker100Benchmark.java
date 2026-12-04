@@ -100,7 +100,12 @@ public class ConstructorInvoker100Benchmark {
                 .asSpreader(Object[].class, PARAMETER_COUNT);
 
         byteBeanAccessors = ConstructorAccessors.of(Constructor100Entity.class);
-        byteBeanConstructorIndex = byteBeanAccessors.getConstructorIndexOrThrow(PARAMETER_TYPES);
+        byteBeanConstructorIndex = byteBeanAccessors.getConstructorIndex(PARAMETER_TYPES);
+        // 查询入口只返回 -1；初始化阶段显式快速失败，避免基准使用无效索引
+        if (byteBeanConstructorIndex < 0) {
+            throw new IllegalStateException("Cannot find constructor with parameter types: "
+                    + Arrays.toString(PARAMETER_TYPES));
+        }
     }
 
     /**

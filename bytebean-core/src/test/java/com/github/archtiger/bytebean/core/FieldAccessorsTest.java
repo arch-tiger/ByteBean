@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  * <p>
  * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 第 3.7 节，本文件承载工厂职责用例
  * FT-039 ~ FT-043：策略选择、回退、两路径一致性、缓存与空字段；
- * 字段权限、索引查询等镜像用例（FT-001 ~ FT-038、FT-044）由
+ * 字段权限、索引查询等镜像用例（FT-001 ~ FT-004、FT-008 ~ FT-038、FT-044；FT-005 ~ FT-007、FT-015 ~ FT-017 已废弃）由
  * {@code FieldByteCodeInvokerTest} / {@code FieldVarHandleInvokerTest} 承载。
  */
 class FieldAccessorsTest {
@@ -40,7 +40,7 @@ class FieldAccessorsTest {
         FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
         assertNotNull(factory, "工厂应对夹具 A 返回访问器");
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
-        int intFieldIndex = factory.getFieldGetterIndexOrThrow("intField");
+        int intFieldIndex = factory.getFieldGetterIndex("intField");
         factory.setInt(intFieldIndex, entity, 7);
         assertEquals(7, factory.getInt(intFieldIndex, entity), "经工厂读写 intField 应正常");
     }
@@ -60,7 +60,7 @@ class FieldAccessorsTest {
         FieldAccessors factory = FieldAccessors.of(LargeFieldsEntity.class);
         assertNotNull(factory, "工厂应自动回退到 Handle 路径");
         LargeFieldsEntity large = new LargeFieldsEntity();
-        int index = factory.getFieldGetterIndexOrThrow("field1");
+        int index = factory.getFieldGetterIndex("field1");
         factory.set(index, large, 999);
         assertEquals(999, factory.get(index, large), "回退后经工厂读写 field1 应正常");
     }
@@ -79,9 +79,9 @@ class FieldAccessorsTest {
         assertNotNull(varHandleInvoker, "Handle 访问器应可用");
 
         FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
-        int intFieldIndex = factory.getFieldGetterIndexOrThrow("intField");
-        int stringFieldIndex = factory.getFieldGetterIndexOrThrow("stringField");
-        int doubleFieldIndex = factory.getFieldGetterIndexOrThrow("doubleField");
+        int intFieldIndex = factory.getFieldGetterIndex("intField");
+        int stringFieldIndex = factory.getFieldGetterIndex("stringField");
+        int doubleFieldIndex = factory.getFieldGetterIndex("doubleField");
 
         // 两条路径分别写入同一批字段
         AllTypesFieldTestEntity a = new AllTypesFieldTestEntity();

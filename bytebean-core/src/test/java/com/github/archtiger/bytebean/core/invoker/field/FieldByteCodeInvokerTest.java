@@ -30,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
  * 覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配。
- * 本文件承载 FT-001 ~ FT-026、FT-028 ~ FT-038、FT-044、FT-045 ~ FT-048；FT-027 为 Handle 路径专属用例，
+ * 本文件承载 FT-001 ~ FT-004、FT-008 ~ FT-026、FT-028 ~ FT-038、FT-044、FT-045、FT-046、FT-048；
+ * FT-005 ~ FT-007、FT-015 ~ FT-017、FT-047 已废弃、仅保留占位；FT-027 为 Handle 路径专属用例，
  * FT-039 ~ FT-043 为工厂职责用例，均由 {@code FieldAccessorsTest} 承载。
  * <p>
  * 索引分层：{@link FieldAccessors} 提供「目标类 + 父类」的统一索引空间，基础 invoker 只提供
@@ -152,7 +153,7 @@ class FieldByteCodeInvokerTest {
     private record FieldLocation(Class<?> declaringClass, int index) {
     }
 
-    // ==================== 3.1 统一索引空间与查询契约（FT-001 ~ FT-007） ====================
+    // ==================== 3.1 统一索引空间与查询契约（FT-001 ~ FT-004；FT-005 ~ FT-007 已废弃） ====================
 
     /**
      * FT-001：可写字段的 getter / setter 索引一致（共用同一份字段索引空间）。
@@ -196,37 +197,22 @@ class FieldByteCodeInvokerTest {
     }
 
     /**
-     * FT-005：getter 严格查询不存在字段抛出 IllegalArgumentException，消息含 "Cannot get field"。
+     * FT-005【已废弃】：严格查询入口已移除，不存在字段的查询由 FT-004 断言返回 -1。
      */
-    @Test
-    void ft005_getterStrictLookupThrowsForMissingField() {
-        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> factory.getFieldGetterIndexOrThrow("notExist"));
-        assertTrue(ex.getMessage().contains("Cannot get field"), "异常消息应含 Cannot get field");
-    }
+    // @Test
+    // void ft005_getterStrictLookupThrowsForMissingField() { ... }
 
     /**
-     * FT-006：setter 严格查询不存在字段抛出 IllegalArgumentException，消息含 "Cannot set field"。
+     * FT-006【已废弃】：严格查询入口已移除，不存在字段的查询由 FT-004 断言返回 -1。
      */
-    @Test
-    void ft006_setterStrictLookupThrowsForMissingField() {
-        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> factory.getFieldSetterIndexOrThrow("notExist"));
-        assertTrue(ex.getMessage().contains("Cannot set field"), "异常消息应含 Cannot set field");
-    }
+    // @Test
+    // void ft006_setterStrictLookupThrowsForMissingField() { ... }
 
     /**
-     * FT-007：严格查询命中时与普通查询返回相同索引（夹具 A 的 {@code intField}）。
+     * FT-007【已废弃】：严格查询入口已移除，命中场景由 FT-002 / FT-003 覆盖。
      */
-    @Test
-    void ft007_strictLookupMatchesNormalLookup() {
-        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
-        assertEquals(factory.getFieldGetterIndex("intField"),
-                factory.getFieldGetterIndexOrThrow("intField"),
-                "严格查询命中时索引应与普通查询一致");
-    }
+    // @Test
+    // void ft007_strictLookupMatchesNormalLookup() { ... }
 
     // ==================== 3.2 当前类字段权限规则（FT-008 ~ FT-011） ====================
 
@@ -367,7 +353,7 @@ class FieldByteCodeInvokerTest {
 
     /**
      * FT-017【已废弃】：原规则断言父类 private 字段严格查询抛 IllegalArgumentException；
-     * README 规则变更后，父类 private 现可查询，由 FT-047 取代。
+     * README 规则变更后，父类 private 现可查询，由 FT-045 / FT-046 覆盖（严格查询入口已移除）。
      */
     // @Test
     // void ft017_parentPrivateFieldStrictLookupThrows() { ... }
@@ -408,17 +394,10 @@ class FieldByteCodeInvokerTest {
     }
 
     /**
-     * FT-047：父类 private 字段严格查询命中（夹具 C），getter / setter 严格查询均返回有效索引，不抛异常。
+     * FT-047【已废弃】：严格查询入口已移除，父类 private 的 getter / setter 索引由 FT-045 / FT-046 覆盖。
      */
-    @Test
-    void ft047_parentPrivateFieldStrictLookupHits() {
-        FieldAccessors factory = FieldAccessors.of(ChildEntity.class);
-        // 严格查询不应抛异常，且返回有效索引
-        int getterIdx = factory.getFieldGetterIndexOrThrow("privateField");
-        int setterIdx = factory.getFieldSetterIndexOrThrow("privateField");
-        assertTrue(getterIdx >= 0, "严格 getter 查询应命中父类 private 字段");
-        assertTrue(setterIdx >= 0, "严格 setter 查询应命中父类 private 字段");
-    }
+    // @Test
+    // void ft047_parentPrivateFieldStrictLookupHits() { ... }
 
     /**
      * FT-048：父类 private 同名字段被替换（夹具 L 的 {@code dupPrivate}），

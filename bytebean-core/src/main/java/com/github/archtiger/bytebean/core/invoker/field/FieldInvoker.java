@@ -12,7 +12,7 @@ import com.github.archtiger.bytebean.core.FieldAccessors;
  * <p><b>使用示例：</b></p>
  * <pre>{@code
  * FieldInvokerFactory factory = FieldInvokerFactory.of(MyClass.class);
- * int ageIndex = factory.getFieldSetterIndexOrThrow("age");
+ * int ageIndex = factory.getFieldSetterIndex("age"); // 查询不到返回 -1
  *
  * // 写入字段
  * factory.setInt(ageIndex, instance, 25);

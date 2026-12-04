@@ -30,6 +30,8 @@
 - `MethodAccessors.invoke(...)` 的公开入参
 - 上层缓存与测试断言
 
+> `getMethodIndex(name, paramTypes)` / `getMethodIndex(method)` 查询不到时返回 `-1`（`ExceptionCode.INVALID_INDEX`），由调用方自行决定如何处理；不提供抛异常的「严格查询」入口，避免同一语义两套 API。
+
 ### 2.2 声明类局部索引
 
 由基础 invoker 对 `MethodGroup.of(declaringClass)` 调用 `filterDeclared(declaringClass)` 得到，只保留 `method().getDeclaringClass() == declaringClass` 的方法并重新连续编号。它只用于基础 invoker 的 `tableswitch` / MethodHandle 数组下标，从 0 连续编号。

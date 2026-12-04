@@ -178,8 +178,8 @@ Factory 额外提供按字段名查索引的能力：
 | :--- | :--- | :--- |
 | `getFieldGetterIndex(name)` | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
 | `getFieldSetterIndex(name)` | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
-| `getFieldGetterIndexOrThrow(name)` | ≥ 0 或抛 IAE | 严格查询，抛 `Cannot get field: xxx` |
-| `getFieldSetterIndexOrThrow(name)` | ≥ 0 或抛 IAE | 严格查询，抛 `Cannot set field: xxx` |
+
+> 查询失败统一以 `-1`（`ExceptionCode.INVALID_INDEX`）作为哨兵值返回，不提供抛异常的「严格查询」入口：调用方拿到 `-1` 后自行决定处理方式，避免为同一语义维护两套入口。
 
 ### 3.6 缓存
 

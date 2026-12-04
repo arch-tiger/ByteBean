@@ -708,7 +708,7 @@ class FieldVarHandleInvokerBoundaryTest {
         ThresholdFieldsEntity thresholdEntity = new ThresholdFieldsEntity();
         String[] probeNames = {"field1", "field250", "field500"};
         for (String name : probeNames) {
-            int index = factory.getFieldGetterIndexOrThrow(name);
+            int index = factory.getFieldGetterIndex(name);
             factory.set(index, thresholdEntity, 123);
             assertEquals(123, factory.get(index, thresholdEntity), "字段 " + name + " 读写应正确");
         }
@@ -750,10 +750,7 @@ class FieldVarHandleInvokerBoundaryTest {
     }
 
     /**
-     * EB-050：字段名为 null / 空串。
-     * <p>
-     * 普通查询返回 -1（不抛 NullPointerException）；严格查询抛 IllegalArgumentException，
-     * 消息含 "Cannot get field: null"。
+     * EB-050：字段名为 null / 空串，查询返回 -1 且不抛 NullPointerException。
      */
     @Test
     void eb050_nullAndEmptyFieldNameQueries() {
@@ -761,10 +758,6 @@ class FieldVarHandleInvokerBoundaryTest {
 
         assertEquals(-1, factory.getFieldGetterIndex(null), "null 字段名查询应返回 -1");
         assertEquals(-1, factory.getFieldGetterIndex(""), "空串字段名查询应返回 -1");
-
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> factory.getFieldGetterIndexOrThrow(null));
-        assertTrue(ex.getMessage().contains("Cannot get field: null"), "异常消息应含 Cannot get field: null");
     }
 
     /**

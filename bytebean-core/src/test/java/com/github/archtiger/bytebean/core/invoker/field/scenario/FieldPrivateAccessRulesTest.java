@@ -31,8 +31,8 @@ class FieldPrivateAccessRulesTest {
         assertNotNull(invoker, "夹具 D 应能生成字节码访问器");
         final PrivateFieldEntity entity = new PrivateFieldEntity();
 
-        final int nameIndex = factory.getFieldGetterIndexOrThrow("name");
-        final int ageIndex = factory.getFieldGetterIndexOrThrow("age");
+        final int nameIndex = factory.getFieldGetterIndex("name");
+        final int ageIndex = factory.getFieldGetterIndex("age");
 
         invoker.set(nameIndex, entity, "hello");
         invoker.setInt(ageIndex, entity, 42);
@@ -56,8 +56,8 @@ class FieldPrivateAccessRulesTest {
 
         final FieldAccessors factory = FieldAccessors.of(PrivateFieldEntity.class);
         assertNotNull(factory, "夹具 D 应存在可访问字段");
-        final int nameIndex = factory.getFieldGetterIndexOrThrow("name");
-        final int ageIndex = factory.getFieldGetterIndexOrThrow("age");
+        final int nameIndex = factory.getFieldGetterIndex("name");
+        final int ageIndex = factory.getFieldGetterIndex("age");
         final PrivateFieldEntity entity = new PrivateFieldEntity();
 
         // 第一个访问器写入，第二个访问器读取

@@ -131,7 +131,11 @@ public class FieldAccessorBenchmark {
 
         // 初始化 ByteBean Accessor：Document 无父类，统一索引与局部索引一致
         byteBeanAccessors = FieldAccessors.of(Document.class);
-        byteBeanContentIndex = byteBeanAccessors.getFieldGetterIndexOrThrow(FIELD_NAME);
+        byteBeanContentIndex = byteBeanAccessors.getFieldGetterIndex(FIELD_NAME);
+        // 查询入口只返回 -1；初始化阶段显式快速失败，避免基准使用无效索引
+        if (byteBeanContentIndex < 0) {
+            throw new IllegalStateException("Cannot find field: " + FIELD_NAME);
+        }
 
         // 初始化 LambdaMetafactory
         MethodHandles.Lookup lookup = MethodHandles.lookup();

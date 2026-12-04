@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -41,7 +40,7 @@ abstract class MethodInvokerMirrorTests {
 
     /** 查询目标类的统一索引。 */
     protected static int unifiedIndex(Class<?> targetClass, String name, Class<?>... parameterTypes) {
-        return accessors(targetClass).getMethodIndexOrThrow(name, parameterTypes);
+        return accessors(targetClass).getMethodIndex(name, parameterTypes);
     }
 
     /** 查询声明类局部索引，与基础 invoker 的索引空间保持一致。 */
@@ -70,14 +69,11 @@ abstract class MethodInvokerMirrorTests {
                 .getMethodIndex("addTwoInts", int.class, int.class) >= 0);
     }
 
-    /** FT-003：查询不存在方法返回 -1，严格查询抛异常。 */
+    /** FT-003：查询不存在方法返回 -1，不抛异常。 */
     @Test
     void ft003QueryMissingMethod() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
         assertEquals(-1, accessors.getMethodIndex("notExist"));
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> accessors.getMethodIndexOrThrow("notExist"));
-        assertTrue(error.getMessage().contains("Cannot find method notExist"));
     }
 
     /** FT-004：当前类 public 方法可调用。 */

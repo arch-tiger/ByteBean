@@ -174,6 +174,13 @@ public final class MethodAccessors implements MethodInvoker {
         }
     }
 
+    /**
+     * 按方法名与参数类型精确匹配统一索引。
+     *
+     * @param methodName 方法名；为 null 或未收录时不会命中
+     * @param paramTypes 参数类型列表，按声明顺序精确匹配，不做类型兼容转换
+     * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     */
     public int getMethodIndex(String methodName, Class<?>... paramTypes) {
         for (int i = 0, n = methodNames.length; i < n; i++) {
             if (methodNames[i].equals(methodName) && Arrays.equals(paramTypes, methodParamTypes[i])) {
@@ -183,6 +190,12 @@ public final class MethodAccessors implements MethodInvoker {
         return ExceptionCode.INVALID_INDEX;
     }
 
+    /**
+     * 按反射方法对象的方法名与参数类型精确匹配统一索引。
+     *
+     * @param method 目标方法，不能为 null
+     * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     */
     public int getMethodIndex(Method method) {
         for (int i = 0, n = methodNames.length; i < n; i++) {
             if (methodNames[i].equals(method.getName()) && Arrays.equals(method.getParameterTypes(), methodParamTypes[i])) {
@@ -190,24 +203,6 @@ public final class MethodAccessors implements MethodInvoker {
             }
         }
         return ExceptionCode.INVALID_INDEX;
-    }
-
-    public int getMethodIndexOrThrow(String methodName, Class<?>... paramTypes) {
-        int index = getMethodIndex(methodName, paramTypes);
-        if (index == ExceptionCode.INVALID_INDEX) {
-            throw new IllegalArgumentException("Cannot find method " + methodName
-                    + " with parameter types: " + Arrays.toString(paramTypes));
-        }
-        return index;
-    }
-
-    public int getMethodIndexOrThrow(Method method) {
-        int index = getMethodIndex(method);
-        if (index == ExceptionCode.INVALID_INDEX) {
-            throw new IllegalArgumentException("Cannot find method " + method.getName()
-                    + " with parameter types: " + Arrays.toString(method.getParameterTypes()));
-        }
-        return index;
     }
 
     // 以下调用入口统一执行两步：先校验统一索引，再转换为声明类内局部索引后转发。

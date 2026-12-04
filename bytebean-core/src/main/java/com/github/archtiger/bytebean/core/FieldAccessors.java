@@ -176,22 +176,6 @@ public final class FieldAccessors implements FieldInvoker {
     }
 
     /**
-     * 获取字段获取器索引，若不存在则抛出异常
-     *
-     * @param fieldName 字段名
-     * @return 字段获取器索引
-     * @throws IllegalArgumentException 当字段不存在时抛出
-     */
-    public int getFieldGetterIndexOrThrow(String fieldName) {
-        int fieldGetterIndex = getFieldGetterIndex(fieldName);
-        if (fieldGetterIndex == ExceptionCode.INVALID_INDEX) {
-            throw new IllegalArgumentException("Cannot get field: " + fieldName);
-        }
-
-        return fieldGetterIndex;
-    }
-
-    /**
      * 获取字段设置器索引
      *
      * @param fieldName 字段名
@@ -206,22 +190,6 @@ public final class FieldAccessors implements FieldInvoker {
         }
 
         return ExceptionCode.INVALID_INDEX;
-    }
-
-    /**
-     * 获取字段设置器索引，若不存在则抛出异常
-     *
-     * @param fieldName 字段名
-     * @return 字段设置器索引
-     * @throws IllegalArgumentException 当字段不存在或为final时抛出
-     */
-    public int getFieldSetterIndexOrThrow(String fieldName) {
-        int fieldSetterIndex = getFieldSetterIndex(fieldName);
-        if (fieldSetterIndex == ExceptionCode.INVALID_INDEX) {
-            throw new IllegalArgumentException("Cannot set field: " + fieldName);
-        }
-
-        return fieldSetterIndex;
     }
 
     /**

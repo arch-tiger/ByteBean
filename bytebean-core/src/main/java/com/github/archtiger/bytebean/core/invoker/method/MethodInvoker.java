@@ -10,7 +10,7 @@ package com.github.archtiger.bytebean.core.invoker.method;
  * <p><b>使用示例：</b></p>
  * <pre>{@code
  * MethodInvokerFactory factory = MethodInvokerFactory.of(MyClass.class);
- * int addIndex = factory.getMethodIndexOrThrow("add", int.class, int.class);
+ * int addIndex = factory.getMethodIndex("add", int.class, int.class); // 查询不到返回 -1
  *
  * // 使用可变参数方法
  * int result = (int) factory.invoke(addIndex, instance, 10, 20);

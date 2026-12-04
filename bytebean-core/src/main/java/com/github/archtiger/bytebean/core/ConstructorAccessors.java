@@ -131,23 +131,6 @@ public final class ConstructorAccessors implements ConstructorInvoker {
         return getConstructorIndex(constructor.getParameterTypes());
     }
 
-    /**
-     * 获取构造器索引或抛出异常
-     *
-     * @param paramTypes 构造器参数类型
-     * @return 构造器索引
-     * @throws IllegalArgumentException 当构造器不存在时抛出
-     */
-    public int getConstructorIndexOrThrow(Class<?>... paramTypes) {
-        int constructorIndex = getConstructorIndex(paramTypes);
-        if (constructorIndex == ExceptionCode.INVALID_INDEX) {
-            throw new IllegalArgumentException("Cannot find constructor with parameter types: ["
-                    + Arrays.toString(paramTypes) + "]");
-        }
-
-        return constructorIndex;
-    }
-
     @Override
     public Object newInstance(int index, Object... args) {
         return constructorInvoker.newInstance(index, args);

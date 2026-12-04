@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>按目标类缓存工厂实例；</li>
  *   <li>方法名 + 参数类型到方法索引的映射；</li>
  *   <li>支持通过 {@link Method} 对象查询索引；</li>
- *   <li>索引查询失败时返回 -1 或抛出 IllegalArgumentException；</li>
+ *   <li>索引查询失败时返回 -1；</li>
  *   <li>工厂作为 {@link com.github.archtiger.bytebean.core.invoker.method.MethodInvoker} 能完成方法调用。</li>
  * </ul>
  */
@@ -76,10 +76,8 @@ class MethodAccessorsTest {
 
         int addIndex = factory.getMethodIndex("add", int.class, int.class);
         assertTrue(addIndex >= 0);
-        assertEquals(addIndex, factory.getMethodIndexOrThrow("add", int.class, int.class));
         assertEquals(-1, factory.getMethodIndex("add", Integer.class, Integer.class));
         assertEquals(-1, factory.getMethodIndex("missing"));
-        assertThrows(IllegalArgumentException.class, () -> factory.getMethodIndexOrThrow("missing"));
     }
 
     /**
@@ -106,15 +104,15 @@ class MethodAccessorsTest {
         assertNotNull(factory);
         FactoryEntity entity = new FactoryEntity();
 
-        int setValueIndex = factory.getMethodIndexOrThrow("setValue", int.class);
+        int setValueIndex = factory.getMethodIndex("setValue", int.class);
         factory.invoke(setValueIndex, entity, 11);
-        int getValueIndex = factory.getMethodIndexOrThrow("getValue");
+        int getValueIndex = factory.getMethodIndex("getValue");
         assertEquals(11, factory.invoke(getValueIndex, entity));
 
-        int addIndex = factory.getMethodIndexOrThrow("add", int.class, int.class);
+        int addIndex = factory.getMethodIndex("add", int.class, int.class);
         assertEquals(5, factory.invoke(addIndex, entity, 2, 3));
 
-        int noOpIndex = factory.getMethodIndexOrThrow("noOp");
+        int noOpIndex = factory.getMethodIndex("noOp");
         assertEquals(null, factory.invoke(noOpIndex, entity));
     }
 
@@ -127,8 +125,8 @@ class MethodAccessorsTest {
         assertNotNull(factory);
         RouteChildEntity entity = new RouteChildEntity();
 
-        assertEquals("parent-private", factory.invoke(factory.getMethodIndexOrThrow("parentPrivate"), entity));
-        assertEquals("parent-protected", factory.invoke(factory.getMethodIndexOrThrow("parentProtected"), entity));
+        assertEquals("parent-private", factory.invoke(factory.getMethodIndex("parentPrivate"), entity));
+        assertEquals("parent-protected", factory.invoke(factory.getMethodIndex("parentProtected"), entity));
     }
 
     /**
@@ -139,7 +137,7 @@ class MethodAccessorsTest {
         MethodAccessors factory = MethodAccessors.of(DefaultMethodImplEntity.class);
         assertNotNull(factory);
 
-        int index = factory.getMethodIndexOrThrow("defaultMethod");
+        int index = factory.getMethodIndex("defaultMethod");
         assertEquals("default-method", factory.invoke(index, new DefaultMethodImplEntity()));
     }
 
@@ -155,16 +153,10 @@ class MethodAccessorsTest {
     }
 
     /**
-     * EB-049：严格查询 null 方法名抛 IllegalArgumentException。
+     * EB-049【已废弃】：严格查询入口已移除，null / 空方法名查询由 EB-048 覆盖。
      */
-    @Test
-    void eb049StrictQueryNullMethodName() {
-        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
-        assertNotNull(factory);
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> factory.getMethodIndexOrThrow((String) null));
-        assertTrue(error.getMessage().contains("Cannot find method null"));
-    }
+    // @Test
+    // void eb049StrictQueryNullMethodName() { ... }
 
     /**
      * EB-050：参数类型数组为 null 时按不匹配处理。

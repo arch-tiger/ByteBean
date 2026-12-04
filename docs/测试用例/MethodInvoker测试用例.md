@@ -50,7 +50,7 @@ README 未规定的机制（异常类型、方法查询返回值、重载匹配�
 ### 0.4 公共约定
 
 1. 方法索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法调用统一抛 `IllegalArgumentException`。`【本文档约定】`（README 未规定异常类型）
-2. 方法查询不到（方法名不存在、参数类型不匹配，或方法因 `static` / `Object` 声明、被同签名替换而未进入索引）时，`getMethodIndex(name, paramTypes)` / `getMethodIndex(method)` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`getMethodIndexOrThrow` 抛 `IllegalArgumentException`，消息格式为 `"Cannot find method " + name + " with parameter types: [" + paramTypes.toString() + "]"`。`【本文档约定】`（README 只规定「不参与」，未规定返回形式）
+2. 方法查询不到（方法名不存在、参数类型不匹配，或方法因 `static` / `Object` 声明、被同签名替换而未进入索引）时，`getMethodIndex(name, paramTypes)` / `getMethodIndex(method)` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【本文档约定】`（README 只规定「不参与」，未规定返回形式）
 3. **重载匹配口径**：方法查询必须同时匹配**方法名 + 参数类型列表**（精确匹配，不做多态兼容或自动拓宽）。同一方法名下参数类型列表不同的重载方法各自占用独立索引。`【本文档约定】`（README 只说「当前类优先」，未规定重载口径）
 4. **两层索引空间**：`MethodAccessors` 对外持有「目标类 + 全部父类 + 接口默认方法」的**统一索引空间**；基础 `MethodInvoker` 只持有「单个声明类自己声明的方法」的**局部索引空间**。`MethodAccessors` 在路由时完成“统一索引 → 声明类 + 局部索引”转换。两层索引都从 0 连续分配，无跳号、无重复。`【README·架构】`索引机制 + `【本文档约定】`
 5. **索引分配顺序**（`MethodGroup.doCreate`）：先按参数数量分桶（0 参 → 1 参 → 2 参 → 3 参 → 4 参 → 5 参 → 其他参数数量），桶内排序规则：
@@ -129,7 +129,7 @@ README 未规定的机制（异常类型、方法查询返回值、重载匹配�
 | :--- | :--- | :--- | :--- | :--- |
 | FT-001 | 查询存在的无参方法返回有效索引 | 夹具 A，分别取 `getInt`、`voidMethod` 的方法索引 | 返回 ≥ 0 的有效索引，且两者不相等 | `【README·架构】`索引机制 |
 | FT-002 | 查询存在的多参方法返回有效索引 | 夹具 A，取 `addTwoInts(int.class, int.class)` 的索引 | 返回 ≥ 0 的有效索引 | `【README·架构】`索引机制 |
-| FT-003 | 查询不存在方法返回 -1、严格查询抛异常 | 夹具 A，`getMethodIndex("notExist")`、`getMethodIndexOrThrow("notExist")` | 前者返回 `-1`；后者抛 `IllegalArgumentException`，消息含 `Cannot find method notExist` | `【本文档约定】` |
+| FT-003 | 查询不存在方法返回 -1 | 夹具 A，`getMethodIndex("notExist")` | 返回 `-1`，不抛异常 | `【本文档约定】` |
 
 ## 3.2 当前类方法权限规则（FT-004 ~ FT-006）
 
@@ -322,14 +322,14 @@ README 未规定的机制（异常类型、方法查询返回值、重载匹配�
 | EB-046 | 数组参数方法正常传递 | 夹具 A，调用 `sumArray(new int[]{1, 2, 3})` / `getIntArray()` | 参数传递正确、返回数组内容正确 | `【本文档约定】` |
 | EB-047 | 8 参数方法全部基本类型传递 | 夹具 A，调用 `setAllPrimitives((byte)1, (short)2, 3, 4L, 5.0f, 6.0, true, 'A')` 后分别读取 | 8 个字段值全部正确 | `【本文档约定】` |
 
-## 4.7 聚合层边界（EB-048 ~ EB-051，归属 `MethodAccessorsTest`）
+## 4.7 聚合层边界（EB-048 ~ EB-051；EB-049 已废弃，归属 `MethodAccessorsTest`）
 
 > **被测层：`MethodAccessors`（聚合层）**。本组验证方法查询、缓存与统一索引边界行为，不写入两条路径的镜像边界文件。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | EB-048 | `getMethodIndex` 方法名为 `null` / 空串 | 夹具 A，`getMethodIndex(null)` / `getMethodIndex("")` | 均返回 `-1`（不抛 NPE）；空串不会匹配任何真实方法名 | `【本文档约定】` |
-| EB-049 | `getMethodIndexOrThrow` 方法名为 `null` / 空串 | 夹具 A，`getMethodIndexOrThrow(null)` | 抛 `IllegalArgumentException`，消息含 `Cannot find method null` | `【本文档约定】` |
+| EB-049 | （已废弃）`getMethodIndexOrThrow` 方法名为 `null` / 空串 | — | — | 严格查询入口已移除；`null` / 空方法名查询由 EB-048 断言返回 `-1` |
 | EB-050 | 参数类型数组为 `null` | 夹具 A，`getMethodIndex("getInt", (Class<?>[]) null)` | 返回有效索引或 `-1`（取决于 null 数组是否会被展开为空数组）；以实际行为为准 | `【本文档约定】` |
 | EB-051 | 聚合层非法统一索引在路由前拦截 | 夹具 A，`MethodAccessors.of(A)` 后以 `-1` 与方法总数调用 `invoke` | 均抛 `IllegalArgumentException`，消息含 `Invalid method index: <index>`；不得抛 `ArrayIndexOutOfBoundsException` | `【本文档约定】`公共约定 1 |
 
@@ -361,7 +361,7 @@ README 未规定的机制（异常类型、方法查询返回值、重载匹配�
 | 行为 | 对应用例 | 约定要点 |
 | :--- | :--- | :--- |
 | 非法索引的异常类型与消息 | EB-001 ~ EB-006、EB-051 | 统一 `IllegalArgumentException`，不用 `IndexOutOfBoundsException`；消息含索引值；聚合层须在路由前校验统一索引 |
-| 方法查询返回值与严格查询文案 | FT-003、EB-048 ~ EB-050 | 普通查询返回 `-1`；严格查询抛 `IllegalArgumentException("Cannot find method " + name + " with parameter types: [...]")` |
+| 方法查询返回值 | FT-003、EB-048、EB-050 | 查询不到返回 `-1`（`ExceptionCode.INVALID_INDEX`）；不提供抛异常的严格查询入口，由调用方处理 `-1` |
 | 重载精确匹配口径 | FT-021 ~ FT-023 | 必须同时匹配**方法名 + 参数类型列表**（含顺序），不做自动拓宽 |
 | 索引分配顺序（MethodGroup 分桶） | （实现细节，由 FT-039 间接覆盖） | 0 参 → 1 参 → 2 参 → 3 参 → 4 参 → 5 参 → 其他参数数量；0/1 参桶按类型权重重排 |
 | 类型权重排序规则 | （实现细节） | int(1) > long(2) > float(3) > double(4) > boolean(5) > byte(6) > short(7) > char(8) > 引用 / void(9) |
@@ -382,3 +382,4 @@ README 未规定的机制（异常类型、方法查询返回值、重载匹配�
 | 2026-12-04 | 初始版本，基于 README 方法操作规则 5 条有效行与现有实现逻辑编写 | — |
 | 2026-12-04 | 索引契约调整为两层：`MethodAccessors` 统一索引 + 基础 invoker 声明类局部索引；新增按声明类路由调度 | 修订公共约定 4/9；新增 FT-043 / FT-044、EB-051；配套新增 `MethodInvoker` 设计规范 |
 | 2026-12-04 | `invoker/method` 测试按本用例文档重做镜像拆分 | 删除职责重复的 `MethodInvokerTest`；新增 FT/EB 抽象共用基类与两条路径的具体测试类；新增 B~G/K 夹具及夹具 A 极值方法；聚合层边界 EB-048~EB-051 归 `MethodAccessorsTest` |
+| 2026-12-04 | 移除 `MethodAccessors` 的 `getMethodIndexOrThrow`（按名 / 按 `Method` 两个重载），查询失败统一返回 `-1` | `EB-049` 废弃并保留占位（`null` / 空方法名由 `EB-048` 覆盖）；`FT-003` 去除严格查询断言；`0.4` 约定 2、`4.7` 与附录 B 同步调整 |

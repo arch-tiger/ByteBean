@@ -59,9 +59,9 @@ import com.github.archtiger.bytebean.core.FieldAccessors;
 
 FieldAccessors helper = FieldAccessors.of(User.class);
 
-// 字段名 → 索引
-int ageIndex = helper.getFieldGetterIndexOrThrow("age");
-int nameIndex = helper.getFieldSetterIndexOrThrow("name");
+// 字段名 → 索引（查询不到返回 -1）
+int ageIndex = helper.getFieldGetterIndex("age");
+int nameIndex = helper.getFieldSetterIndex("name");
 
 User user = new User();
 // 同一可写字段的 getter / setter 索引一致，下面统一用这两个索引读写
@@ -79,9 +79,9 @@ import com.github.archtiger.bytebean.core.MethodAccessors;
 
 MethodAccessors helper = MethodAccessors.of(UserService.class);
 
-// 重载方法用参数类型精确匹配
-int addIndex = helper.getMethodIndexOrThrow("add", int.class);
-int getIndex = helper.getMethodIndexOrThrow("getCount");
+// 重载方法用参数类型精确匹配（查询不到返回 -1）
+int addIndex = helper.getMethodIndex("add", int.class);
+int getIndex = helper.getMethodIndex("getCount");
 
 UserService service = new UserService();
 helper.invokeInt1(addIndex, service, 5);           // 基础类型入参专用 API
@@ -95,7 +95,7 @@ import com.github.archtiger.bytebean.core.ConstructorAccessors;
 
 ConstructorAccessors helper = ConstructorAccessors.of(Point.class);
 
-int ctorIndex = helper.getConstructorIndexOrThrow(int.class, int.class);
+int ctorIndex = helper.getConstructorIndex(int.class, int.class);
 Point point = (Point) helper.newInstance(ctorIndex, 1, 2);
 ```
 
