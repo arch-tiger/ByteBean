@@ -13,5 +13,5 @@ import java.lang.reflect.Method;
  * @param invokable 是否允许调用
  * @author archtiger
  */
-public record MethodAccess(Method method, boolean invokable) {
+public record MethodAccessMeta(Method method, boolean invokable) {
 }

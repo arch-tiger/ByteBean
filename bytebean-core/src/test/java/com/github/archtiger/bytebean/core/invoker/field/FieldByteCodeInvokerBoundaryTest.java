@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.ThresholdFieldsEntity;
-import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -731,7 +731,7 @@ class FieldByteCodeInvokerBoundaryTest {
         SameNameDiffTypeChildEntity child = new SameNameDiffTypeChildEntity();
 
         // 直接观察字段收集结果：dup 只保留子类 int 声明，父类 String 版本不入索引
-        List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(SameNameDiffTypeChildEntity.class);
+        List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(SameNameDiffTypeChildEntity.class);
         assertEquals(1, fields.size(), "索引空间中 dup 应只出现 1 次");
         assertEquals("dup", fields.get(0).field().getName(), "唯一字段应为 dup");
         assertEquals(int.class, fields.get(0).field().getType(), "保留的应为子类 int 字段");

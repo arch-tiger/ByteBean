@@ -80,12 +80,12 @@ public record MethodGroup(
      * <p>
      * 权重在分桶时一次性计算并保存，避免排序比较器在 {@code O(n log n)} 次比较中
      * 反复调用 {@link Method#getReturnType()}、{@link Method#getParameterTypes()} 和权重换算。
-     * 2~5 参及其他参数桶不需要特殊权重，直接保存 {@link MethodAccess} 即可。
+     * 2~5 参及其他参数桶不需要特殊权重，直接保存 {@link MethodAccessMeta} 即可。
      *
      * @param access    原始方法访问元数据
      * @param typeOrder 预计算的类型排序权重，数值越小排序越靠前
      */
-    private record MethodSortItem(MethodAccess access, int typeOrder) {
+    private record MethodSortItem(MethodAccessMeta access, int typeOrder) {
     }
 
     /**
@@ -115,7 +115,7 @@ public record MethodGroup(
         // 这里的 resolveMethods 已经应用 ByteBean 的访问规则：只保留可调用实例方法并排除 Object 方法，
         // 因此当前方法无需再次判断可见性或 invokable 状态。
         // 同时它已按“方法名 + 描述符”排序，后续分桶只需按原顺序追加即可继承该顺序。
-        List<MethodAccess> methods = ByteBeanMemberResolver.resolveMethods(targetClass);
+        List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(targetClass);
         // 没有可访问方法时，后续分组、索引和字节码生成都没有意义，直接返回共享失败结果。
         if (methods.isEmpty()) {
             return FAIL_METHOD_GROUP;
@@ -126,14 +126,14 @@ public record MethodGroup(
         // 0 参桶保存返回类型权重，1 参桶保存参数类型权重；其余桶不需要权重。
         List<MethodSortItem> method0List = new ArrayList<>();
         List<MethodSortItem> method1List = new ArrayList<>();
-        List<MethodAccess> method2List = new ArrayList<>();
-        List<MethodAccess> method3List = new ArrayList<>();
-        List<MethodAccess> method4List = new ArrayList<>();
-        List<MethodAccess> method5List = new ArrayList<>();
+        List<MethodAccessMeta> method2List = new ArrayList<>();
+        List<MethodAccessMeta> method3List = new ArrayList<>();
+        List<MethodAccessMeta> method4List = new ArrayList<>();
+        List<MethodAccessMeta> method5List = new ArrayList<>();
         // 超过 5 个参数的方法：不参与特化调用，但仍需进入总表并占用全局索引。
-        List<MethodAccess> otherMethodList = new ArrayList<>();
+        List<MethodAccessMeta> otherMethodList = new ArrayList<>();
 
-        for (MethodAccess access : methods) {
+        for (MethodAccessMeta access : methods) {
             // MethodAccess.method() 返回底层反射方法，这里读取其参数数量作为分桶依据。
             Method method = access.method();
             int paramCount = method.getParameterCount();

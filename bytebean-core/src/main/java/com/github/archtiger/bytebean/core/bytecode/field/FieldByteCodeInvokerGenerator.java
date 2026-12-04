@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.bytecode.field;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
-import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -66,7 +66,7 @@ public final class FieldByteCodeInvokerGenerator {
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
         // FieldInvoker 只允许访问目标类定义的字段
-        final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass)
+        final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(targetClass)
                 .stream()
                 .filter(e -> e.field().getDeclaringClass() == targetClass)
                 .toList();
@@ -94,7 +94,7 @@ public final class FieldByteCodeInvokerGenerator {
      */
     private static BytecodeGenerateResult<?> createClass(Class<?> targetClass,
                                                          String invokerName,
-                                                         List<FieldAccess> fields) {
+                                                         List<FieldAccessMeta> fields) {
         byte[] bytecode;
         try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
                 .subclass(Object.class)

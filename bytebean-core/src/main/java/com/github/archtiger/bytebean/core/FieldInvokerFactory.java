@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -75,24 +75,24 @@ public class FieldInvokerFactory implements FieldInvoker {
     @Nullable
     public static FieldInvokerFactory of(Class<?> targetClass) {
         return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
-            final List<FieldAccess> fieldAccessList = ByteBeanMemberResolver.resolveFields(targetClass);
+            final List<FieldAccessMeta> fieldAccessMetaList = ByteBeanMemberResolver.resolveFields(targetClass);
             // 没有可访问字段时无法建立索引映射，也不存在可访问的成员，直接返回 null
-            if (fieldAccessList.isEmpty()) {
+            if (fieldAccessMetaList.isEmpty()) {
                 return null;
             }
 
             // 三份并行数组，下标 i 对应同一个字段
-            final String[] fieldNames = new String[fieldAccessList.size()];
-            final boolean[] writable = new boolean[fieldAccessList.size()];
-            final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessList.size()];
+            final String[] fieldNames = new String[fieldAccessMetaList.size()];
+            final boolean[] writable = new boolean[fieldAccessMetaList.size()];
+            final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessMetaList.size()];
 
             Class<?> currentClass = targetClass;
             FieldInvoker currentInvoker = invokerFor(targetClass);
 
             // fieldAccessList 是根据子类向上遍历的顺序
-            for (int i = 0; i < fieldAccessList.size(); i++) {
-                final FieldAccess fieldAccess = fieldAccessList.get(i);
-                final Field field = fieldAccess.field();
+            for (int i = 0; i < fieldAccessMetaList.size(); i++) {
+                final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
+                final Field field = fieldAccessMeta.field();
 
                 final Class<?> declaringClass = field.getDeclaringClass();
 
@@ -102,7 +102,7 @@ public class FieldInvokerFactory implements FieldInvoker {
                     currentInvoker = invokerFor(currentClass);
                 }
 
-                writable[i] = fieldAccess.writable();
+                writable[i] = fieldAccessMeta.writable();
                 fieldNames[i] = field.getName();
                 fieldInvokers[i] = currentInvoker;
             }

@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method.scenario;
 
 import cn.hutool.core.util.ReflectUtil;
-import com.github.archtiger.bytebean.core.support.model.MethodAccess;
+import com.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 
 import java.lang.reflect.Method;
@@ -72,7 +72,7 @@ public class MethodDiscoveryConsistencyTest {
             System.out.println(method.getName());
         }
         System.out.println("======================================");
-        for (MethodAccess access : ByteBeanMemberResolver.resolveMethods(B.class)) {
+        for (MethodAccessMeta access : ByteBeanMemberResolver.resolveMethods(B.class)) {
             System.out.println(access.method().getName());
         }
     }

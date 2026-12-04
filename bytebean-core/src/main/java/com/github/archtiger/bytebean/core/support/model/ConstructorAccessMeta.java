@@ -13,5 +13,5 @@ import java.lang.reflect.Constructor;
  * @param invokable   是否允许调用
  * @author archtiger
  */
-public record ConstructorAccess(Constructor<?> constructor, boolean invokable) {
+public record ConstructorAccessMeta(Constructor<?> constructor, boolean invokable) {
 }

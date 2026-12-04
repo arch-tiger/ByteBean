@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
-import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
@@ -41,7 +41,7 @@ public final class FieldSetterByteCode implements Implementation {
     /**
      * 字段访问元数据列表，按索引顺序排列，用于生成switch分支。
      */
-    private final List<FieldAccess> fields;
+    private final List<FieldAccessMeta> fields;
 
     /**
      * 构造函数。
@@ -49,7 +49,7 @@ public final class FieldSetterByteCode implements Implementation {
      * @param targetClass 目标类
      * @param fields      字段访问元数据列表
      */
-    public FieldSetterByteCode(Class<?> targetClass, List<FieldAccess> fields) {
+    public FieldSetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields) {
         this.targetClass = targetClass;
         this.fields = fields;
     }
@@ -94,7 +94,7 @@ public final class FieldSetterByteCode implements Implementation {
             // 步骤4: 为每个字段生成对应的 case 分支
             // ============================================================
             for (int i = 0; i < fields.size(); i++) {
-                FieldAccess access = fields.get(i);
+                FieldAccessMeta access = fields.get(i);
                 Field f = access.field();
                 mv.visitLabel(labels[i]);
 

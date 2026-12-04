@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
-import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
@@ -40,7 +40,7 @@ public final class FieldGetterByteCode implements Implementation {
     /**
      * 字段访问元数据列表，按索引顺序排列，用于生成switch分支。
      */
-    private final List<FieldAccess> fields;
+    private final List<FieldAccessMeta> fields;
 
     /**
      * 构造函数。
@@ -48,7 +48,7 @@ public final class FieldGetterByteCode implements Implementation {
      * @param targetClass 目标类
      * @param fields      字段访问元数据列表
      */
-    public FieldGetterByteCode(Class<?> targetClass, List<FieldAccess> fields) {
+    public FieldGetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields) {
         this.targetClass = targetClass;
         this.fields = fields;
     }

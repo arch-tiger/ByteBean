@@ -1,8 +1,8 @@
 package com.github.archtiger.bytebean.core.support.resolver;
 
-import com.github.archtiger.bytebean.core.support.model.ConstructorAccess;
-import com.github.archtiger.bytebean.core.support.model.FieldAccess;
-import com.github.archtiger.bytebean.core.support.model.MethodAccess;
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
+import com.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import com.github.archtiger.bytebean.core.support.utils.ReflectUtil;
 import net.bytebuddy.jar.asm.Type;
 
@@ -16,7 +16,7 @@ import java.util.*;
  * ByteBean 成员解析器。
  * <p>
  * 将 {@link ReflectUtil} 收集的原始反射数据按 ByteBean 规则解析为带稳定索引的成员列表：
- * 字段附带读写权限（{@link FieldAccess}），方法附带调用权限（{@link MethodAccess}），构造器按固定规则排序。
+ * 字段附带读写权限（{@link FieldAccessMeta}），方法附带调用权限（{@link MethodAccessMeta}），构造器按固定规则排序。
  * 同一目标类的索引空间跨调用一致。
  *
  * <h3>规则分层</h3>
@@ -65,7 +65,7 @@ public final class ByteBeanMemberResolver {
      * <ul>
      *   <li>校验：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
      *   <li>过滤：{@link #shouldSkipField(Field, Set)} 排除 static 字段 + 同名字段（当前类优先、替换父类）；</li>
-     *   <li>属性：final 字段 {@link FieldAccess#writable()} 为 false，其余均为 true；</li>
+     *   <li>属性：final 字段 {@link FieldAccessMeta#writable()} 为 false，其余均为 true；</li>
      *   <li>所有权限（含父类 private）、transient、synthetic 字段全部收录，不做额外过滤。</li>
      * </ul>
      * 排序：按字段名 → 字段类型描述符，保证索引稳定。
@@ -75,7 +75,7 @@ public final class ByteBeanMemberResolver {
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void 或数组类型时抛出
      */
-    public static List<FieldAccess> resolveFields(Class<?> targetClass) {
+    public static List<FieldAccessMeta> resolveFields(Class<?> targetClass) {
         validateCommon(targetClass);
 
         // 拿到 ReflectUtil 缓存的原始字段视图（已按继承链排列：子类在前、父类在后）
@@ -87,7 +87,7 @@ public final class ByteBeanMemberResolver {
         // seenNames 记录已收录的字段名，利用原始视图"子类在前"的顺序实现「同名字段当前类优先」：
         // 首次 add 成功 → 收录子类声明；后续同名字段 add 返回 false → 跳过（父类被遮蔽的字段）
         final Set<String> seenNames = new HashSet<>();
-        final List<FieldAccess> result = new ArrayList<>();
+        final List<FieldAccessMeta> result = new ArrayList<>();
 
         for (Field field : rawFields) {
             if (shouldSkipField(field, seenNames)) {
@@ -95,12 +95,12 @@ public final class ByteBeanMemberResolver {
             }
             // final 字段可读不可写，其余修饰符（含 transient、synthetic、所有访问权限）不影响 writable
             boolean writable = !Modifier.isFinal(field.getModifiers());
-            result.add(new FieldAccess(field, writable));
+            result.add(new FieldAccessMeta(field, writable));
         }
 
         // 排序：先按字段名，再按类型描述符；例如 int a, long b, int c → a, c, b
         result.sort(Comparator
-                .comparing((FieldAccess access) -> access.field().getName())
+                .comparing((FieldAccessMeta access) -> access.field().getName())
                 .thenComparing(access -> Type.getDescriptor(access.field().getType()))
         );
 
@@ -133,7 +133,7 @@ public final class ByteBeanMemberResolver {
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void 或数组类型时抛出
      */
-    public static List<MethodAccess> resolveMethods(Class<?> targetClass) {
+    public static List<MethodAccessMeta> resolveMethods(Class<?> targetClass) {
         validateCommon(targetClass);
 
         final List<Method> rawMethods = ReflectUtil.getMethods(targetClass);
@@ -141,18 +141,18 @@ public final class ByteBeanMemberResolver {
             return Collections.emptyList();
         }
 
-        final List<MethodAccess> result = new ArrayList<>();
+        final List<MethodAccessMeta> result = new ArrayList<>();
         for (Method method : rawMethods) {
             if (shouldSkipMethod(method)) {
                 continue;
             }
             // 所有剩余的实例方法均标记为可调用；权限校验与运行时授权由 Invoker 层负责
-            result.add(new MethodAccess(method, true));
+            result.add(new MethodAccessMeta(method, true));
         }
 
         // 排序结果会被 MethodGroup 直接继承，用于确定全局索引顺序，相对顺序不可破坏
         result.sort(Comparator
-                .comparing((MethodAccess access) -> access.method().getName())
+                .comparing((MethodAccessMeta access) -> access.method().getName())
                 .thenComparing(access -> Type.getMethodDescriptor(access.method()))
         );
 
@@ -182,21 +182,21 @@ public final class ByteBeanMemberResolver {
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void、数组、abstract 或 enum 类型时抛出
      */
-    public static List<ConstructorAccess> resolveConstructors(Class<?> targetClass) {
+    public static List<ConstructorAccessMeta> resolveConstructors(Class<?> targetClass) {
         validateCommon(targetClass);
         validateConstructable(targetClass);
 
         final List<Constructor<?>> rawConstructors = ReflectUtil.getDeclaredConstructors(targetClass);
-        final List<ConstructorAccess> result = new ArrayList<>();
+        final List<ConstructorAccessMeta> result = new ArrayList<>();
 
         // README 规则：当前类所有声明构造器均可索引、可创建，不按权限过滤。
         // 所有构造器统一标记为 canCreate=true；运行时能否真正创建由 Invoker 层按权限处理。
         for (Constructor<?> ctor : rawConstructors) {
-            result.add(new ConstructorAccess(ctor, true));
+            result.add(new ConstructorAccessMeta(ctor, true));
         }
 
         result.sort(Comparator
-                .comparing((ConstructorAccess access) -> access.constructor().getParameterTypes().length)
+                .comparing((ConstructorAccessMeta access) -> access.constructor().getParameterTypes().length)
                 .thenComparing(access -> Type.getConstructorDescriptor(access.constructor()))
         );
 

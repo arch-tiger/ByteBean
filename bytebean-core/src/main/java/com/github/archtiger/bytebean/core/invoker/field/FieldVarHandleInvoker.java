@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
-import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 
@@ -61,7 +61,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      */
     public static FieldVarHandleInvoker of(Class<?> targetClass) {
         // FieldInvoker 只允许访问目标类定义的字段
-        final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass)
+        final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(targetClass)
                 .stream()
                 .filter(e -> e.field().getDeclaringClass() == targetClass)
                 .toList();
@@ -74,7 +74,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
 
             final MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < varHandles.length; i++) {
-                final FieldAccess access = fields.get(i);
+                final FieldAccessMeta access = fields.get(i);
                 varHandles[i] = privateLookup.findVarHandle(
                         targetClass, access.field().getName(), access.field().getType());
                 writable[i] = access.writable();

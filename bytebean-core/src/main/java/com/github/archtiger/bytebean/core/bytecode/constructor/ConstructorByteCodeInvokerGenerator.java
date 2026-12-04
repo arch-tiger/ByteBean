@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.bytecode.constructor;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
-import com.github.archtiger.bytebean.core.support.model.ConstructorAccess;
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -65,7 +65,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
-        final List<ConstructorAccess> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
+        final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
         // 无可访问构造器时生成访问器没有意义
         if (constructors.isEmpty()) {
             return BytecodeGenerateResult.FAIL;
@@ -89,7 +89,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      */
     private static BytecodeGenerateResult<?> createClass(Class<?> targetClass,
                                                          String invokerName,
-                                                         List<ConstructorAccess> constructors) {
+                                                         List<ConstructorAccessMeta> constructors) {
         byte[] bytecode;
         try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
                 .subclass(Object.class)

@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode.constructor;
 
-import com.github.archtiger.bytebean.core.support.model.ConstructorAccess;
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
@@ -24,7 +24,7 @@ import java.util.List;
  */
 public final class ConstructorByteCode implements Implementation {
     private final Class<?> targetClass;
-    private final List<ConstructorAccess> constructors;
+    private final List<ConstructorAccessMeta> constructors;
 
     /**
      * 创建构造器字节码实现
@@ -32,7 +32,7 @@ public final class ConstructorByteCode implements Implementation {
      * @param targetClass  目标类
      * @param constructors 构造器访问元数据列表
      */
-    public ConstructorByteCode(Class<?> targetClass, List<ConstructorAccess> constructors) {
+    public ConstructorByteCode(Class<?> targetClass, List<ConstructorAccessMeta> constructors) {
         this.targetClass = targetClass;
         this.constructors = constructors;
     }

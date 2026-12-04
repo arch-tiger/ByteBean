@@ -13,5 +13,5 @@ import java.lang.reflect.Field;
  * @param writable 是否允许写入
  * @author archtiger
  */
-public record FieldAccess(Field field, boolean writable) {
+public record FieldAccessMeta(Field field, boolean writable) {
 }

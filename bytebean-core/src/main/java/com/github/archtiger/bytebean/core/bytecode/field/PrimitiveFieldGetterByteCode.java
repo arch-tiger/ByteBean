@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
-import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
@@ -43,7 +43,7 @@ public final class PrimitiveFieldGetterByteCode implements Implementation {
     /**
      * 字段访问元数据列表，按索引顺序排列。
      */
-    private final List<FieldAccess> fields;
+    private final List<FieldAccessMeta> fields;
 
     /**
      * 基本类型，只读取匹配此类型的字段。
@@ -57,7 +57,7 @@ public final class PrimitiveFieldGetterByteCode implements Implementation {
      * @param fields        字段访问元数据列表
      * @param primitiveType 基本类型（如int.class、long.class等）
      */
-    public PrimitiveFieldGetterByteCode(Class<?> targetClass, List<FieldAccess> fields, Class<?> primitiveType) {
+    public PrimitiveFieldGetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields, Class<?> primitiveType) {
         this.targetClass = targetClass;
         this.fields = fields;
         this.primitiveType = primitiveType;
