@@ -1,92 +1,105 @@
 # ByteBean
 
-ByteBean 是一个面向 Java 17 的高性能 Bean 访问库，目标是用“预生成调用器 + 索引访问”替代常规反射调用，减少运行时开销。
-
 项目仓库: [https://github.com/arch-tiger/ByteBean](https://github.com/arch-tiger/ByteBean)
 
-## 核心特性
+## 项目介绍
 
-- 高性能字段访问：按索引读写字段，支持基础类型专用 API（如 `getInt`、`setInt`）。
-- 高性能方法调用：按索引调用方法，支持多参数和基础类型返回/入参专用 API。
-- 高性能构造器调用：按索引创建对象，支持自动拆装箱。
-- 自动策略切换：方法数量 <= 400、字段数量 <= 500、构造器数量 <= 20 时，优先使用 ByteBuddy 生成字节码调用器。
-- 超过上述阈值时，回退到 `MethodHandle` / `VarHandle` 路径。
-- 缓存机制：`FieldInvokerHelper`、`MethodInvokerHelper`、`ConstructorInvokerHelper` 按目标类缓存。
-- 扩展能力：`bytebean-extensions` 提供 `BeanCopier`，支持 Bean/Record 互转复制。
+ByteBean 是一个基于 JDK 17 的高性能 Java Bean 访问库。它为字段、方法、构造器预生成字节码调用器并分配索引，用索引直接分派替代反射调用。
+
+### 主要特性
+
+- **字段访问**：按索引读写字段，提供基础类型专用 API（`getInt` / `setInt` 等）；可直接访问 `private` 与包私有字段，无需修改可见性。
+- **方法调用**：按索引调用实例方法，支持重载精确匹配，并提供基础类型返回 / 入参专用 API（如 `intInvoke`、`invokeInt1`）。
+- **构造器调用**：按索引创建实例，支持全部权限构造器与自动拆装箱。
+- **自动回退**：当成员数量超过阈值（方法 400 / 字段 500 / 构造器 20），或缺少 `privateLookup` 权限、字节码生成失败时，自动切换到 `MethodHandle` / `VarHandle` 路径，保证可用性。
+- **内置缓存**：访问器按目标类缓存，使用 Caffeine 弱引用，目标 Class 卸载时自动清理。
+- **Bean / Record 复制**：`bytebean-extensions` 提供 `BeanCopier`，一行 `BeanCopier.copy(source, target)` 即可完成 Bean 与 Record 之间的属性复制，null 值不覆盖目标值。
+
+### 场景举例
+
+- **ORM / 序列化映射**：在结果集与 Bean 之间来回填充字段，用索引读写替代 `Field.set`，热路径更快。
+- **对象复制 / 转换**：DTO、VO、Entity 之间的属性拷贝交给 `BeanCopier`，无需手写 `copyProperties`。
+- **动态属性取值**：规则引擎、表达式求值、报表导出等按属性名动态取值，先用「名称 → 索引」查询一次，再反复读写。
+- **框架底座**：需要统一访问任意对象成员的通用工具，如属性校验、字段审计、缓存 Key 生成等。
 
 ## 快速上手
 
-### 字段访问（FieldInvokerHelper）
+三步即可：`XxxAccessors.of(目标类)` 拿到访问器 → 用名称 / 签名查出索引 → 用索引读写或调用。索引只需查一次，可缓存后反复复用。
+
+示例共用以下类：
 
 ```java
-import com.github.archtiger.bytebean.core.FieldInvokerHelper;
-
 class User {
     public int age;
     public String name;
 }
 
-User user = new User();
-FieldInvokerHelper helper = FieldInvokerHelper.of(User.class);
+class UserService {
+    private int count;
 
-int ageIndex = helper.getFieldSetterIndexOrThrow("age");
+    public void add(int delta) { this.count += delta; }
+    public int getCount() { return count; }
+}
+
+class Point {
+    public final int x;
+    public final int y;
+
+    public Point(int x, int y) {
+        this.x = x;
+        this.y = y;
+    }
+}
+```
+
+### 字段访问
+
+```java
+import com.github.archtiger.bytebean.core.FieldAccessors;
+
+FieldAccessors helper = FieldAccessors.of(User.class);
+
+// 字段名 → 索引
+int ageIndex = helper.getFieldGetterIndexOrThrow("age");
 int nameIndex = helper.getFieldSetterIndexOrThrow("name");
 
-helper.setInt(ageIndex, user, 18);
-helper.set(nameIndex, user, "Alice");
+User user = new User();
+// 同一可写字段的 getter / setter 索引一致，下面统一用这两个索引读写
+helper.setInt(ageIndex, user, 18);        // 基础类型专用 API
+helper.set(nameIndex, user, "Alice");    // 通用 API
 
 int age = helper.getInt(ageIndex, user);
 String name = (String) helper.get(nameIndex, user);
 ```
 
-### 方法调用（MethodInvokerHelper）
+### 方法调用
 
 ```java
-import com.github.archtiger.bytebean.core.MethodInvokerHelper;
+import com.github.archtiger.bytebean.core.MethodAccessors;
 
-class UserService {
-    private int count;
+MethodAccessors helper = MethodAccessors.of(UserService.class);
 
-    public void add(int delta) {
-        this.count += delta;
-    }
-
-    public int getCount() {
-        return count;
-    }
-}
-
-UserService service = new UserService();
-MethodInvokerHelper helper = MethodInvokerHelper.of(UserService.class);
-
+// 重载方法用参数类型精确匹配
 int addIndex = helper.getMethodIndexOrThrow("add", int.class);
 int getIndex = helper.getMethodIndexOrThrow("getCount");
 
-helper.invokeInt1(addIndex, service, 5);
-int count = helper.intInvoke(getIndex, service);
+UserService service = new UserService();
+helper.invokeInt1(addIndex, service, 5);           // 基础类型入参专用 API
+int count = helper.intInvoke(getIndex, service);   // 基础类型返回值专用 API
 ```
 
-### 构造器调用（ConstructorInvokerHelper）
+### 构造器调用
 
 ```java
-import com.github.archtiger.bytebean.core.ConstructorInvokerHelper;
+import com.github.archtiger.bytebean.core.ConstructorAccessors;
 
-class User {
-    public final String name;
-    public final int age;
+ConstructorAccessors helper = ConstructorAccessors.of(Point.class);
 
-    public User(String name, int age) {
-        this.name = name;
-        this.age = age;
-    }
-}
-
-ConstructorInvokerHelper helper = ConstructorInvokerHelper.of(User.class);
-int ctorIndex = helper.getConstructorIndexOrThrow(String.class, int.class);
-User user = (User) helper.newInstance(ctorIndex, "Alice", 20);
+int ctorIndex = helper.getConstructorIndexOrThrow(int.class, int.class);
+Point point = (Point) helper.newInstance(ctorIndex, 1, 2);
 ```
 
-### Bean/Record 复制（BeanCopier）
+### Bean / Record 复制
 
 ```java
 import com.github.archtiger.bytebean.extensions.BeanCopier;
@@ -94,27 +107,19 @@ import com.github.archtiger.bytebean.extensions.BeanCopier;
 class SourceBean {
     private String name;
     private Integer age;
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-    public Integer getAge() { return age; }
-    public void setAge(Integer age) { this.age = age; }
+    // getter / setter 省略
 }
 
 class TargetBean {
     private String name;
     private Integer age;
     private String note;
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-    public Integer getAge() { return age; }
-    public void setAge(Integer age) { this.age = age; }
-    public String getNote() { return note; }
-    public void setNote(String note) { this.note = note; }
+    // getter / setter 省略
 }
 
 SourceBean source = new SourceBean();
 source.setName("alice");
-source.setAge(null); // null 不覆盖目标值
+source.setAge(null);
 
 TargetBean target = new TargetBean();
 target.setName("old");
@@ -122,41 +127,11 @@ target.setAge(18);
 target.setNote("keep");
 
 TargetBean copied = BeanCopier.copy(source, target);
-// copied == target
-// copied.name = "alice"
-// copied.age  = 18
-// copied.note = "keep"
+// copied == target（目标是 Record 时返回新实例）
+// name = "alice"   来源非 null，覆盖目标值
+// age  = 18        来源为 null，不覆盖，保留目标值
+// note = "keep"    来源无此属性，保持不变
 ```
-
-## 项目架构
-
-项目为 Maven 多模块工程，根 `pom.xml` 聚合两个模块：
-
-```
-bytebean/
-├── pom.xml                      父 POM，统一 Java 17 与依赖版本
-├── bytebean-core/               核心能力：索引访问、调用器生成与策略切换
-└── bytebean-extensions/         扩展能力：Bean/Record 复制
-```
-
-### bytebean-core
-
-按职责分为四层，对外入口是根包下的三个 Factory：
-
-| 层次 | 包 / 类 | 职责 |
-| :--- | :------ | :--- |
-| 访问入口 | `FieldAccessors`、`MethodAccessors`、`ConstructorAccessors` | 按目标类缓存访问器，提供「成员名/签名 → 索引」查询，并实现对应 Invoker 接口，委托给底层调用器 |
-| 调用器接口 | `invoker/{field,method,constructor}` | 定义 `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 接口，及两套实现：`XxxByteCodeInvoker`（字节码路径）与 `XxxHandleInvoker` / `XxxVarHandleInvoker`（Handle 路径） |
-| 字节码生成 | `bytecode/{field,method,constructor}` | 基于 ByteBuddy + ASM 生成访问器类；字段按 getter/setter 及基本类型特化，方法按参数个数与返回类型特化，构造器按参数分派 |
-| 支撑设施 | `support/{constant,model,utils}` | 策略阈值与错误码、`MethodGroup` / `BytecodeGenerateResult` / `SimpleClassValue` 等模型，以及反射筛选与排序工具 |
-
-**策略选择**：Factory 优先使用字节码调用器；当成员数量超过阈值（方法 400 / 字段 500 / 构造器 20）、或无 `privateLookup` 权限、或字节码生成失败时，自动回退到 `MethodHandle` / `VarHandle` 调用器。生成结果按目标类缓存，失败结果同样缓存，避免重复尝试。
-
-**索引机制**：每个目标类的成员按固定规则排序并建立连续索引（字段按名称+类型描述符，方法按名称+方法描述符，构造器按参数数量+描述符）。调用方只需传入索引，运行时由 `tableswitch`（字节码路径）或数组下标（Handle 路径）直接分派，无反射查找开销。
-
-### bytebean-extensions
-
-依赖 `bytebean-core`，提供 `BeanCopier`：基于 core 的字段/方法索引能力，实现 Bean 与 Record 之间的高效复制。`model` 包描述复制方向与字段配对（`BeanCopierIdentifier`、`BeanCopyAction`），`utils` 包提供反射辅助。
 
 ## 环境要求
 
@@ -185,7 +160,7 @@ mvn clean install
 <dependency>
     <groupId>com.github.archtiger</groupId>
     <artifactId>bytebean-core</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.2</version>
 </dependency>
 ```
 
@@ -195,7 +170,7 @@ mvn clean install
 <dependency>
     <groupId>com.github.archtiger</groupId>
     <artifactId>bytebean-extensions</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.2</version>
 </dependency>
 ```
 

@@ -11,11 +11,11 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 目标类的方法分组模型：把可访问方法按参数数量拆分，并为每个方法分配一个稳定的全局索引。
+ * 方法分组模型：把可访问方法按参数数量拆分，并为每个方法分配稳定的连续索引。
  * <p>
- * 本类是方法索引空间的唯一来源。字节码生成器根据这里的列表顺序生成 {@code tableswitch} 分支，
- * {@link MethodAccessors} 根据这里的索引建立方法查找表，
- * 因此列表顺序和 {@link MethodIdentify#index()} 一旦确定，就不能在不同消费方之间发生变化。
+ * {@link #of(Class)} 返回目标类继承链的全局视图，供 {@link MethodAccessors} 建表；
+ * 基础 invoker 在该视图上调用 {@link #filterDeclared(Class)} 过滤出单个声明类自身方法的局部视图。
+ * 两种视图的列表顺序和 {@link MethodIdentify#index()} 一旦确定，就不能在不同消费方之间发生变化。
  * <p>
  * 分组约定：
  * <ul>
@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * </ul>
  * <p>
  * 使用约定：调用方应先检查 {@link #ok()}，只有成功分组时列表才有业务意义；
- * 返回列表应作为只读数据使用，不应修改其内容，否则会破坏缓存实例的共享一致性。
+ * 返回列表应作为只读数据使用，不应修改其内容，否则会破坏索引与列表顺序的一致性。
  *
  * @param ok            分组是否成功；目标类没有可访问方法时为 {@code false}
  * @param methodAllList 全部可访问方法，按全局索引递增排列；失败时为空列表
@@ -48,16 +48,6 @@ public record MethodGroup(
         List<MethodIdentify> method4List,
         List<MethodIdentify> method5List
 ) {
-    /**
-     * 按目标类缓存方法分组结果。
-     * <p>
-     * {@link ClassValue} 保证同一 {@link Class} 最终只绑定一个缓存值，计算过程线程安全；
-     * 并发首次访问时底层可能重复计算，但只有一个结果会被安装，后续读取直接命中缓存。
-     * 缓存项随目标类生命周期存在，目标类可卸载时缓存项可被回收，避免静态 Map 造成类加载器泄漏。
-     * 这里缓存的是经过过滤、分组、排序并分配索引后的完整模型，而不是原始反射方法列表。
-     */
-    private static final ClassValue<MethodGroup> CACHE = new SimpleClassValue<>(MethodGroup::doCreate);
-
     /**
      * 分组失败的共享哨兵对象。
      * <p>
@@ -90,33 +80,41 @@ public record MethodGroup(
     }
 
     /**
-     * 为指定目标类创建方法分组，由 {@link #CACHE} 在缓存未命中时调用。
-     * <p>
-     * 处理流程：
-     * <ol>
-     *   <li>解析目标类的可访问方法；没有可访问方法时直接返回失败哨兵；</li>
-     *   <li>按参数数量把方法分入 0~5 参特化表和“其他参数数量”表，并为 0/1 参桶预计算类型权重；</li>
-     *   <li>2~5 参及其他参数桶直接沿用上游排序；0/1 参桶只按预计算权重做稳定排序；</li>
-     *   <li>按固定顺序遍历各桶，从 0 开始连续分配全局索引；</li>
-     *   <li>按相同的顺序拼接总表，并构造 {@link MethodGroup}。</li>
-     * </ol>
-     * <p>
-     * 索引分配顺序是“0 参、1 参、2 参、3 参、4 参、5 参、其他参数数量”，
-     * 总表顺序必须与此一致，否则特化表索引与总表索引会产生歧义。
-     * <p>
-     * 排序优化约定：{@link ByteBeanMemberResolver#resolveMethods(Class)} 返回的方法列表已按
-     * “方法名 + 方法描述符”排序，本方法分桶时只按原顺序追加，因此各桶天然继承该顺序。
-     * 0/1 参桶使用稳定排序按类型权重重排，相同权重内仍保持“方法名 + 描述符”的顺序，
-     * 这与旧的复合比较器语义完全一致，同时避免在本方法中重复计算描述符。
+     * 为指定目标类创建全局方法分组，由 {@link #of(Class)} 调用。
      *
-     * @param targetClass 目标类，非 {@code null}；由 {@link ClassValue#get(Class)} 保证非空
-     * @return 成功时返回带完整索引的分组模型；目标类无可访问方法时返回 {@link #FAIL_METHOD_GROUP}
+     * @param targetClass 目标类，非 {@code null}
+     * @return 目标类继承链的全局分组模型；无可访问方法时返回 {@link #FAIL_METHOD_GROUP}
      */
     private static MethodGroup doCreate(Class<?> targetClass) {
-        // 这里的 resolveMethods 已经应用 ByteBean 的访问规则：只保留可调用实例方法并排除 Object 方法，
-        // 因此当前方法无需再次判断可见性或 invokable 状态。
-        // 同时它已按“方法名 + 描述符”排序，后续分桶只需按原顺序追加即可继承该顺序。
-        List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(targetClass);
+        return createGroup(ByteBeanMemberResolver.resolveMethods(targetClass));
+    }
+
+    /**
+     * 从当前分组中过滤出指定声明类自身声明的方法，并重新分配连续局部索引。
+     * <p>
+     * 由基础 invoker 调用，用于丢弃所有非当前类方法；过滤后仅保留可在本类局部索引空间执行的方法。
+     *
+     * @param declaringClass 声明类，不能为 {@code null}
+     * @return 只包含该类自身声明方法的分组模型；无匹配方法时返回 {@link #FAIL_METHOD_GROUP}
+     */
+    public MethodGroup filterDeclared(Class<?> declaringClass) {
+        List<MethodAccessMeta> declaredMethods = methodAllList.stream()
+                .map(MethodIdentify::access)
+                .filter(access -> access.method().getDeclaringClass() == declaringClass)
+                .toList();
+        return createGroup(declaredMethods);
+    }
+
+    /**
+     * 按给定方法列表分桶并分配连续索引。
+     * <p>
+     * 分桶顺序为 0 参、1 参、2 参、3 参、4 参、5 参、其他参数数量；
+     * 0/1 参桶按预计算类型权重稳定排序，其余桶沿用上游“方法名 + 描述符”顺序。
+     *
+     * @param methods 已经应用 ByteBean 访问规则的方法列表
+     * @return 带完整索引的分组模型；列表为空时返回 {@link #FAIL_METHOD_GROUP}
+     */
+    private static MethodGroup createGroup(List<MethodAccessMeta> methods) {
         // 没有可访问方法时，后续分组、索引和字节码生成都没有意义，直接返回共享失败结果。
         if (methods.isEmpty()) {
             return FAIL_METHOD_GROUP;
@@ -270,15 +268,16 @@ public record MethodGroup(
     /**
      * 返回目标类的方法分组结果。
      * <p>
-     * 同一个目标类只会计算一次分组并返回同一个 {@link MethodGroup} 实例。
-     * 缓存与 {@link Class} 生命周期绑定，目标类被卸载时对应缓存项可被 JVM 回收。
+     * 这里每次调用都重新分组：原始反射视图已由 {@link com.github.archtiger.bytebean.core.support.utils.ReflectUtil}
+     * 缓存，分组只发生在工厂 / invoker 创建路径，不在每次方法调用的热路径中，
+     * 因此不再额外持有派生缓存，避免多维护一份易过期的索引模型。
      * 调用方应先通过 {@link #ok()} 判断结果是否有效，再读取各方法列表。
      *
      * @param targetClass 目标类，非 {@code null}
      * @return 目标类的方法分组；目标类无可访问方法时返回 {@code ok=false} 的结果
-     * @throws NullPointerException {@code targetClass} 为 {@code null} 时，由 {@link ClassValue#get(Class)} 抛出
+     * @throws NullPointerException {@code targetClass} 为 {@code null} 时由解析器抛出
      */
     public static MethodGroup of(Class<?> targetClass) {
-        return CACHE.get(targetClass);
+        return doCreate(targetClass);
     }
 }

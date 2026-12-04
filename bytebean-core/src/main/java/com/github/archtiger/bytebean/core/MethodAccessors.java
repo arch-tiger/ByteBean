@@ -4,31 +4,31 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import com.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
+import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 
 /**
- * 方法访问器集合，聚合目标类及其父类的全部可访问方法，
- * 维护方法名+参数类型 → 索引的映射并委托给底层 {@link MethodInvoker} 执行调用。
+ * 方法访问器集合，聚合目标类及其继承链上的全部可访问方法，
+ * 维护统一索引空间并委托给对应声明类的 {@link MethodInvoker} 执行调用。
  * <p>
- * 该类同时实现了 {@link MethodInvoker} 接口，对调用方呈现为单个高性能方法调用器；
- * 底层优先使用字节码生成策略，生成失败时自动回退到 MethodHandle 实现。
+ * 调用方传入的是继承链统一索引，基础 invoker 只接受声明类内局部索引；
+ * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换，避免父类方法被错误路由。
  * <p>
- * <b>核心职责：</b>
- * <ul>
- *   <li>通过 {@link MethodGroup} 拉平继承链上的全部可访问方法，分配统一索引空间</li>
- *   <li>维护 methodNames / methodParamTypes 并行数组，支持重载精确匹配</li>
- *   <li>将方法调用委托给单一底层 {@link MethodInvoker}（方法解析时已由 MethodGroup 统一处理继承链）</li>
- *   <li>使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除</li>
- * </ul>
+ * 本类不可变：全部字段均为 final，且方法表在构造期一次性建成，{@link #of(Class)} 返回的实例可安全跨线程共享。
+ * 因此声明为 final，禁止子类改写调用入口语义、破坏「统一索引 → 声明类内局部索引」这一路由约定。
  *
- * @author ZIJIDELU
+ * @author archtiger
  */
 public final class MethodAccessors implements MethodInvoker {
 
@@ -43,242 +43,309 @@ public final class MethodAccessors implements MethodInvoker {
                     .build();
 
     /**
-     * 底层方法调用器。
-     * 方法解析时已由 {@link MethodGroup} 统一处理继承链，整个目标类共享一个 invoker；
-     * 优先字节码实现，失败回退 MethodHandle。
+     * 与方法名/参数类型数组并行的基础访问器数组。
+     * 下标 i 处的 MethodInvoker 负责 methodNames[i] 方法的实际调用。
      */
-    private final MethodInvoker methodInvoker;
+    private final MethodInvoker[] methodInvokers;
 
     /**
-     * 方法名称数组，与 methodParamTypes / methodInvoker 的索引空间对齐。
-     * 下标 i 处的字符串即目标类第 i 个方法名，
-     * 与 {@link #methodParamTypes}[i] 配合唯一标识一个方法。
+     * 方法名称数组，按统一索引顺序排列。
      */
     private final String[] methodNames;
 
     /**
-     * 方法参数类型数组，与 methodNames / methodInvoker 的索引空间对齐。
-     * 每个元素是一个 Class[]，表示对应索引方法的参数类型列表，
-     * 与 {@link #methodNames}[i] 配合唯一标识一个重载方法。
+     * 方法参数类型数组，按统一索引顺序排列，与 methodNames 一一对应。
      */
     private final Class<?>[][] methodParamTypes;
 
     /**
-     * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
-     * 三份并行数组的下标必须严格对齐：methodInvoker / methodNames / methodParamTypes 指向同一个方法。
-     *
-     * @param methodInvoker   底层方法调用器（字节码优先，失败回退 MethodHandle）
-     * @param methodNames     方法名称数组，按统一索引空间排列
-     * @param methodParamTypes 方法参数类型数组，与 methodNames 一一对应
+     * 每个统一索引对应的「声明类内局部索引」数组。
+     * 基础 invoker 只认识当前声明类自己声明的方法，不能直接透传统一索引。
      */
-    private MethodAccessors(MethodInvoker methodInvoker,
+    private final int[] localIndexes;
+
+    /**
+     * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
+     *
+     * @param methodInvokers   按声明类路由的基础访问器数组
+     * @param methodNames      方法名称数组
+     * @param methodParamTypes 方法参数类型数组
+     * @param localIndexes     统一索引对应的声明类内局部索引数组
+     */
+    private MethodAccessors(MethodInvoker[] methodInvokers,
                             String[] methodNames,
-                            Class<?>[][] methodParamTypes
-    ) {
+                            Class<?>[][] methodParamTypes,
+                            int[] localIndexes) {
+        this.methodInvokers = methodInvokers;
         this.methodNames = methodNames;
         this.methodParamTypes = methodParamTypes;
-        this.methodInvoker = methodInvoker;
+        this.localIndexes = localIndexes;
     }
 
     /**
      * 为目标类创建 MethodAccessors 实例（有缓存）。
-     * <p>
-     * 通过 {@link MethodGroup} 拉平目标类继承链上的全部可访问方法，分配统一索引空间；
-     * 底层 invoker 优先字节码实现，生成失败时回退 MethodHandle。
      *
      * @param targetClass 目标类，不能为 null
-     * @return MethodAccessors 实例；目标类无可访问方法时返回 null
+     * @return MethodAccessors 实例；无可用方法时返回 null
      */
     @Nullable
     public static MethodAccessors of(Class<?> targetClass) {
         return METHOD_ACCESSORS_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);
-            // 没有可访问方法时无法建立索引映射，也不存在可访问的成员，直接返回 null
             if (!methodGroup.ok()) {
                 return null;
             }
+            final int methodCount = methodGroup.methodAllList().size();
 
-            final String[] methodNames = new String[methodGroup.methodAllList().size()];
-            final Class<?>[][] methodParamTypes = new Class<?>[methodGroup.methodAllList().size()][];
-            for (int i = 0; i < methodGroup.methodAllList().size(); i++) {
-                MethodIdentify methodIdentify = methodGroup.methodAllList().get(i);
-                // 统一通过 access() 取得访问元数据，再读取底层反射方法。
-                Method method = methodIdentify.access().method();
+            // 四个数组的引用在建成后不再变更（仅按下标写元素），故声明为 final；
+            // 这样 lambda 内的捕获引用也是不可变的，方法表建成后即为只读数据结构。
+            final String[] methodNames = new String[methodCount];
+            final Class<?>[][] methodParamTypes = new Class<?>[methodCount][];
+            final MethodInvoker[] methodInvokers = new MethodInvoker[methodCount];
+            final int[] localIndexes = new int[methodCount];
+
+            // 同一声明类共享一个基础 invoker 与一份局部索引映射，避免重复生成/重复查表。
+            final Map<Class<?>, MethodInvoker> invokerCache = new HashMap<>();
+            final Map<Class<?>, Map<Method, Integer>> localIndexCache = new HashMap<>();
+
+            for (int i = 0; i < methodCount; i++) {
+                // 以下均为循环体内的新变量（每次迭代重新创建），各自只在声明处赋值一次，可用 final。
+                final MethodAccessMeta access = methodGroup.methodAllList().get(i).access();
+                final Method method = access.method();
+                final Class<?> declaringClass = method.getDeclaringClass();
+
+                // 路由到方法声明类对应的基础 invoker；该类只声明自己的方法。
+                final MethodInvoker invoker = invokerCache.computeIfAbsent(declaringClass, MethodAccessors::invokerFor);
+                final Map<Method, Integer> localIndexMap = localIndexCache.computeIfAbsent(
+                        declaringClass, MethodAccessors::createLocalIndexMap);
+
+                final Integer localIndex = localIndexMap.get(method);
+                if (localIndex == null) {
+                    // 全局视图来自同一个 resolver，理论上不可能在局部视图中找不到；
+                    // 一旦发生说明两层视图不一致，必须快速失败而不是静默使用错误索引。
+                    throw new IllegalStateException("Method not found in declared group: " + method);
+                }
+
                 methodNames[i] = method.getName();
                 methodParamTypes[i] = method.getParameterTypes();
+                methodInvokers[i] = invoker;
+                localIndexes[i] = localIndex;
             }
 
-            // 优先使用 ByteCode 策略；生成失败时回退到 MethodHandle 策略
-            final MethodByteCodeInvoker methodByteCodeInvoker = MethodByteCodeInvoker.of(targetClass);
-            if (methodByteCodeInvoker != null) {
-                return new MethodAccessors(methodByteCodeInvoker, methodNames, methodParamTypes);
-            }
-
-            // 使用 MethodHandleInvoker 实现类
-            final MethodHandleInvoker methodHandleInvoker = MethodHandleInvoker.of(targetClass);
-            return new MethodAccessors(methodHandleInvoker, methodNames, methodParamTypes);
+            return new MethodAccessors(methodInvokers, methodNames, methodParamTypes, localIndexes);
         });
-
     }
 
     /**
-     * 获取方法索引
+     * 创建指定声明类的方法到局部索引映射。
      *
-     * @param methodName 方法名
-     * @param paramTypes 参数类型
-     * @return 方法索引，若不存在则返回 -1
+     * @param declaringClass 声明类
+     * @return 方法反射对象到局部索引的映射
      */
+    private static Map<Method, Integer> createLocalIndexMap(Class<?> declaringClass) {
+        Map<Method, Integer> localIndexMap = new HashMap<>();
+        // 与基础 invoker 使用相同的过滤口径：按声明类丢弃非当前类方法后再建立局部索引。
+        for (MethodIdentify identify : MethodGroup.of(declaringClass).filterDeclared(declaringClass).methodAllList()) {
+            localIndexMap.put(identify.access().method(), identify.index());
+        }
+        return localIndexMap;
+    }
+
+    /**
+     * 为声明类创建基础 invoker，优先字节码路径，失败时回退 MethodHandle。
+     *
+     * @param declaringClass 声明类
+     * @return 基础方法访问器
+     */
+    private static MethodInvoker invokerFor(Class<?> declaringClass) {
+        MethodByteCodeInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
+        return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
+    }
+
+    /**
+     * 校验调用方传入的继承链统一索引。
+     *
+     * @param index 统一索引
+     * @throws IllegalArgumentException 索引越界时抛出
+     */
+    private void checkIndex(int index) {
+        if (index < 0 || index >= methodNames.length) {
+            throw new IllegalArgumentException(AsmUtil.INVALID_METHOD_INDEX_PREFIX + index);
+        }
+    }
+
     public int getMethodIndex(String methodName, Class<?>... paramTypes) {
         for (int i = 0, n = methodNames.length; i < n; i++) {
-            // 优先匹配速度最快,最可能失败的情况
-            if (methodNames[i].equals(methodName) && Arrays.equals(paramTypes, this.methodParamTypes[i])) {
+            if (methodNames[i].equals(methodName) && Arrays.equals(paramTypes, methodParamTypes[i])) {
                 return i;
             }
         }
-
         return ExceptionCode.INVALID_INDEX;
     }
 
-    /**
-     * 获取方法索引
-     *
-     * @param method 方法对象
-     * @return 方法索引，若不存在则返回 -1
-     */
     public int getMethodIndex(Method method) {
-        return getMethodIndex(method.getName(), method.getParameterTypes());
-    }
-
-    /**
-     * 获取方法索引，若不存在则抛出异常
-     *
-     * @param methodName 方法名
-     * @param paramTypes 参数类型
-     * @return 方法索引
-     * @throws IllegalArgumentException 当方法不存在时抛出
-     */
-    public int getMethodIndexOrThrow(String methodName, Class<?>... paramTypes) {
-        int methodIndex = getMethodIndex(methodName, paramTypes);
-        if (methodIndex == ExceptionCode.INVALID_INDEX) {
-            throw new IllegalArgumentException("Cannot find method " + methodName
-                    + " with parameter types: [" + Arrays.toString(paramTypes) + "]");
+        for (int i = 0, n = methodNames.length; i < n; i++) {
+            if (methodNames[i].equals(method.getName()) && Arrays.equals(method.getParameterTypes(), methodParamTypes[i])) {
+                return i;
+            }
         }
-
-        return methodIndex;
+        return ExceptionCode.INVALID_INDEX;
     }
 
+    public int getMethodIndexOrThrow(String methodName, Class<?>... paramTypes) {
+        int index = getMethodIndex(methodName, paramTypes);
+        if (index == ExceptionCode.INVALID_INDEX) {
+            throw new IllegalArgumentException("Cannot find method " + methodName
+                    + " with parameter types: " + Arrays.toString(paramTypes));
+        }
+        return index;
+    }
+
+    public int getMethodIndexOrThrow(Method method) {
+        int index = getMethodIndex(method);
+        if (index == ExceptionCode.INVALID_INDEX) {
+            throw new IllegalArgumentException("Cannot find method " + method.getName()
+                    + " with parameter types: " + Arrays.toString(method.getParameterTypes()));
+        }
+        return index;
+    }
+
+    // 以下调用入口统一执行两步：先校验统一索引，再转换为声明类内局部索引后转发。
     @Override
-    public Object invoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.invoke(index, instance, arguments);
+    public Object invoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].invoke(localIndexes[index], instance, args);
     }
 
     @Override
     public Object invoke(int index, Object instance) {
-        return methodInvoker.invoke(index, instance);
+        checkIndex(index);
+        return methodInvokers[index].invoke(localIndexes[index], instance);
     }
 
     @Override
-    public Object invoke1(int index, Object instance, Object arg) {
-        return methodInvoker.invoke1(index, instance, arg);
+    public Object invoke1(int index, Object instance, Object arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invoke1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public Object invoke2(int index, Object instance, Object arg1, Object arg2) {
-        return methodInvoker.invoke2(index, instance, arg1, arg2);
+    public int intInvoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].intInvoke(localIndexes[index], instance, args);
     }
 
     @Override
-    public Object invoke3(int index, Object instance, Object arg1, Object arg2, Object arg3) {
-        return methodInvoker.invoke3(index, instance, arg1, arg2, arg3);
+    public long longInvoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].longInvoke(localIndexes[index], instance, args);
     }
 
     @Override
-    public Object invoke4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4) {
-        return methodInvoker.invoke4(index, instance, arg1, arg2, arg3, arg4);
+    public float floatInvoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].floatInvoke(localIndexes[index], instance, args);
     }
 
     @Override
-    public Object invoke5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5) {
-        return methodInvoker.invoke5(index, instance, arg1, arg2, arg3, arg4, arg5);
+    public double doubleInvoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].doubleInvoke(localIndexes[index], instance, args);
     }
 
     @Override
-    public int intInvoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.intInvoke(index, instance, arguments);
+    public boolean booleanInvoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].booleanInvoke(localIndexes[index], instance, args);
     }
 
     @Override
-    public long longInvoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.longInvoke(index, instance, arguments);
+    public byte byteInvoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].byteInvoke(localIndexes[index], instance, args);
     }
 
     @Override
-    public float floatInvoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.floatInvoke(index, instance, arguments);
+    public short shortInvoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].shortInvoke(localIndexes[index], instance, args);
     }
 
     @Override
-    public double doubleInvoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.doubleInvoke(index, instance, arguments);
+    public char charInvoke(int index, Object instance, Object... args) {
+        checkIndex(index);
+        return methodInvokers[index].charInvoke(localIndexes[index], instance, args);
     }
 
     @Override
-    public boolean booleanInvoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.booleanInvoke(index, instance, arguments);
+    public Object invokeInt1(int index, Object instance, int arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invokeInt1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public byte byteInvoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.byteInvoke(index, instance, arguments);
+    public Object invokeLong1(int index, Object instance, long arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invokeLong1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public short shortInvoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.shortInvoke(index, instance, arguments);
+    public Object invokeFloat1(int index, Object instance, float arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invokeFloat1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public char charInvoke(int index, Object instance, Object... arguments) {
-        return methodInvoker.charInvoke(index, instance, arguments);
+    public Object invokeDouble1(int index, Object instance, double arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invokeDouble1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public Object invokeInt1(int index, Object instance, int arg) {
-        return methodInvoker.invokeInt1(index, instance, arg);
+    public Object invokeBoolean1(int index, Object instance, boolean arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invokeBoolean1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public Object invokeLong1(int index, Object instance, long arg) {
-        return methodInvoker.invokeLong1(index, instance, arg);
+    public Object invokeByte1(int index, Object instance, byte arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invokeByte1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public Object invokeFloat1(int index, Object instance, float arg) {
-        return methodInvoker.invokeFloat1(index, instance, arg);
+    public Object invokeShort1(int index, Object instance, short arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invokeShort1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public Object invokeDouble1(int index, Object instance, double arg) {
-        return methodInvoker.invokeDouble1(index, instance, arg);
+    public Object invokeChar1(int index, Object instance, char arg0) {
+        checkIndex(index);
+        return methodInvokers[index].invokeChar1(localIndexes[index], instance, arg0);
     }
 
     @Override
-    public Object invokeBoolean1(int index, Object instance, boolean arg) {
-        return methodInvoker.invokeBoolean1(index, instance, arg);
+    public Object invoke2(int index, Object instance, Object arg0, Object arg1) {
+        checkIndex(index);
+        return methodInvokers[index].invoke2(localIndexes[index], instance, arg0, arg1);
     }
 
     @Override
-    public Object invokeByte1(int index, Object instance, byte arg) {
-        return methodInvoker.invokeByte1(index, instance, arg);
+    public Object invoke3(int index, Object instance, Object arg0, Object arg1, Object arg2) {
+        checkIndex(index);
+        return methodInvokers[index].invoke3(localIndexes[index], instance, arg0, arg1, arg2);
     }
 
     @Override
-    public Object invokeShort1(int index, Object instance, short arg) {
-        return methodInvoker.invokeShort1(index, instance, arg);
+    public Object invoke4(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3) {
+        checkIndex(index);
+        return methodInvokers[index].invoke4(localIndexes[index], instance, arg0, arg1, arg2, arg3);
     }
 
     @Override
-    public Object invokeChar1(int index, Object instance, char arg) {
-        return methodInvoker.invokeChar1(index, instance, arg);
+    public Object invoke5(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3, Object arg4) {
+        checkIndex(index);
+        return methodInvokers[index].invoke5(localIndexes[index], instance, arg0, arg1, arg2, arg3, arg4);
     }
 }

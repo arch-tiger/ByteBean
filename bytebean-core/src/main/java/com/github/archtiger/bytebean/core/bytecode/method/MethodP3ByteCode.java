@@ -110,9 +110,9 @@ public class MethodP3ByteCode implements Implementation {
                 // G: 参数适配
                 AsmUtil.unboxOrCast(mv, paramTypes[2]);
 
-                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner,
-                        method.getName(),
-                        Type.getMethodDescriptor(method), false);
+                // 调用目标方法：按声明类 owner 选择调用指令，接口用 INVOKEINTERFACE，类方法（含 private）用 INVOKEVIRTUAL。
+                // 不能固定用子类 owner 或 INVOKESPECIAL：父类方法按声明类路由，private 方法依赖 nestmate 关系。
+                AsmUtil.visitMethodInvoke(mv, method, targetClass);
 
                 if (method.getReturnType() == void.class) {
                     mv.visitInsn(Opcodes.ACONST_NULL);

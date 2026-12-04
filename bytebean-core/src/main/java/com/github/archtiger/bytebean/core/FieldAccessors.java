@@ -36,7 +36,7 @@ import java.util.Objects;
  *
  * @author archtiger
  */
-public class FieldAccessors implements FieldInvoker {
+public final class FieldAccessors implements FieldInvoker {
 
     /**
      * FieldAccessors 全局缓存，按目标 Class 索引。

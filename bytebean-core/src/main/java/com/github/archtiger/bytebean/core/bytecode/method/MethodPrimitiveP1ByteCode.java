@@ -130,14 +130,9 @@ public final class MethodPrimitiveP1ByteCode implements Implementation {
                 // B. 加载基本类型参数 (固定在 Slot 3)
                 mv.visitVarInsn(AsmUtil.getLoadOpcode(primitiveType), 3);
 
-                // C. 调用方法
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        owner,
-                        method.getName(),
-                        Type.getMethodDescriptor(method),
-                        false
-                );
+                // C. 调用方法：按声明类 owner 选择调用指令，接口用 INVOKEINTERFACE，类方法（含 private）用 INVOKEVIRTUAL。
+                // 不能固定用子类 owner 或 INVOKESPECIAL：父类方法按声明类路由，private 方法依赖 nestmate 关系。
+                AsmUtil.visitMethodInvoke(mv, method, targetClass);
 
                 // D. 处理返回值
                 if (method.getReturnType() == void.class) {

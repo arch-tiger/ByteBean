@@ -152,14 +152,9 @@ public final class PrimitiveMethodByteCode implements Implementation {
                     AsmUtil.unboxOrCast(mv, paramTypes[j]);
                 }
 
-                // 调用方法
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        owner,
-                        method.getName(),
-                        Type.getMethodDescriptor(method),
-                        false
-                );
+                // 调用方法：按声明类 owner 选择调用指令，接口用 INVOKEINTERFACE，类方法（含 private）用 INVOKEVIRTUAL。
+                // 不能固定用子类 owner 或 INVOKESPECIAL：父类方法按声明类路由，private 方法依赖 nestmate 关系。
+                AsmUtil.visitMethodInvoke(mv, method, targetClass);
 
                 // 根据基本类型返回对应的 RETURN 指令（避免装箱）
                 mv.visitInsn(AsmUtil.getReturnOpcode(primitiveType));

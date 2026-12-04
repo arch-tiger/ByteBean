@@ -31,7 +31,7 @@ import java.util.List;
  *
  * @author ZIJIDELU
  */
-public class ConstructorAccessors implements ConstructorInvoker {
+public final class ConstructorAccessors implements ConstructorInvoker {
 
     /**
      * ConstructorAccessors 全局缓存，按目标 Class 索引。

@@ -1,5 +1,7 @@
 package com.github.archtiger.bytebean.core;
 
+import com.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity;
+import com.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -114,5 +116,81 @@ class MethodAccessorsTest {
 
         int noOpIndex = factory.getMethodIndexOrThrow("noOp");
         assertEquals(null, factory.invoke(noOpIndex, entity));
+    }
+
+    /**
+     * FT-043：父类 private / protected 方法经统一索引调用时命中正确声明类实现。
+     */
+    @Test
+    void ft043ParentMethodsAreRoutedByDeclaringClass() {
+        MethodAccessors factory = MethodAccessors.of(RouteChildEntity.class);
+        assertNotNull(factory);
+        RouteChildEntity entity = new RouteChildEntity();
+
+        assertEquals("parent-private", factory.invoke(factory.getMethodIndexOrThrow("parentPrivate"), entity));
+        assertEquals("parent-protected", factory.invoke(factory.getMethodIndexOrThrow("parentProtected"), entity));
+    }
+
+    /**
+     * FT-044：接口默认方法经统一索引调用时按接口声明类路由。
+     */
+    @Test
+    void ft044InterfaceDefaultMethodIsRoutedByDeclaringClass() {
+        MethodAccessors factory = MethodAccessors.of(DefaultMethodImplEntity.class);
+        assertNotNull(factory);
+
+        int index = factory.getMethodIndexOrThrow("defaultMethod");
+        assertEquals("default-method", factory.invoke(index, new DefaultMethodImplEntity()));
+    }
+
+    /**
+     * EB-048：null / 空方法名查询返回 -1，不抛 NPE。
+     */
+    @Test
+    void eb048NullAndEmptyMethodName() {
+        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
+        assertNotNull(factory);
+        assertEquals(-1, factory.getMethodIndex((String) null));
+        assertEquals(-1, factory.getMethodIndex(""));
+    }
+
+    /**
+     * EB-049：严格查询 null 方法名抛 IllegalArgumentException。
+     */
+    @Test
+    void eb049StrictQueryNullMethodName() {
+        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
+        assertNotNull(factory);
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> factory.getMethodIndexOrThrow((String) null));
+        assertTrue(error.getMessage().contains("Cannot find method null"));
+    }
+
+    /**
+     * EB-050：参数类型数组为 null 时按不匹配处理。
+     */
+    @Test
+    void eb050NullParameterTypeArray() {
+        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
+        assertNotNull(factory);
+        assertEquals(-1, factory.getMethodIndex("getValue", (Class<?>[]) null));
+    }
+
+    /**
+     * EB-051：聚合层非法统一索引在路由前统一抛 IllegalArgumentException。
+     */
+    @Test
+    void eb051IllegalUnifiedIndexIsRejectedBeforeRouting() {
+        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
+        assertNotNull(factory);
+        FactoryEntity entity = new FactoryEntity();
+
+        IllegalArgumentException negative = assertThrows(IllegalArgumentException.class,
+                () -> factory.invoke(-1, entity));
+        assertTrue(negative.getMessage().contains("Invalid method index: -1"));
+
+        IllegalArgumentException tooLarge = assertThrows(IllegalArgumentException.class,
+                () -> factory.invoke(9999, entity));
+        assertTrue(tooLarge.getMessage().contains("Invalid method index: 9999"));
     }
 }

@@ -299,4 +299,71 @@ public class TestMethodEntity {
     public Object[] getMixedArray() {
         return new Object[]{intValue, stringValue, booleanValue};
     }
+
+    // ==================== 极值返回方法（EB-036 ~ EB-040） ====================
+
+    /** 返回 int 最小值。 */
+    public int getIntMinValue() {
+        return Integer.MIN_VALUE;
+    }
+
+    /** 返回 int 最大值。 */
+    public int getIntMaxValue() {
+        return Integer.MAX_VALUE;
+    }
+
+    /** 返回 long 最小值。 */
+    public long getLongMinValue() {
+        return Long.MIN_VALUE;
+    }
+
+    /** 返回 long 最大值。 */
+    public long getLongMaxValue() {
+        return Long.MAX_VALUE;
+    }
+
+    /** 返回 float NaN。 */
+    public float getFloatNaN() {
+        return Float.NaN;
+    }
+
+    /** 返回 float 正无穷。 */
+    public float getFloatInfinity() {
+        return Float.POSITIVE_INFINITY;
+    }
+
+    /** 返回 double NaN。 */
+    public double getDoubleNaN() {
+        return Double.NaN;
+    }
+
+    /** 返回 double 正无穷。 */
+    public double getDoubleInfinity() {
+        return Double.POSITIVE_INFINITY;
+    }
+
+    /** 返回 true。 */
+    public boolean getBooleanTrue() {
+        return true;
+    }
+
+    /** 返回 false。 */
+    public boolean getBooleanFalse() {
+        return false;
+    }
+
+    /** 返回 byte 最大值。 */
+    public byte getByteMaxValue() {
+        return Byte.MAX_VALUE;
+    }
+
+    /** 返回 short 最大值。 */
+    public short getShortMaxValue() {
+        return Short.MAX_VALUE;
+    }
+
+    /** 返回 char 最大值。 */
+    public char getCharMaxValue() {
+        return Character.MAX_VALUE;
+    }
 }

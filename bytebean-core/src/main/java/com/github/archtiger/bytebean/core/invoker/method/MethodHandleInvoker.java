@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
+import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -206,14 +207,27 @@ public final class MethodHandleInvoker implements MethodInvoker {
     }
 
     /**
-     * 创建基于MethodHandle的方法调用器
+     * 校验局部索引，统一与字节码路径的非法索引异常契约。
      *
-     * @param targetClass 目标类
+     * @param index 声明类局部索引
+     * @throws IllegalArgumentException 索引越界时抛出
+     */
+    private void checkIndex(int index) {
+        if (index < 0 || index >= methodHandles.length) {
+            throw new IllegalArgumentException(AsmUtil.INVALID_METHOD_INDEX_PREFIX + index);
+        }
+    }
+
+    /**
+     * 创建基于 MethodHandle 的方法调用器，只处理声明类自身声明的方法。
+     *
+     * @param targetClass 声明类
      * @return MethodHandleInvoker 实例
      */
     public static MethodHandleInvoker of(Class<?> targetClass) {
         try {
-            MethodGroup methodGroup = MethodGroup.of(targetClass);
+            // 基础 invoker 只处理 targetClass 自己声明的方法：先取目标类全局视图，再丢弃非当前类方法。
+            MethodGroup methodGroup = MethodGroup.of(targetClass).filterDeclared(targetClass);
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             int size = methodGroup.methodAllList().size();
 
@@ -383,245 +397,151 @@ public final class MethodHandleInvoker implements MethodInvoker {
         }
     }
 
-    @Override
-    public Object invoke(int index, Object instance, Object... arguments) {
+    /**
+     * 通过通用 MethodHandle 执行调用，统一所有特化 API 的索引与参数语义。
+     *
+     * @param index     声明类局部索引
+     * @param instance  目标实例
+     * @param arguments 调用参数
+     * @return 方法返回值
+     */
+    private Object call(int index, Object instance, Object... arguments) {
+        checkIndex(index);
         try {
             return switch (arguments.length) {
                 case 0 -> methodHandles[index].invokeExact(instance);
                 case 1 -> methodHandles[index].invokeExact(instance, arguments[0]);
                 case 2 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1]);
                 case 3 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2]);
-                case 4 ->
-                        methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3]);
-                case 5 ->
-                        methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]);
-                case 6 ->
-                        methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5]);
-                case 7 ->
-                        methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6]);
-                case 8 ->
-                        methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7]);
-                case 9 ->
-                        methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8]);
-                case 10 ->
-                        methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8], arguments[9]);
+                case 4 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3]);
+                case 5 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]);
+                case 6 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5]);
+                case 7 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6]);
+                case 8 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7]);
+                case 9 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8]);
+                case 10 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8], arguments[9]);
                 default -> methodHandles[index].invokeWithArguments(instance, arguments);
             };
+        } catch (RuntimeException e) {
+            throw e;
         } catch (Throwable e) {
             throw new RuntimeException(e);
         }
+    }
+
+    @Override
+    public Object invoke(int index, Object instance, Object... arguments) {
+        return call(index, instance, arguments);
     }
 
     @Override
     public Object invoke(int index, Object instance) {
-        try {
-            return methodHandles[index].invokeExact(instance);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+        return call(index, instance);
     }
 
     @Override
     public Object invoke1(int index, Object instance, Object arg) {
-        try {
-            return methodHandles[index].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+        return call(index, instance, arg);
     }
 
     @Override
     public Object invoke2(int index, Object instance, Object arg1, Object arg2) {
-        try {
-            return methodHandles[index].invokeExact(instance, arg1, arg2);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+        return call(index, instance, arg1, arg2);
     }
 
     @Override
     public Object invoke3(int index, Object instance, Object arg1, Object arg2, Object arg3) {
-        try {
-            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+        return call(index, instance, arg1, arg2, arg3);
     }
 
     @Override
     public Object invoke4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4) {
-        try {
-            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3, arg4);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+        return call(index, instance, arg1, arg2, arg3, arg4);
     }
 
     @Override
     public Object invoke5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5) {
-        try {
-            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3, arg4, arg5);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+        return call(index, instance, arg1, arg2, arg3, arg4, arg5);
     }
 
     @Override
     public int intInvoke(int index, Object instance, Object... arguments) {
-        try {
-            return (int) intReturnHandles[index - intReturnOffset].invokeExact(instance, arguments);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+        return (int) call(index, instance, arguments);
     }
 
     @Override
     public long longInvoke(int index, Object instance, Object... arguments) {
-        try {
-            return (long) longReturnHandles[index - longReturnOffset].invokeExact(instance, arguments);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return (long) call(index, instance, arguments);
     }
 
     @Override
     public float floatInvoke(int index, Object instance, Object... arguments) {
-        try {
-            return (float) floatReturnHandles[index - floatReturnOffset].invokeExact(instance, arguments);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return (float) call(index, instance, arguments);
     }
 
     @Override
     public double doubleInvoke(int index, Object instance, Object... arguments) {
-        try {
-            return (double) doubleReturnHandles[index - doubleReturnOffset].invokeExact(instance, arguments);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return (double) call(index, instance, arguments);
     }
 
     @Override
     public boolean booleanInvoke(int index, Object instance, Object... arguments) {
-        try {
-            return (boolean) booleanReturnHandles[index - booleanReturnOffset].invokeExact(instance, arguments);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return (boolean) call(index, instance, arguments);
     }
 
     @Override
     public byte byteInvoke(int index, Object instance, Object... arguments) {
-        try {
-            return (byte) byteReturnHandles[index - byteReturnOffset].invokeExact(instance, arguments);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return (byte) call(index, instance, arguments);
     }
 
     @Override
     public short shortInvoke(int index, Object instance, Object... arguments) {
-        try {
-            return (short) shortReturnHandles[index - shortReturnOffset].invokeExact(instance, arguments);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return (short) call(index, instance, arguments);
     }
 
     @Override
     public char charInvoke(int index, Object instance, Object... arguments) {
-        try {
-            return (char) charReturnHandles[index - charReturnOffset].invokeExact(instance, arguments);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return (char) call(index, instance, arguments);
     }
 
     @Override
     public Object invokeInt1(int index, Object instance, int arg) {
-        try {
-            return int1Handles[index - int1Offset].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return call(index, instance, arg);
     }
 
     @Override
     public Object invokeLong1(int index, Object instance, long arg) {
-        try {
-            return long1Handles[index - long1Offset].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return call(index, instance, arg);
     }
 
     @Override
     public Object invokeFloat1(int index, Object instance, float arg) {
-        try {
-            return float1Handles[index - float1Offset].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return call(index, instance, arg);
     }
 
     @Override
     public Object invokeDouble1(int index, Object instance, double arg) {
-        try {
-            return double1Handles[index - double1Offset].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return call(index, instance, arg);
     }
 
     @Override
     public Object invokeBoolean1(int index, Object instance, boolean arg) {
-        try {
-            return boolean1Handles[index - boolean1Offset].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return call(index, instance, arg);
     }
 
     @Override
     public Object invokeByte1(int index, Object instance, byte arg) {
-        try {
-            return byte1Handles[index - byte1Offset].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return call(index, instance, arg);
     }
 
     @Override
     public Object invokeShort1(int index, Object instance, short arg) {
-        try {
-            return short1Handles[index - short1Offset].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
-
+        return call(index, instance, arg);
     }
 
     @Override
     public Object invokeChar1(int index, Object instance, char arg) {
-        try {
-            return char1Handles[index - char1Offset].invokeExact(instance, arg);
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
-        }
+        return call(index, instance, arg);
     }
 }
 

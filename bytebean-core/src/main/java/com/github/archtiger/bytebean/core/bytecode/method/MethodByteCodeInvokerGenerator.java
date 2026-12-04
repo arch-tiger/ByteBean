@@ -57,13 +57,14 @@ public final class MethodByteCodeInvokerGenerator {
     }
 
     /**
-     * 生成目标类对应的方法访问器类。
+     * 生成声明类对应的方法访问器类。
      *
-     * @param targetClass 目标类
+     * @param targetClass 声明类，仅处理其自身声明的方法
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
-        final MethodGroup methodGroup = MethodGroup.of(targetClass);
+        // 基础 invoker 只处理 targetClass 自己声明的方法：先取目标类全局视图，再丢弃非当前类方法。
+        final MethodGroup methodGroup = MethodGroup.of(targetClass).filterDeclared(targetClass);
         // 无可访问方法时生成访问器没有意义
         if (!methodGroup.ok()) {
             return BytecodeGenerateResult.FAIL;

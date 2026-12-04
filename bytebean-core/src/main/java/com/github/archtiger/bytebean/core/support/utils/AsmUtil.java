@@ -4,6 +4,8 @@ import net.bytebuddy.jar.asm.MethodVisitor;
 import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.jar.asm.Type;
 
+import java.lang.reflect.Method;
+
 /**
  * 辅助类，用于 ASM 字节码生成时的一些辅助操作
  *
@@ -13,6 +15,9 @@ public class AsmUtil {
 
     /** 字段访问器索引异常消息前缀：两条实现路径（字节码生成 / VarHandle）共用，避免手写字符串漂移 */
     public static final String INVALID_FIELD_INDEX_PREFIX = "Invalid field index: ";
+
+    /** 方法访问器索引异常消息前缀：两条实现路径（字节码生成 / MethodHandle）及聚合层共用 */
+    public static final String INVALID_METHOD_INDEX_PREFIX = "Invalid method index: ";
 
     /** 字段不可写异常消息前缀：两条实现路径共用 */
     public static final String CANNOT_WRITE_FIELD_PREFIX = "Cannot write field at index: ";
@@ -186,7 +191,7 @@ public class AsmUtil {
      * @param mv 方法访问器
      */
     public static void throwIAEForMethod(MethodVisitor mv) {
-        throwIAE(mv, "Invalid method index: ");
+        throwIAE(mv, INVALID_METHOD_INDEX_PREFIX);
     }
 
     /**
@@ -196,6 +201,23 @@ public class AsmUtil {
      */
     public static void throwIAEForConstructor(MethodVisitor mv) {
         throwIAE(mv, "Invalid constructor index: ");
+    }
+
+    /**
+     * 按 owner 类型生成正确的调用指令。
+     *
+     * <p>类方法（含 private，生成类与声明类是 nestmate）使用 {@code INVOKEVIRTUAL}；
+     * 接口方法使用 {@code INVOKEINTERFACE}。owner 统一取方法声明类，使基础 invoker 只依赖当前类。
+     *
+     * @param mv          方法访问器
+     * @param method      被调用的反射方法
+     * @param ownerClass  调用 owner，通常为 method.getDeclaringClass()
+     */
+    public static void visitMethodInvoke(MethodVisitor mv, Method method, Class<?> ownerClass) {
+        boolean isInterface = ownerClass.isInterface();
+        int opcode = isInterface ? Opcodes.INVOKEINTERFACE : Opcodes.INVOKEVIRTUAL;
+        mv.visitMethodInsn(opcode, Type.getInternalName(ownerClass), method.getName(),
+                Type.getMethodDescriptor(method), isInterface);
     }
 
     /**
