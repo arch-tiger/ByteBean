@@ -77,23 +77,24 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | 按名查询 | **不提供** | `getFieldGetterIndex` / `getFieldSetterIndex` 及两个 `OrThrow` 版本 |
 | 父类字段 | **不在职责内**；传入统一索引会越界或被误判 | 唯一能通过统一索引访问父类字段的入口 |
 | 边界校验 | 越界 / 特化类型不匹配 / 不可写，运行时统一抛 `IllegalArgumentException` | 字段名查不到返回 `-1` 或严格查询抛 `IllegalArgumentException` |
-| 承载用例 | FT-008 ~ FT-014、FT-018 / FT-019、FT-021 / FT-022、FT-024、FT-026 ~ FT-035、FT-044 / FT-045 / FT-046 / FT-048 的**读写段**；EB-001 ~ EB-047、EB-051 ~ EB-053 | FT-001 ~ FT-007、FT-020、FT-023、FT-025、FT-036 ~ FT-043、FT-047 的**查询 / 策略段**；EB-048 ~ EB-050 |
+| 承载用例 | FT-008 ~ FT-014、FT-018 / FT-019、FT-021 / FT-022、FT-024、FT-026 ~ FT-035、FT-044 / FT-045 / FT-046 / FT-048 的**读写段**；EB-001 ~ EB-047、EB-051 ~ EB-053 | FT-001 ~ FT-007、FT-020、FT-023、FT-025、FT-036 ~ FT-043、FT-047、FT-049 的**查询 / 策略段**；EB-048 ~ EB-050、EB-054 |
 
-**索引不可混用**：统一索引不能直接传给基础 invoker（会把父类字段索引当成子类局部索引而越界）；基础局部索引也不能用于 `FieldAccessors` 的查询。
+**索引不可混用**：外部调用方不能把统一索引直接传给基础 invoker（会把父类字段索引当成子类局部索引而越界）；基础局部索引也不能用于 `FieldAccessors` 的查询。`FieldAccessors` 内部负责把统一索引转换为「声明类 + 局部索引」后再转发，这一转换由 FT-049 覆盖。
 
 **镜像文件的落地约定**：`FT` / `EB` 镜像文件仍按两条实现路径各写一次、编号相同，但——
 
 - 验证**查询 / 索引契约**（按名查索引、严格查询、`final` setter 索引为 `-1`、同名替换后的索引归属）时，执行入口为 `FieldAccessors`；
 - 验证**读写行为**（当前类 / 父类字段的可读可写、特化 API、两路径一致性）时，执行入口为基础 invoker，且索引须为「字段声明类 + 局部索引」：先定位字段的 `declaringClass`，再按该声明类创建对应基础 invoker 并取其局部索引；
-- 同一条 FT 用例若同时含查询与读写两段（如 FT-044、FT-045、FT-046、FT-048），查询段经 `FieldAccessors`、读写段经基础 invoker，两段分别断言各自层的契约。
+- 同一条 FT 用例若同时含查询与读写两段（如 FT-044、FT-045、FT-046、FT-048），查询段经 `FieldAccessors`、读写段经基础 invoker，两段分别断言各自层的契约；
+- 验证**聚合层用统一索引直接读写父类字段**时，执行入口为 `FieldAccessors`（FT-049），不得拆成基础 invoker 的局部索引调用，否则会绕过本次索引转换修复点。
 
 ### 0.5 用例归属与文件映射
 
 | 类型 | 编号 | 承载测试文件 | 被测层 / 执行入口 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 完整功能测试 | `FT-xxx` | `invoker/field/FieldByteCodeInvokerTest`、`invoker/field/FieldVarHandleInvokerTest` | 按 0.4.1 分层：查询 / 策略用例经 `FieldAccessors`；读写 / 特化 API 用例经基础 invoker（声明类 + 局部索引） | 镜像测试，同一条用例在两文件各写一次、编号相同 |
-| 极端边界测试 | `EB-xxx` | `invoker/field/FieldByteCodeInvokerBoundaryTest`、`invoker/field/FieldVarHandleInvokerBoundaryTest` | 基础层边界 EB-001 ~ EB-047 / EB-051 ~ EB-053；聚合层边界 EB-048 ~ EB-050 | 同上 |
-| 工厂职责用例 | `FT-039` ~ `FT-043` | `FieldAccessorsTest` | 仅 `FieldAccessors` | 策略选择 / 回退 / 缓存 / 空字段，不写入两条路径的镜像文件 |
+| 极端边界测试 | `EB-xxx` | `invoker/field/FieldByteCodeInvokerBoundaryTest`、`invoker/field/FieldVarHandleInvokerBoundaryTest` | 基础层边界 EB-001 ~ EB-047 / EB-051 ~ EB-053；聚合层边界 EB-048 ~ EB-050、EB-054 | 同上 |
+| 工厂职责用例 | `FT-039` ~ `FT-043`、`FT-049` | `FieldAccessorsTest` | 仅 `FieldAccessors` | 策略选择 / 回退 / 缓存 / 空字段 / 统一索引读写父类字段，不写入两条路径的镜像文件 |
 
 字段权限规则另由领域功能测试 `invoker/field/scenario/FieldInheritanceRulesTest` 从规则维度覆盖，其编号按 `DF-xxx` 另行登记，不在本文档范围。
 
@@ -172,7 +173,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 # 第一部分 · 完整功能测试（`FT-xxx`）
 
-覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配、策略与缓存。用例编号 `FT-xxx`；`FT-001 ~ FT-038`、`FT-045 ~ FT-048` 写入两条路径的镜像文件，`FT-039 ~ FT-043` 写入 `FieldAccessorsTest`；`FT-015 ~ FT-017` 已废弃、仅保留占位。
+覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配、策略、缓存与统一索引读写父类字段。用例编号 `FT-xxx`；`FT-001 ~ FT-038`、`FT-045 ~ FT-048` 写入两条路径的镜像文件，`FT-039 ~ FT-043`、`FT-049` 写入 `FieldAccessorsTest`；`FT-015 ~ FT-017` 已废弃、仅保留占位。
 
 ## 3.1 统一索引空间与查询契约（FT-001 ~ FT-007）
 
@@ -275,13 +276,23 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | FT-042 | 工厂按目标类缓存 | 夹具 A，连续两次 `FieldAccessors.of(A)` | 返回同一实例 | `【README·架构】`缓存机制 |
 | FT-043 | 无可访问字段时工厂返回 null | 夹具 H，`FieldAccessors.of(H)` 与 `FieldByteCodeInvoker.of(H)` | 均返回 `null` | `【本文档约定】`（`FieldVarHandleInvoker.of(H)` 的对应断言见 EB-051） |
 
+## 3.8 统一索引读写父类字段（FT-049，归属 `FieldAccessorsTest`）
+
+> **被测层：`FieldAccessors`（聚合层）**。本用例直接以统一索引读写父类字段，覆盖「统一索引 → 声明类 + 局部索引」转换；不得拆成基础 invoker 的局部索引调用，否则会绕过本次修复点。
+
+| 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
+| :--- | :--- | :--- | :--- | :--- |
+| FT-049 | 统一索引读写父类字段命中正确字段 | 夹具 C；取 `protectedField` / `privateField` 的 getter / setter 索引（期望 3 / 6）；用 `getInt(3, child)` / `get(6, child)` 读取；用 `setInt(3, child, 11)` / `set(6, child, "modified")` 写入后再次读取 | 索引分别为 3 / 6；读得 `10` / `"parent-private"`；写入后读得 `11` / `"modified"`，不抛异常，不命中 `parentTransientField` 等相邻父类字段 | `【README·字段规则】`父类 protected / private 可读可写 + `【本文档约定】`索引层转换 |
+
+**用例要素**：被测对象为 `FieldAccessors` 的 `getInt` / `get` / `setInt` / `set` 与按名查索引入口；前置条件为夹具 C 的 8 字段索引空间（子类 2 个、父类 6 个，`protectedField` 父类局部索引 1，`privateField` 父类局部索引 4）；输入为字段名与统一索引 3 / 6；预期输出如上表；预期副作用为仅目标实例的这两个父类字段发生变化，子类字段及其他父类字段不变；优先级 P0。
+
 ---
 
 # 第二部分 · 极端边界情况测试（`EB-xxx`）
 
 覆盖 README 字段操作规则**之外**的非法输入与极端条件，验证「被正确拦截 / 处理后状态不被污染」。用例编号 `EB-xxx`，写入两条路径的镜像边界文件。
 
-**分层**：EB-001 ~ EB-047 与 EB-051 ~ EB-053 验证基础 `FieldInvoker` 的运行时拦截（越界、类型不符、`null`、极值、访问序列、空访问器、通用入口值类型不兼容）；EB-048 ~ EB-050 验证 `FieldAccessors` 的聚合层边界（阈值、同名去重、字段名查询）。两层的索引与执行入口不得混用（见 0.4.1）。
+**分层**：EB-001 ~ EB-047 与 EB-051 ~ EB-053 验证基础 `FieldInvoker` 的运行时拦截（越界、类型不符、`null`、极值、访问序列、空访问器、通用入口值类型不兼容）；EB-048 ~ EB-050、EB-054 验证 `FieldAccessors` 的聚合层边界（阈值、同名去重、字段名查询、非法统一索引）。两层的索引与执行入口不得混用（见 0.4.1）。
 
 ## 4.1 非法索引（EB-001 ~ EB-006，两路径一致）
 
@@ -372,9 +383,9 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | EB-046 | 多字段交替访问 | 夹具 A，交替访问 `intField` 与 `stringField` | 两字段互不干扰，读回值正确 | `【本文档约定】` |
 | EB-047 | 多实例相互独立 | 夹具 A，同一访问器对两个实例分别写入不同值 | 两实例读回各自的值，互不影响 | `【本文档约定】` |
 
-## 4.7 阈值与索引空间边界（EB-048 ~ EB-051）
+## 4.7 阈值与索引空间边界（EB-048 ~ EB-051、EB-054）
 
-> **被测层：`FieldAccessors`（聚合层）**。`EB-048` / `EB-049` / `EB-050` 验证统一索引空间与聚合边界；`EB-051` 验证基础 `FieldVarHandleInvoker` 的零字段边界（见 0.4.1）。
+> **被测层：`FieldAccessors`（聚合层）**。`EB-048` / `EB-049` / `EB-050` / `EB-054` 验证统一索引空间与聚合边界；`EB-051` 验证基础 `FieldVarHandleInvoker` 的零字段边界（见 0.4.1）。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -382,6 +393,9 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | EB-049 | 同名但类型不同的字段 | 夹具 K，`getFieldGetterIndex("dup")` 并读取 | 索引空间中 `dup` 只出现 1 次（保留子类 int 字段），读取得 7；父类 String `dup` 不入索引 | `【本文档约定】`同名去重按字段名（README 只说「名称 + 类型描述符」排序，未规定去重口径） |
 | EB-050 | 字段名为 `null` / 空串 | 夹具 A，`getFieldGetterIndex(null)`、`getFieldGetterIndex("")`、`getFieldGetterIndexOrThrow(null)` | 前两次返回 `-1`（不抛 `NullPointerException`）；第三次抛 `IllegalArgumentException`，消息含 `Cannot get field: null` | `【本文档约定】` |
 | EB-051 | 无字段类的 Handle 访问器 | 夹具 H，`FieldVarHandleInvoker.of(H)` 后以索引 0 读取 | 访问器可创建但字段数为 0，任意索引（含 0）抛 `IllegalArgumentException` | `【本文档约定】`返回空访问器与非法索引异常 |
+| EB-054 | 聚合层非法统一索引先于路由被拦截 | 夹具 C，`FieldAccessors.of(C)`；分别以 `-1`、`8`（字段总数）执行 `get` / `setInt` | 均抛 `IllegalArgumentException`，消息含 `Invalid field index: -1` / `Invalid field index: 8`；不得抛 `ArrayIndexOutOfBoundsException`；实例字段无变化 | `【本文档约定】`公共约定 1（非法索引统一 IAE） |
+
+**用例要素**：被测对象为 `FieldAccessors` 的读写入口；前置条件为夹具 C 的 8 字段索引空间；输入为统一索引 `-1` 与 `8`；预期输出为 `IllegalArgumentException` 且消息含 `Invalid field index: <index>`；预期副作用为无任何字段被写入；优先级 P1。
 
 ---
 
@@ -408,7 +422,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 | 行为 | 对应用例 | 约定要点 |
 | :--- | :--- | :--- |
-| 非法索引 / 非法写入的异常类型 | EB-001 ~ EB-006、EB-051、FT-026、FT-027 | 统一 `IllegalArgumentException`，不用 `IndexOutOfBoundsException`；消息 `Invalid field index: <index>` |
+| 非法索引 / 非法写入的异常类型 | EB-001 ~ EB-006、EB-051、EB-054、FT-026、FT-027 | 统一 `IllegalArgumentException`，不用 `IndexOutOfBoundsException`；消息 `Invalid field index: <index>`；聚合层须在路由前校验统一索引 |
 | 索引查询返回值与严格查询文案 | FT-004 ~ FT-006、EB-050 | 普通查询返回 `-1`；严格查询抛 `IllegalArgumentException("Cannot get/set field: " + name)`（严格查询命中示例见 FT-007、FT-047） |
 | 写入拦截两层 | FT-003、FT-025、FT-026、FT-027 | 第 1 层索引查询返回 `-1`，第 2 层运行时抛 IAE |
 | 权限计算时机 | FT-041 | 字段收集阶段一次性计算为 `FieldAccess(field, writable)`，两路径统一消费 |
@@ -419,7 +433,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | 无字段类的返回值 | FT-043、EB-051 | 工厂与字节码调用器返回 `null`；Handle 访问器返回 0 字段实例 |
 | 极端取值语义 | EB-019 ~ EB-034 | 按 `Float.compare` / `Double.compare` 语义判等 |
 | 访问序列与索引稳定性 | FT-032、FT-038、EB-041 ~ EB-047 | 索引稳定；高频 / 逆序 / 多实例访问互不串扰 |
-| 两层索引空间不可混用 | FT-008 ~ FT-048 的读写段、EB-001 ~ EB-047 / EB-051 ~ EB-053 | 基础 invoker 只接受「字段声明类 + 类内局部索引」；`FieldAccessors` 的统一索引只用于查询与路由，不得直接传给基础 invoker |
+| 两层索引空间不可混用 | FT-008 ~ FT-048 的读写段、FT-049、EB-001 ~ EB-047 / EB-051 ~ EB-053 | 外部调用基础 invoker 只接受「字段声明类 + 类内局部索引」；`FieldAccessors` 对外接受统一索引，内部转换为局部索引后再转发（FT-049） |
 
 ## 附录 C · 字段规则变更记录
 
@@ -429,3 +443,4 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | 2026-12-04 | 父类 `private` 不再属于越权 / 不可访问场景 | `4.1` 非法索引说明同步调整，不再把父类 `private` 列为越权访问 |
 | 2026-12-04 | 明确区分基础 `FieldInvoker` 与 `FieldAccessors`：基础层只访问当前类声明字段并使用类内局部索引，聚合层持有统一索引并按 `declaringClass` 路由 | 新增 `0.4.1` 分层契约；`0.5` 映射表增加「被测层 / 执行入口」列；`3.1` / `3.3` / `3.6` / `3.7` / `4` / `4.7` 增加执行入口说明；`FT-039` ~ `FT-043` 中的过时工厂名 `FieldInvokerFactory` 更正为 `FieldAccessors`；索引不可混用约定登记进附录 B |
 | 2026-12-04 | `resolveFields` 排序改为三级原则：类层级（子类字段永远在前）→ 类型描述符 → 字段名 | `0.4.4` 索引分配约定重写；夹具 A / C 索引分配表按新规则重算；`FT-036` 预期索引顺序更新；`ByteBeanMemberResolverTest.resolveFieldsAppliesByteBeanRules` 期望顺序同步更新，并修正父类 `private` / `transient` 的过时断言 |
+| 2026-12-04 | 修正 `FieldAccessors` 统一索引不能直接透传给基础 invoker 的缺陷：聚合层新增「声明类内局部索引」映射并在路由前校验统一索引 | 新增 `FT-049` 覆盖父类字段经统一索引读写；新增 `EB-054` 覆盖聚合层非法索引在路由前抛 `IllegalArgumentException`；设计文档 §3.3 / INV-02 同步更正 |

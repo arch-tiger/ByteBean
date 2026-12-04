@@ -20,8 +20,8 @@ FieldInvoker 体系按「**基础访问器** ← **聚合工厂**」两层拆分
 为什么要两层？
 
 1. **基础层只做一件事**：给我一个 Class，我能最快地读写它自己声明的字段。它不知道也不关心父类，这样字节码生成器和 VarHandle 创建都简单干净。
-2. **父类字段怎么办**：FieldInvokerFactory 负责把父类字段一起拉进来，根据每个字段的 `declaringClass` 决定路由到哪个基础 invoker。
-3. **上层看起来是一个整体**：调用方只跟 Factory 打交道，传入统一索引，Factory 内部切换 invoker 并透传调用。
+2. **父类字段怎么办**：`FieldAccessors` 负责把父类字段一起拉进来，根据每个字段的 `declaringClass` 决定路由到哪个基础 invoker。
+3. **上层看起来是一个整体**：调用方只跟聚合层打交道，传入统一索引；聚合层内部切换 invoker，并把统一索引转换为该声明类内的局部索引后再转发。
 
 ---
 
@@ -88,68 +88,75 @@ final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClas
 
 ### 3.1 聚合逻辑
 
-Factory 是基础 invoker 的**路由器**。它做三件事：
+`FieldAccessors` 是基础 invoker 的**路由器与索引转换器**。它做四件事：
 
-1. **拉取全量字段**：`ByteBeanMemberResolver.resolveFields(targetClass)` 返回目标类 + 全部父类的字段列表（已按字段名排序、子类同名字段替换父类）
-2. **建立索引空间**：遍历字段列表，按字段名分配 0..M-1 的统一索引
+1. **拉取全量字段**：`ByteBeanMemberResolver.resolveFields(targetClass)` 返回目标类 + 全部父类的字段列表（按类层级 → 类型描述符 → 字段名排序，子类同名字段替换父类）
+2. **建立索引空间**：遍历字段列表，分配 0..M-1 的统一索引
 3. **路由到正确的基础 invoker**：每个字段根据 `declaringClass` 决定走哪个基础 invoker
+4. **转换索引层**：记录每个统一索引在声明类内的局部索引，转发时使用局部索引，不能直接透传统一索引
 
-核心数据结构是三份并行数组：
+核心数据结构是四份并行数组：
 
 ```java
 private final FieldInvoker[] fieldInvokers;  // 每个索引对应的基础访问器实例
 private final String[] fieldNames;            // 每个索引对应的字段名
 private final boolean[] writable;             // 每个索引是否可写
+private final int[] localIndexes;             // 每个索引在声明类内的局部索引
 ```
 
-### 3.2 路由算法
+### 3.2 路由与索引转换算法
 
 ```java
 Class<?> currentClass = targetClass;
 FieldInvoker currentInvoker = invokerFor(targetClass);
+int localIndex = 0;  // 基础 invoker 的索引从 0 重新起算
 
 for (int i = 0; i < fieldAccessMetaList.size(); i++) {
     FieldAccess fieldAccessMeta = fieldAccessMetaList.get(i);
     Class<?> declaringClass = fieldAccessMeta.field().getDeclaringClass();
 
-    // 字段归属切换到父类时，同步切换基础 invoker
+    // 字段归属切换到父类时，同步切换基础 invoker 并重置局部索引游标
     if (declaringClass != currentClass) {
         currentClass = declaringClass;
         currentInvoker = invokerFor(currentClass);
+        localIndex = 0;
     }
 
     fieldInvokers[i] = currentInvoker;
     fieldNames[i] = fieldAccessMeta.field().getName();
     writable[i] = fieldAccessMeta.writable();
+    localIndexes[i] = localIndex++;
 }
 ```
 
 ### 3.3 统一索引 vs 基础索引
 
-这里有一个关键设计：**Factory 给上层的索引，和基础 invoker 内部的索引，是同一个值**。
+这里有一个关键设计：**统一索引与基础局部索引是两层下标，不能混用；聚合层负责转换**。
 
-举例说明：
+同一声明类的字段在两层中的**相对顺序一致**，但**绝对下标相差子类字段数量**。基础 invoker 过滤掉非当前类字段后从 0 重新编号，因此父类字段的统一索引通常大于它的局部索引。
+
+举例说明（`ChildEntity extends ParentEntity`，子类声明 2 个字段）：
 
 ```
-ChildEntity extends ParentEntity
-  ├── private String childField    → index 0
-  ├── public Field publicField     → index 1 (子类遮蔽父类)
-  └── ParentEntity 的字段:
-      ├── public Field publicOnly  → index 2
-      ├── protected int protectedField → index 3
-      └── ...
+统一索引 / 字段 / 声明类 / 父类局部索引
+0  childField            Child    0
+1  publicField           Child    1
+2  finalField            Parent   0
+3  protectedField        Parent   1
+4  defaultField          Parent   2
+5  parentTransientField  Parent   3
+6  privateField          Parent   4
+7  publicOnly            Parent   5
 ```
 
 当上层调用 `factory.getInt(3, childInstance)` 时：
-- Factory 查 `fieldInvokers[3]` → 得到 `ParentEntity` 的基础 invoker
-- 直接调用 `parentInvoker.getInt(3, childInstance)`
+- `FieldAccessors` 查 `fieldInvokers[3]` → 得到 `ParentEntity` 的基础 invoker
+- 查 `localIndexes[3]` → 得到局部索引 `1`
+- 调用 `parentInvoker.getInt(1, childInstance)` → 读到 `protectedField` 的初值 `10`
 
-为什么可以直接复用索引？因为：
-- 每个基础 invoker 的字段列表是**连续的**、从 0 开始的
-- Factory 遍历的字段列表也是**从子类到父类、每个类内部按名称排序**的连续序列
-- 只要两者排序一致，同一个类的字段在两边的编号就天然对齐
+如果直接透传统一索引 `3`，父类 invoker 会把 `3` 当作局部索引，命中 `parentTransientField`，造成越界或静默读错字段。
 
-> **前提条件**：`ByteBeanMemberResolver.resolveFields` 的输出顺序，必须保证每个类内部的字段排序与基础 invoker 生成时的排序一致。目前两边都按字段名升序，满足这个前提。
+> **前提条件**：`ByteBeanMemberResolver.resolveFields` 的输出顺序必须保证同一声明类的字段连续排列，且类内排序与基础 invoker 生成时一致；聚合层据此在声明类切换时重置局部索引游标。当前三级排序（类层级 → 类型描述符 → 字段名）满足该前提。
 
 ### 3.4 字段操作规则
 
@@ -225,7 +232,7 @@ String privateValue = (String) factory.get(privateIndex, child);
 | 分层 | 测试用例 | 承载文件 |
 | :--- | :--- | :--- |
 | 基础层（镜像测试） | FT-001 ~ FT-038、FT-045 ~ FT-048、EB-001 ~ EB-053 | `FieldByteCodeInvokerTest` / `FieldVarHandleInvokerTest` 及 Boundary |
-| 聚合层（工厂职责） | FT-039 ~ FT-043 | `FieldAccessorsTest` |
+| 聚合层（工厂职责） | FT-039 ~ FT-043、FT-049、EB-054 | `FieldAccessorsTest` |
 | 规则覆盖矩阵 | 测试用例文档「README 字段操作规则 → 用例覆盖矩阵」 | 统一由基础层镜像测试 + 工厂职责测试共同覆盖 |
 
 ---
@@ -234,9 +241,9 @@ String privateValue = (String) factory.get(privateIndex, child);
 
 | 编号 | 约束 | 违反后果 |
 | :--- | :--- | :--- |
-| INV-01 | 基础 FieldInvoker 必须过滤掉 `declaringClass != targetClass` 的字段 | 父类字段在基础层产生索引，与 Factory 索引冲突 |
-| INV-02 | Factory 遍历的字段顺序必须与基础 invoker 生成时的排序一致 | 同一个类的字段在两边编号不同，Factory 透传调用会读错字段 |
+| INV-01 | 基础 FieldInvoker 必须过滤掉 `declaringClass != targetClass` 的字段 | 父类字段在基础层产生索引，与统一索引冲突 |
+| INV-02 | 同一声明类字段在统一索引与基础局部索引中的相对顺序必须一致；聚合层必须按声明类偏移完成索引转换 | 直接透传统一索引会越界或读到错误字段 |
 | INV-03 | 每个字段必须被路由到其 `declaringClass` 对应的基础 invoker | 对父类 private 字段调用子类 invoker，会因不是 nestmate 而访问失败 |
-| INV-04 | 基础 invoker 失败时 Factory 必须有回退路径（字节码失败回退 VarHandle） | 目标类无法被访问 |
+| INV-04 | 基础 invoker 失败时聚合层必须有回退路径（字节码失败回退 VarHandle） | 目标类无法被访问 |
 | INV-05 | 两条路径的异常消息必须由 AsmUtil 常量统一 | 相同错误产生不同消息，上层难以统一处理 |
-| INV-06 | FieldInvokerFactory 与 FieldInvoker 接口解耦 | 上层依赖具体类而非接口，替换实现困难 |
+| INV-06 | `FieldAccessors` 与 `FieldInvoker` 接口解耦 | 上层依赖具体类而非接口，替换实现困难 |
