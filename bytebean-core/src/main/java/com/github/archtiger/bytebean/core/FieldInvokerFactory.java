@@ -10,7 +10,9 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 字段访问器Factory，提供字段索引管理和缓存能力。
@@ -41,9 +43,10 @@ public class FieldInvokerFactory implements FieldInvoker {
                     .build();
 
     /**
-     * 实际的字段访问器实现，可能是字节码生成或VarHandle实现。
+     * 实际的字段访问器数组
+     * 可能是字节码生成或VarHandle实现。
      */
-    private final FieldInvoker fieldInvoker;
+    private final FieldInvoker[] fieldInvokers;
 
     /**
      * 字段名称数组，按索引顺序排列。
@@ -55,8 +58,10 @@ public class FieldInvokerFactory implements FieldInvoker {
      */
     private final boolean[] writable;
 
-    private FieldInvokerFactory(FieldInvoker fieldInvoker, String[] fieldNames, boolean[] writable) {
-        this.fieldInvoker = fieldInvoker;
+    private FieldInvokerFactory(FieldInvoker[] fieldInvokers,
+                                String[] fieldNames,
+                                boolean[] writable) {
+        this.fieldInvokers = fieldInvokers;
         this.fieldNames = fieldNames;
         this.writable = writable;
     }
@@ -70,28 +75,49 @@ public class FieldInvokerFactory implements FieldInvoker {
     @Nullable
     public static FieldInvokerFactory of(Class<?> targetClass) {
         return FIELD_INVOKER_FACTORY_CACHE.get(targetClass, k -> {
-            final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass);
+            final List<FieldAccess> fieldAccessList = ByteBeanMemberResolver.resolveFields(targetClass);
             // 没有可访问字段时无法建立索引映射，也不存在可访问的成员，直接返回 null
-            if (fields.isEmpty()) {
+            if (fieldAccessList.isEmpty()) {
                 return null;
             }
 
-            final String[] fieldNames = fields.stream().map(f -> f.field().getName()).toArray(String[]::new);
-            final boolean[] writable = new boolean[fields.size()];
-            for (int i = 0; i < fields.size(); i++) {
-                writable[i] = fields.get(i).writable();
+            // 三份并行数组，下标 i 对应同一个字段
+            final String[] fieldNames = new String[fieldAccessList.size()];
+            final boolean[] writable = new boolean[fieldAccessList.size()];
+            final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessList.size()];
+
+            Class<?> currentClass = targetClass;
+            FieldInvoker currentInvoker = invokerFor(targetClass);
+
+            // fieldAccessList 是根据子类向上遍历的顺序
+            for (int i = 0; i < fieldAccessList.size(); i++) {
+                final FieldAccess fieldAccess = fieldAccessList.get(i);
+                final Field field = fieldAccess.field();
+
+                final Class<?> declaringClass = field.getDeclaringClass();
+
+                // 字段非当前类时必定是找到了父类，更新当前类并记录索引
+                if (declaringClass != currentClass) {
+                    currentClass = declaringClass;
+                    currentInvoker = invokerFor(currentClass);
+                }
+
+                writable[i] = fieldAccess.writable();
+                fieldNames[i] = field.getName();
+                fieldInvokers[i] = currentInvoker;
             }
 
-            // 优先使用 ByteCode 策略；生成失败时回退到 VarHandle 策略
-            final FieldByteCodeInvoker fieldByteCodeInvoker = FieldByteCodeInvoker.of(targetClass);
-            if (fieldByteCodeInvoker != null) {
-                return new FieldInvokerFactory(fieldByteCodeInvoker, fieldNames, writable);
-            }
-
-            final FieldVarHandleInvoker fieldVarHandleInvoker = FieldVarHandleInvoker.of(targetClass);
-            return new FieldInvokerFactory(fieldVarHandleInvoker, fieldNames, writable);
+            return new FieldInvokerFactory(fieldInvokers, fieldNames, writable);
         });
 
+    }
+
+    /**
+     * 优先 ByteCode 策略，生成失败回退 VarHandle（VarHandle 必然成功）
+     */
+    private static FieldInvoker invokerFor(Class<?> declaringClass) {
+        final FieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
+        return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));
     }
 
     /**
@@ -161,91 +187,91 @@ public class FieldInvokerFactory implements FieldInvoker {
 
     @Override
     public Object get(int index, Object instance) {
-        return fieldInvoker.get(index, instance);
+        return fieldInvokers[index].get(index, instance);
     }
 
     @Override
     public void set(int index, Object instance, Object value) {
-        fieldInvoker.set(index, instance, value);
+        fieldInvokers[index].set(index, instance, value);
     }
 
     @Override
     public byte getByte(int index, Object instance) {
-        return fieldInvoker.getByte(index, instance);
+        return fieldInvokers[index].getByte(index, instance);
     }
 
     @Override
     public short getShort(int index, Object instance) {
-        return fieldInvoker.getShort(index, instance);
+        return fieldInvokers[index].getShort(index, instance);
     }
 
     @Override
     public int getInt(int index, Object instance) {
-        return fieldInvoker.getInt(index, instance);
+        return fieldInvokers[index].getInt(index, instance);
     }
 
     @Override
     public long getLong(int index, Object instance) {
-        return fieldInvoker.getLong(index, instance);
+        return fieldInvokers[index].getLong(index, instance);
     }
 
     @Override
     public float getFloat(int index, Object instance) {
-        return fieldInvoker.getFloat(index, instance);
+        return fieldInvokers[index].getFloat(index, instance);
     }
 
     @Override
     public double getDouble(int index, Object instance) {
-        return fieldInvoker.getDouble(index, instance);
+        return fieldInvokers[index].getDouble(index, instance);
     }
 
     @Override
     public boolean getBoolean(int index, Object instance) {
-        return fieldInvoker.getBoolean(index, instance);
+        return fieldInvokers[index].getBoolean(index, instance);
     }
 
     @Override
     public char getChar(int index, Object instance) {
-        return fieldInvoker.getChar(index, instance);
+        return fieldInvokers[index].getChar(index, instance);
     }
 
     @Override
     public void setByte(int index, Object instance, byte value) {
-        fieldInvoker.setByte(index, instance, value);
+        fieldInvokers[index].setByte(index, instance, value);
     }
 
     @Override
     public void setShort(int index, Object instance, short value) {
-        fieldInvoker.setShort(index, instance, value);
+        fieldInvokers[index].setShort(index, instance, value);
     }
 
     @Override
     public void setInt(int index, Object instance, int value) {
-        fieldInvoker.setInt(index, instance, value);
+        fieldInvokers[index].setInt(index, instance, value);
     }
 
     @Override
     public void setLong(int index, Object instance, long value) {
-        fieldInvoker.setLong(index, instance, value);
+        fieldInvokers[index].setLong(index, instance, value);
     }
 
     @Override
     public void setFloat(int index, Object instance, float value) {
-        fieldInvoker.setFloat(index, instance, value);
+        fieldInvokers[index].setFloat(index, instance, value);
     }
 
     @Override
     public void setDouble(int index, Object instance, double value) {
-        fieldInvoker.setDouble(index, instance, value);
+        fieldInvokers[index].setDouble(index, instance, value);
     }
 
     @Override
     public void setBoolean(int index, Object instance, boolean value) {
-        fieldInvoker.setBoolean(index, instance, value);
+        fieldInvokers[index].setBoolean(index, instance, value);
     }
 
     @Override
     public void setChar(int index, Object instance, char value) {
-        fieldInvoker.setChar(index, instance, value);
+        fieldInvokers[index].setChar(index, instance, value);
     }
 }

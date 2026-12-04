@@ -66,19 +66,22 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
                 .filter(e -> e.field().getDeclaringClass() == targetClass)
                 .toList();
 
-        VarHandle[] varHandles = new VarHandle[fields.size()];
-        boolean[] writable = new boolean[fields.size()];
-        Class<?>[] fieldTypes = new Class<?>[fields.size()];
+        final VarHandle[] varHandles = new VarHandle[fields.size()];
+        final boolean[] writable = new boolean[fields.size()];
+        final Class<?>[] fieldTypes = new Class<?>[fields.size()];
+
         try {
-            MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+
+            final MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < varHandles.length; i++) {
-                FieldAccess access = fields.get(i);
+                final FieldAccess access = fields.get(i);
                 varHandles[i] = privateLookup.findVarHandle(
                         targetClass, access.field().getName(), access.field().getType());
                 writable[i] = access.writable();
                 // 按索引保存字段真实类型，供特化 API 类型校验使用
                 fieldTypes[i] = access.field().getType();
             }
+
         } catch (NoSuchFieldException | IllegalAccessException e) {
             throw new RuntimeException(e);
         }
