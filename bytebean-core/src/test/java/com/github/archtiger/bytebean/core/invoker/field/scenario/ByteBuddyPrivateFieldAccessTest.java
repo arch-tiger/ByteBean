@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.bytebuddy;
+package com.github.archtiger.bytebean.core.invoker.field.scenario;
 
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;

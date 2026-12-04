@@ -1,25 +1,25 @@
-package com.github.archtiger.bytebean.core.invoker.field;
+package com.github.archtiger.bytebean.core.fixtures.field;
 
 /**
  * 测试实体类，包含所有基本类型字段
  */
-class AllTypesFieldTestEntity {
+public class AllTypesFieldTestEntity {
     // 基本类型字段
-    byte byteField;
-    short shortField;
-    int intField;
-    long longField;
-    float floatField;
-    double doubleField;
-    boolean booleanField;
-    char charField;
+    public byte byteField;
+    public short shortField;
+    public int intField;
+    public long longField;
+    public float floatField;
+    public double doubleField;
+    public boolean booleanField;
+    public char charField;
 
     // 引用类型字段
-    String stringField;
-    Integer integerField;
+    public String stringField;
+    public Integer integerField;
 
-    // 构造函数
-    AllTypesFieldTestEntity() {
+    // 构造函数：夹具位于独立 fixtures 包，需为 public 供跨包测试实例化
+    public AllTypesFieldTestEntity() {
     }
 
     // Getter 和 Setter

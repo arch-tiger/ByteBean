@@ -1,7 +1,8 @@
 package com.github.archtiger.bytebean.core.invoker.method;
+import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
 
 import com.github.archtiger.bytebean.core.MethodInvokerFactory;
-import com.github.archtiger.bytebean.core.invoker.entity.Field300Entity;
+import com.github.archtiger.bytebean.core.fixtures.entity.Field300Entity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

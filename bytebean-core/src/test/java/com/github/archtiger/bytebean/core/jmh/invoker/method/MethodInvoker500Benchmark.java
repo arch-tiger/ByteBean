@@ -4,7 +4,7 @@ import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.MethodInvokerFactory;
-import com.github.archtiger.bytebean.core.invoker.entity.Field500Entity;
+import com.github.archtiger.bytebean.core.fixtures.entity.Field500Entity;
 import org.openjdk.jmh.annotations.*;
 
 import java.lang.reflect.Method;

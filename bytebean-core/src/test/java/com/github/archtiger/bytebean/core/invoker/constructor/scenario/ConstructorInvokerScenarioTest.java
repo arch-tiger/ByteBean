@@ -1,4 +1,6 @@
-package com.github.archtiger.bytebean.core.invoker.constructor;
+package com.github.archtiger.bytebean.core.invoker.constructor.scenario;
+import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
 
 import com.github.archtiger.bytebean.core.ConstructorInvokerFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 4. 自动拆装箱功能
  * 5. 索引越界异常
  */
-class ConstructorInvokerFactoryBasicTest {
+class ConstructorInvokerScenarioTest {
     private ConstructorInvoker constructorInvoker;
     private ConstructorInvokerFactory constructorInvokerFactory;
 

@@ -1,9 +1,9 @@
-package com.github.archtiger.bytebean.core.invoker.constructor;
+package com.github.archtiger.bytebean.core.fixtures.constructor;
 
 /**
  * 测试构造器实体类，包含多个构造器用于测试 ConstructorAccess
  */
-class TestConstructorEntity {
+public class TestConstructorEntity {
     private int intValue;
     private long longValue;
     private float floatValue;

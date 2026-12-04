@@ -1,4 +1,5 @@
 package com.github.archtiger.bytebean.core.invoker.field;
+import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import org.junit.jupiter.api.BeforeEach;

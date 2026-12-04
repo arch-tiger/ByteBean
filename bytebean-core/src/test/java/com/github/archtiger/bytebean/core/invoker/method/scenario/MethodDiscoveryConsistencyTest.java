@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker.method;
+package com.github.archtiger.bytebean.core.invoker.method.scenario;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.github.archtiger.bytebean.core.support.model.MethodAccess;
@@ -11,7 +11,7 @@ import java.lang.reflect.Method;
  * <p>
  * 通过不同可见性和继承关系的方法，观察各工具在方法收集、过滤和去重上的差异。
  */
-public class MethodDiscoveryUtilComparisonTest {
+public class MethodDiscoveryConsistencyTest {
     /**
      * 父类夹具，覆盖 public/protected/default/private 四种可见性方法。
      */

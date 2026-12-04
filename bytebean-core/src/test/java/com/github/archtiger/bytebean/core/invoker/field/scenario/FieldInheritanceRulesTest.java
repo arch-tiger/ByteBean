@@ -1,4 +1,5 @@
-package com.github.archtiger.bytebean.core.invoker.field;
+package com.github.archtiger.bytebean.core.invoker.field.scenario;
+import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
@@ -22,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  * 同时验证 ByteCode 与 VarHandle 两条路径行为一致。
  */
-class FieldInheritanceTest {
+class FieldInheritanceRulesTest {
 
     /**
      * 父类夹具，覆盖不同可见性与 final 字段的继承规则。

@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.bytebuddy;
+package com.github.archtiger.bytebean.core.jmh.invoker.field;
 
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
@@ -28,7 +28,7 @@ import java.util.function.Function;
 @Measurement(iterations = 5, time = 1) // 测量5次，每次1秒
 @Fork(1) // 派生1个独立JVM进程执行
 @SuppressWarnings("unchecked")
-public class ByteBuddyFieldAccessorBenchmark {
+public class FieldAccessorBenchmark {
 
     private static final String FIELD_NAME = "content";
     private static final String FIELD_DESCRIPTOR = "Ljava/lang/String;";
@@ -86,7 +86,7 @@ public class ByteBuddyFieldAccessorBenchmark {
         // 因此用 defineHiddenClass(NESTMATE) 让生成的类与 Document 处于同一 nest。
         byte[] accessorBytes = new ByteBuddy()
                 .subclass(ContentAccessor.class)
-                .name(ByteBuddyFieldAccessorBenchmark.class.getName() + "$GeneratedAccessor")
+                .name(FieldAccessorBenchmark.class.getName() + "$GeneratedAccessor")
                 .method(ElementMatchers.named("get")).intercept(fieldAccess(true))
                 .method(ElementMatchers.named("set")).intercept(fieldAccess(false))
                 .make()
@@ -207,7 +207,7 @@ public class ByteBuddyFieldAccessorBenchmark {
 
     public static void main(String[] args) throws Exception {
         Options opt = new OptionsBuilder()
-                .include(ByteBuddyFieldAccessorBenchmark.class.getSimpleName())
+                .include(FieldAccessorBenchmark.class.getSimpleName())
                 .build();
         new Runner(opt).run();
     }

@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.method.jmh;
 
 import com.esotericsoftware.reflectasm.MethodAccess;
 import com.github.archtiger.bytebean.core.MethodInvokerFactory;
-import com.github.archtiger.bytebean.core.invoker.entity.Field10Entity;
+import com.github.archtiger.bytebean.core.fixtures.entity.Field10Entity;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
 

@@ -1,9 +1,9 @@
-package com.github.archtiger.bytebean.core.invoker.method;
+package com.github.archtiger.bytebean.core.fixtures.method;
 
 /**
  * 测试方法实体类，包含各种方法用于测试 MethodAccess
  */
-class TestMethodEntity {
+public class TestMethodEntity {
     private int intValue;
     private long longValue;
     private float floatValue;

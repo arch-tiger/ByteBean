@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker.entity;
+package com.github.archtiger.bytebean.core.fixtures.entity;
 
 import lombok.Getter;
 import lombok.Setter;

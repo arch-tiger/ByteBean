@@ -1,4 +1,5 @@
 package com.github.archtiger.bytebean.core.invoker.constructor;
+import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
 
 import com.github.archtiger.bytebean.core.ConstructorInvokerFactory;
 import org.junit.jupiter.api.BeforeEach;

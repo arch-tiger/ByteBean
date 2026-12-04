@@ -1,4 +1,5 @@
-package com.github.archtiger.bytebean.core.invoker.method;
+package com.github.archtiger.bytebean.core.invoker.method.scenario;
+import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
 
 import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * @author ArchTiger
  * @date 2026/1/14 23:37
  */
-class MethodInvokerConcurrentGenerationTest {
+class MethodInvokerConcurrencyScenarioTest {
     /**
      * 测试多线程环境下对同一个类并发调用 generate 的场景
      * 验证缓存的并发访问是否安全
