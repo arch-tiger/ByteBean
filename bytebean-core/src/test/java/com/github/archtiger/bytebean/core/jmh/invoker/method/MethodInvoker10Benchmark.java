@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker.method.jmh;
+package com.github.archtiger.bytebean.core.jmh.invoker.method;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
@@ -6,18 +6,22 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.MethodAccessors;
 import com.github.archtiger.bytebean.core.fixtures.entity.Field10Entity;
 import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * MethodInvoker性能测试 - 10字段版本
- * 只测试 getter 和 setter 调用，对比5种方式的性能
- * 所有字段均为对象类型（Integer）
+ * MethodInvoker 性能测试 - 10 字段版本（JMH 用例 PF-002）。
+ * <p>
+ * 只测试 getter / setter 调用：对比直接调用、传统反射、Hutool、MethodHandle、ByteBean Accessor
+ * 五种方式，并以 VarHandle 字段直读作为参考基线；所有字段均为对象类型（Integer）。
+ * 用例编号、规模与判定标准见 {@code docs/core/MethodInvokerJMH性能基准用例.md}。
  *
  * @author ZIJIDELU
  * @datetime 2026/1/15
@@ -60,6 +64,9 @@ public class MethodInvoker10Benchmark {
     // ========== Hutool ReflectUtil ==========
     private List<Method> hutoolGetters;
     private List<Method> hutoolSetters;
+
+    // ========== VarHandle（字段直读参考基线） ==========
+    private List<VarHandle> fieldVarHandles;
     
     private Integer testValue = 100;
     
@@ -95,13 +102,21 @@ public class MethodInvoker10Benchmark {
         hutoolSetters = new ArrayList<>(TEST_COUNT);
         
         MethodHandles.Lookup lookup = MethodHandles.lookup();
-        
+
+        // 初始化 VarHandle：用 privateLookupIn 取得实体 nest 权限，按字段名定位字段句柄
+        fieldVarHandles = new ArrayList<>(TEST_COUNT);
+        MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(Field10Entity.class, lookup);
+
         for (int i = 1; i <= TEST_COUNT; i++) {
             String fieldName = "field" + i;
             String capitalizedName = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
             String getterName = "get" + capitalizedName;
             String setterName = "set" + capitalizedName;
             
+            // 获取字段 VarHandle：字段直读基线，与方法调用形成开销对照
+            fieldVarHandles.add(entityLookup.findVarHandle(
+                    Field10Entity.class, fieldName, Integer.class));
+
             // 获取反射方法 - 参数类型为 Integer.class
             Method getter = Field10Entity.class.getMethod(getterName);
             Method setter = Field10Entity.class.getMethod(setterName, Integer.class);
@@ -245,7 +260,55 @@ public class MethodInvoker10Benchmark {
             ReflectUtil.invoke(entity, setter, testValue);
         }
     }
-    
+
+    // ==================== Direct（编译期静态绑定的主基线） ====================
+
+    @Benchmark
+    public void test_Direct_Getter(Blackhole blackhole) {
+        blackhole.consume(entity.getField1());
+        blackhole.consume(entity.getField2());
+        blackhole.consume(entity.getField3());
+        blackhole.consume(entity.getField4());
+        blackhole.consume(entity.getField5());
+        blackhole.consume(entity.getField6());
+        blackhole.consume(entity.getField7());
+        blackhole.consume(entity.getField8());
+        blackhole.consume(entity.getField9());
+        blackhole.consume(entity.getField10());
+    }
+
+    @Benchmark
+    public void test_Direct_Setter(Blackhole blackhole) {
+        entity.setField1(testValue);
+        entity.setField2(testValue);
+        entity.setField3(testValue);
+        entity.setField4(testValue);
+        entity.setField5(testValue);
+        entity.setField6(testValue);
+        entity.setField7(testValue);
+        entity.setField8(testValue);
+        entity.setField9(testValue);
+        entity.setField10(testValue);
+        blackhole.consume(entity);
+    }
+
+    // ==================== VarHandle（字段直读参考基线） ====================
+
+    @Benchmark
+    public void test_VarHandle_Getter(Blackhole blackhole) {
+        for (int i = 0; i < TEST_COUNT; i++) {
+            blackhole.consume(fieldVarHandles.get(i).get(entity));
+        }
+    }
+
+    @Benchmark
+    public void test_VarHandle_Setter(Blackhole blackhole) {
+        for (int i = 0; i < TEST_COUNT; i++) {
+            fieldVarHandles.get(i).set(entity, testValue);
+        }
+        blackhole.consume(entity);
+    }
+
     @TearDown(Level.Trial)
     public void tearDown() {
         entity = null;
@@ -276,6 +339,9 @@ public class MethodInvoker10Benchmark {
         // Hutool ReflectUtil
         hutoolGetters = null;
         hutoolSetters = null;
+
+        // VarHandle 字段直读基线
+        fieldVarHandles = null;
     }
     
     public static void main(String[] args) throws Exception {

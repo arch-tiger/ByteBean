@@ -1,7 +1,5 @@
 package com.github.archtiger.bytebean.core;
 
-import static org.junit.jupiter.api.Assertions.*;
-
 /**
  * Copyright (c) 2026 DaJu. All rights reserved.
  *
@@ -9,6 +7,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * @description : 这里填写类的作用描述
  * @date : 2026/12/04 09:36
  */
-class ConstructorInvokerFactoryTest {
+class ConstructorAccessorsTest {
 
 }

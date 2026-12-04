@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker.method.jmh;
+package com.github.archtiger.bytebean.core.jmh.invoker.method;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;

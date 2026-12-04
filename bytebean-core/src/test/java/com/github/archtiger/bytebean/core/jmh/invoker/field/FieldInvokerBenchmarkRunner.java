@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker.field.jmh;
+package com.github.archtiger.bytebean.core.jmh.invoker.field;
 
 import java.io.IOException;
 

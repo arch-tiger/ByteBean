@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.core.invoker.field.jmh;
+package com.github.archtiger.bytebean.core.jmh.invoker.field;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.FieldAccess;
@@ -6,19 +6,25 @@ import com.github.archtiger.bytebean.core.fixtures.entity.Field10Entity;
 import com.github.archtiger.bytebean.core.FieldAccessors;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.infra.Blackhole;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 
 /**
  * 字段访问性能基准测试 - 10字段实体
  * <p>
- * 对比五种字段访问方式的性能：
- * 1. Hutool ReflectUtil 反射工具
- * 2. FieldVarHandleInvoker (Java 9+)
- * 3. 标准 Java 反射
- * 4. ReflectASM (字节码生成)
- * 5. FieldInvokerFactory (封装了 FieldVarHandleInvoker)
+ * 对比六种字段访问方式的性能（JMH 用例 PF-001，详见 docs/core/FieldInvokerJMH性能基准用例.md）：
+ * 1. 直接调用 getter / setter（主基线）
+ * 2. 标准 Java 反射
+ * 3. Hutool ReflectUtil 反射工具
+ * 4. VarHandle（FieldVarHandleInvoker，Java 9+）
+ * 5. MethodHandle（Java 9+ 方法句柄）
+ * 6. ByteBean FieldAccessors（聚合访问器）
+ * 另保留 ReflectASM 作为历史对照。
  *
  * @author ZIJIDELU
  * @datetime 2026/1/21
@@ -60,7 +66,7 @@ public class FieldInvoker10Benchmark {
     private int varHandleLastFieldIndex;
 
     /**
-     * FieldInvokerFactory 方式：使用 FieldInvokerFactory
+     * ByteBean 聚合访问器方式。
      */
     private FieldAccessors fieldAccessors;
     private int fieldInvokerFieldIndex;
@@ -68,9 +74,22 @@ public class FieldInvoker10Benchmark {
     private int fieldInvokerMiddleFieldIndex;
     private int fieldInvokerLastFieldIndex;
 
+    /**
+     * MethodHandle 方式：绑定 field5 的 getter / setter。
+     */
+    private MethodHandle field5GetterHandle;
+    private MethodHandle field5SetterHandle;
+
     @Setup(Level.Trial)
     public void setup() throws Exception {
         entity = new Field10Entity();
+
+        // 初始化 MethodHandle：复用 field5 的 getter / setter，避免基准内查找方法
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        field5GetterHandle = lookup.findVirtual(
+                Field10Entity.class, "getField5", MethodType.methodType(Integer.class));
+        field5SetterHandle = lookup.findVirtual(
+                Field10Entity.class, "setField5", MethodType.methodType(void.class, Integer.class));
 
         // 初始化标准反射 - 使用中间字段 field5
         standardReflectionField = Field10Entity.class.getDeclaredField("field5");
@@ -94,6 +113,28 @@ public class FieldInvoker10Benchmark {
         varHandleFirstFieldIndex = fieldInvokerFirstFieldIndex;
         varHandleMiddleFieldIndex = fieldInvokerMiddleFieldIndex;
         varHandleLastFieldIndex = fieldInvokerLastFieldIndex;
+    }
+
+    @Benchmark
+    public Object directGet() {
+        return entity.getField5();
+    }
+
+    @Benchmark
+    public void directSet(Blackhole blackhole) {
+        entity.setField5(999);
+        blackhole.consume(entity.field5);
+    }
+
+    @Benchmark
+    public Object methodHandleGet() throws Throwable {
+        return field5GetterHandle.invoke(entity);
+    }
+
+    @Benchmark
+    public void methodHandleSet(Blackhole blackhole) throws Throwable {
+        field5SetterHandle.invoke(entity, 999);
+        blackhole.consume(entity.field5);
     }
 
     @Benchmark

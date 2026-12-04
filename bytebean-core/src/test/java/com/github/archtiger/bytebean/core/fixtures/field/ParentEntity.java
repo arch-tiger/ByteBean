@@ -7,7 +7,8 @@ package com.github.archtiger.bytebean.core.fixtures.field;
  * publicField（"parent-public"）、publicOnly（"parent-public-only"）、protectedField（10）、
  * 包私有 defaultField（"parent-default"）、private privateField、public final finalField（42）、
  * static parentStaticField、transient parentTransientField。
- * privateField 初值仅作占位（子类视角不可见，用例不读取其值）。
+ * privateField 初值为 "parent-private"，随继承进入统一索引且可读可写（FT-045 ~ FT-047）；
+ * 仅当子类声明同名字段时，本类 private 定义被替换、不入索引（FT-048）。
  * 本类同时作为 FT-009「当前类 protected 可读可写」的目标类。
  * 构造器声明为 public，供跨包测试类实例化。
  */
@@ -25,7 +26,7 @@ public class ParentEntity {
     /** 父类包私有字段（FT-014：父类包私有可读可写；测试类跨包，只能经 invoker 访问） */
     String defaultField = "parent-default";
 
-    /** 父类 private 字段，对子类不可见，不进入子类索引空间（FT-015 ~ FT-017） */
+    /** 父类 private 字段，随继承进入统一索引且可读可写（FT-045 ~ FT-047）；子类有同名字段时被替换（FT-048） */
     private String privateField = "parent-private";
 
     /** 父类 public final 字段，只读不可写，初值 42（FT-028） */
@@ -34,7 +35,7 @@ public class ParentEntity {
     /** 父类 static 字段，不进入索引空间（FT-044） */
     static String parentStaticField;
 
-    /** 父类 transient 字段，不进入索引空间（FT-044） */
+    /** 父类 transient 字段，按普通实例字段处理，进入索引且可读可写（FT-044） */
     transient String parentTransientField;
 
     /**

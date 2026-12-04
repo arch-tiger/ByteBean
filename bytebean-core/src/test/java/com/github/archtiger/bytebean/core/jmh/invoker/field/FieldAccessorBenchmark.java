@@ -1,5 +1,7 @@
 package com.github.archtiger.bytebean.core.jmh.invoker.field;
 
+import cn.hutool.core.util.ReflectUtil;
+import com.github.archtiger.bytebean.core.FieldAccessors;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
@@ -8,6 +10,7 @@ import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.jar.asm.Type;
 import net.bytebuddy.matcher.ElementMatchers;
 import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.infra.Blackhole;
 import org.openjdk.jmh.runner.Runner;
 import org.openjdk.jmh.runner.options.Options;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
@@ -19,7 +22,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /**
- * 私有字段读写访问器性能对比：ByteBuddy 生成访问器 vs 反射 vs VarHandle vs LambdaMetafactory。
+ * 私有字段读写访问器性能对比（JMH 用例 PF-001）。
+ * <p>
+ * 六种访问方式横向对比：直接调用、传统反射、Hutool ReflectUtil、VarHandle、MethodHandle、ByteBean Accessor；
+ * 另保留 ByteBuddy 生成访问器与 LambdaMetafactory 作为历史对照。
+ * 用例编号、规模与判定标准见 {@code docs/core/FieldInvokerJMH性能基准用例.md}。
  */
 @BenchmarkMode(Mode.AverageTime) // 测试平均耗时
 @OutputTimeUnit(TimeUnit.NANOSECONDS) // 单位：纳秒
@@ -73,9 +80,19 @@ public class FieldAccessorBenchmark {
     // 3. VarHandle
     private VarHandle contentVarHandle;
 
-    // 4. LambdaMetafactory
+    // 4. LambdaMetafactory（历史对照）
     private Function<Document, String> lambdaGetter;
     private BiConsumer<Document, String> lambdaSetter;
+
+    // 5. MethodHandle：JDK 9+ 方法句柄，绑定 getter / setter 方法
+    private MethodHandle contentGetterHandle;
+    private MethodHandle contentSetterHandle;
+
+    // 6. Hutool ReflectUtil：按字段名反射，无需预置字段对象
+
+    // 7. ByteBean Accessor：聚合工厂持有统一索引并路由到基础访问器
+    private FieldAccessors byteBeanAccessors;
+    private int byteBeanContentIndex;
 
     @Setup
     public void setup() throws Throwable {
@@ -104,6 +121,17 @@ public class FieldAccessorBenchmark {
 
         // 初始化 VarHandle
         contentVarHandle = documentLookup.findVarHandle(Document.class, FIELD_NAME, String.class);
+
+        // 初始化 MethodHandle：绑定公开 getter / setter，调用时用 invokeExact 保持精确类型
+        final MethodHandles.Lookup publicLookup = MethodHandles.lookup();
+        contentGetterHandle = publicLookup.findVirtual(
+                Document.class, "getContent", MethodType.methodType(String.class));
+        contentSetterHandle = publicLookup.findVirtual(
+                Document.class, "setContent", MethodType.methodType(void.class, String.class));
+
+        // 初始化 ByteBean Accessor：Document 无父类，统一索引与局部索引一致
+        byteBeanAccessors = FieldAccessors.of(Document.class);
+        byteBeanContentIndex = byteBeanAccessors.getFieldGetterIndexOrThrow(FIELD_NAME);
 
         // 初始化 LambdaMetafactory
         MethodHandles.Lookup lookup = MethodHandles.lookup();
@@ -170,6 +198,50 @@ public class FieldAccessorBenchmark {
     @Benchmark
     public void lambdaMetafactorySet() {
         lambdaSetter.accept(document, "AI检索系统底层架构设计");
+    }
+
+    @Benchmark
+    public String directGet() {
+        return document.getContent();
+    }
+
+    @Benchmark
+    public void directSet(Blackhole blackhole) {
+        document.setContent("AI检索系统底层架构设计");
+        blackhole.consume(document.content);
+    }
+
+    @Benchmark
+    public String hutoolGet() {
+        return (String) ReflectUtil.getFieldValue(document, FIELD_NAME);
+    }
+
+    @Benchmark
+    public void hutoolSet(Blackhole blackhole) {
+        ReflectUtil.setFieldValue(document, FIELD_NAME, "AI检索系统底层架构设计");
+        blackhole.consume(document.content);
+    }
+
+    @Benchmark
+    public String methodHandleGet() throws Throwable {
+        return (String) contentGetterHandle.invokeExact(document);
+    }
+
+    @Benchmark
+    public void methodHandleSet(Blackhole blackhole) throws Throwable {
+        contentSetterHandle.invokeExact(document, "AI检索系统底层架构设计");
+        blackhole.consume(document.content);
+    }
+
+    @Benchmark
+    public String byteBeanGet() {
+        return (String) byteBeanAccessors.get(byteBeanContentIndex, document);
+    }
+
+    @Benchmark
+    public void byteBeanSet(Blackhole blackhole) {
+        byteBeanAccessors.set(byteBeanContentIndex, document, "AI检索系统底层架构设计");
+        blackhole.consume(document.content);
     }
 
     /**

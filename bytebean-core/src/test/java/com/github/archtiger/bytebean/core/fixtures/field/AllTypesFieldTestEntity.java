@@ -5,8 +5,8 @@ package com.github.archtiger.bytebean.core.fixtures.field;
  * <p>
  * 用例文档 {@code docs/core/FieldInvoker测试用例.md} 规定：本夹具承载「当前类包私有可读可写」
  * 用例（FT-010），字段必须保持包私有；8 种基本类型 + String、Integer 两个引用类型共 10 个。
- * 索引空间按字段名升序为：booleanField、byteField、charField、doubleField、floatField、
- * intField、integerField、longField、shortField、stringField。
+ * 索引空间按「类型描述符 → 字段名」分配为：byteField、charField、doubleField、floatField、
+ * intField、longField、integerField、stringField、shortField、booleanField。
  * <p>
  * 夹具位于独立 fixtures 包，构造器与 getter/setter 声明为 public，
  * 供跨包测试类实例化与直接观察底层字段值。
