@@ -15,7 +15,7 @@ public class FieldInvokerBenchmarkRunner {
         org.openjdk.jmh.Main.main(new String[]{
                 FieldInvoker10Benchmark.class.getName(),
                 FieldInvoker50Benchmark.class.getName(),
-                FieldInvoker10Benchmark.class.getName(),
+                FieldInvoker100Benchmark.class.getName(),
                 FieldInvoker150Benchmark.class.getName(),
                 FieldInvoker200Benchmark.class.getName(),
                 FieldInvoker250Benchmark.class.getName(),

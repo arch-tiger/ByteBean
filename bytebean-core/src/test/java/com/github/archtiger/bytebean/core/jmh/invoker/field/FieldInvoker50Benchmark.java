@@ -6,6 +6,7 @@ import com.github.archtiger.bytebean.core.fixtures.entity.PublicField50TestEntit
 import com.github.archtiger.bytebean.core.FieldAccessors;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
@@ -108,8 +109,10 @@ public class FieldInvoker50Benchmark {
      * FieldVarHandleInvoker - 设置字段
      */
     @Benchmark
-    public void fieldVarHandleInvokerSet() {
+    public void fieldVarHandleInvokerSet(Blackhole bh) {
         varHandleInvoker.set(varHandleFieldIndex, entity, 999);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     /**
@@ -124,8 +127,10 @@ public class FieldInvoker50Benchmark {
      * 标准反射 - 设置字段
      */
     @Benchmark
-    public void standardReflectionSet() throws IllegalAccessException {
+    public void standardReflectionSet(Blackhole bh) throws IllegalAccessException   {
         standardReflectionField.set(entity, 999);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     /**
@@ -140,8 +145,10 @@ public class FieldInvoker50Benchmark {
      * ReflectASM - 设置字段
      */
     @Benchmark
-    public void reflectasmSet() {
+    public void reflectasmSet(Blackhole bh) {
         reflectasmAccess.set(entity, reflectasmFieldIndex, 999);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     /**
@@ -156,8 +163,10 @@ public class FieldInvoker50Benchmark {
      * FieldInvokerFactory (包含 VarHandle) - 设置字段
      */
     @Benchmark
-    public void fieldInvokerSet() {
+    public void fieldInvokerSet(Blackhole bh) {
         fieldAccessors.set(fieldInvokerFieldIndex, entity, 999);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     /**
@@ -165,7 +174,7 @@ public class FieldInvoker50Benchmark {
      * 模拟实际使用场景：访问多个字段
      */
     @Benchmark
-    public void reflectUtilGetMultipleFields() throws IllegalAccessException {
+    public void reflectUtilGetMultipleFields(Blackhole bh) throws IllegalAccessException   {
         ReflectUtil.getFieldValue(entity, "field25");
         ReflectUtil.setFieldValue(entity, "field25", 1);
         ReflectUtil.getFieldValue(entity, "field25");
@@ -176,10 +185,12 @@ public class FieldInvoker50Benchmark {
         ReflectUtil.setFieldValue(entity, "field25", 4);
         ReflectUtil.getFieldValue(entity, "field25");
         ReflectUtil.setFieldValue(entity, "field25", 5);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void fieldVarHandleInvokerGetMultipleFields() {
+    public void fieldVarHandleInvokerGetMultipleFields(Blackhole bh) {
         varHandleInvoker.get(varHandleFieldIndex, entity);
         varHandleInvoker.set(varHandleFieldIndex, entity, 1);
         varHandleInvoker.get(varHandleFieldIndex, entity);
@@ -190,10 +201,12 @@ public class FieldInvoker50Benchmark {
         varHandleInvoker.set(varHandleFieldIndex, entity, 4);
         varHandleInvoker.get(varHandleFieldIndex, entity);
         varHandleInvoker.set(varHandleFieldIndex, entity, 5);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void fieldInvokerGetMultipleFields() {
+    public void fieldInvokerGetMultipleFields(Blackhole bh) {
         fieldAccessors.get(fieldInvokerFieldIndex, entity);
         fieldAccessors.set(fieldInvokerFieldIndex, entity, 1);
         fieldAccessors.get(fieldInvokerFieldIndex, entity);
@@ -204,10 +217,12 @@ public class FieldInvoker50Benchmark {
         fieldAccessors.set(fieldInvokerFieldIndex, entity, 4);
         fieldAccessors.get(fieldInvokerFieldIndex, entity);
         fieldAccessors.set(fieldInvokerFieldIndex, entity, 5);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void standardReflectionGetMultipleFields() throws IllegalAccessException {
+    public void standardReflectionGetMultipleFields(Blackhole bh) throws IllegalAccessException   {
         standardReflectionField.get(entity);
         standardReflectionField.set(entity, 1);
         standardReflectionField.get(entity);
@@ -218,10 +233,12 @@ public class FieldInvoker50Benchmark {
         standardReflectionField.set(entity, 4);
         standardReflectionField.get(entity);
         standardReflectionField.set(entity, 5);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void reflectasmGetMultipleFields() {
+    public void reflectasmGetMultipleFields(Blackhole bh) {
         reflectasmAccess.get(entity, reflectasmFieldIndex);
         reflectasmAccess.set(entity, reflectasmFieldIndex, 1);
         reflectasmAccess.get(entity, reflectasmFieldIndex);
@@ -232,6 +249,8 @@ public class FieldInvoker50Benchmark {
         reflectasmAccess.set(entity, reflectasmFieldIndex, 4);
         reflectasmAccess.get(entity, reflectasmFieldIndex);
         reflectasmAccess.set(entity, reflectasmFieldIndex, 5);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     /**
@@ -292,8 +311,10 @@ public class FieldInvoker50Benchmark {
     }
 
     @Benchmark
-    public void reflectUtilSet() {
+    public void reflectUtilSet(Blackhole bh) {
         ReflectUtil.setFieldValue(entity, "field25", 999);
+        // 消费状态字段防 JIT DCE
+        bh.consume(entity);
     }
 
     /**
@@ -325,7 +346,7 @@ public class FieldInvoker50Benchmark {
     }
 
     @Benchmark
-    public Object standardReflectionMixedOperations() throws IllegalAccessException {
+    public Object standardReflectionMixedOperations() throws IllegalAccessException  {
         standardReflectionField.set(entity, 100);
         Object result = standardReflectionField.get(entity);
         standardReflectionField.set(entity, 200);

@@ -90,17 +90,19 @@ public class MethodInvoker10ReflectASMBenchmark {
     }
 
     @Benchmark
-    public void test_ReflectASM_Setter(Blackhole bh) {
+    public Object test_ReflectASM_Setter(Blackhole bh) {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = reflectasmSetterIndexes.get(i);
             reflectasmMethodAccess.invoke(entity, index, testValue);
         }
+        // 返回 entity 阻止 JIT 消除循环内操作（公平性：所有路径统一消费）
+        return entity;
     }
 
     // ==================== MethodInvokerFactory (varargs) ====================
 
     @Benchmark
-    public void test_MethodInvokerHelper_Getter_Varargs(Blackhole bh) throws Exception {
+    public void test_MethodInvokerHelper_Getter_Varargs(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperGetterIndexes.get(i);
             Object result = methodAccessors.invoke(index, entity);
@@ -109,11 +111,13 @@ public class MethodInvoker10ReflectASMBenchmark {
     }
 
     @Benchmark
-    public void test_MethodInvokerHelper_Setter_Varargs(Blackhole bh) throws Exception {
+    public Object test_MethodInvokerHelper_Setter_Varargs(Blackhole bh) throws Exception  {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperSetterIndexes.get(i);
             methodAccessors.invoke1(index, entity, testValue);
         }
+        // 返回 entity 阻止 JIT 消除循环内操作（公平性：所有路径统一消费）
+        return entity;
     }
 
 

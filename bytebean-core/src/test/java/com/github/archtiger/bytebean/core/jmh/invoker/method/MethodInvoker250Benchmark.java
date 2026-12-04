@@ -6,6 +6,7 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.MethodAccessors;
 import com.github.archtiger.bytebean.core.fixtures.entity.Field250Entity;
 import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.lang.invoke.MethodHandle;
@@ -143,109 +144,141 @@ public class MethodInvoker250Benchmark {
     // ==================== MethodHandle ====================
 
     @Benchmark
-public void test_MethodHandle_Getter() throws Throwable {
+public void test_MethodHandle_Getter(Blackhole bh) throws Throwable   {
         for (int i = 0; i < TEST_COUNT; i++) {
             MethodHandle getter = methodHandleGetters.get(i);
-            Object result = getter.invoke(entity);
+            Object result = getter.invokeExact(entity);
+            bh.consume(result);  // 消费返回值防 DCE
         }
+    // 循环整体消费：防止循环体被 JIT 消除
+    bh.consume(entity);
     }
 
     @Benchmark
-    public void test_MethodHandle_Setter() throws Throwable {
+    public void test_MethodHandle_Setter(Blackhole bh) throws Throwable   {
         for (int i = 0; i < TEST_COUNT; i++) {
             MethodHandle setter = methodHandleSetters.get(i);
-            setter.invoke(entity, testValue);
+            setter.invokeExact(entity, testValue);
+            bh.consume(entity);  // 消费 entity 防 DCE
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     // ==================== Reflection ====================
 
     @Benchmark
-    public void test_Reflection_Getter() throws Exception {
+    public void test_Reflection_Getter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             Method getter = reflectionGetters.get(i);
             Object result = getter.invoke(entity);
+            bh.consume(result);  // 消费返回值防 DCE
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void test_Reflection_Setter() throws Exception {
+    public void test_Reflection_Setter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             Method setter = reflectionSetters.get(i);
             setter.invoke(entity, testValue);
+            bh.consume(entity);  // 消费 entity 防 DCE
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     // ==================== ReflectASM ====================
 
     @Benchmark
-    public void test_ReflectASM_Getter() {
+    public void test_ReflectASM_Getter(Blackhole bh) {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = reflectasmGetterIndexes.get(i);
             Object result = reflectasmMethodAccess.invoke(entity, index);
+            bh.consume(result);  // 消费返回值防 DCE
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void test_ReflectASM_Setter() {
+    public void test_ReflectASM_Setter(Blackhole bh) {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = reflectasmSetterIndexes.get(i);
             reflectasmMethodAccess.invoke(entity, index, testValue);
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     // ==================== MethodInvokerFactory (varargs) ====================
 
     @Benchmark
-    public void test_MethodInvokerHelper_Getter_Varargs() throws Exception {
+    public void test_MethodInvokerHelper_Getter_Varargs(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperGetterIndexes.get(i);
             Object result = methodAccessors.invoke(index, entity);
+            bh.consume(result);
         }
+        // 循环整体消费
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void test_MethodInvokerHelper_Setter_Varargs() throws Exception {
+    public void test_MethodInvokerHelper_Setter_Varargs(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperSetterIndexes.get(i);
             methodAccessors.invoke1(index, entity, testValue);
         }
+        // 循环整体消费
+        bh.consume(entity);
     }
 
     // ==================== MethodHandleInvoker ====================
 
     @Benchmark
-    public void test_MethodHandleInvoker_Getter() throws Exception {
+    public void test_MethodHandleInvoker_Getter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodHandleInvokerGetterIndexes.get(i);
             Object result = methodHandleInvoker.invoke(index, entity);
+            bh.consume(result);  // 消费返回值防 DCE
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void test_MethodHandleInvoker_Setter() throws Exception {
+    public void test_MethodHandleInvoker_Setter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodHandleInvokerSetterIndexes.get(i);
             methodHandleInvoker.invoke1(index, entity, testValue);
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     // ==================== Hutool ReflectUtil ====================
 
     @Benchmark
-    public void test_Hutool_Getter() throws Exception {
+    public void test_Hutool_Getter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             Method getter = hutoolGetters.get(i);
             Object result = ReflectUtil.invoke(entity, getter);
+            bh.consume(result);  // 消费返回值防 DCE
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     @Benchmark
-    public void test_Hutool_Setter() throws Exception {
+    public void test_Hutool_Setter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             Method setter = hutoolSetters.get(i);
             ReflectUtil.invoke(entity, setter, testValue);
         }
+        // 循环整体消费：防止循环体被 JIT 消除
+        bh.consume(entity);
     }
 
     @TearDown(Level.Trial)

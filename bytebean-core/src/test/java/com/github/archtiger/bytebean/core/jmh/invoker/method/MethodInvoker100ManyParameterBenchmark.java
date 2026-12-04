@@ -89,9 +89,9 @@ public class MethodInvoker100ManyParameterBenchmark {
     // ==================== MethodHandle ====================
 
     @Benchmark
-    public void test_MethodHandle_Setter(Blackhole bh) throws Throwable {
+    public void test_MethodHandle_Setter(Blackhole bh) throws Throwable   {
         for (int i = 0; i < TEST_COUNT; i++) {
-            methodHandleSetter.invoke(entity, V1, V2, V3, V4, V5);
+            methodHandleSetter.invokeExact(entity, V1, V2, V3, V4, V5);
         }
         bh.consume(entity);
     }
@@ -99,7 +99,7 @@ public class MethodInvoker100ManyParameterBenchmark {
     // ==================== Reflection ====================
 
     @Benchmark
-    public void test_Reflection_Setter(Blackhole bh) throws Exception {
+    public void test_Reflection_Setter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             reflectionSetter.invoke(entity, V1, V2, V3, V4, V5);
         }
@@ -119,7 +119,7 @@ public class MethodInvoker100ManyParameterBenchmark {
     // ==================== MethodInvokerFactory ====================
 
     @Benchmark
-    public void test_MethodInvokerHelper_Setter(Blackhole bh) throws Exception {
+    public void test_MethodInvokerHelper_Setter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             methodAccessors.invoke5(methodInvokerHelperSetterIndex, entity, V1, V2, V3, V4, V5);
         }
@@ -129,7 +129,7 @@ public class MethodInvoker100ManyParameterBenchmark {
     // ==================== Hutool ReflectUtil ====================
 
     @Benchmark
-    public void test_Hutool_Setter(Blackhole bh) throws Exception {
+    public void test_Hutool_Setter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             ReflectUtil.invoke(entity, hutoolSetter, V1, V2, V3, V4, V5);
         }

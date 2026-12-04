@@ -161,65 +161,70 @@ public class FieldAccessorBenchmark {
     }
 
     @Benchmark
-    public String byteBuddyGet() {
+    public Object byteBuddyGet() {
         return byteBuddyAccessor.get(document);
     }
 
     @Benchmark
-    public void byteBuddySet() {
+    public Object byteBuddySet() {
         byteBuddyAccessor.set(document, "AI检索系统底层架构设计");
+        // 返回 document 阻止 JIT 消除 set 操作（公平性：所有 setter 路径统一消费）
+        return document;
     }
 
     @Benchmark
-    public String reflectionGet() throws IllegalAccessException {
+    public Object reflectionGet() throws IllegalAccessException {
         return (String) reflectiveField.get(document);
     }
 
     @Benchmark
-    public void reflectionSet() throws IllegalAccessException {
+    public Object reflectionSet() throws IllegalAccessException {
         reflectiveField.set(document, "AI检索系统底层架构设计");
+        return document;
     }
 
     @Benchmark
-    public String varHandleGet() {
+    public Object varHandleGet() {
         return (String) contentVarHandle.get(document);
     }
 
     @Benchmark
-    public void varHandleSet() {
+    public Object varHandleSet() {
         contentVarHandle.set(document, "AI检索系统底层架构设计");
+        return document;
     }
 
     @Benchmark
-    public String lambdaMetafactoryGet() {
+    public Object lambdaMetafactoryGet() {
         return lambdaGetter.apply(document);
     }
 
     @Benchmark
-    public void lambdaMetafactorySet() {
+    public Object lambdaMetafactorySet() {
         lambdaSetter.accept(document, "AI检索系统底层架构设计");
+        return document;
     }
 
     @Benchmark
-    public String directGet() {
+    public Object directGet() {
         return document.getContent();
     }
 
     @Benchmark
-    public void directSet(Blackhole blackhole) {
+    public Object directSet() {
         document.setContent("AI检索系统底层架构设计");
-        blackhole.consume(document.content);
+        return document;
     }
 
     @Benchmark
-    public String hutoolGet() {
+    public Object hutoolGet() {
         return (String) ReflectUtil.getFieldValue(document, FIELD_NAME);
     }
 
     @Benchmark
-    public void hutoolSet(Blackhole blackhole) {
+    public Object hutoolSet() {
         ReflectUtil.setFieldValue(document, FIELD_NAME, "AI检索系统底层架构设计");
-        blackhole.consume(document.content);
+        return document;
     }
 
     @Benchmark
@@ -228,9 +233,9 @@ public class FieldAccessorBenchmark {
     }
 
     @Benchmark
-    public void methodHandleSet(Blackhole blackhole) throws Throwable {
+    public Object methodHandleSet() throws Throwable {
         contentSetterHandle.invokeExact(document, "AI检索系统底层架构设计");
-        blackhole.consume(document.content);
+        return document;
     }
 
     @Benchmark
@@ -239,9 +244,9 @@ public class FieldAccessorBenchmark {
     }
 
     @Benchmark
-    public void byteBeanSet(Blackhole blackhole) {
+    public Object byteBeanSet() {
         byteBeanAccessors.set(byteBeanContentIndex, document, "AI检索系统底层架构设计");
-        blackhole.consume(document.content);
+        return document;
     }
 
     /**

@@ -125,26 +125,28 @@ public class MethodInvoker1000SingleMethodBenchmark {
     // ==================== MethodHandle ====================
     
     @Benchmark
-    public void test_MethodHandle_Getter(Blackhole bh) throws Throwable {
+    public void test_MethodHandle_Getter(Blackhole bh) throws Throwable   {
         for (int i = 0; i < TEST_COUNT; i++) {
             MethodHandle getter = methodHandleGetters.get(i);
-            Object result = getter.invoke((Object) entity);
+            Object result = getter.invokeExact((Object) entity);
             bh.consume(result);
         }
     }
     
     @Benchmark
-    public void test_MethodHandle_Setter(Blackhole bh) throws Throwable {
+    public Object test_MethodHandle_Setter(Blackhole bh) throws Throwable  {
         for (int i = 0; i < TEST_COUNT; i++) {
             MethodHandle setter = methodHandleSetters.get(i);
-            setter.invoke(entity, testValue);
+            setter.invokeExact(entity, testValue);
         }
+        // 返回 entity 阻止 JIT 消除循环内操作（公平性：所有路径统一消费）
+        return entity;
     }
     
     // ==================== MethodInvokerFactory (varargs) ====================
     
     @Benchmark
-    public void test_MethodInvokerHelper_Getter_Varargs(Blackhole bh) throws Exception {
+    public void test_MethodInvokerHelper_Getter_Varargs(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperGetterIndexes.get(i);
             Object result = methodAccessors.invoke(index, entity);
@@ -153,17 +155,19 @@ public class MethodInvoker1000SingleMethodBenchmark {
     }
     
     @Benchmark
-    public void test_MethodInvokerHelper_Setter_Varargs(Blackhole bh) throws Exception {
+    public Object test_MethodInvokerHelper_Setter_Varargs(Blackhole bh) throws Exception  {
         for (int i = 0; i < TEST_COUNT; i++) {
             int index = methodInvokerHelperSetterIndexes.get(i);
             methodAccessors.invoke(index, entity, testValue);
         }
+        // 返回 entity 阻止 JIT 消除循环内操作（公平性：所有路径统一消费）
+        return entity;
     }
     
     // ==================== Hutool ReflectUtil ====================
     
     @Benchmark
-    public void test_Hutool_Getter(Blackhole bh) throws Exception {
+    public void test_Hutool_Getter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
             Method getter = hutoolGetters.get(i);
             Object result = ReflectUtil.invoke(entity, getter);
@@ -172,11 +176,13 @@ public class MethodInvoker1000SingleMethodBenchmark {
     }
     
     @Benchmark
-    public void test_Hutool_Setter(Blackhole bh) throws Exception {
+    public Object test_Hutool_Setter(Blackhole bh) throws Exception  {
         for (int i = 0; i < TEST_COUNT; i++) {
             Method setter = hutoolSetters.get(i);
             ReflectUtil.invoke(entity, setter, testValue);
         }
+        // 返回 entity 阻止 JIT 消除循环内操作（公平性：所有路径统一消费）
+        return entity;
     }
     
     @TearDown(Level.Trial)
