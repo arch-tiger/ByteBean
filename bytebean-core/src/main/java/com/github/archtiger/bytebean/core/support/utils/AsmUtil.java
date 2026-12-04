@@ -11,6 +11,12 @@ import net.bytebuddy.jar.asm.Type;
  */
 public class AsmUtil {
 
+    /** 字段访问器索引异常消息前缀：两条实现路径（字节码生成 / VarHandle）共用，避免手写字符串漂移 */
+    public static final String INVALID_FIELD_INDEX_PREFIX = "Invalid field index: ";
+
+    /** 字段不可写异常消息前缀：两条实现路径共用 */
+    public static final String CANNOT_WRITE_FIELD_PREFIX = "Cannot write field at index: ";
+
     /**
      * 私有构造函数，防止实例化。
      */
@@ -171,7 +177,7 @@ public class AsmUtil {
      * @param mv 方法访问器
      */
     public static void throwIAEForField(MethodVisitor mv) {
-        throwIAE(mv, "Invalid field index: ");
+        throwIAE(mv, INVALID_FIELD_INDEX_PREFIX);
     }
 
     /**

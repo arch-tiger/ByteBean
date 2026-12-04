@@ -2,6 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.support.model.FieldAccess;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -86,7 +87,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      */
     private void checkIndex(int index) {
         if (index < 0 || index >= varHandles.length) {
-            throw new IllegalArgumentException("Invalid field index: " + index);
+            throw new IllegalArgumentException(AsmUtil.INVALID_FIELD_INDEX_PREFIX + index);
         }
     }
 
@@ -97,7 +98,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
     private void checkWritable(int index) {
         checkIndex(index);
         if (!writable[index]) {
-            throw new IllegalArgumentException("Cannot write field at index: " + index);
+            throw new IllegalArgumentException(AsmUtil.CANNOT_WRITE_FIELD_PREFIX + index);
         }
     }
 
@@ -113,7 +114,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      */
     private void checkType(int index, Class<?> expected) {
         if (fieldTypes[index] != expected) {
-            throw new IllegalArgumentException("Invalid field index: " + index);
+            throw new IllegalArgumentException(AsmUtil.INVALID_FIELD_INDEX_PREFIX + index);
         }
     }
 
