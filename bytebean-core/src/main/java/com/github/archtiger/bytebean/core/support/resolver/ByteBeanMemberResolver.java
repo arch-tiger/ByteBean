@@ -225,6 +225,7 @@ public final class ByteBeanMemberResolver {
             result.add(new ConstructorAccessMeta(ctor, true));
         }
 
+        // 按照参数数量和构造器描述符排序,无参构造一定在最前
         result.sort(Comparator
                 .comparing((ConstructorAccessMeta access) -> access.constructor().getParameterTypes().length)
                 .thenComparing(access -> Type.getConstructorDescriptor(access.constructor()))

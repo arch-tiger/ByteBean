@@ -19,6 +19,9 @@ public class AsmUtil {
     /** 方法访问器索引异常消息前缀：两条实现路径（字节码生成 / MethodHandle）及聚合层共用 */
     public static final String INVALID_METHOD_INDEX_PREFIX = "Invalid method index: ";
 
+    /** 构造器索引异常消息前缀：字节码生成器与聚合层 ConstructorAccessors 共用，避免误用字段前缀或手写字符串漂移 */
+    public static final String INVALID_CONSTRUCTOR_INDEX_PREFIX = "Invalid constructor index: ";
+
     /** 字段不可写异常消息前缀：两条实现路径共用 */
     public static final String CANNOT_WRITE_FIELD_PREFIX = "Cannot write field at index: ";
 
@@ -196,11 +199,14 @@ public class AsmUtil {
 
     /**
      * 生成抛出 IllegalArgumentException 的字节码
+     * <p>
+     * 改为引用 {@link #INVALID_CONSTRUCTOR_INDEX_PREFIX} 常量（原为内联字面量），
+     * 与聚合层非法索引消息共用同一前缀定义，避免两处字符串漂移。
      *
      * @param mv 方法访问器
      */
     public static void throwIAEForConstructor(MethodVisitor mv) {
-        throwIAE(mv, "Invalid constructor index: ");
+        throwIAE(mv, INVALID_CONSTRUCTOR_INDEX_PREFIX);
     }
 
     /**
