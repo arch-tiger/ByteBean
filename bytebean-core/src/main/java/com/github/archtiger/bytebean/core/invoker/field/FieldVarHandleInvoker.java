@@ -40,9 +40,16 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      */
     private final boolean[] writable;
 
-    private FieldVarHandleInvoker(VarHandle[] varHandles, boolean[] writable) {
+    /**
+     * 字段真实类型，按索引顺序排列，与 {@link #varHandles} 一一对应。
+     * 用于特化 API 的字段类型校验（与字节码路径 default 分支统一抛 IllegalArgumentException）。
+     */
+    private final Class<?>[] fieldTypes;
+
+    private FieldVarHandleInvoker(VarHandle[] varHandles, boolean[] writable, Class<?>[] fieldTypes) {
         this.varHandles = varHandles;
         this.writable = writable;
+        this.fieldTypes = fieldTypes;
     }
 
     /**
@@ -55,6 +62,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
         List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass);
         VarHandle[] varHandles = new VarHandle[fields.size()];
         boolean[] writable = new boolean[fields.size()];
+        Class<?>[] fieldTypes = new Class<?>[fields.size()];
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < varHandles.length; i++) {
@@ -62,11 +70,13 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
                 varHandles[i] = privateLookup.findVarHandle(
                         targetClass, access.field().getName(), access.field().getType());
                 writable[i] = access.writable();
+                // 按索引保存字段真实类型，供特化 API 类型校验使用
+                fieldTypes[i] = access.field().getType();
             }
         } catch (NoSuchFieldException | IllegalAccessException e) {
             throw new RuntimeException(e);
         }
-        return new FieldVarHandleInvoker(varHandles, writable);
+        return new FieldVarHandleInvoker(varHandles, writable, fieldTypes);
     }
 
     /**
@@ -91,6 +101,22 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
         }
     }
 
+    /**
+     * 检查索引对应字段的真实类型与当前特化 API 期望类型一致。
+     * 不一致时统一抛 IllegalArgumentException（非法索引类错误），
+     * 与字节码路径 switch 的 default 分支行为对齐。
+     * <p>
+     * 注意：调用方必须先通过 checkIndex / checkWritable 保证索引合法，此处不重复校验边界。
+     *
+     * @param index    字段索引（已校验范围）
+     * @param expected 特化 API 期望的字段类型
+     */
+    private void checkType(int index, Class<?> expected) {
+        if (fieldTypes[index] != expected) {
+            throw new IllegalArgumentException("Invalid field index: " + index);
+        }
+    }
+
     @Override
     public Object get(int index, Object instance) {
         checkIndex(index);
@@ -106,96 +132,112 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
     @Override
     public byte getByte(int index, Object instance) {
         checkIndex(index);
+        checkType(index, byte.class);
         return (byte) varHandles[index].get(instance);
     }
 
     @Override
     public short getShort(int index, Object instance) {
         checkIndex(index);
+        checkType(index, short.class);
         return (short) varHandles[index].get(instance);
     }
 
     @Override
     public int getInt(int index, Object instance) {
         checkIndex(index);
+        checkType(index, int.class);
         return (int) varHandles[index].get(instance);
     }
 
     @Override
     public long getLong(int index, Object instance) {
         checkIndex(index);
+        checkType(index, long.class);
         return (long) varHandles[index].get(instance);
     }
 
     @Override
     public float getFloat(int index, Object instance) {
         checkIndex(index);
+        checkType(index, float.class);
         return (float) varHandles[index].get(instance);
     }
 
     @Override
     public double getDouble(int index, Object instance) {
         checkIndex(index);
+        checkType(index, double.class);
         return (double) varHandles[index].get(instance);
     }
 
     @Override
     public boolean getBoolean(int index, Object instance) {
         checkIndex(index);
+        checkType(index, boolean.class);
         return (boolean) varHandles[index].get(instance);
     }
 
     @Override
     public char getChar(int index, Object instance) {
         checkIndex(index);
+        checkType(index, char.class);
         return (char) varHandles[index].get(instance);
     }
 
     @Override
     public void setByte(int index, Object instance, byte value) {
         checkWritable(index);
+        checkType(index, byte.class);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setShort(int index, Object instance, short value) {
         checkWritable(index);
+        checkType(index, short.class);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setInt(int index, Object instance, int value) {
         checkWritable(index);
+        checkType(index, int.class);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setLong(int index, Object instance, long value) {
         checkWritable(index);
+        checkType(index, long.class);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setFloat(int index, Object instance, float value) {
         checkWritable(index);
+        checkType(index, float.class);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setDouble(int index, Object instance, double value) {
         checkWritable(index);
+        checkType(index, double.class);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setBoolean(int index, Object instance, boolean value) {
         checkWritable(index);
+        checkType(index, boolean.class);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setChar(int index, Object instance, char value) {
         checkWritable(index);
+        checkType(index, char.class);
         varHandles[index].set(instance, value);
     }
 }

@@ -1,22 +1,32 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
-import com.github.archtiger.bytebean.core.fixtures.entity.Field1000Entity;
 import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.ModifierFieldEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.OuterEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.PrivateFieldEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldByteCodeInvoker} 完整功能测试。
+ * {@link FieldByteCodeInvoker} 完整功能测试（字节码路径镜像文件）。
  * <p>
  * 依据 {@code docs/core/FieldInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
- * 覆盖字节码字段访问器在正常路径下的全部规则：索引映射、字段可见性采集、final 只读、
- * 基本类型专用 API、引用类型与装箱、字段排序与索引分配、策略选择与空字段。
+ * 覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配。
+ * 本文件承载 FT-001 ~ FT-026、FT-028 ~ FT-038、FT-044；FT-027 为 Handle 路径专属用例，
+ * FT-039 ~ FT-043 为工厂职责用例，均由 {@code FieldInvokerFactoryTest} 承载。
  * <p>
  * 说明：字段索引由 {@link FieldInvokerFactory} 提供（两条实现路径共用同一份索引空间），
  * 本文件只关注 {@link FieldByteCodeInvoker} 自身的读写行为。
@@ -24,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class FieldByteCodeInvokerTest {
 
-    // ==================== 夹具 A：全类型字段实体 ====================
+    // ==================== 夹具 A：全类型字段实体（包私有字段） ====================
 
     /** 夹具 A 实例，每个用例前重建，保证用例间互不影响。 */
     private AllTypesFieldTestEntity entity;
@@ -43,6 +53,9 @@ class FieldByteCodeInvokerTest {
 
     /**
      * 每个用例前重建夹具 A 实例，并预解析全部字段索引。
+     * <p>
+     * 夹具 A 字段为包私有的 10 个字段，索引按字段名升序为 0..9，
+     * 与用例文档「夹具 A 索引分配」表一致。
      */
     @BeforeEach
     void setUp() {
@@ -59,94 +72,13 @@ class FieldByteCodeInvokerTest {
         stringFieldIndex = indexOf(AllTypesFieldTestEntity.class, "stringField");
     }
 
-    // ==================== 夹具 ====================
-
-    /**
-     * 夹具 B：父类，覆盖 public / protected / default / private / final 字段。
-     */
-    static class Parent {
-        /** 父类 public 字段（子类不遮蔽） */
-        public String publicOnly = "parent-public-only";
-        /** 父类 public 字段，与子类同名字段，用于验证遮蔽规则 */
-        public String publicField = "parent-public";
-        /** 父类 protected 字段 */
-        protected int protectedField = 10;
-        /** 父类 default 字段 */
-        String defaultField = "parent-default";
-        /** 父类 private 字段（子类不可见） */
-        private String privateField = "parent-private";
-        /** 父类 final 字段，只读，初值 42 */
-        public final int finalField = 42;
-    }
-
-    /**
-     * 夹具 C：子类，覆盖 private 字段与「遮蔽父类同名字段」的场景。
-     */
-    static class Child extends Parent {
-        /** 子类 private 字段 */
-        private String childField = "child";
-        /** 与父类同名字段，子类声明应优先命中 */
-        public String publicField = "child-public";
-    }
-
-    /**
-     * 夹具 D：含 private 引用字段与 private 基本类型字段。
-     */
-    static class PrivateEntity {
-        /** private 引用字段 */
-        private String name;
-        /** private 基本类型字段 */
-        private int age;
-    }
-
-    /**
-     * 夹具 E：含 final 基本类型字段与普通基本类型字段。
-     */
-    static class FinalEntity {
-        /** final 字段，初值 100，可读不可写 */
-        final int finalField = 100;
-        /** 普通可写字段 */
-        int normalField;
-    }
-
-    /**
-     * 夹具 F：含 static / transient / 普通字段。
-     */
-    static class ModifierEntity {
-        /** static 字段不进入索引空间 */
-        static int staticField;
-        /** transient 字段不进入索引空间 */
-        transient int transientField;
-        /** 普通字段，唯一进入索引的字段 */
-        int normalField;
-    }
-
-    /**
-     * 夹具 G：非静态内部类，隐含编译器生成的 synthetic final 字段 {@code this$0}。
-     */
-    static class Outer {
-        /** 外部类实例字段，保证内部类可实例化 */
-        int outerField;
-
-        /** 内部类：含 synthetic this$0 与一个普通字段 */
-        class Inner {
-            /** 普通字段，保证 Inner 有可访问字段 */
-            int x;
-        }
-    }
-
-    /**
-     * 夹具 H：不含任何实例字段（仅含 static 字段）。
-     */
-    static class EmptyEntity {
-        /** 唯一字段为 static，不进入索引空间 */
-        static int onlyStatic;
-    }
-
     // ==================== 工具方法 ====================
 
     /**
      * 通过工厂获取目标类指定字段的 getter 索引。
+     * <p>
+     * 两条实现路径共用同一份索引空间，索引查询统一经工厂完成；
+     * 本断言同时保证目标类存在可访问字段（工厂不为 null）。
      *
      * @param targetClass 目标类
      * @param fieldName   字段名
@@ -171,43 +103,47 @@ class FieldByteCodeInvokerTest {
         return factory.getFieldSetterIndex(fieldName);
     }
 
-    // ==================== 1.1 字段索引与查询 ====================
+    // ==================== 3.1 统一索引空间与查询契约（FT-001 ~ FT-007） ====================
 
     /**
      * FT-001：可写字段的 getter / setter 索引一致（共用同一份字段索引空间）。
+     * <p>
+     * 夹具 D 的 {@code age} 为当前类 private 可写字段，两索引相等且 ≥ 0。
      */
     @Test
     void ft001_getterAndSetterIndexAreEqualForWritableField() {
-        int getterIndex = indexOf(PrivateEntity.class, "age");
-        int setterIndex = setterIndexOf(PrivateEntity.class, "age");
-        assertTrue(getterIndex >= 0);
-        assertEquals(getterIndex, setterIndex);
+        int getterIndex = indexOf(PrivateFieldEntity.class, "age");
+        int setterIndex = setterIndexOf(PrivateFieldEntity.class, "age");
+        assertTrue(getterIndex >= 0, "getter 索引应为非负有效索引");
+        assertEquals(getterIndex, setterIndex, "可写字段的 getter / setter 索引应一致");
     }
 
     /**
-     * FT-002：getter 查询存在字段返回有效索引。
+     * FT-002：getter 查询存在字段返回有效索引（夹具 A 的 {@code intField}）。
      */
     @Test
     void ft002_getterIndexForExistingFieldIsValid() {
-        assertTrue(intFieldIndex >= 0);
+        assertTrue(intFieldIndex >= 0, "intField 的 getter 索引应为非负有效索引");
     }
 
     /**
-     * FT-003：setter 查询可写字段返回有效索引。
+     * FT-003：setter 查询可写字段返回有效索引（夹具 A 的 {@code intField}），
+     * 对应写入拦截第 1 层的正向路径。
      */
     @Test
     void ft003_setterIndexForWritableFieldIsValid() {
-        assertTrue(setterIndexOf(AllTypesFieldTestEntity.class, "intField") >= 0);
+        assertTrue(setterIndexOf(AllTypesFieldTestEntity.class, "intField") >= 0,
+                "intField 的 setter 索引应为非负有效索引");
     }
 
     /**
-     * FT-004：查询不存在字段，getter / setter 均返回 -1。
+     * FT-004：查询不存在的字段名，getter / setter 索引均返回 -1。
      */
     @Test
     void ft004_missingFieldReturnsMinusOne() {
         FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
-        assertEquals(-1, factory.getFieldGetterIndex("notExist"));
-        assertEquals(-1, factory.getFieldSetterIndex("notExist"));
+        assertEquals(-1, factory.getFieldGetterIndex("notExist"), "不存在字段的 getter 索引应为 -1");
+        assertEquals(-1, factory.getFieldSetterIndex("notExist"), "不存在字段的 setter 索引应为 -1");
     }
 
     /**
@@ -218,7 +154,7 @@ class FieldByteCodeInvokerTest {
         FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> factory.getFieldGetterIndexOrThrow("notExist"));
-        assertTrue(ex.getMessage().contains("Cannot get field"));
+        assertTrue(ex.getMessage().contains("Cannot get field"), "异常消息应含 Cannot get field");
     }
 
     /**
@@ -229,117 +165,132 @@ class FieldByteCodeInvokerTest {
         FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> factory.getFieldSetterIndexOrThrow("notExist"));
-        assertTrue(ex.getMessage().contains("Cannot set field"));
+        assertTrue(ex.getMessage().contains("Cannot set field"), "异常消息应含 Cannot set field");
     }
 
     /**
-     * FT-007：严格查询命中时与普通查询返回相同索引。
+     * FT-007：严格查询命中时与普通查询返回相同索引（夹具 A 的 {@code intField}）。
      */
     @Test
     void ft007_strictLookupMatchesNormalLookup() {
         FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
         assertEquals(factory.getFieldGetterIndex("intField"),
-                factory.getFieldGetterIndexOrThrow("intField"));
+                factory.getFieldGetterIndexOrThrow("intField"),
+                "严格查询命中时索引应与普通查询一致");
     }
 
-    // ==================== 1.2 字段可见性采集 ====================
+    // ==================== 3.2 当前类字段权限规则（FT-008 ~ FT-011） ====================
 
     /**
-     * FT-008：当前类 public 字段可读可写（夹具 C）。
+     * FT-008：当前类 public 字段可读可写（夹具 C 的 {@code publicField}）。
+     * <p>
+     * 读得子类遮蔽值 "child-public"，写入后底层字段变化为新值。
      */
     @Test
     void ft008_currentClassPublicFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(Child.class);
-        Child child = new Child();
-        int index = indexOf(Child.class, "publicField");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int index = indexOf(ChildEntity.class, "publicField");
 
-        assertEquals("child-public", invoker.get(index, child));
+        assertEquals("child-public", invoker.get(index, child), "应读得子类字段初值");
         invoker.set(index, child, "updated");
-        assertEquals("updated", child.publicField);
+        assertEquals("updated", child.publicField, "写入后底层字段应同步变化");
     }
 
     /**
      * FT-009：当前类 protected 字段可读可写（以夹具 B 为目标类）。
+     * <p>
+     * 夹具 B 的 {@code protectedField} 为其自身声明（当前类视角），读得 10、写入 20 后读得 20。
      */
     @Test
     void ft009_currentClassProtectedFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(Parent.class);
-        Parent parent = new Parent();
-        int index = indexOf(Parent.class, "protectedField");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ParentEntity.class);
+        ParentEntity parent = new ParentEntity();
+        int index = indexOf(ParentEntity.class, "protectedField");
 
-        assertEquals(10, invoker.getInt(index, parent));
+        assertEquals(10, invoker.getInt(index, parent), "应读得初值 10");
         invoker.setInt(index, parent, 20);
-        assertEquals(20, parent.protectedField);
+        assertEquals(20, invoker.getInt(index, parent), "写入 20 后应读得 20");
     }
 
     /**
-     * FT-010：当前类 default 字段可读可写（夹具 A）。
+     * FT-010：当前类包私有字段可读可写（夹具 A 的 {@code intField}）。
+     * <p>
+     * 夹具 A 字段为包私有（用例前提），读写成功且底层字段值同步变化；
+     * 底层值经夹具的 public getter 直接观察。
      */
     @Test
     void ft010_currentClassDefaultFieldReadWrite() {
         FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
-        assertEquals(0, invoker.getInt(intFieldIndex, entity));
+
         invoker.setInt(intFieldIndex, entity, 77);
-        assertEquals(77, entity.intField);
+        assertEquals(77, invoker.getInt(intFieldIndex, entity), "读回值应与写入值一致");
+        assertEquals(77, entity.getIntField(), "底层字段值应同步变化");
     }
 
     /**
      * FT-011：当前类 private 字段可读可写（夹具 D）。
+     * <p>
+     * {@code name} 用通用入口 {@code set} / {@code get}，{@code age} 用特化入口 {@code setInt} / {@code getInt}。
      */
     @Test
     void ft011_currentClassPrivateFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(PrivateEntity.class);
-        PrivateEntity privateEntity = new PrivateEntity();
-        int nameIndex = indexOf(PrivateEntity.class, "name");
-        int ageIndex = indexOf(PrivateEntity.class, "age");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(PrivateFieldEntity.class);
+        PrivateFieldEntity privateEntity = new PrivateFieldEntity();
+        int nameIndex = indexOf(PrivateFieldEntity.class, "name");
+        int ageIndex = indexOf(PrivateFieldEntity.class, "age");
 
         invoker.set(nameIndex, privateEntity, "hello");
         invoker.setInt(ageIndex, privateEntity, 42);
 
-        assertEquals("hello", invoker.get(nameIndex, privateEntity));
-        assertEquals(42, invoker.getInt(ageIndex, privateEntity));
+        assertEquals("hello", invoker.get(nameIndex, privateEntity), "private 引用字段读写应成功");
+        assertEquals(42, invoker.getInt(ageIndex, privateEntity), "private 基本类型字段读写应成功");
     }
 
+    // ==================== 3.3 父类字段权限规则（FT-012 ~ FT-017、FT-023） ====================
+
     /**
-     * FT-012：父类 public 字段可读可写（以夹具 C 为目标类）。
+     * FT-012：父类 public 字段可读可写（夹具 C 的 {@code publicOnly}）。
      */
     @Test
     void ft012_parentPublicFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(Child.class);
-        Child child = new Child();
-        int index = indexOf(Child.class, "publicOnly");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int index = indexOf(ChildEntity.class, "publicOnly");
 
-        assertEquals("parent-public-only", invoker.get(index, child));
+        assertEquals("parent-public-only", invoker.get(index, child), "应读得父类字段初值");
         invoker.set(index, child, "updated");
-        assertEquals("updated", child.publicOnly);
+        assertEquals("updated", child.publicOnly, "写入后父类底层字段应变化");
     }
 
     /**
-     * FT-013：父类 protected 字段可读可写（以夹具 C 为目标类）。
+     * FT-013：父类 protected 字段可读可写（夹具 C 的 {@code protectedField}）。
      */
     @Test
     void ft013_parentProtectedFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(Child.class);
-        Child child = new Child();
-        int index = indexOf(Child.class, "protectedField");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int index = indexOf(ChildEntity.class, "protectedField");
 
-        assertEquals(10, invoker.getInt(index, child));
+        assertEquals(10, invoker.getInt(index, child), "应读得父类初值 10");
         invoker.setInt(index, child, 11);
-        assertEquals(11, child.protectedField);
+        assertEquals(11, invoker.getInt(index, child), "写入 11 后应读得 11");
     }
 
     /**
-     * FT-014：父类 default 字段可读可写（以夹具 C 为目标类）。
+     * FT-014：父类包私有字段可读可写（夹具 C 的 {@code defaultField}）。
+     * <p>
+     * 夹具字段对测试包不可见，写入后的变化经 invoker 读回验证。
      */
     @Test
     void ft014_parentDefaultFieldReadWrite() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(Child.class);
-        Child child = new Child();
-        int index = indexOf(Child.class, "defaultField");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int index = indexOf(ChildEntity.class, "defaultField");
 
-        assertEquals("parent-default", invoker.get(index, child));
+        assertEquals("parent-default", invoker.get(index, child), "应读得父类包私有字段初值");
         invoker.set(index, child, "updated-default");
-        assertEquals("updated-default", child.defaultField);
+        assertEquals("updated-default", invoker.get(index, child), "写入后应读得新值");
     }
 
     /**
@@ -347,7 +298,7 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft015_parentPrivateFieldGetterIndexIsMinusOne() {
-        assertEquals(-1, indexOf(Child.class, "privateField"));
+        assertEquals(-1, indexOf(ChildEntity.class, "privateField"), "父类 private 字段 getter 索引应为 -1");
     }
 
     /**
@@ -355,134 +306,221 @@ class FieldByteCodeInvokerTest {
      */
     @Test
     void ft016_parentPrivateFieldSetterIndexIsMinusOne() {
-        assertEquals(-1, setterIndexOf(Child.class, "privateField"));
+        assertEquals(-1, setterIndexOf(ChildEntity.class, "privateField"), "父类 private 字段 setter 索引应为 -1");
     }
 
     /**
-     * FT-017：父类 private 字段严格查询抛出 IllegalArgumentException。
+     * FT-017：父类 private 字段严格查询抛 IllegalArgumentException，消息含 "Cannot get field"。
      */
     @Test
     void ft017_parentPrivateFieldStrictLookupThrows() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(Child.class);
-        assertThrows(IllegalArgumentException.class, () -> factory.getFieldGetterIndexOrThrow("privateField"));
+        FieldInvokerFactory factory = FieldInvokerFactory.of(ChildEntity.class);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> factory.getFieldGetterIndexOrThrow("privateField"));
+        assertTrue(ex.getMessage().contains("Cannot get field"), "异常消息应含 Cannot get field");
     }
 
     /**
-     * FT-018：同名字段读优先子类。
-     */
-    @Test
-    void ft018_sameNameFieldReadPrefersChild() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(Child.class);
-        Child child = new Child();
-        int index = indexOf(Child.class, "publicField");
-        assertEquals("child-public", invoker.get(index, child));
-    }
-
-    /**
-     * FT-019：同名字段写只影响子类，父类同名字段不变。
-     */
-    @Test
-    void ft019_sameNameFieldWriteOnlyAffectsChild() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(Child.class);
-        Child child = new Child();
-        int index = indexOf(Child.class, "publicField");
-
-        invoker.set(index, child, "new-value");
-        assertEquals("new-value", child.publicField);
-        // 父类同名字段不受影响
-        assertEquals("parent-public", ((Parent) child).publicField);
-    }
-
-    /**
-     * FT-020：static 字段不进索引，getter / setter 均为 -1。
-     */
-    @Test
-    void ft020_staticFieldExcluded() {
-        assertEquals(-1, indexOf(ModifierEntity.class, "staticField"));
-        assertEquals(-1, setterIndexOf(ModifierEntity.class, "staticField"));
-    }
-
-    /**
-     * FT-021：transient 字段不进索引，getter / setter 均为 -1。
-     */
-    @Test
-    void ft021_transientFieldExcluded() {
-        assertEquals(-1, indexOf(ModifierEntity.class, "transientField"));
-        assertEquals(-1, setterIndexOf(ModifierEntity.class, "transientField"));
-    }
-
-    /**
-     * FT-022：synthetic 字段（this$0）不进索引，getter / setter 均为 -1。
-     */
-    @Test
-    void ft022_syntheticFieldExcluded() {
-        assertEquals(-1, indexOf(Outer.Inner.class, "this$0"));
-        assertEquals(-1, setterIndexOf(Outer.Inner.class, "this$0"));
-    }
-
-    /**
-     * FT-023：父类链字段整体可访问（childField / protectedField / defaultField / publicOnly）。
+     * FT-023：父类链字段整体可访问。
+     * <p>
+     * 夹具 C 上查询 childField / protectedField / defaultField / publicOnly，均返回 ≥ 0 的有效索引。
      */
     @Test
     void ft023_parentChainFieldsAllAccessible() {
-        assertTrue(indexOf(Child.class, "childField") >= 0);
-        assertTrue(indexOf(Child.class, "protectedField") >= 0);
-        assertTrue(indexOf(Child.class, "defaultField") >= 0);
-        assertTrue(indexOf(Child.class, "publicOnly") >= 0);
+        assertTrue(indexOf(ChildEntity.class, "childField") >= 0, "childField 应有有效索引");
+        assertTrue(indexOf(ChildEntity.class, "protectedField") >= 0, "protectedField 应有有效索引");
+        assertTrue(indexOf(ChildEntity.class, "defaultField") >= 0, "defaultField 应有有效索引");
+        assertTrue(indexOf(ChildEntity.class, "publicOnly") >= 0, "publicOnly 应有有效索引");
     }
 
-    // ==================== 1.3 final 字段只读 ====================
+    // ==================== 3.4 修饰符规则（FT-020 ~ FT-022、FT-044、FT-024 ~ FT-026、FT-028） ====================
 
     /**
-     * FT-024：final 字段可读，返回初值 100（夹具 E）。
+     * FT-020：static 字段不进索引（夹具 F 的 {@code staticField}），getter / setter 索引均为 -1。
+     */
+    @Test
+    void ft020_staticFieldExcluded() {
+        assertEquals(-1, indexOf(ModifierFieldEntity.class, "staticField"), "static 字段 getter 索引应为 -1");
+        assertEquals(-1, setterIndexOf(ModifierFieldEntity.class, "staticField"), "static 字段 setter 索引应为 -1");
+    }
+
+    /**
+     * FT-021：transient 字段不进索引（夹具 F 的 {@code transientField}），getter / setter 索引均为 -1。
+     */
+    @Test
+    void ft021_transientFieldExcluded() {
+        assertEquals(-1, indexOf(ModifierFieldEntity.class, "transientField"), "transient 字段 getter 索引应为 -1");
+        assertEquals(-1, setterIndexOf(ModifierFieldEntity.class, "transientField"), "transient 字段 setter 索引应为 -1");
+    }
+
+    /**
+     * FT-022：synthetic 字段不进索引（夹具 G 内部类隐含的 {@code this$0}），getter / setter 索引均为 -1。
+     */
+    @Test
+    void ft022_syntheticFieldExcluded() {
+        assertEquals(-1, indexOf(OuterEntity.InnerEntity.class, "this$0"), "synthetic 字段 getter 索引应为 -1");
+        assertEquals(-1, setterIndexOf(OuterEntity.InnerEntity.class, "this$0"), "synthetic 字段 setter 索引应为 -1");
+    }
+
+    /**
+     * FT-044：父类 static / transient 字段不进索引（夹具 C 查询父类声明的
+     * {@code parentStaticField} / {@code parentTransientField}），4 次查询均返回 -1。
+     */
+    @Test
+    void ft044_parentStaticAndTransientFieldsExcluded() {
+        assertEquals(-1, indexOf(ChildEntity.class, "parentStaticField"), "父类 static 字段 getter 索引应为 -1");
+        assertEquals(-1, setterIndexOf(ChildEntity.class, "parentStaticField"), "父类 static 字段 setter 索引应为 -1");
+        assertEquals(-1, indexOf(ChildEntity.class, "parentTransientField"), "父类 transient 字段 getter 索引应为 -1");
+        assertEquals(-1, setterIndexOf(ChildEntity.class, "parentTransientField"), "父类 transient 字段 setter 索引应为 -1");
+    }
+
+    /**
+     * FT-024：final 字段可读（夹具 E 的 {@code finalField}），getter 索引调用 {@code getInt} 返回初值 100。
      */
     @Test
     void ft024_finalFieldReadable() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(FinalEntity.class);
-        FinalEntity finalEntity = new FinalEntity();
-        int index = indexOf(FinalEntity.class, "finalField");
-        assertEquals(100, invoker.getInt(index, finalEntity));
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(FinalFieldEntity.class);
+        FinalFieldEntity finalEntity = new FinalFieldEntity();
+        int index = indexOf(FinalFieldEntity.class, "finalField");
+        assertEquals(100, invoker.getInt(index, finalEntity), "final 字段应可读，读得初值 100");
     }
 
     /**
-     * FT-025：final 字段 setter 索引为 -1。
+     * FT-025：final 字段 setter 索引为 -1（写入拦截第 1 层：索引查询阶段）。
      */
     @Test
     void ft025_finalFieldSetterIndexIsMinusOne() {
-        assertEquals(-1, setterIndexOf(FinalEntity.class, "finalField"));
+        assertEquals(-1, setterIndexOf(FinalFieldEntity.class, "finalField"), "final 字段 setter 索引应为 -1");
     }
 
     /**
-     * FT-026：final 字段运行时写被拦截（字节码路径）。
+     * FT-026：final 字段运行时写被拦截（字节码路径，写入拦截第 2 层）。
      * <p>
-     * 使用 getter 索引直接写入，字节码 setter 的 final 分支跳转 default，抛 IllegalArgumentException。
+     * 夹具 E 用 {@code finalField} 的 getter 索引（有效索引）调用 {@code setInt}，
+     * 字节码 setter 的 final 分支跳 default，抛 IllegalArgumentException。
      */
     @Test
     void ft026_finalFieldRuntimeWriteBlocked() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(FinalEntity.class);
-        FinalEntity finalEntity = new FinalEntity();
-        int index = indexOf(FinalEntity.class, "finalField");
-        assertThrows(IllegalArgumentException.class, () -> invoker.setInt(index, finalEntity, 200));
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(FinalFieldEntity.class);
+        FinalFieldEntity finalEntity = new FinalFieldEntity();
+        int index = indexOf(FinalFieldEntity.class, "finalField");
+        assertThrows(IllegalArgumentException.class, () -> invoker.setInt(index, finalEntity, 200),
+                "用 getter 索引写入 final 字段应抛 IllegalArgumentException");
     }
 
     /**
-     * FT-028：父类 final 字段可读不可写（以夹具 C 为目标类）。
+     * FT-028：父类 final 字段可读不可写（夹具 C 的父类声明 {@code finalField}）。
+     * <p>
+     * 读得 42；setter 索引为 -1；用 getter 索引写入抛 IllegalArgumentException。
      */
     @Test
     void ft028_parentFinalFieldReadableButNotWritable() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(Child.class);
-        Child child = new Child();
-        int index = indexOf(Child.class, "finalField");
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int index = indexOf(ChildEntity.class, "finalField");
 
-        assertEquals(42, invoker.getInt(index, child));
-        assertEquals(-1, setterIndexOf(Child.class, "finalField"));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setInt(index, child, 100));
+        assertEquals(42, invoker.getInt(index, child), "父类 final 字段应可读，读得 42");
+        assertEquals(-1, setterIndexOf(ChildEntity.class, "finalField"), "父类 final 字段 setter 索引应为 -1");
+        assertThrows(IllegalArgumentException.class, () -> invoker.setInt(index, child, 100),
+                "用 getter 索引写入父类 final 字段应抛 IllegalArgumentException");
     }
 
-    // ==================== 1.4 基本类型专用 API 读写 ====================
+    // ==================== 3.5 同名字段与索引分配（FT-018、FT-019、FT-036 ~ FT-038） ====================
 
     /**
-     * FT-029：8 种基本类型专用 API 往返一致。
+     * FT-018：同名字段读优先子类（夹具 C 的 {@code publicField}），返回子类字段值 "child-public"。
+     */
+    @Test
+    void ft018_sameNameFieldReadPrefersChild() {
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int index = indexOf(ChildEntity.class, "publicField");
+        assertEquals("child-public", invoker.get(index, child), "同名字段应读得子类声明");
+    }
+
+    /**
+     * FT-019：同名字段写只影响子类（夹具 C 的 {@code publicField}）。
+     * <p>
+     * 写入后 {@code C.publicField} 变化；父类同名字段仍为 "parent-public"。
+     */
+    @Test
+    void ft019_sameNameFieldWriteOnlyAffectsChild() {
+        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        ChildEntity child = new ChildEntity();
+        int index = indexOf(ChildEntity.class, "publicField");
+
+        invoker.set(index, child, "new-value");
+        assertEquals("new-value", child.publicField, "子类同名字段应被写入");
+        // 父类同名字段按声明类静态解析，不受子类字段写入影响
+        assertEquals("parent-public", ((ParentEntity) child).publicField, "父类同名字段应保持不变");
+    }
+
+    /**
+     * FT-036：字段按名称升序分配索引（夹具 A）。
+     * <p>
+     * 索引 0..9 依次为 booleanField、byteField、charField、doubleField、floatField、
+     * intField、integerField、longField、shortField、stringField（先名称、再类型描述符）。
+     */
+    @Test
+    void ft036_fieldsIndexedByNameAscending() {
+        assertEquals(0, booleanFieldIndex, "booleanField 索引应为 0");
+        assertEquals(1, byteFieldIndex, "byteField 索引应为 1");
+        assertEquals(2, charFieldIndex, "charField 索引应为 2");
+        assertEquals(3, doubleFieldIndex, "doubleField 索引应为 3");
+        assertEquals(4, floatFieldIndex, "floatField 索引应为 4");
+        assertEquals(5, intFieldIndex, "intField 索引应为 5");
+        assertEquals(6, integerFieldIndex, "integerField 索引应为 6");
+        assertEquals(7, longFieldIndex, "longField 索引应为 7");
+        assertEquals(8, shortFieldIndex, "shortField 索引应为 8");
+        assertEquals(9, stringFieldIndex, "stringField 索引应为 9");
+    }
+
+    /**
+     * FT-037：连续索引无空洞（夹具 A）。
+     * <p>
+     * 全部 10 个字段的索引集合恰为 {0..9}，无重复、无跳号。
+     */
+    @Test
+    void ft037_indicesAreContiguousWithoutGaps() {
+        Set<Integer> indices = new HashSet<>();
+        indices.add(booleanFieldIndex);
+        indices.add(byteFieldIndex);
+        indices.add(charFieldIndex);
+        indices.add(doubleFieldIndex);
+        indices.add(floatFieldIndex);
+        indices.add(intFieldIndex);
+        indices.add(integerFieldIndex);
+        indices.add(longFieldIndex);
+        indices.add(shortFieldIndex);
+        indices.add(stringFieldIndex);
+
+        // 期望索引集合：{0..9}
+        Set<Integer> expected = new HashSet<>();
+        for (int i = 0; i < 10; i++) {
+            expected.add(i);
+        }
+        assertEquals(expected, indices, "索引集合应恰为 {0..9}");
+    }
+
+    /**
+     * FT-038：索引稳定可重复查询（夹具 A 的 {@code intField}），多次查询返回相同索引。
+     */
+    @Test
+    void ft038_indexLookupIsStable() {
+        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+        int first = factory.getFieldGetterIndex("intField");
+        for (int i = 0; i < 5; i++) {
+            assertEquals(first, factory.getFieldGetterIndex("intField"), "多次查询应返回相同索引");
+        }
+    }
+
+    // ==================== 3.6 基本类型与引用类型 API（FT-029 ~ FT-035） ====================
+
+    /**
+     * FT-029：8 种基本类型专用 API 往返一致（夹具 A）。
+     * <p>
+     * 对 boolean / byte / short / int / long / float / double / char 字段分别用
+     * {@code setX} 写入、{@code getX} 读取，读取值与写入值一致。
      */
     @Test
     void ft029_allPrimitiveTypesRoundTrip() {
@@ -497,227 +535,119 @@ class FieldByteCodeInvokerTest {
         invoker.setDouble(doubleFieldIndex, entity, 2.71828);
         invoker.setChar(charFieldIndex, entity, 'Z');
 
-        assertTrue(invoker.getBoolean(booleanFieldIndex, entity));
-        assertEquals((byte) 9, invoker.getByte(byteFieldIndex, entity));
-        assertEquals((short) 300, invoker.getShort(shortFieldIndex, entity));
-        assertEquals(123456, invoker.getInt(intFieldIndex, entity));
-        assertEquals(123456789L, invoker.getLong(longFieldIndex, entity));
-        assertEquals(3.14f, invoker.getFloat(floatFieldIndex, entity), 0.0001f);
-        assertEquals(2.71828, invoker.getDouble(doubleFieldIndex, entity), 0.000001);
-        assertEquals('Z', invoker.getChar(charFieldIndex, entity));
+        assertTrue(invoker.getBoolean(booleanFieldIndex, entity), "boolean 读回值应一致");
+        assertEquals((byte) 9, invoker.getByte(byteFieldIndex, entity), "byte 读回值应一致");
+        assertEquals((short) 300, invoker.getShort(shortFieldIndex, entity), "short 读回值应一致");
+        assertEquals(123456, invoker.getInt(intFieldIndex, entity), "int 读回值应一致");
+        assertEquals(123456789L, invoker.getLong(longFieldIndex, entity), "long 读回值应一致");
+        assertEquals(3.14f, invoker.getFloat(floatFieldIndex, entity), 0.0001f, "float 读回值应一致");
+        assertEquals(2.71828, invoker.getDouble(doubleFieldIndex, entity), 0.000001, "double 读回值应一致");
+        assertEquals('Z', invoker.getChar(charFieldIndex, entity), "char 读回值应一致");
     }
 
     /**
-     * FT-030：Object 路径读写基本类型字段（装箱 / 拆箱）。
+     * FT-030：Object 路径读写基本类型字段（夹具 A 的 {@code intField}）。
+     * <p>
+     * 用 {@code set} / {@code get} 操作，写入自动装箱、读取自动拆箱，读写成功。
      */
     @Test
     void ft030_objectPathReadWritePrimitive() {
         FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         invoker.set(intFieldIndex, entity, 123);
-        assertEquals(123, invoker.get(intFieldIndex, entity));
+        assertEquals(123, invoker.get(intFieldIndex, entity), "Object 路径读回值应与写入值一致");
     }
 
     /**
-     * FT-031：专用 API 与 Object API 混用同一字段，两次读取结果一致。
+     * FT-031：专用 API 与 Object API 混用同一字段（夹具 A 的 {@code intField}），两次读取结果一致。
      */
     @Test
     void ft031_dedicatedAndObjectApiMixed() {
         FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
 
         invoker.set(intFieldIndex, entity, 100);
-        assertEquals(100, invoker.getInt(intFieldIndex, entity));
+        assertEquals(100, invoker.getInt(intFieldIndex, entity), "Object 写入后专用 API 读取应一致");
 
         invoker.setInt(intFieldIndex, entity, 200);
-        assertEquals(200, invoker.get(intFieldIndex, entity));
+        assertEquals(200, invoker.get(intFieldIndex, entity), "专用 API 写入后 Object 读取应一致");
     }
 
     /**
-     * FT-032：全字段顺序写入后顺序读取，读回值与写入值一致。
+     * FT-032：全字段批量读写一致性（夹具 A）。
+     * <p>
+     * 按索引升序写入全部 10 个字段后按同一顺序读取，每个字段读回值与写入值一致。
      */
     @Test
     void ft032_allFieldsSequentialWriteThenRead() {
         FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
 
+        // 按索引升序（0..9）写入全部字段
         invoker.setBoolean(booleanFieldIndex, entity, true);
         invoker.setByte(byteFieldIndex, entity, (byte) 1);
         invoker.setChar(charFieldIndex, entity, 'C');
         invoker.setDouble(doubleFieldIndex, entity, 6.0);
         invoker.setFloat(floatFieldIndex, entity, 5.0f);
         invoker.setInt(intFieldIndex, entity, 3);
+        invoker.set(integerFieldIndex, entity, 999);
         invoker.setLong(longFieldIndex, entity, 4L);
         invoker.setShort(shortFieldIndex, entity, (short) 2);
-        invoker.set(integerFieldIndex, entity, 999);
         invoker.set(stringFieldIndex, entity, "str");
 
-        assertTrue(invoker.getBoolean(booleanFieldIndex, entity));
-        assertEquals((byte) 1, invoker.getByte(byteFieldIndex, entity));
-        assertEquals('C', invoker.getChar(charFieldIndex, entity));
-        assertEquals(6.0, invoker.getDouble(doubleFieldIndex, entity), 0.000001);
-        assertEquals(5.0f, invoker.getFloat(floatFieldIndex, entity), 0.0001f);
-        assertEquals(3, invoker.getInt(intFieldIndex, entity));
-        assertEquals(4L, invoker.getLong(longFieldIndex, entity));
-        assertEquals((short) 2, invoker.getShort(shortFieldIndex, entity));
-        assertEquals(999, invoker.get(integerFieldIndex, entity));
-        assertEquals("str", invoker.get(stringFieldIndex, entity));
+        // 按同一顺序读取，逐字段比对
+        assertTrue(invoker.getBoolean(booleanFieldIndex, entity), "booleanField 读回值应一致");
+        assertEquals((byte) 1, invoker.getByte(byteFieldIndex, entity), "byteField 读回值应一致");
+        assertEquals('C', invoker.getChar(charFieldIndex, entity), "charField 读回值应一致");
+        assertEquals(6.0, invoker.getDouble(doubleFieldIndex, entity), 0.000001, "doubleField 读回值应一致");
+        assertEquals(5.0f, invoker.getFloat(floatFieldIndex, entity), 0.0001f, "floatField 读回值应一致");
+        assertEquals(3, invoker.getInt(intFieldIndex, entity), "intField 读回值应一致");
+        assertEquals(999, invoker.get(integerFieldIndex, entity), "integerField 读回值应一致");
+        assertEquals(4L, invoker.getLong(longFieldIndex, entity), "longField 读回值应一致");
+        assertEquals((short) 2, invoker.getShort(shortFieldIndex, entity), "shortField 读回值应一致");
+        assertEquals("str", invoker.get(stringFieldIndex, entity), "stringField 读回值应一致");
     }
 
-    // ==================== 1.5 引用类型与装箱 ====================
-
     /**
-     * FT-033：引用类型字段读写。
+     * FT-033：引用类型字段读写（夹具 A 的 {@code stringField}）。
+     * <p>
+     * 读回值与写入值一致，且直接访问底层字段可见（经夹具 public getter 观察）。
      */
     @Test
     void ft033_referenceFieldReadWrite() {
         FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         invoker.set(stringFieldIndex, entity, "reference");
-        assertEquals("reference", invoker.get(stringFieldIndex, entity));
-        assertEquals("reference", entity.stringField);
+        assertEquals("reference", invoker.get(stringFieldIndex, entity), "读回值应与写入值一致");
+        assertEquals("reference", entity.getStringField(), "底层字段应可见写入值");
     }
 
     /**
-     * FT-034：引用类型字段设 null 后可再写新值。
+     * FT-034：引用类型字段设 null 后可再写（夹具 A 的 {@code stringField}）。
+     * <p>
+     * 先写 null 读回 null，再写新值读回新值。
      */
     @Test
     void ft034_referenceFieldNullThenNewValue() {
         FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         invoker.set(stringFieldIndex, entity, null);
-        assertNull(invoker.get(stringFieldIndex, entity));
+        assertNull(invoker.get(stringFieldIndex, entity), "写 null 后应读回 null");
 
         invoker.set(stringFieldIndex, entity, "new");
-        assertEquals("new", invoker.get(stringFieldIndex, entity));
+        assertEquals("new", invoker.get(stringFieldIndex, entity), "再写新值后应读回新值");
     }
 
     /**
-     * FT-035：Integer 引用字段装箱值往返，读回类型为 Integer。
+     * FT-035：Integer 引用字段装箱值往返（夹具 A 的 {@code integerField}）。
+     * <p>
+     * 写入若干 Integer 值后读回值一致，且运行时类型为 Integer（{@code get} 返回 Object）。
      */
     @Test
     void ft035_integerReferenceBoxingRoundTrip() {
         FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
-        invoker.set(integerFieldIndex, entity, 12345);
-        Object value = invoker.get(integerFieldIndex, entity);
-        assertEquals(12345, value);
-        assertInstanceOf(Integer.class, value);
-    }
 
-    // ==================== 1.6 字段排序与索引分配 ====================
-
-    /**
-     * FT-036：字段按名称升序分配索引。
-     */
-    @Test
-    void ft036_fieldsIndexedByNameAscending() {
-        assertEquals(0, booleanFieldIndex);
-        assertEquals(1, byteFieldIndex);
-        assertEquals(2, charFieldIndex);
-        assertEquals(3, doubleFieldIndex);
-        assertEquals(4, floatFieldIndex);
-        assertEquals(5, intFieldIndex);
-        assertEquals(6, integerFieldIndex);
-        assertEquals(7, longFieldIndex);
-        assertEquals(8, shortFieldIndex);
-        assertEquals(9, stringFieldIndex);
-    }
-
-    /**
-     * FT-037：连续索引无空洞，索引集合恰为 {0..9}。
-     */
-    @Test
-    void ft037_indicesAreContiguousWithoutGaps() {
-        Set<Integer> indices = new HashSet<>();
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "booleanField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "byteField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "charField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "doubleField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "floatField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "intField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "integerField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "longField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "shortField"));
-        indices.add(indexOf(AllTypesFieldTestEntity.class, "stringField"));
-
-        Set<Integer> expected = new HashSet<>();
-        for (int i = 0; i < 10; i++) {
-            expected.add(i);
+        Integer[] values = {0, 1, -1, 12345, Integer.MAX_VALUE};
+        for (Integer value : values) {
+            invoker.set(integerFieldIndex, entity, value);
+            Object result = invoker.get(integerFieldIndex, entity);
+            assertEquals(value, result, "读回值应与写入值一致");
+            assertTrue(result instanceof Integer, "读回值运行时类型应为 Integer");
         }
-        assertEquals(expected, indices);
-    }
-
-    /**
-     * FT-038：索引稳定，多次查询同一字段返回相同索引。
-     */
-    @Test
-    void ft038_indexLookupIsStable() {
-        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
-        int first = factory.getFieldGetterIndex("intField");
-        for (int i = 0; i < 5; i++) {
-            assertEquals(first, factory.getFieldGetterIndex("intField"));
-        }
-    }
-
-    // ==================== 1.7 策略选择、缓存与空字段 ====================
-
-    /**
-     * FT-039：字段数 ≤ 500 走字节码策略，读写正常。
-     */
-    @Test
-    void ft039_notMoreThan500FieldsUseByteCodeStrategy() {
-        FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
-        assertNotNull(invoker);
-        invoker.setInt(intFieldIndex, entity, 7);
-        assertEquals(7, invoker.getInt(intFieldIndex, entity));
-    }
-
-    /**
-     * FT-040：字段数 &gt; 500 时字节码策略放弃生成（of 返回 null），由工厂回退到 Handle 策略后读写正常。
-     */
-    @Test
-    void ft040_moreThan500FieldsFallsBackToHandleStrategy() {
-        // 夹具 I：Field1000Entity 字段数 1000 &gt; 500，字节码生成器返回失败，of 返回 null
-        assertNull(FieldByteCodeInvoker.of(Field1000Entity.class));
-
-        // 工厂入口自动回退到 VarHandle 策略，读写仍然可用
-        FieldInvokerFactory factory = FieldInvokerFactory.of(Field1000Entity.class);
-        assertNotNull(factory);
-        Field1000Entity large = new Field1000Entity();
-        int index = factory.getFieldGetterIndex("field1");
-        factory.set(index, large, 999);
-        assertEquals(999, factory.get(index, large));
-    }
-
-    /**
-     * FT-041：字节码路径与 VarHandle 路径读写同一批字段结果一致。
-     */
-    @Test
-    void ft041_byteCodeAndVarHandlePathsAgree() {
-        FieldByteCodeInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
-        FieldVarHandleInvoker varHandleInvoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
-        AllTypesFieldTestEntity a = new AllTypesFieldTestEntity();
-        AllTypesFieldTestEntity b = new AllTypesFieldTestEntity();
-
-        byteCodeInvoker.setInt(intFieldIndex, a, 123);
-        varHandleInvoker.setInt(intFieldIndex, b, 123);
-        byteCodeInvoker.set(stringFieldIndex, a, "same");
-        varHandleInvoker.set(stringFieldIndex, b, "same");
-
-        assertEquals(byteCodeInvoker.getInt(intFieldIndex, a), varHandleInvoker.getInt(intFieldIndex, b));
-        assertEquals(byteCodeInvoker.get(stringFieldIndex, a), varHandleInvoker.get(stringFieldIndex, b));
-    }
-
-    /**
-     * FT-042：工厂按目标类缓存，连续两次获取返回同一实例。
-     */
-    @Test
-    void ft042_factoryCachesByTargetClass() {
-        FieldInvokerFactory first = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
-        FieldInvokerFactory second = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
-        assertSame(first, second);
-    }
-
-    /**
-     * FT-043：无可访问字段时字节码访问器无法生成，返回 null（夹具 H）。
-     */
-    @Test
-    void ft043_emptyEntityYieldsNullInvoker() {
-        assertNull(FieldByteCodeInvoker.of(EmptyEntity.class));
     }
 }

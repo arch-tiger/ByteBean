@@ -1,22 +1,30 @@
 package com.github.archtiger.bytebean.core.fixtures.field;
 
 /**
- * 测试实体类，包含所有基本类型字段
+ * 夹具 A：全类型字段测试实体（字段全部为包私有，对应 README「当前类包私有」行）。
+ * <p>
+ * 用例文档 {@code docs/core/FieldInvoker测试用例.md} 规定：本夹具承载「当前类包私有可读可写」
+ * 用例（FT-010），字段必须保持包私有；8 种基本类型 + String、Integer 两个引用类型共 10 个。
+ * 索引空间按字段名升序为：booleanField、byteField、charField、doubleField、floatField、
+ * intField、integerField、longField、shortField、stringField。
+ * <p>
+ * 夹具位于独立 fixtures 包，构造器与 getter/setter 声明为 public，
+ * 供跨包测试类实例化与直接观察底层字段值。
  */
 public class AllTypesFieldTestEntity {
-    // 基本类型字段
-    public byte byteField;
-    public short shortField;
-    public int intField;
-    public long longField;
-    public float floatField;
-    public double doubleField;
-    public boolean booleanField;
-    public char charField;
+    // 基本类型字段（包私有：FT-010 依赖此可见性，不得改为 public）
+    byte byteField;
+    short shortField;
+    int intField;
+    long longField;
+    float floatField;
+    double doubleField;
+    boolean booleanField;
+    char charField;
 
-    // 引用类型字段
-    public String stringField;
-    public Integer integerField;
+    // 引用类型字段（包私有）
+    String stringField;
+    Integer integerField;
 
     // 构造函数：夹具位于独立 fixtures 包，需为 public 供跨包测试实例化
     public AllTypesFieldTestEntity() {

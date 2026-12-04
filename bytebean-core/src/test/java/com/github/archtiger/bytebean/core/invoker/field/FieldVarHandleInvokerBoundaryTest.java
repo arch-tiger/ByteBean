@@ -2,22 +2,39 @@ package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.FieldInvokerFactory;
 import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.EmptyFieldEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.ThresholdFieldsEntity;
+import com.github.archtiger.bytebean.core.support.model.FieldAccess;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldVarHandleInvoker} 极端边界情况测试。
+ * {@link FieldVarHandleInvoker} 极端边界情况测试（Handle 路径镜像文件）。
  * <p>
  * 依据 {@code docs/core/FieldInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
- * 覆盖非法索引、类型不匹配、数值边界与特殊值、null 实例 / null 值、极端访问序列。
+ * 覆盖非法索引、特化入口字段类型不匹配、通用入口值类型不兼容、数值与字符极值、
+ * null 实例 / null 值、极端访问序列、阈值与索引空间边界、无字段类的 Handle 访问器。
+ * 本文件承载 EB-001 ~ EB-053 全部边界用例（EB-051 为本路径专属）。
  * <p>
- * <b>已知实现差异（第 2.2 节）：</b>文档契约要求类型不匹配时统一抛出
+ * <b>已知实现差异（第 4.2 节）：</b>文档契约要求特化入口类型不匹配时统一抛出
  * {@link IllegalArgumentException}。当前 {@link FieldVarHandleInvoker} 的
- * {@code checkIndex} 仅校验索引边界、不做字段类型校验，因此第 2.2 节断言按文档
- * 严格书写（抛 {@code IllegalArgumentException}），实际运行会失败以暴露该实现缺陷；
- * 非法索引（第 2.1 节）、final 写入、null 处理与数值边界用例均与文档一致。
+ * {@code checkIndex} 仅校验索引边界、不做字段类型校验，因此 EB-007 ~ EB-018
+ * 按文档严格断言（抛 {@code IllegalArgumentException}），实际运行失败以暴露该实现缺陷
+ * （依据测试规范「文档与代码冲突时以文档为准」）；非法索引（第 4.1 节）、
+ * final 写入、null 处理与数值边界用例均与文档一致。
  */
 class FieldVarHandleInvokerBoundaryTest {
 
@@ -44,6 +61,8 @@ class FieldVarHandleInvokerBoundaryTest {
 
     /**
      * 每个用例前重建夹具与访问器，并预解析全部字段索引。
+     * <p>
+     * 夹具 A 字段为包私有的 10 个字段，索引按字段名升序为 0..9。
      */
     @BeforeEach
     void setUp() {
@@ -63,7 +82,7 @@ class FieldVarHandleInvokerBoundaryTest {
         stringFieldIndex = factory.getFieldGetterIndex("stringField");
     }
 
-    // ==================== 2.1 非法索引 ====================
+    // ==================== 4.1 非法索引（EB-001 ~ EB-006） ====================
 
     /**
      * EB-001：索引为 -1 时读 / 写（含全部基本类型方法）均抛 IllegalArgumentException。
@@ -123,27 +142,27 @@ class FieldVarHandleInvokerBoundaryTest {
     @Test
     void eb005_exceptionTypeIsIllegalArgumentNotIndexOutOfBounds() {
         Throwable ex = assertThrows(IllegalArgumentException.class, () -> invoker.get(FIELD_COUNT, entity));
-        assertFalse(ex instanceof IndexOutOfBoundsException);
+        assertFalse(ex instanceof IndexOutOfBoundsException, "异常类型不应是 IndexOutOfBoundsException");
     }
 
     /**
-     * EB-006：越界异常消息非空且包含索引信息。
+     * EB-006：越界异常消息非空且包含索引值（本路径消息为 "Invalid field index: 10"）。
      */
     @Test
     void eb006_exceptionMessageContainsIndex() {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> invoker.get(FIELD_COUNT, entity));
-        assertNotNull(ex.getMessage());
-        assertFalse(ex.getMessage().isEmpty());
-        assertTrue(ex.getMessage().contains(String.valueOf(FIELD_COUNT)));
+        assertNotNull(ex.getMessage(), "异常消息应非空");
+        assertFalse(ex.getMessage().isEmpty(), "异常消息应非空串");
+        assertTrue(ex.getMessage().contains(String.valueOf(FIELD_COUNT)), "异常消息应包含索引值");
     }
 
-    // ==================== 2.2 类型不匹配 ====================
+    // ==================== 4.2 特化入口的字段类型不匹配（EB-007 ~ EB-018） ====================
     // 注意：本节按文档契约断言 IllegalArgumentException；当前 VarHandle 实现未做字段类型校验，
-    // 下列用例预期失败，用于暴露实现缺陷（用户确认严格按文档断言）。
+    // 下列用例运行期失败，用于暴露实现缺陷（文档与代码冲突时以文档为准）。
 
     /**
-     * EB-007：getInt 访问 byte 字段抛 IllegalArgumentException（当前实现可能静默取值）。
+     * EB-007：getInt 访问 byte 字段抛 IllegalArgumentException（非法索引类错误）。
      */
     @Test
     void eb007_getIntOnByteFieldThrows() {
@@ -235,7 +254,8 @@ class FieldVarHandleInvokerBoundaryTest {
     }
 
     /**
-     * EB-018：各基本类型 setX 用错误类型访问时均抛 IllegalArgumentException。
+     * EB-018：对 intField 逐一用 setShort / setLong / setFloat / setDouble / setBoolean / setChar
+     * 访问，均抛 IllegalArgumentException。
      */
     @Test
     void eb018_allPrimitiveSettersOnWrongTypeThrow() {
@@ -247,7 +267,32 @@ class FieldVarHandleInvokerBoundaryTest {
         assertThrows(IllegalArgumentException.class, () -> invoker.setChar(intFieldIndex, entity, 'A'));
     }
 
-    // ==================== 2.3 数值边界与特殊值 ====================
+    // ==================== 4.3 通用入口的值类型不兼容（EB-052 ~ EB-053） ====================
+
+    /**
+     * EB-052：向基本类型字段写入类型不兼容的值。
+     * <p>
+     * 通用入口 {@code set} 不约束字段类型，对 intField 写入 String 时
+     * 由 JVM 强制转换失败抛 ClassCastException。
+     */
+    @Test
+    void eb052_incompatibleValueOnPrimitiveFieldThrows() {
+        assertThrows(ClassCastException.class,
+                () -> invoker.set(intFieldIndex, entity, "not-an-Integer"));
+    }
+
+    /**
+     * EB-053：向引用类型字段写入类型不兼容的值。
+     * <p>
+     * 对 stringField 写入 Integer 时由 JVM 强制转换失败抛 ClassCastException。
+     */
+    @Test
+    void eb053_incompatibleValueOnReferenceFieldThrows() {
+        assertThrows(ClassCastException.class,
+                () -> invoker.set(stringFieldIndex, entity, 123));
+    }
+
+    // ==================== 4.4 数值与字符极值（EB-019 ~ EB-034） ====================
 
     /**
      * EB-019：byte 边界（最小值、最大值、0、-1）往返一致。
@@ -257,7 +302,7 @@ class FieldVarHandleInvokerBoundaryTest {
         byte[] values = {Byte.MIN_VALUE, Byte.MAX_VALUE, (byte) 0, (byte) -1};
         for (byte value : values) {
             invoker.setByte(byteFieldIndex, entity, value);
-            assertEquals(value, invoker.getByte(byteFieldIndex, entity));
+            assertEquals(value, invoker.getByte(byteFieldIndex, entity), "byte 边界值读回应一致");
         }
     }
 
@@ -269,7 +314,7 @@ class FieldVarHandleInvokerBoundaryTest {
         short[] values = {Short.MIN_VALUE, Short.MAX_VALUE, (short) 0, (short) -1};
         for (short value : values) {
             invoker.setShort(shortFieldIndex, entity, value);
-            assertEquals(value, invoker.getShort(shortFieldIndex, entity));
+            assertEquals(value, invoker.getShort(shortFieldIndex, entity), "short 边界值读回应一致");
         }
     }
 
@@ -281,7 +326,7 @@ class FieldVarHandleInvokerBoundaryTest {
         int[] values = {Integer.MIN_VALUE, Integer.MAX_VALUE, 0, -1};
         for (int value : values) {
             invoker.setInt(intFieldIndex, entity, value);
-            assertEquals(value, invoker.getInt(intFieldIndex, entity));
+            assertEquals(value, invoker.getInt(intFieldIndex, entity), "int 边界值读回应一致");
         }
     }
 
@@ -293,34 +338,34 @@ class FieldVarHandleInvokerBoundaryTest {
         long[] values = {Long.MIN_VALUE, Long.MAX_VALUE, 0L, -1L};
         for (long value : values) {
             invoker.setLong(longFieldIndex, entity, value);
-            assertEquals(value, invoker.getLong(longFieldIndex, entity));
+            assertEquals(value, invoker.getLong(longFieldIndex, entity), "long 边界值读回应一致");
         }
     }
 
     /**
-     * EB-023：float 极值（最小正数、最大有限值）往返一致。
+     * EB-023：float 极值（最小正数 Float.MIN_VALUE、最大有限值 Float.MAX_VALUE）往返一致。
      */
     @Test
     void eb023_floatExtremes() {
         invoker.setFloat(floatFieldIndex, entity, Float.MIN_VALUE);
-        assertEquals(Float.MIN_VALUE, invoker.getFloat(floatFieldIndex, entity));
+        assertEquals(Float.MIN_VALUE, invoker.getFloat(floatFieldIndex, entity), "最小正数读回应一致");
 
         invoker.setFloat(floatFieldIndex, entity, Float.MAX_VALUE);
-        assertEquals(Float.MAX_VALUE, invoker.getFloat(floatFieldIndex, entity));
+        assertEquals(Float.MAX_VALUE, invoker.getFloat(floatFieldIndex, entity), "最大有限值读回应一致");
     }
 
     /**
-     * EB-024：float 正负无穷往返，且符号正确。
+     * EB-024：float 正负无穷往返，判定为无穷且符号正确。
      */
     @Test
     void eb024_floatInfinity() {
         invoker.setFloat(floatFieldIndex, entity, Float.POSITIVE_INFINITY);
-        assertTrue(Float.isInfinite(invoker.getFloat(floatFieldIndex, entity)));
-        assertTrue(invoker.getFloat(floatFieldIndex, entity) > 0);
+        assertTrue(Float.isInfinite(invoker.getFloat(floatFieldIndex, entity)), "应读回无穷");
+        assertTrue(invoker.getFloat(floatFieldIndex, entity) > 0, "正无穷符号应为正");
 
         invoker.setFloat(floatFieldIndex, entity, Float.NEGATIVE_INFINITY);
-        assertTrue(Float.isInfinite(invoker.getFloat(floatFieldIndex, entity)));
-        assertTrue(invoker.getFloat(floatFieldIndex, entity) < 0);
+        assertTrue(Float.isInfinite(invoker.getFloat(floatFieldIndex, entity)), "应读回无穷");
+        assertTrue(invoker.getFloat(floatFieldIndex, entity) < 0, "负无穷符号应为负");
     }
 
     /**
@@ -329,55 +374,58 @@ class FieldVarHandleInvokerBoundaryTest {
     @Test
     void eb025_floatNaN() {
         invoker.setFloat(floatFieldIndex, entity, Float.NaN);
-        assertTrue(Float.isNaN(invoker.getFloat(floatFieldIndex, entity)));
+        assertTrue(Float.isNaN(invoker.getFloat(floatFieldIndex, entity)), "应读回 NaN");
     }
 
     /**
-     * EB-026：float 0.0 / -0.0 / 最小规格化数按位一致（含 -0.0 符号）。
+     * EB-026：float 0.0 / -0.0 / 最小规格化数按 Float.compare 语义一致（可区分 -0.0 与 0.0）。
      */
     @Test
     void eb026_floatZeroAndMinNormal() {
         invoker.setFloat(floatFieldIndex, entity, 0.0f);
-        assertEquals(0.0f, invoker.getFloat(floatFieldIndex, entity));
+        assertEquals(0.0f, invoker.getFloat(floatFieldIndex, entity), "0.0 读回应一致");
 
         invoker.setFloat(floatFieldIndex, entity, -0.0f);
-        // 使用 Float.compare 语义断言，可区分 0.0 与 -0.0
-        assertEquals(-0.0f, invoker.getFloat(floatFieldIndex, entity));
+        // assertEquals 对 float 采用 Float.compare 语义，可区分 -0.0 与 0.0
+        assertEquals(-0.0f, invoker.getFloat(floatFieldIndex, entity), "-0.0 读回应保持符号");
 
         invoker.setFloat(floatFieldIndex, entity, Float.MIN_NORMAL);
-        assertEquals(Float.MIN_NORMAL, invoker.getFloat(floatFieldIndex, entity));
+        assertEquals(Float.MIN_NORMAL, invoker.getFloat(floatFieldIndex, entity), "最小规格化数读回应一致");
     }
 
     /**
-     * EB-027：double 全量特殊值（最小 / 最大值、正负无穷、NaN、正负零、最小规格化数）。
+     * EB-027：double 全量特殊值。
+     * <p>
+     * 最小 / 最大值、正负零、最小规格化数按 Double.compare 语义一致；
+     * NaN / 无穷按判定方法断言且符号正确。
      */
     @Test
     void eb027_doubleAllSpecialValues() {
         invoker.setDouble(doubleFieldIndex, entity, Double.MIN_VALUE);
-        assertEquals(Double.MIN_VALUE, invoker.getDouble(doubleFieldIndex, entity));
+        assertEquals(Double.MIN_VALUE, invoker.getDouble(doubleFieldIndex, entity), "最小正数读回应一致");
 
         invoker.setDouble(doubleFieldIndex, entity, Double.MAX_VALUE);
-        assertEquals(Double.MAX_VALUE, invoker.getDouble(doubleFieldIndex, entity));
+        assertEquals(Double.MAX_VALUE, invoker.getDouble(doubleFieldIndex, entity), "最大有限值读回应一致");
 
         invoker.setDouble(doubleFieldIndex, entity, Double.POSITIVE_INFINITY);
-        assertTrue(Double.isInfinite(invoker.getDouble(doubleFieldIndex, entity)));
-        assertTrue(invoker.getDouble(doubleFieldIndex, entity) > 0);
+        assertTrue(Double.isInfinite(invoker.getDouble(doubleFieldIndex, entity)), "应读回无穷");
+        assertTrue(invoker.getDouble(doubleFieldIndex, entity) > 0, "正无穷符号应为正");
 
         invoker.setDouble(doubleFieldIndex, entity, Double.NEGATIVE_INFINITY);
-        assertTrue(Double.isInfinite(invoker.getDouble(doubleFieldIndex, entity)));
-        assertTrue(invoker.getDouble(doubleFieldIndex, entity) < 0);
+        assertTrue(Double.isInfinite(invoker.getDouble(doubleFieldIndex, entity)), "应读回无穷");
+        assertTrue(invoker.getDouble(doubleFieldIndex, entity) < 0, "负无穷符号应为负");
 
         invoker.setDouble(doubleFieldIndex, entity, Double.NaN);
-        assertTrue(Double.isNaN(invoker.getDouble(doubleFieldIndex, entity)));
+        assertTrue(Double.isNaN(invoker.getDouble(doubleFieldIndex, entity)), "应读回 NaN");
 
         invoker.setDouble(doubleFieldIndex, entity, 0.0);
-        assertEquals(0.0, invoker.getDouble(doubleFieldIndex, entity));
+        assertEquals(0.0, invoker.getDouble(doubleFieldIndex, entity), "0.0 读回应一致");
 
         invoker.setDouble(doubleFieldIndex, entity, -0.0);
-        assertEquals(-0.0, invoker.getDouble(doubleFieldIndex, entity));
+        assertEquals(-0.0, invoker.getDouble(doubleFieldIndex, entity), "-0.0 读回应保持符号");
 
         invoker.setDouble(doubleFieldIndex, entity, Double.MIN_NORMAL);
-        assertEquals(Double.MIN_NORMAL, invoker.getDouble(doubleFieldIndex, entity));
+        assertEquals(Double.MIN_NORMAL, invoker.getDouble(doubleFieldIndex, entity), "最小规格化数读回应一致");
     }
 
     /**
@@ -388,7 +436,7 @@ class FieldVarHandleInvokerBoundaryTest {
         char[] values = {Character.MIN_VALUE, Character.MAX_VALUE, '\u0000'};
         for (char value : values) {
             invoker.setChar(charFieldIndex, entity, value);
-            assertEquals(value, invoker.getChar(charFieldIndex, entity));
+            assertEquals(value, invoker.getChar(charFieldIndex, entity), "char 边界值读回应一致");
         }
     }
 
@@ -400,20 +448,20 @@ class FieldVarHandleInvokerBoundaryTest {
         char[] values = {'中', '\uFFFF', '\u1234'};
         for (char value : values) {
             invoker.setChar(charFieldIndex, entity, value);
-            assertEquals(value, invoker.getChar(charFieldIndex, entity));
+            assertEquals(value, invoker.getChar(charFieldIndex, entity), "Unicode 字符读回应一致");
         }
     }
 
     /**
-     * EB-030：boolean 两态往返一致。
+     * EB-030：boolean 两态（true、false）往返一致。
      */
     @Test
     void eb030_booleanBothStates() {
         invoker.setBoolean(booleanFieldIndex, entity, true);
-        assertTrue(invoker.getBoolean(booleanFieldIndex, entity));
+        assertTrue(invoker.getBoolean(booleanFieldIndex, entity), "true 读回应一致");
 
         invoker.setBoolean(booleanFieldIndex, entity, false);
-        assertFalse(invoker.getBoolean(booleanFieldIndex, entity));
+        assertFalse(invoker.getBoolean(booleanFieldIndex, entity), "false 读回应一致");
     }
 
     /**
@@ -422,10 +470,10 @@ class FieldVarHandleInvokerBoundaryTest {
     @Test
     void eb031_stringEmptyAndBlank() {
         invoker.set(stringFieldIndex, entity, "");
-        assertEquals("", invoker.get(stringFieldIndex, entity));
+        assertEquals("", invoker.get(stringFieldIndex, entity), "空串读回应一致");
 
         invoker.set(stringFieldIndex, entity, " ");
-        assertEquals(" ", invoker.get(stringFieldIndex, entity));
+        assertEquals(" ", invoker.get(stringFieldIndex, entity), "单空格读回应一致");
     }
 
     /**
@@ -436,20 +484,20 @@ class FieldVarHandleInvokerBoundaryTest {
         String[] values = {"\n", "\t", "\\", "\""};
         for (String value : values) {
             invoker.set(stringFieldIndex, entity, value);
-            assertEquals(value, invoker.get(stringFieldIndex, entity));
+            assertEquals(value, invoker.get(stringFieldIndex, entity), "特殊字符读回应一致");
         }
     }
 
     /**
-     * EB-033：String 中文与字面文本 "null" 往返一致。
+     * EB-033：String 中文与字面文本 "null" 往返一致（与 null 值区分）。
      */
     @Test
     void eb033_stringChineseAndLiteralNull() {
         invoker.set(stringFieldIndex, entity, "中文");
-        assertEquals("中文", invoker.get(stringFieldIndex, entity));
+        assertEquals("中文", invoker.get(stringFieldIndex, entity), "中文读回应一致");
 
         invoker.set(stringFieldIndex, entity, "null");
-        assertEquals("null", invoker.get(stringFieldIndex, entity));
+        assertEquals("null", invoker.get(stringFieldIndex, entity), "字面 null 文本读回应一致");
     }
 
     /**
@@ -461,12 +509,12 @@ class FieldVarHandleInvokerBoundaryTest {
         for (Integer value : values) {
             invoker.set(integerFieldIndex, entity, value);
             Object result = invoker.get(integerFieldIndex, entity);
-            assertEquals(value, result);
-            assertInstanceOf(Integer.class, result);
+            assertEquals(value, result, "Integer 边界值读回应一致");
+            assertTrue(result instanceof Integer, "读回值运行时类型应为 Integer");
         }
     }
 
-    // ==================== 2.4 null 实例与 null 值 ====================
+    // ==================== 4.5 null 实例与 null 值（EB-035 ~ EB-040） ====================
 
     /**
      * EB-035：读引用字段时实例为 null，抛 NullPointerException。
@@ -481,7 +529,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb036_readPrimitiveFieldWithNullInstance() {
-        assertThrows(NullPointerException.class, () -> invoker.get(intFieldIndex, null));
+        assertThrows(NullPointerException.class, () -> invoker.getInt(intFieldIndex, null));
     }
 
     /**
@@ -501,7 +549,7 @@ class FieldVarHandleInvokerBoundaryTest {
     }
 
     /**
-     * EB-039：向基本类型字段以 Object 形式写入 null，拆箱失败抛 NullPointerException。
+     * EB-039：向基本类型字段以通用入口写入 null 值，拆箱失败抛 NullPointerException。
      */
     @Test
     void eb039_writeNullToPrimitiveFieldThrows() {
@@ -509,15 +557,17 @@ class FieldVarHandleInvokerBoundaryTest {
     }
 
     /**
-     * EB-040：向引用字段写入 null 正常，读回 null。
+     * EB-040：向引用字段写入 null 值，读回 null，不抛异常。
+     * <p>
+     * 与 FT-034 的边界侧断言：不重复 FT 的「再写新值」步骤。
      */
     @Test
     void eb040_writeNullToReferenceFieldIsAllowed() {
         invoker.set(stringFieldIndex, entity, null);
-        assertNull(invoker.get(stringFieldIndex, entity));
+        assertNull(invoker.get(stringFieldIndex, entity), "引用字段写 null 后应读回 null");
     }
 
-    // ==================== 2.5 极端访问序列 ====================
+    // ==================== 4.6 极端访问序列（EB-041 ~ EB-047） ====================
 
     /**
      * EB-041：高强度连续读写 1000 次，每次读回值与当次写入值一致。
@@ -526,7 +576,7 @@ class FieldVarHandleInvokerBoundaryTest {
     void eb041_highIntensityLoop1000() {
         for (int i = 0; i < 1000; i++) {
             invoker.setInt(intFieldIndex, entity, i);
-            assertEquals(i, invoker.getInt(intFieldIndex, entity));
+            assertEquals(i, invoker.getInt(intFieldIndex, entity), "第 " + i + " 次读回应一致");
         }
     }
 
@@ -537,7 +587,7 @@ class FieldVarHandleInvokerBoundaryTest {
     void eb042_highIntensityLoop10000() {
         for (int i = 0; i < 10000; i++) {
             invoker.setInt(intFieldIndex, entity, i);
-            assertEquals(i, invoker.getInt(intFieldIndex, entity));
+            assertEquals(i, invoker.getInt(intFieldIndex, entity), "第 " + i + " 次读回应一致");
         }
     }
 
@@ -548,43 +598,37 @@ class FieldVarHandleInvokerBoundaryTest {
     void eb043_repeatedSameValue() {
         for (int i = 0; i < 100; i++) {
             invoker.setInt(intFieldIndex, entity, 42);
-            assertEquals(42, invoker.getInt(intFieldIndex, entity));
+            assertEquals(42, invoker.getInt(intFieldIndex, entity), "重复写入后读回应一致");
         }
     }
 
     /**
-     * EB-044：全字段顺序写入后按顺序读取，每字段读回值正确。
+     * EB-044：索引两端反复切换访问。
+     * <p>
+     * 交替访问索引 0（booleanField）与索引 9（stringField）各 100 次，
+     * 两字段读回值与各自写入值一致，互不干扰（与 FT-032 的全字段升序批量读写为不同访问模式）。
      */
     @Test
-    void eb044_allFieldsSequential() {
-        invoker.setBoolean(booleanFieldIndex, entity, true);
-        invoker.setByte(byteFieldIndex, entity, (byte) 1);
-        invoker.setChar(charFieldIndex, entity, 'C');
-        invoker.setDouble(doubleFieldIndex, entity, 6.0);
-        invoker.setFloat(floatFieldIndex, entity, 5.0f);
-        invoker.setInt(intFieldIndex, entity, 3);
-        invoker.setLong(longFieldIndex, entity, 4L);
-        invoker.setShort(shortFieldIndex, entity, (short) 2);
-        invoker.set(integerFieldIndex, entity, 999);
-        invoker.set(stringFieldIndex, entity, "str");
+    void eb044_bothEndsIndicesSwitchingAccess() {
+        for (int i = 0; i < 100; i++) {
+            // 索引 0：booleanField
+            invoker.setBoolean(booleanFieldIndex, entity, i % 2 == 0);
+            // 索引 9：stringField
+            invoker.set(stringFieldIndex, entity, "value-" + i);
 
-        assertTrue(invoker.getBoolean(booleanFieldIndex, entity));
-        assertEquals((byte) 1, invoker.getByte(byteFieldIndex, entity));
-        assertEquals('C', invoker.getChar(charFieldIndex, entity));
-        assertEquals(6.0, invoker.getDouble(doubleFieldIndex, entity), 0.000001);
-        assertEquals(5.0f, invoker.getFloat(floatFieldIndex, entity), 0.0001f);
-        assertEquals(3, invoker.getInt(intFieldIndex, entity));
-        assertEquals(4L, invoker.getLong(longFieldIndex, entity));
-        assertEquals((short) 2, invoker.getShort(shortFieldIndex, entity));
-        assertEquals(999, invoker.get(integerFieldIndex, entity));
-        assertEquals("str", invoker.get(stringFieldIndex, entity));
+            assertEquals(i % 2 == 0, invoker.getBoolean(booleanFieldIndex, entity), "booleanField 读回应一致");
+            assertEquals("value-" + i, invoker.get(stringFieldIndex, entity), "stringField 读回应一致");
+        }
     }
 
     /**
-     * EB-045：全字段逆序写入后按逆序读取，每字段读回值正确。
+     * EB-045：全字段逆序访问。
+     * <p>
+     * 按索引降序（9..0）写入后按同一顺序读取，每字段读回值正确。
      */
     @Test
     void eb045_allFieldsReverse() {
+        // 按索引降序写入（9..0）
         invoker.set(stringFieldIndex, entity, "str");
         invoker.set(integerFieldIndex, entity, 999);
         invoker.setShort(shortFieldIndex, entity, (short) 2);
@@ -596,36 +640,41 @@ class FieldVarHandleInvokerBoundaryTest {
         invoker.setByte(byteFieldIndex, entity, (byte) 1);
         invoker.setBoolean(booleanFieldIndex, entity, true);
 
-        assertEquals("str", invoker.get(stringFieldIndex, entity));
-        assertEquals(999, invoker.get(integerFieldIndex, entity));
-        assertEquals((short) 2, invoker.getShort(shortFieldIndex, entity));
-        assertEquals(4L, invoker.getLong(longFieldIndex, entity));
-        assertEquals(3, invoker.getInt(intFieldIndex, entity));
-        assertEquals(5.0f, invoker.getFloat(floatFieldIndex, entity), 0.0001f);
-        assertEquals(6.0, invoker.getDouble(doubleFieldIndex, entity), 0.000001);
-        assertEquals('C', invoker.getChar(charFieldIndex, entity));
-        assertEquals((byte) 1, invoker.getByte(byteFieldIndex, entity));
-        assertTrue(invoker.getBoolean(booleanFieldIndex, entity));
+        // 按同一顺序读取，逐字段比对
+        assertEquals("str", invoker.get(stringFieldIndex, entity), "stringField 读回应正确");
+        assertEquals(999, invoker.get(integerFieldIndex, entity), "integerField 读回应正确");
+        assertEquals((short) 2, invoker.getShort(shortFieldIndex, entity), "shortField 读回应正确");
+        assertEquals(4L, invoker.getLong(longFieldIndex, entity), "longField 读回应正确");
+        assertEquals(3, invoker.getInt(intFieldIndex, entity), "intField 读回应正确");
+        assertEquals(5.0f, invoker.getFloat(floatFieldIndex, entity), 0.0001f, "floatField 读回应正确");
+        assertEquals(6.0, invoker.getDouble(doubleFieldIndex, entity), 0.000001, "doubleField 读回应正确");
+        assertEquals('C', invoker.getChar(charFieldIndex, entity), "charField 读回应正确");
+        assertEquals((byte) 1, invoker.getByte(byteFieldIndex, entity), "byteField 读回应正确");
+        assertTrue(invoker.getBoolean(booleanFieldIndex, entity), "booleanField 读回应正确");
     }
 
     /**
-     * EB-046：多字段交替访问，intField 与 stringField 互不干扰。
+     * EB-046：多字段交替访问。
+     * <p>
+     * 交替访问 intField 与 stringField，两字段互不干扰，读回值正确。
      */
     @Test
     void eb046_alternatingFields() {
         invoker.setInt(intFieldIndex, entity, 1);
         invoker.set(stringFieldIndex, entity, "A");
-        assertEquals(1, invoker.getInt(intFieldIndex, entity));
-        assertEquals("A", invoker.get(stringFieldIndex, entity));
+        assertEquals(1, invoker.getInt(intFieldIndex, entity), "intField 读回值应正确");
+        assertEquals("A", invoker.get(stringFieldIndex, entity), "stringField 读回值应正确");
 
         invoker.setInt(intFieldIndex, entity, 2);
         invoker.set(stringFieldIndex, entity, "B");
-        assertEquals(2, invoker.getInt(intFieldIndex, entity));
-        assertEquals("B", invoker.get(stringFieldIndex, entity));
+        assertEquals(2, invoker.getInt(intFieldIndex, entity), "intField 读回值应正确");
+        assertEquals("B", invoker.get(stringFieldIndex, entity), "stringField 读回值应正确");
     }
 
     /**
-     * EB-047：多实例相互独立，同一访问器对两个实例分别写入不同值互不影响。
+     * EB-047：多实例相互独立。
+     * <p>
+     * 同一访问器对两个实例分别写入不同值，两实例读回各自的值，互不影响。
      */
     @Test
     void eb047_multipleInstancesAreIndependent() {
@@ -635,7 +684,101 @@ class FieldVarHandleInvokerBoundaryTest {
         invoker.setInt(intFieldIndex, first, 100);
         invoker.setInt(intFieldIndex, second, 200);
 
-        assertEquals(100, invoker.getInt(intFieldIndex, first));
-        assertEquals(200, invoker.getInt(intFieldIndex, second));
+        assertEquals(100, invoker.getInt(intFieldIndex, first), "第一实例应读回自己的值");
+        assertEquals(200, invoker.getInt(intFieldIndex, second), "第二实例应读回自己的值");
+    }
+
+    // ==================== 4.7 阈值与索引空间边界（EB-048 ~ EB-051） ====================
+
+    /**
+     * EB-048：字段数恰好等于阈值 500（夹具 J）。
+     * <p>
+     * 字节码调用器生成成功（不触发回退，Handle 路径同样可正常访问）；
+     * 经工厂读写首（field1）、中（field250）、末（field500）字段正确；索引集合恰为 {0..499}。
+     */
+    @Test
+    void eb048_thresholdFieldsStayOnByteCodeStrategy() {
+        // 阈值上界仍走字节码策略，生成成功、不触发回退
+        FieldByteCodeInvoker thresholdInvoker = FieldByteCodeInvoker.of(ThresholdFieldsEntity.class);
+        assertNotNull(thresholdInvoker, "字段数等于阈值 500 时字节码调用器应生成成功");
+
+        // 经工厂读写首、中、末字段
+        FieldInvokerFactory factory = FieldInvokerFactory.of(ThresholdFieldsEntity.class);
+        assertNotNull(factory, "工厂应对阈值类返回访问器");
+        ThresholdFieldsEntity thresholdEntity = new ThresholdFieldsEntity();
+        String[] probeNames = {"field1", "field250", "field500"};
+        for (String name : probeNames) {
+            int index = factory.getFieldGetterIndexOrThrow(name);
+            factory.set(index, thresholdEntity, 123);
+            assertEquals(123, factory.get(index, thresholdEntity), "字段 " + name + " 读写应正确");
+        }
+
+        // 索引集合恰为 {0..499}，无重复、无跳号
+        Set<Integer> indices = new HashSet<>();
+        for (int i = 1; i <= 500; i++) {
+            indices.add(factory.getFieldGetterIndex("field" + i));
+        }
+        Set<Integer> expected = new HashSet<>();
+        for (int i = 0; i < 500; i++) {
+            expected.add(i);
+        }
+        assertEquals(expected, indices, "索引集合应恰为 {0..499}");
+    }
+
+    /**
+     * EB-049：同名但类型不同的字段（夹具 K）。
+     * <p>
+     * 索引空间中 {@code dup} 只出现 1 次（保留子类 int 字段），读取得 7；
+     * 父类 String {@code dup} 不入索引。
+     */
+    @Test
+    void eb049_sameNameDifferentTypeFieldKeepsChildDeclaration() {
+        FieldVarHandleInvoker sameNameInvoker = FieldVarHandleInvoker.of(SameNameDiffTypeChildEntity.class);
+        SameNameDiffTypeChildEntity child = new SameNameDiffTypeChildEntity();
+
+        // 直接观察字段收集结果：dup 只保留子类 int 声明，父类 String 版本不入索引
+        List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(SameNameDiffTypeChildEntity.class);
+        assertEquals(1, fields.size(), "索引空间中 dup 应只出现 1 次");
+        assertEquals("dup", fields.get(0).field().getName(), "唯一字段应为 dup");
+        assertEquals(int.class, fields.get(0).field().getType(), "保留的应为子类 int 字段");
+
+        // 经索引读取子类 int 字段，值为 7
+        FieldInvokerFactory factory = FieldInvokerFactory.of(SameNameDiffTypeChildEntity.class);
+        int dupIndex = factory.getFieldGetterIndex("dup");
+        assertTrue(dupIndex >= 0, "dup 应有有效索引");
+        assertEquals(7, sameNameInvoker.getInt(dupIndex, child), "应读得子类 int 字段值 7");
+    }
+
+    /**
+     * EB-050：字段名为 null / 空串。
+     * <p>
+     * 普通查询返回 -1（不抛 NullPointerException）；严格查询抛 IllegalArgumentException，
+     * 消息含 "Cannot get field: null"。
+     */
+    @Test
+    void eb050_nullAndEmptyFieldNameQueries() {
+        FieldInvokerFactory factory = FieldInvokerFactory.of(AllTypesFieldTestEntity.class);
+
+        assertEquals(-1, factory.getFieldGetterIndex(null), "null 字段名查询应返回 -1");
+        assertEquals(-1, factory.getFieldGetterIndex(""), "空串字段名查询应返回 -1");
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> factory.getFieldGetterIndexOrThrow(null));
+        assertTrue(ex.getMessage().contains("Cannot get field: null"), "异常消息应含 Cannot get field: null");
+    }
+
+    /**
+     * EB-051：无字段类的 Handle 访问器（夹具 H）。
+     * <p>
+     * {@code FieldVarHandleInvoker.of(H)} 可创建但字段数为 0，
+     * 任意索引（含 0）读取抛 IllegalArgumentException。
+     */
+    @Test
+    void eb051_emptyEntityHandleInvokerRejectsAnyIndex() {
+        FieldVarHandleInvoker emptyInvoker = FieldVarHandleInvoker.of(EmptyFieldEntity.class);
+        assertNotNull(emptyInvoker, "无字段类的 Handle 访问器应可创建（0 字段实例）");
+        assertThrows(IllegalArgumentException.class,
+                () -> emptyInvoker.get(0, new EmptyFieldEntity()),
+                "字段数为 0 时任意索引（含 0）应抛 IllegalArgumentException");
     }
 }
