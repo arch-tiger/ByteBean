@@ -56,16 +56,17 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
      * @return ConstructorHandleInvoker 实例
      */
     public static ConstructorHandleInvoker of(Class<?> targetClass) {
-        List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
-        MethodHandle[] constructorHandles = new MethodHandle[constructors.size()];
+        final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
+        final MethodHandle[] constructorHandles = new MethodHandle[constructors.size()];
         try {
+            final MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < constructors.size(); i++) {
                 Constructor<?> constructor = constructors.get(i).constructor();
                 if (constructor.getParameterCount() == 0) {
-                    constructorHandles[i] = LOOKUP.unreflectConstructor(constructor)
+                    constructorHandles[i] = privateLookup.unreflectConstructor(constructor)
                             .asType(MethodType.methodType(Object.class));
                 } else {
-                    constructorHandles[i] = LOOKUP.unreflectConstructor(constructor)
+                    constructorHandles[i] = privateLookup.unreflectConstructor(constructor)
                             .asSpreader(Object[].class, constructor.getParameterCount());
                 }
             }
