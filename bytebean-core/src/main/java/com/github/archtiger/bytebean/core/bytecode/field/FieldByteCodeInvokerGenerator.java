@@ -65,7 +65,12 @@ public final class FieldByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link BytecodeGenerateResult#FAIL}
      */
     private static BytecodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
-        final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass);
+        // FieldInvoker 只允许访问目标类定义的字段
+        final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass)
+                .stream()
+                .filter(e -> e.field().getDeclaringClass() == targetClass)
+                .toList();
+
         // 无可访问字段时生成访问器没有意义
         if (fields.isEmpty()) {
             return BytecodeGenerateResult.FAIL;

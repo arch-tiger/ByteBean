@@ -60,7 +60,12 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      * @return FieldVarHandleInvoker 实例
      */
     public static FieldVarHandleInvoker of(Class<?> targetClass) {
-        List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass);
+        // FieldInvoker 只允许访问目标类定义的字段
+        final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClass)
+                .stream()
+                .filter(e -> e.field().getDeclaringClass() == targetClass)
+                .toList();
+
         VarHandle[] varHandles = new VarHandle[fields.size()];
         boolean[] writable = new boolean[fields.size()];
         Class<?>[] fieldTypes = new Class<?>[fields.size()];
