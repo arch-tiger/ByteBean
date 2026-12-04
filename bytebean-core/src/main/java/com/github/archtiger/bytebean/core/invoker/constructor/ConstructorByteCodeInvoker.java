@@ -28,9 +28,11 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
         if (!classBytecodeGenerateResult.ok()) {
             return null;
         }
+
         try {
 
             final Class<? extends ConstructorInvoker> invokerClass = classBytecodeGenerateResult.invokerClass();
+            assert invokerClass != null;
             final ConstructorInvoker constructorInvoker = invokerClass.getDeclaredConstructor().newInstance();
             return new ConstructorByteCodeInvoker(constructorInvoker);
 
