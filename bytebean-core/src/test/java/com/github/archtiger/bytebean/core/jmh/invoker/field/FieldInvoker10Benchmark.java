@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 字段访问性能基准测试 - 10字段实体
  * <p>
- * 对比六种字段访问方式的性能（JMH 用例 PF-001，详见 docs/core/FieldInvokerJMH性能基准用例.md）：
+ * 对比六种字段访问方式的性能（JMH 用例 PF-001，详见 docs/性能基准/FieldInvokerJMH性能基准用例.md）：
  * 1. 直接调用 getter / setter（主基线）
  * 2. 标准 Java 反射
  * 3. Hutool ReflectUtil 反射工具

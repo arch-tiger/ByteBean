@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link FieldByteCodeInvoker} 极端边界情况测试（字节码路径镜像文件）。
  * <p>
- * 依据 {@code docs/core/FieldInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
+ * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
  * 覆盖非法索引、特化入口类型不匹配、通用入口值类型不兼容、数值与字符极值、
  * null 实例 / null 值、极端访问序列、阈值与索引空间边界。
  * 本文件承载 EB-001 ~ EB-050、EB-052、EB-053；EB-051（无字段类的 Handle 访问器）

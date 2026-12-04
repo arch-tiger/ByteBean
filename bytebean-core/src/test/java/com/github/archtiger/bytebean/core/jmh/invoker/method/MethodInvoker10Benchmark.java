@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 只测试 getter / setter 调用：对比直接调用、传统反射、Hutool、MethodHandle、ByteBean Accessor
  * 五种方式，并以 VarHandle 字段直读作为参考基线；所有字段均为对象类型（Integer）。
- * 用例编号、规模与判定标准见 {@code docs/core/MethodInvokerJMH性能基准用例.md}。
+ * 用例编号、规模与判定标准见 {@code docs/性能基准/MethodInvokerJMH性能基准用例.md}。
  *
  * @author ZIJIDELU
  * @datetime 2026/1/15

@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
  * 100 参数构造器实例化性能对比（JMH 用例 PF-003）。
  * <p>
  * 五类方式横向对比：直接调用、传统反射、Hutool ReflectUtil、MethodHandle、ByteBean Accessor。
- * 本基准只测量「创建对象」的开销，不纳入字段读写方式；用例见 {@code docs/core/ConstructorInvokerJMH性能基准用例.md} PF-003。
+ * 本基准只测量「创建对象」的开销，不纳入字段读写方式；用例见 {@code docs/性能基准/ConstructorInvokerJMH性能基准用例.md} PF-003。
  * <p>
  * <b>公平性约定</b>：
  * <ol>

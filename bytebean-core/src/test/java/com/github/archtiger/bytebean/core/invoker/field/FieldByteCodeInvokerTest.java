@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link FieldByteCodeInvoker} 完整功能测试（字节码路径镜像文件）。
  * <p>
- * 依据 {@code docs/core/FieldInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
+ * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
  * 覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配。
  * 本文件承载 FT-001 ~ FT-026、FT-028 ~ FT-038、FT-044、FT-045 ~ FT-048；FT-027 为 Handle 路径专属用例，
  * FT-039 ~ FT-043 为工厂职责用例，均由 {@code FieldAccessorsTest} 承载。
@@ -112,7 +112,7 @@ class FieldByteCodeInvokerTest {
     /**
      * 定位字段的实际声明类，以及该字段在声明类基础 invoker 中的局部索引。
      *
-     * <p>依据 {@code docs/core/FieldInvoker设计规范.md} 第 2.1 / 3.3 节：基础 invoker 只管理
+     * <p>依据 {@code docs/规范/FieldInvoker设计规范.md} 第 2.1 / 3.3 节：基础 invoker 只管理
      * 当前类声明的字段，索引从 0 连续分配；{@link FieldAccessors} 提供的则是继承链上的统一索引。
      * 若把统一索引直接传给基础 invoker，会把父类字段的索引误当成子类局部索引而越界，
      * 因此访问字段前必须先解析出「声明类 + 局部索引」这一对值。

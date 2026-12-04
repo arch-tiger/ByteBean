@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.fixtures.field;
 /**
  * 夹具 B：父类实体，覆盖父类各修饰符字段。
  * <p>
- * 用例文档 {@code docs/core/FieldInvoker测试用例.md} 规定的字段清单：
+ * 用例文档 {@code docs/测试用例/FieldInvoker测试用例.md} 规定的字段清单：
  * publicField（"parent-public"）、publicOnly（"parent-public-only"）、protectedField（10）、
  * 包私有 defaultField（"parent-default"）、private privateField、public final finalField（42）、
  * static parentStaticField、transient parentTransientField。

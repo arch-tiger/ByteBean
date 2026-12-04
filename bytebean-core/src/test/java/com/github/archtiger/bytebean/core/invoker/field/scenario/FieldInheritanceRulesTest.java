@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 继承场景下的字段访问规则测试（领域功能测试）。
  * <p>
- * 依据 {@code docs/core/FieldInvoker测试用例.md} 与 {@code docs/core/FieldInvoker设计规范.md}，
+ * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 与 {@code docs/规范/FieldInvoker设计规范.md}，
  * 本类只承担领域职责：跨字段组合的索引空间规则、同名替换规则、两条基础路径的一致性对照。
  * 单个字段的正常读写逐条验证属于完整功能测试，已由 FT-008 ~ FT-048 镜像文件覆盖，此处不再重复。
  * <p>

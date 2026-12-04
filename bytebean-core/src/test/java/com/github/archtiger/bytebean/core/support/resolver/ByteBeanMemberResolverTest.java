@@ -1,5 +1,8 @@
 package com.github.archtiger.bytebean.core.support.resolver;
 
+import com.github.archtiger.bytebean.core.fixtures.resolver.ResolverChildEntity;
+import com.github.archtiger.bytebean.core.fixtures.resolver.ResolverPrivateConstructorOnlyEntity;
+import com.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -11,163 +14,28 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ByteBeanMemberResolver} 规则测试。
+ * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-005）。
  * <p>
- * ReflectUtil 只负责提供 Hutool 语义的原始反射视图；ByteBean 自己的成员准入规则全部由
- * resolver 完成。本类分别验证字段、方法、构造器三类成员的过滤、去重与排序结果：
- * <ul>
- *   <li>字段：排除 static/transient/父类 private，同名字段保留子类声明，final 不可写；</li>
- *   <li>方法：只保留 public 实例方法，排除 Object/static/private 方法，接口默认方法按普通方法处理，覆写保留子类声明；</li>
- *   <li>构造器：排除 private，按参数数量与描述符排序。</li>
- * </ul>
- * 测试夹具刻意把不同可见性、继承、覆写和重载场景集中到少量类中，便于集中断言规则边界。
+ * 依据 `docs/测试用例/ByteBeanMemberResolver测试用例.md` 与 README 操作规则：
+ * 字段收录全部实例字段（含父类 private / transient），方法收录全部实例方法（含 private /
+ * protected / 包私有），构造器收录当前类全部声明构造器（含 private）。
+ * 断言集中在过滤、去重、排序与元数据标记四类结果。
  */
 class ByteBeanMemberResolverTest {
 
     /**
-     * 提供接口默认方法，用于验证 resolver 会将 public 实例默认方法纳入索引。
-     */
-    interface DefaultMethodHolder {
-        default void defaultMethod() {
-        }
-    }
-
-    /**
-     * 目标类型为接口时的夹具：
-     * 接口自身声明的抽象方法和默认方法都应该被 resolver 保留。
-     */
-    interface TargetInterface {
-        void abstractMethod();
-
-        default void defaultMethod() {
-        }
-    }
-
-    /**
-     * 父类夹具：覆盖字段、方法、构造器的父类侧规则。
-     */
-    static class Parent implements DefaultMethodHolder {
-        // 父类 public/protected/default 字段应进入索引
-        public String publicField = "parent-public";
-        protected int protectedField = 1;
-        String defaultField = "parent-default";
-
-        // 父类 private 字段不应进入索引
-        private String privateField = "parent-private";
-
-        // final 字段可读但不可写
-        public final int finalField = 42;
-
-        // static/transient 字段不参与实例字段索引
-        public static int staticField = 7;
-        public transient int transientField = 8;
-
-        // 与子类同签名同返回类型的 getValue，用于验证覆写去重保留子类声明
-        public String getValue() {
-            return "parent";
-        }
-
-        // public 实例方法，应进入索引
-        public void parentPublic() {
-        }
-
-        // public final 实例方法同样允许调用，应进入索引
-        public final void parentFinal() {
-        }
-
-        // protected/default/private/static 方法均不应进入索引
-        protected void parentProtected() {
-        }
-
-        void parentDefault() {
-        }
-
-        private void parentPrivate() {
-        }
-
-        public static void parentStatic() {
-        }
-    }
-
-    /**
-     * 子类夹具：覆盖子类字段遮蔽、构造器可见性、方法覆写与重载。
-     */
-    static class Child extends Parent {
-        // 当前类 private 实例字段可进入索引
-        private String childField = "child";
-
-        // 与父类同名字段，应保留子类声明
-        public String publicField = "child-public";
-
-        // 构造器覆盖 public/protected/default/private，private 构造器应被排除
-        public Child() {
-        }
-
-        public Child(int value) {
-        }
-
-        protected Child(long value) {
-        }
-
-        Child(String value) {
-        }
-
-        private Child(double value) {
-        }
-
-        // 覆写父类方法，索引中只保留子类声明
-        @Override
-        public String getValue() {
-            return "child";
-        }
-
-        // public 实例方法，应进入索引
-        public void childPublic() {
-        }
-
-        // private/static 方法不应进入索引
-        private void childPrivate() {
-        }
-
-        public static void childStatic() {
-        }
-
-        // 重载方法：同名不同参数，按方法描述符排序，两个都应进入索引
-        public int overloaded(int value) {
-            return value;
-        }
-
-        public int overloaded(String value) {
-            return value.length();
-        }
-    }
-
-    /**
-     * 只有 private 构造器的类，用于验证 resolver 返回空列表。
-     */
-    static class PrivateConstructorOnly {
-        private PrivateConstructorOnly() {
-        }
-    }
-
-    /**
-     * 验证字段解析规则：
-     * <ol>
-     *   <li>三级排序：类层级（子类在前）→ 类型描述符 → 字段名；</li>
-     *   <li>static 字段排除；父类 private / transient 实例字段按现行规则纳入索引；</li>
-     *   <li>子类同名字段保留子类声明；</li>
-     *   <li>final 字段 writable=false。</li>
-     * </ol>
+     * FT-001：字段规则解析。
+     * <p>
+     * 三级排序为类层级 → 类型描述符 → 字段名；static 排除，父类 private / transient 收录，
+     * 同名字段保留子类声明，final 只读。
      */
     @Test
     void resolveFieldsAppliesByteBeanRules() {
-        List<String> names = ByteBeanMemberResolver.resolveFields(Child.class).stream()
+        List<String> names = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
                 .map(access -> access.field().getName())
                 .toList();
 
-        // 第一原则：子类字段 childField / publicField 在前（同为 String，按名称升序）；
-        // 第二原则：父类 int 字段（描述符 I）在 String 字段（描述符 Ljava/lang/String;）之前；
-        // 第三原则：同类型内按字段名升序。publicField 只出现一次且来自子类。
+        // 子类字段在前；父类 int 字段按描述符排在 String 字段之前，同类型内按字段名升序。
         assertEquals(List.of(
                 "childField",
                 "publicField",
@@ -178,24 +46,24 @@ class ByteBeanMemberResolverTest {
                 "privateField"
         ), names);
 
-        // static 字段不属于实例成员，排除；父类 private / transient 实例字段应进入索引
+        // static 不属于实例成员；父类 private / transient 按 README 规则进入索引。
         assertFalse(names.contains("staticField"));
         assertTrue(names.contains("privateField"));
         assertTrue(names.contains("transientField"));
 
-        // 同名字段去重后保留子类声明，且子类 public 字段可写
-        ByteBeanMemberResolver.resolveFields(Child.class).stream()
+        // 同名字段去重后保留子类声明，且子类 public 字段可写。
+        ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
                 .filter(access -> access.field().getName().equals("publicField"))
                 .findFirst()
                 .ifPresentOrElse(access -> {
-                    assertSame(Child.class, access.field().getDeclaringClass());
+                    assertSame(ResolverChildEntity.class, access.field().getDeclaringClass());
                     assertTrue(access.writable());
                 }, () -> {
                     throw new AssertionError("publicField should exist");
                 });
 
-        // final 字段可读但不可写
-        ByteBeanMemberResolver.resolveFields(Child.class).stream()
+        // final 字段可读但不可写。
+        ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
                 .filter(access -> access.field().getName().equals("finalField"))
                 .findFirst()
                 .ifPresentOrElse(access -> assertFalse(access.writable()), () -> {
@@ -204,60 +72,61 @@ class ByteBeanMemberResolverTest {
     }
 
     /**
-     * 验证方法解析规则：
-     * <ol>
-     *   <li>只保留 public 实例方法；</li>
-     *   <li>排除 Object/static/private/protected/default 方法；</li>
-     *   <li>接口默认方法属于 public 实例方法，纳入索引；</li>
-     *   <li>覆写方法只保留子类声明；</li>
-     *   <li>按“方法名 + 方法描述符”排序。</li>
-     * </ol>
+     * FT-002：方法规则解析。
+     * <p>
+     * README 规定所有实例方法全进索引，不管权限；仅排除 static 与 Object 声明方法。
+     * 旧测试误把 private / protected / 包私有方法排除，这里按 README 修正。
      */
     @Test
     void resolveMethodsAppliesByteBeanRules() {
-        var accesses = ByteBeanMemberResolver.resolveMethods(Child.class);
+        var accesses = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
         List<String> names = accesses.stream()
                 .map(access -> access.method().getName())
                 .toList();
 
-        // 接口默认方法 defaultMethod 也按普通 public 实例方法参与排序
-        // overloaded(int) 的描述符排在 overloaded(String) 之前，因此两个 overloaded 相邻
+        // 按“方法名 + 描述符”排序；全部权限的实例方法均进入索引。
         assertEquals(List.of(
+                "childPrivate",
                 "childPublic",
                 "defaultMethod",
                 "getValue",
                 "overloaded",
                 "overloaded",
+                "parentDefault",
                 "parentFinal",
+                "parentPrivate",
+                "parentProtected",
                 "parentPublic"
         ), names);
         assertTrue(accesses.stream().allMatch(access -> access.invokable()));
 
-        // 接口默认方法属于 ByteBean 方法索引
+        // 接口默认方法与 private / protected / 包私有实例方法均应进入索引。
         assertTrue(names.contains("defaultMethod"));
-        // 非 public、static 方法均不进入索引
-        assertFalse(names.contains("parentPrivate"));
-        assertFalse(names.contains("parentProtected"));
-        assertFalse(names.contains("parentDefault"));
-        assertFalse(names.contains("parentStatic"));
-        assertFalse(names.contains("childPrivate"));
-        assertFalse(names.contains("childStatic"));
+        assertTrue(names.contains("childPrivate"));
+        assertTrue(names.contains("parentPrivate"));
+        assertTrue(names.contains("parentProtected"));
+        assertTrue(names.contains("parentDefault"));
 
-        // Hutool 原始视图按“返回类型 + 方法名 + 参数类型”去重，保留子类覆写版本
+        // static 与 Object 声明方法不进入索引。
+        assertFalse(names.contains("parentStatic"));
+        assertFalse(names.contains("childStatic"));
+        assertFalse(names.contains("toString"));
+
+        // 同签名覆写只保留子类声明。
         accesses.stream()
                 .filter(access -> access.method().getName().equals("getValue"))
                 .findFirst()
-                .ifPresentOrElse(access -> assertSame(Child.class, access.method().getDeclaringClass()), () -> {
+                .ifPresentOrElse(access -> assertSame(ResolverChildEntity.class, access.method().getDeclaringClass()), () -> {
                     throw new AssertionError("getValue should exist");
                 });
     }
 
     /**
-     * 验证目标类本身是接口时，接口自身声明的 public 实例方法可以进入索引。
+     * FT-003：接口目标类型的方法解析。
      */
     @Test
     void resolveMethodsKeepsTargetInterfaceMethods() {
-        List<String> names = ByteBeanMemberResolver.resolveMethods(TargetInterface.class).stream()
+        List<String> names = ByteBeanMemberResolver.resolveMethods(ResolverTargetInterfaceFixture.class).stream()
                 .map(access -> access.method().getName())
                 .toList();
 
@@ -265,35 +134,37 @@ class ByteBeanMemberResolverTest {
     }
 
     /**
-     * 验证构造器解析规则：
-     * <ol>
-     *   <li>排除 private 构造器；</li>
-     *   <li>按参数数量升序排列；</li>
-     *   <li>相同参数数量按构造器描述符排列；</li>
-     *   <li>输出对象均为 invokable=true。</li>
-     * </ol>
+     * FT-004：构造器规则解析。
+     * <p>
+     * README 规定当前类所有构造器全进索引；private 构造器也收录并按描述符参与排序。
      */
     @Test
     void resolveConstructorsAppliesByteBeanRules() {
-        var accesses = ByteBeanMemberResolver.resolveConstructors(Child.class);
+        var accesses = ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class);
         List<Class<?>[]> parameterTypes = accesses.stream()
                 .map(access -> access.constructor().getParameterTypes())
                 .toList();
 
-        // Child 中有 4 个非 private 构造器，private(double) 被排除
-        assertEquals(4, parameterTypes.size());
+        assertEquals(5, parameterTypes.size());
         assertArrayEquals(new Class<?>[0], parameterTypes.get(0));
-        assertArrayEquals(new Class<?>[]{int.class}, parameterTypes.get(1));
-        assertArrayEquals(new Class<?>[]{long.class}, parameterTypes.get(2));
-        assertArrayEquals(new Class<?>[]{String.class}, parameterTypes.get(3));
+        assertArrayEquals(new Class<?>[]{double.class}, parameterTypes.get(1));
+        assertArrayEquals(new Class<?>[]{int.class}, parameterTypes.get(2));
+        assertArrayEquals(new Class<?>[]{long.class}, parameterTypes.get(3));
+        assertArrayEquals(new Class<?>[]{String.class}, parameterTypes.get(4));
         assertTrue(accesses.stream().allMatch(access -> access.invokable()));
     }
 
     /**
-     * 验证没有任何可访问构造器时，resolver 返回空列表。
+     * FT-005：仅 private 构造器类解析。
+     * <p>
+     * private 构造器不因权限被过滤，仍应返回一个可调用的构造器元数据。
      */
     @Test
-    void resolveConstructorsReturnsEmptyForPrivateOnlyClass() {
-        assertTrue(ByteBeanMemberResolver.resolveConstructors(PrivateConstructorOnly.class).isEmpty());
+    void resolveConstructorsKeepsPrivateOnlyClass() {
+        var accesses = ByteBeanMemberResolver.resolveConstructors(ResolverPrivateConstructorOnlyEntity.class);
+
+        assertEquals(1, accesses.size());
+        assertArrayEquals(new Class<?>[0], accesses.get(0).constructor().getParameterTypes());
+        assertTrue(accesses.get(0).invokable());
     }
 }

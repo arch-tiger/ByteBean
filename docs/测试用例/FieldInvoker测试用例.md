@@ -1,7 +1,7 @@
 # FieldInvoker 测试用例
 
 > 本文档是 `FieldInvoker` / `FieldAccessors` 字段访问的 **唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
-> 测试代码的类名、包路径、拆分方式以 `docs/测试规范.md` 为准； **代码中的用例、预期与编号以本文档为准**。
+> 测试代码的类名、包路径、拆分方式以 `docs/规范/测试规范.md` 为准； **代码中的用例、预期与编号以本文档为准**。
 > 本文档只承载 **镜像测试**两类：完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`）；
 > 领域功能测试（`DF-xxx`）与 JMH 性能测试（`PF-xxx`）按需另立文档。本文档不含任何实现代码，也不承担接口设计职责。
 
@@ -68,7 +68,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 ### 0.4.1 基础 FieldInvoker 与 FieldAccessors 的分层契约
 
-> 依据 `docs/core/FieldInvoker设计规范.md` 第一、二、三节：体系按「基础访问器 ← 聚合工厂」两层拆分。每条用例必须明确验证哪一层，不得把两层的索引与职责混写。
+> 依据 `docs/规范/FieldInvoker设计规范.md` 第一、二、三节：体系按「基础访问器 ← 聚合工厂」两层拆分。每条用例必须明确验证哪一层，不得把两层的索引与职责混写。
 
 | 维度 | 基础 `FieldInvoker`（`FieldByteCodeInvoker` / `FieldVarHandleInvoker`） | 聚合 `FieldAccessors` |
 | :--- | :--- | :--- |
@@ -131,7 +131,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 ## 二、测试夹具
 
-夹具按 `docs/测试规范.md` 放在 `...core.fixtures.field` 包，声明为 `public`，命名 `XxxEntity`（不得以 `Test` 开头或结尾），**禁止内联在测试类中**。
+夹具按 `docs/规范/测试规范.md` 放在 `...core.fixtures.field` 包，声明为 `public`，命名 `XxxEntity`（不得以 `Test` 开头或结尾），**禁止内联在测试类中**。
 
 | 夹具 | 描述 |
 | :--- | :--- |

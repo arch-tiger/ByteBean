@@ -26,7 +26,7 @@ import java.util.function.Function;
  * <p>
  * 六种访问方式横向对比：直接调用、传统反射、Hutool ReflectUtil、VarHandle、MethodHandle、ByteBean Accessor；
  * 另保留 ByteBuddy 生成访问器与 LambdaMetafactory 作为历史对照。
- * 用例编号、规模与判定标准见 {@code docs/core/FieldInvokerJMH性能基准用例.md}。
+ * 用例编号、规模与判定标准见 {@code docs/性能基准/FieldInvokerJMH性能基准用例.md}。
  */
 @BenchmarkMode(Mode.AverageTime) // 测试平均耗时
 @OutputTimeUnit(TimeUnit.NANOSECONDS) // 单位：纳秒

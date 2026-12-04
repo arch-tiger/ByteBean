@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 /**
  * {@link FieldAccessors} 完整功能测试（工厂职责用例）。
  * <p>
- * 依据 {@code docs/core/FieldInvoker测试用例.md} 第 3.7 节，本文件承载工厂职责用例
+ * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 第 3.7 节，本文件承载工厂职责用例
  * FT-039 ~ FT-043：策略选择、回退、两路径一致性、缓存与空字段；
  * 字段权限、索引查询等镜像用例（FT-001 ~ FT-038、FT-044）由
  * {@code FieldByteCodeInvokerTest} / {@code FieldVarHandleInvokerTest} 承载。
