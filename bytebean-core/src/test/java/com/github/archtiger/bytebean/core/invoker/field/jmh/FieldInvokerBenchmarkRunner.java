@@ -10,11 +10,12 @@ import java.io.IOException;
  * @author ZIJIDELU
  * @datetime 2026/1/21 14:21
  */
-public class FieldInvokerRunner {
+public class FieldInvokerBenchmarkRunner {
     public static void main(String[] args) throws IOException {
         org.openjdk.jmh.Main.main(new String[]{
                 FieldInvoker10Benchmark.class.getName(),
                 FieldInvoker50Benchmark.class.getName(),
+                FieldInvoker10Benchmark.class.getName(),
                 FieldInvoker150Benchmark.class.getName(),
                 FieldInvoker200Benchmark.class.getName(),
                 FieldInvoker250Benchmark.class.getName(),
