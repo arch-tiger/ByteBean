@@ -374,11 +374,10 @@ abstract class AbstractConstructorInvokerTest {
      * 依据：{@code ConstructorInvoker.newInstance()} Javadoc 契约
      * （「缺少参数时调用会失败」{@code @throws RuntimeException}）。
      * <p>
-     * <b>已知实现差异：</b>MethodHandle 路径抛 {@code RuntimeException}（包装
-     * WrongMethodTypeException）；字节码路径因无参入口硬编码调用 {@code ()V}
-     * 实测抛 {@code NoSuchMethodError}（Error，非 RuntimeException），违反接口 Javadoc。
-     * 本用例按文档契约断言 {@code RuntimeException}（依据测试规范「文档与代码冲突时以文档为准」），
-     * 字节码路径实际运行失败以暴露该实现缺陷，差异已在用例文档附录 B 登记待对齐。
+     * 历史差异已修复：字节码路径曾因无参入口硬编码调用 {@code ()V} 抛 {@code NoSuchMethodError}；
+     * 现 {@code ConstructorP0ByteCode} 在生成期检查索引 0 构造器的参数个数，非 0 时生成抛
+     * {@code IllegalArgumentException("wrong number of arguments: 0 expected: N")} 的字节码，
+     * 与 JDK 原生反射一致。两条路径均已转绿，详见用例文档附录 B。
      */
     @Test
     void ft015_newInstanceWithoutNoArgsConstructorFailsOnFirstConstructor() {

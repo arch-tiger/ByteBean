@@ -87,6 +87,24 @@ public final class ConstructorByteCode implements Implementation {
                 // 步骤3.3: 加载构造器参数并自动拆箱
                 // ========================================================
                 Class<?>[] paramTypes = constructor.getParameterTypes();
+
+                // 步骤3.1: 校验参数数量（对齐 JDK 原生反射的 IllegalArgumentException）。
+                // 原实现不校验 args 长度：少传时 AALOAD 越界抛 ArrayIndexOutOfBoundsException，
+                // 多传时静默忽略多余参数并实例化成功（违反参数数量不符必须拦截的契约）。
+                // 这里只在数量不符时抛 IAE；数量一致时无额外分配，仅两条指令的比较开销。
+                // 无参构造器跳过校验（EB-014 契约：无参构造器不读取 args，args 为 null 也应调用成功）。
+                if (paramTypes.length > 0) {
+                    Label argCountOk = new Label();
+                    mv.visitVarInsn(Opcodes.ALOAD, 2);
+                    mv.visitInsn(Opcodes.ARRAYLENGTH);
+                    pushIntConst(mv, paramTypes.length);
+                    mv.visitJumpInsn(Opcodes.IF_ICMPEQ, argCountOk);
+                    mv.visitVarInsn(Opcodes.ALOAD, 2);
+                    mv.visitInsn(Opcodes.ARRAYLENGTH);
+                    AsmUtil.throwIAEForArgumentCount(mv, paramTypes.length);
+                    mv.visitLabel(argCountOk);
+                }
+
                 for (int j = 0; j < paramTypes.length; j++) {
                     // 加载 Object[] args
                     mv.visitVarInsn(Opcodes.ALOAD, 2);
@@ -138,6 +156,25 @@ public final class ConstructorByteCode implements Implementation {
             // ============================================================
             return ByteCodeAppender.Size.ZERO;
         };
+    }
+
+    /**
+     * 向操作数栈压入 int 常量，按值大小选用最省字节的指令。
+     * <p>
+     * 用于参数数量校验时压入构造器期望的参数个数（构造器参数最多 255 个，BIPUSH 足够；
+     * 保留 SIPUSH 分支以支持未来扩展）。
+     *
+     * @param mv    方法访问器
+     * @param value 要压入的 int 常量
+     */
+    private static void pushIntConst(net.bytebuddy.jar.asm.MethodVisitor mv, int value) {
+        if (value >= 0 && value <= 5) {
+            mv.visitInsn(Opcodes.ICONST_0 + value);
+        } else if (value <= Byte.MAX_VALUE) {
+            mv.visitIntInsn(Opcodes.BIPUSH, value);
+        } else {
+            mv.visitIntInsn(Opcodes.SIPUSH, value);
+        }
     }
 
     @Override

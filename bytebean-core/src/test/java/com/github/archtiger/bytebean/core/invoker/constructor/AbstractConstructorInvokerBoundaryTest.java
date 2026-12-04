@@ -235,11 +235,10 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * <p>
      * 依据：公共约定 4.2 组契约（参数数量不符抛异常，不产生误成功）。
      * <p>
-     * <b>已知实现差异：</b>MethodHandle 路径按 spreader 长度校验拒绝
-     * （RuntimeException，根因 IllegalArgumentException）；字节码路径实测对多余参数
-     * 静默忽略并实例化成功，与本条契约不符。本用例按文档契约断言
-     * （依据测试规范「文档与代码冲突时以文档为准」），字节码路径实际运行失败
-     * 以暴露该实现缺陷，差异已在用例文档附录 B 登记待对齐。
+     * 历史差异已修复：字节码路径曾静默忽略多余参数并实例化成功；现 {@code ConstructorByteCode}
+     * 在有参 case 分支加载参数前校验 {@code args.length}，不符时抛与 JDK 原生反射同格式的
+     * {@code IllegalArgumentException("wrong number of arguments: N expected: M")}。
+     * 两条路径均已转绿，详见用例文档附录 B。
      */
     @Test
     void eb010_excessArgumentsRejected() {

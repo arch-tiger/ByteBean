@@ -210,6 +210,43 @@ public class AsmUtil {
     }
 
     /**
+     * 生成「参数数量不符」的 IllegalArgumentException 字节码，消息格式与 JDK 反射一致：
+     * {@code wrong number of arguments: <实际个数> expected: <期望个数>}。
+     * <p>
+     * 调用前由调用方在栈顶压入实际参数个数（int）；期望个数在生成期已知，作为常量拼入消息。
+     * 用于构造器访问器 newInstance(int, Object...) 与 newInstance() 的参数数量校验，
+     * 使参数不符时的异常类型与消息与 JDK Constructor.newInstance 对齐（用例文档附录 B）。
+     *
+     * @param mv       方法访问器
+     * @param expected 构造器期望的参数个数（生成期常量）
+     */
+    public static void throwIAEForArgumentCount(MethodVisitor mv, int expected) {
+        // 入口栈：[actual:int]，构建 StringBuilder("wrong number of arguments: " + actual + " expected: N")
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
+        mv.visitLdcInsn("wrong number of arguments: ");
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
+        // 栈此时为 [actual, sb]，交换后 append(I) 接收 sb 与实际个数
+        mv.visitInsn(Opcodes.SWAP);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                "(I)Ljava/lang/StringBuilder;", false);
+        mv.visitLdcInsn(" expected: " + expected);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",
+                "()Ljava/lang/String;", false);
+        // 栈为 [message]，按 throwIAE 的同一模式构造并抛出 IllegalArgumentException
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
+        mv.visitInsn(Opcodes.DUP_X1);
+        mv.visitInsn(Opcodes.SWAP);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>",
+                "(Ljava/lang/String;)V", false);
+        mv.visitInsn(Opcodes.ATHROW);
+    }
+
+    /**
      * 按 owner 类型生成正确的调用指令。
      *
      * <p>类方法（含 private，生成类与声明类是 nestmate）使用 {@code INVOKEVIRTUAL}；

@@ -1,11 +1,16 @@
 package com.github.archtiger.bytebean.core.bytecode.constructor;
 
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
+import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import net.bytebuddy.dynamic.scaffold.InstrumentedType;
 import net.bytebuddy.implementation.Implementation;
 import net.bytebuddy.utility.nullability.NeverNull;
 import net.bytebuddy.implementation.bytecode.ByteCodeAppender;
 import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.jar.asm.Type;
+
+import java.lang.reflect.Constructor;
+import java.util.List;
 
 /**
  * 无参构造器字节码实现，为ConstructorInvoker生成极致优化的无参构造器调用字节码。
@@ -36,12 +41,19 @@ public final class ConstructorP0ByteCode implements Implementation {
     private final Class<?> targetClass;
 
     /**
+     * 目标类的构造器元数据列表（索引 0 构造器决定无参 newInstance() 的实际行为）。
+     */
+    private final List<ConstructorAccessMeta> constructors;
+
+    /**
      * 构造函数。
      *
-     * @param targetClass 目标类
+     * @param targetClass  目标类
+     * @param constructors 目标类构造器元数据列表
      */
-    public ConstructorP0ByteCode(Class<?> targetClass) {
+    public ConstructorP0ByteCode(Class<?> targetClass, List<ConstructorAccessMeta> constructors) {
         this.targetClass = targetClass;
+        this.constructors = constructors;
     }
 
     @Override
@@ -49,6 +61,19 @@ public final class ConstructorP0ByteCode implements Implementation {
     public ByteCodeAppender appender(@NeverNull Target implementationTarget) {
         return (mv, ctx, md) -> {
             String owner = Type.getInternalName(targetClass);
+
+            // 索引 0 构造器即 newInstance() 按排序约定要调用的构造器（公共约定 1）。
+            // 若无参构造器不存在（索引 0 为有参构造器），原实现硬编码 INVOKESPECIAL <init>()V，
+            // 运行时抛 NoSuchMethodError（Error），违反接口 Javadoc 的 RuntimeException 契约。
+            // 改为生成与 JDK 原生反射一致的 IllegalArgumentException("wrong number of arguments: 0 expected: N")。
+            Constructor<?> firstConstructor = constructors.get(0).constructor();
+            int expected = firstConstructor.getParameterCount();
+            if (expected != 0) {
+                // 压入实际参数个数 0（newInstance() 不接收任何参数），生成抛 IAE 的字节码
+                mv.visitInsn(Opcodes.ICONST_0);
+                AsmUtil.throwIAEForArgumentCount(mv, expected);
+                return ByteCodeAppender.Size.ZERO;
+            }
 
             // ============================================================
             // 步骤1: 在堆上创建新对象

@@ -104,8 +104,9 @@ public final class ConstructorByteCodeInvokerGenerator {
                 .intercept(new ConstructorByteCode(targetClass, constructors))
                 // 定义 newInstance 方法: Object newInstance()
                 .defineMethod("newInstance", Object.class, Visibility.PUBLIC)
-                // 使用 ConstructorP0ByteCode 作为方法实现的字节码生成器
-                .intercept(new ConstructorP0ByteCode(targetClass))
+                // 使用 ConstructorP0ByteCode 作为方法实现的字节码生成器；传入构造器列表，
+                // 使其在无无参构造器时生成抛 IAE 的字节码（对齐 JDK 原生反射，替代原 NoSuchMethodError）
+                .intercept(new ConstructorP0ByteCode(targetClass, constructors))
                 // 自动计算
                 .visit(new AsmVisitorWrapper.ForDeclaredMethods()
                         .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
