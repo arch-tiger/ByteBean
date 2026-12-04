@@ -56,24 +56,40 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
      * @return ConstructorHandleInvoker 实例
      */
     public static ConstructorHandleInvoker of(Class<?> targetClass) {
+        // 解析目标类的全部构造器，返回结果已按既定顺序排序；
+        // 数组下标即为调用 newInstance(int, Object...) 时使用的构造器索引。
         final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
+
+        // 为每个构造器预分配一个 MethodHandle 槽位，下标与 constructors 一一对应。
         final MethodHandle[] constructorHandles = new MethodHandle[constructors.size()];
         try {
+            // 获取带私有访问权限的 Lookup，以便解析 private/protected 等非公开构造器；
+            // 约束：目标类必须与 LOOKUP 所在模块可互访，否则 privateLookupIn 抛出 IllegalAccessException。
             final MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            // 逐个构造器生成调用句柄，并按参数个数区分处理方式，保证调用端签名统一。
             for (int i = 0; i < constructors.size(); i++) {
                 Constructor<?> constructor = constructors.get(i).constructor();
                 if (constructor.getParameterCount() == 0) {
+                    // 无参构造器：将句柄返回类型统一转为 Object，
+                    // 便于 newInstance() 使用 invokeExact() 无反射调用（invokeExact 要求签名精确匹配）。
                     constructorHandles[i] = privateLookup.unreflectConstructor(constructor)
                             .asType(MethodType.methodType(Object.class));
                 } else {
+                    // 有参构造器：通过 asSpreader 把 Object[] 展开为构造器的形参列表，
+                    // 使上层可用统一的 newInstance(index, Object... args) 传参；
+                    // 约束：调用时 args 长度必须等于构造器参数个数，否则运行时抛错。
                     constructorHandles[i] = privateLookup.unreflectConstructor(constructor)
                             .asSpreader(Object[].class, constructor.getParameterCount());
                 }
             }
         } catch (IllegalAccessException e) {
+            // 无法获取私有访问权限时终止构建，包装为运行时异常向上抛出。
             throw new RuntimeException(e);
         }
 
+        // 索引 0 的句柄作为默认构造器句柄，供无参 newInstance() 快速调用；
+        // 注意：此处依赖 resolveConstructors 的排序约定（索引 0 为无参构造器），
+        // 若构造器列表为空将导致数组越界异常。
         return new ConstructorHandleInvoker(constructorHandles, constructorHandles[0]);
     }
 
