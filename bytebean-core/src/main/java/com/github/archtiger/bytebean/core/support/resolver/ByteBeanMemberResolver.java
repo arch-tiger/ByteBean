@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import com.github.archtiger.bytebean.core.support.utils.ReflectUtil;
-import net.bytebuddy.jar.asm.Type;
+import org.objectweb.asm.Type;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -95,6 +95,7 @@ public final class ByteBeanMemberResolver {
             result.add(new FieldAccessMeta(field, writable));
         }
 
+        // 描述符统一用模块自带 ASM Type 生成（方法/构造器排序同理），避免主代码依赖 ByteBuddy
         result.sort(Comparator
                 .comparingInt((FieldAccessMeta access) ->
                         declaringClassDepth(targetClass, access.field().getDeclaringClass()))

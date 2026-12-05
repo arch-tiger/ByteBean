@@ -29,6 +29,10 @@
             <groupId>com.github.archtiger</groupId>
             <artifactId>bytebean-extensions</artifactId>
         </dependency>
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy</artifactId>
+        </dependency>
         <!-- Lombok：benchmarks 自建 fixtures 实体（main 源码）使用 @Setter @Getter -->
         <dependency>
             <groupId>org.projectlombok</groupId>
