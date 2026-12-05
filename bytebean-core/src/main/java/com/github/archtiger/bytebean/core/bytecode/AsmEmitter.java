@@ -215,6 +215,24 @@ final class AsmEmitter implements ByteCodeEmitter {
         mv.visitInsn(Opcodes.ATHROW);
     }
 
+    @Override
+    public void pushNull() {
+        mv.visitInsn(Opcodes.ACONST_NULL);
+    }
+
+    @Override
+    public void invokeMethod(Class<?> owner, String name, Class<?> returnType, Class<?>... parameterTypes) {
+        // 接口方法用 INVOKEINTERFACE，类方法（含 private，生成类与声明类是 nestmate）用 INVOKEVIRTUAL
+        boolean isInterface = owner.isInterface();
+        int opcode = isInterface ? Opcodes.INVOKEINTERFACE : Opcodes.INVOKEVIRTUAL;
+        Type[] asmParameterTypes = new Type[parameterTypes.length];
+        for (int i = 0; i < parameterTypes.length; i++) {
+            asmParameterTypes[i] = Type.getType(parameterTypes[i]);
+        }
+        String descriptor = Type.getMethodDescriptor(Type.getType(returnType), asmParameterTypes);
+        mv.visitMethodInsn(opcode, Type.getInternalName(owner), name, descriptor, isInterface);
+    }
+
     /**
      * 按类型返回加载 opcode：long→LLOAD，float→FLOAD，double→DLOAD，
      * 其余基本类型（byte/short/int/char/boolean）→ILOAD，引用类型→ALOAD。

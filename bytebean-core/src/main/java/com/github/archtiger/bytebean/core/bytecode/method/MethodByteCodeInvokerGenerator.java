@@ -1,18 +1,13 @@
 package com.github.archtiger.bytebean.core.bytecode.method;
 
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
+import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
-import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.asm.AsmVisitorWrapper;
-import net.bytebuddy.description.modifier.MethodManifestation;
-import net.bytebuddy.description.modifier.TypeManifestation;
-import net.bytebuddy.description.modifier.Visibility;
-import net.bytebuddy.dynamic.DynamicType;
-import net.bytebuddy.jar.asm.ClassWriter;
 
 import java.lang.invoke.MethodHandles;
 
@@ -22,6 +17,10 @@ import java.lang.invoke.MethodHandles;
  * 只负责生成 {@link MethodInvoker} 实现类：通过索引和 tableswitch 直接调用方法，避免反射开销。
  * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 方法。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
+ * <p>
+ * 字节码管线分层与 field / constructor 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
+ * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
+ * 本类与同包写入器都不出现 ASM 类型（ASM 只存在于 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */
@@ -41,6 +40,14 @@ public final class MethodByteCodeInvokerGenerator {
      */
     private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
             new SimpleClassValue<>(MethodByteCodeInvokerGenerator::doGenerate);
+
+    /**
+     * 八种基本类型，用于展开 {@code <primitive>Invoke} 与 {@code invoke<Primitive>1} 特化方法的签名。
+     */
+    private static final Class<?>[] PRIMITIVE_TYPES = {
+            int.class, long.class, float.class, double.class,
+            boolean.class, byte.class, short.class, char.class
+    };
 
     private MethodByteCodeInvokerGenerator() {
     }
@@ -79,7 +86,7 @@ public final class MethodByteCodeInvokerGenerator {
     }
 
     /**
-     * 使用 ByteBuddy 生成 MethodInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
+     * 生成 MethodInvoker 实现类的字节码，并定义为目标类的 nestmate 隐藏类。
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
@@ -88,97 +95,59 @@ public final class MethodByteCodeInvokerGenerator {
      */
     private static ByteCodeGenerateResult<?> createClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
         byte[] bytecode;
-        try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
-                .subclass(Object.class)
-                .implement(MethodInvoker.class)
-                .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
-                .name(invokerName)
-                // 定义 invoke 方法: Object invoke(int index, Object instance, Object... arguments)
-                .defineMethod("invoke", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new MethodByteCode(targetClass, methodGroup.methodAllList()))
-                // 定义 invoke 方法: Object invoke(int index, Object instance)
-                .defineMethod("invoke", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class)
-                .intercept(new MethodP0ByteCode(targetClass, methodGroup.method0List()))
-                // 定义 invoke1 方法: Object invoke(int index, Object instance, Object arg0)
-                .defineMethod("invoke1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object.class)
-                .intercept(new MethodP1ByteCode(targetClass, methodGroup.method1List()))
-                // 定义 invoke2 方法: Object invoke(int index, Object instance, Object arg0, Object arg1)
-                .defineMethod("invoke2", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object.class, Object.class)
-                .intercept(new MethodP2ByteCode(targetClass, methodGroup.method2List()))
-                // 定义 invoke3 方法: Object invoke(int index, Object instance, Object arg0, Object arg1, Object arg2)
-                .defineMethod("invoke3", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object.class, Object.class, Object.class)
-                .intercept(new MethodP3ByteCode(targetClass, methodGroup.method3List()))
-                // 定义 invoke4 方法: Object invoke(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3)
-                .defineMethod("invoke4", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object.class, Object.class, Object.class, Object.class)
-                .intercept(new MethodP4ByteCode(targetClass, methodGroup.method4List()))
-                // 定义 invoke5 方法: Object invoke(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3, Object arg4)
-                .defineMethod("invoke5", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object.class, Object.class, Object.class, Object.class, Object.class)
-                .intercept(new MethodP5ByteCode(targetClass, methodGroup.method5List()))
-                // 基本类型返回方法
-                .defineMethod("intInvoke", int.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), int.class))
-                .defineMethod("longInvoke", long.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), long.class))
-                .defineMethod("floatInvoke", float.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), float.class))
-                .defineMethod("doubleInvoke", double.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), double.class))
-                .defineMethod("booleanInvoke", boolean.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), boolean.class))
-                .defineMethod("byteInvoke", byte.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), byte.class))
-                .defineMethod("shortInvoke", short.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), short.class))
-                .defineMethod("charInvoke", char.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, Object[].class)
-                .intercept(new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), char.class))
-                // 单参数基本类型方法
-                .defineMethod("invokeInt1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, int.class)
-                .intercept(new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), int.class))
-                .defineMethod("invokeLong1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, long.class)
-                .intercept(new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), long.class))
-                .defineMethod("invokeFloat1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, float.class)
-                .intercept(new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), float.class))
-                .defineMethod("invokeDouble1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, double.class)
-                .intercept(new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), double.class))
-                .defineMethod("invokeBoolean1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, boolean.class)
-                .intercept(new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), boolean.class))
-                .defineMethod("invokeByte1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, byte.class)
-                .intercept(new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), byte.class))
-                .defineMethod("invokeShort1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, short.class)
-                .intercept(new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), short.class))
-                .defineMethod("invokeChar1", Object.class, Visibility.PUBLIC, MethodManifestation.FINAL)
-                .withParameters(int.class, Object.class, char.class)
-                .intercept(new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), char.class))
-                // 自动计算
-                .visit(new AsmVisitorWrapper.ForDeclaredMethods()
-                        .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-                )
-                // 生成字节码
-                .make()
-        ) {
-            bytecode = unloaded.getBytes();
+        try {
+            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, MethodInvoker.class);
+
+            // 默认构造器：生成类需可实例化（MethodByteCodeInvoker 通过 newInstance 创建访问器）
+            skeleton.defineDefaultConstructor();
+
+            // Object invoke(int index, Object instance, Object... arguments)
+            skeleton.defineMethod("invoke", Object.class, new Class<?>[]{int.class, Object.class, Object[].class},
+                    new MethodByteCode(targetClass, methodGroup.methodAllList()));
+            // Object invoke(int index, Object instance)
+            skeleton.defineMethod("invoke", Object.class, new Class<?>[]{int.class, Object.class},
+                    new MethodP0ByteCode(targetClass, methodGroup.method0List()));
+            // Object invoke1(int index, Object instance, Object arg1)
+            skeleton.defineMethod("invoke1", Object.class, new Class<?>[]{int.class, Object.class, Object.class},
+                    new MethodP1ByteCode(targetClass, methodGroup.method1List()));
+            // Object invoke2(int index, Object instance, Object arg1, Object arg2)
+            skeleton.defineMethod("invoke2", Object.class,
+                    new Class<?>[]{int.class, Object.class, Object.class, Object.class},
+                    new MethodP2ByteCode(targetClass, methodGroup.method2List()));
+            // Object invoke3(int index, Object instance, Object arg1, Object arg2, Object arg3)
+            skeleton.defineMethod("invoke3", Object.class,
+                    new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class},
+                    new MethodP3ByteCode(targetClass, methodGroup.method3List()));
+            // Object invoke4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4)
+            skeleton.defineMethod("invoke4", Object.class,
+                    new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class, Object.class},
+                    new MethodP4ByteCode(targetClass, methodGroup.method4List()));
+            // Object invoke5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5)
+            skeleton.defineMethod("invoke5", Object.class,
+                    new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class, Object.class, Object.class},
+                    new MethodP5ByteCode(targetClass, methodGroup.method5List()));
+
+            // 八种基本类型返回值的特化入口：<primitive> <primitive>Invoke(int, Object, Object...)
+            for (Class<?> primitiveType : PRIMITIVE_TYPES) {
+                skeleton.defineMethod(primitiveType.getName() + "Invoke", primitiveType,
+                        new Class<?>[]{int.class, Object.class, Object[].class},
+                        new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), primitiveType));
+            }
+
+            // 八种基本类型单参数的特化入口：Object invoke<Primitive>1(int, Object, <primitive>)
+            for (Class<?> primitiveType : PRIMITIVE_TYPES) {
+                skeleton.defineMethod("invoke" + capitalizedName(primitiveType) + "1", Object.class,
+                        new Class<?>[]{int.class, Object.class, primitiveType},
+                        new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), primitiveType));
+            }
+
+            bytecode = skeleton.toBytes();
+        } catch (RuntimeException e) {
+            // 生成期异常（如 ASM 指令校验失败）视为字节码路径失败，交由上层回退 MethodHandle 策略
+            LOG.log(System.Logger.Level.DEBUG,
+                    "Cannot generate MethodInvoker bytecode for " + targetClass.getName()
+                            + ", falling back to MethodHandle strategy", e);
+            return ByteCodeGenerateResult.FAIL;
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
@@ -194,5 +163,16 @@ public final class MethodByteCodeInvokerGenerator {
                             + ", falling back to MethodHandle strategy", e);
             return ByteCodeGenerateResult.FAIL;
         }
+    }
+
+    /**
+     * 基本类型名转方法名后缀，如 {@code int -> Int}。
+     *
+     * @param primitiveType 基本类型
+     * @return 首字母大写的类型名
+     */
+    private static String capitalizedName(Class<?> primitiveType) {
+        String name = primitiveType.getName();
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 }

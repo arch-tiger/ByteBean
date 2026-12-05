@@ -8,7 +8,8 @@ package com.github.archtiger.bytebean.core.bytecode;
  * 只依赖本接口即可发出指令，实现「ASM 类型零外露」而不必把三个组件合并成一个包。
  * <p>
  * 本接口的方法集按「组件生成器实际需要」收敛，不做前瞻性扩展；后续迁移的组件若缺少指令，
- * 再在本接口与 {@link AsmEmitter} 中补充（构造器路径已补入 NEW / DUP / 数组与 INVOKESPECIAL 原语）。
+ * 再在本接口与 {@link AsmEmitter} 中补充（构造器路径已补入 NEW / DUP / 数组与 INVOKESPECIAL 原语，
+ * 方法路径已补入 INVOKEVIRTUAL / INVOKEINTERFACE 与 ACONST_NULL 原语）。
  * <p>
  * 约束：
  * <ul>
@@ -213,4 +214,27 @@ public interface ByteCodeEmitter {
      * @param expected 生成期已知的期望参数个数
      */
     void throwArgumentCountMismatch(int expected);
+
+    /**
+     * 发出 {@code ACONST_NULL}：把 {@code null} 引用压入栈顶。
+     * <p>
+     * 用于 {@code void} 方法在 {@code Object} 返回值入口（如 {@code invoke}）中返回 {@code null}，
+     * 与 JDK 反射 {@code Method.invoke} 对 {@code void} 方法的行为一致。
+     */
+    void pushNull();
+
+    /**
+     * 发出方法调用指令：按 {@code owner} 是否为接口自动选择 {@code INVOKEINTERFACE} 或 {@code INVOKEVIRTUAL}，
+     * 描述符由返回类型与参数类型拼出，调用方不需要手写描述符字符串。
+     * <p>
+     * 调用前栈序需为 {@code [..., objectref, arg1, arg2...]}（长型参数占两格），
+     * {@code objectref} 必须是 {@code owner} 或其子类型的实例。生成类需与 {@code owner} 为 nestmate，
+     * 才能调用其 private 方法（见各组件生成器的 nestmate 隐藏类定义）。
+     *
+     * @param owner          方法声明类，决定调用指令与 owner 内部名
+     * @param name           方法名
+     * @param returnType     方法返回类型，{@code void.class} 表示无返回值
+     * @param parameterTypes 方法形参类型，按声明顺序
+     */
+    void invokeMethod(Class<?> owner, String name, Class<?> returnType, Class<?>... parameterTypes);
 }

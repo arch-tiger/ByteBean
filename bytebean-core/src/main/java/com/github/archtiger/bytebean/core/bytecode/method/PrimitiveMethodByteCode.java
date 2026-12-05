@@ -1,42 +1,36 @@
 package com.github.archtiger.bytebean.core.bytecode.method;
 
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
+import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
-import net.bytebuddy.dynamic.scaffold.InstrumentedType;
-import net.bytebuddy.implementation.Implementation;
-import net.bytebuddy.utility.nullability.NeverNull;
-import net.bytebuddy.implementation.bytecode.ByteCodeAppender;
-import net.bytebuddy.jar.asm.Label;
-import net.bytebuddy.jar.asm.Opcodes;
-import net.bytebuddy.jar.asm.Type;
 
 import java.lang.reflect.Method;
 import java.util.List;
 
 /**
- * 基本类型返回方法调用字节码实现，为MethodInvoker生成无装箱开销的方法调用字节码。
+ * 基本类型返回方法调用字节码实现，为 MethodInvoker 生成无装箱开销的方法调用字节码。
  * <p>
  * 该类专门处理返回基本类型的方法调用，直接返回基本类型值，避免了装箱拆箱的性能损耗。
  * <p>
  * 生成的字节码具有以下特点：
  * <ul>
  *   <li>在方法入口处一次性完成类型转换</li>
- *   <li>使用tableswitch实现O(1)索引到方法的映射</li>
+ *   <li>使用 tableswitch 实现 O(1) 索引到方法的映射</li>
  *   <li>对基本类型参数执行自动拆箱</li>
- *   <li>直接返回基本类型值（使用IRETURN、LRETURN等指令）</li>
- *   <li>类型不匹配时跳转到default分支</li>
- *   <li>索引越界时抛出IllegalArgumentException</li>
+ *   <li>直接返回基本类型值（使用 IRETURN、LRETURN 等指令）</li>
+ *   <li>返回类型不匹配时跳转到 default 分支</li>
+ *   <li>索引越界时抛出 IllegalArgumentException</li>
  * </ul>
  * <p>
- * <b>性能优化：</b>
- * 相比引用类型返回方法，此实现避免了装箱开销，性能提升约30%。
-
+ * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不接触 ASM 类型（ASM 只存在于 {@code core.bytecode} 包内）。
+ * <p>
  * <b>API对应：</b> {@code <primitive> <primitive>Invoke(int index, Object instance, Object... arguments)}
- * </p>
  *
  * @author ZIJIDELU
  */
-public final class PrimitiveMethodByteCode implements Implementation {
+final class PrimitiveMethodByteCode implements MethodBodyWriter {
 
     /**
      * 目标类，用于类型检查和字节码生成。
@@ -44,7 +38,7 @@ public final class PrimitiveMethodByteCode implements Implementation {
     private final Class<?> targetClass;
 
     /**
-     * 方法标识列表，按索引顺序排列。
+     * 方法标识列表，按索引顺序排列（{@code MethodGroup.methodAllList()}，索引从 0 连续递增）。
      */
     private final List<MethodIdentify> identifyMethodList;
 
@@ -58,7 +52,7 @@ public final class PrimitiveMethodByteCode implements Implementation {
      *
      * @param targetClass        目标类
      * @param identifyMethodList 方法标识列表
-     * @param primitiveType      基本类型（如int.class、long.class等）
+     * @param primitiveType      基本类型（如 int.class、long.class 等）
      */
     public PrimitiveMethodByteCode(Class<?> targetClass, List<MethodIdentify> identifyMethodList, Class<?> primitiveType) {
         this.targetClass = targetClass;
@@ -67,115 +61,81 @@ public final class PrimitiveMethodByteCode implements Implementation {
     }
 
     @Override
-    @NeverNull
-    public ByteCodeAppender appender(@NeverNull Target implementationTarget) {
-        return (mv, ctx, md) -> {
-            String owner = Type.getInternalName(targetClass);
+    public void write(ByteCodeEmitter e) {
+        // ============================================================
+        // 方法签名: <primitive> <primitive>Invoke(int index, Object instance, Object... arguments)
+        // 局部变量表布局:
+        //   slot 0: this
+        //   slot 1: int index
+        //   slot 2: Object instance
+        //   slot 3: Object[] arguments（varargs 编译为数组参数）
+        //   slot 4: TargetClass castedInstance（临时槽位，避开 slot 3 的参数数组）
+        // ============================================================
 
-            // ============================================================
-            // 1. 预加载并强转 Instance (Slot 2 -> Slot 4)
-            // ============================================================
-            mv.visitVarInsn(Opcodes.ALOAD, 2);
-            mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-            mv.visitVarInsn(Opcodes.ASTORE, 4);
+        // ============================================================
+        // 步骤1: 预加载并强转 instance
+        // ============================================================
+        e.load(2, Object.class);
+        e.checkCast(targetClass);
+        e.store(4, targetClass);
 
-            // ============================================================
-            // 2. 加载 Index 并初始化 Switch
-            // ============================================================
-            mv.visitVarInsn(Opcodes.ILOAD, 1);
+        // ============================================================
+        // 步骤2: 加载索引并构建 tableswitch
+        // ============================================================
+        e.load(1, int.class);
 
-            Label defaultLabel = new Label();
-            Label[] labels = new Label[identifyMethodList.size()];
-            for (int i = 0; i < labels.length; i++) {
-                labels[i] = new Label();
+        ByteCodeLabel defaultLabel = e.newLabel();
+        ByteCodeLabel[] labels = new ByteCodeLabel[identifyMethodList.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = e.newLabel();
+        }
+
+        if (!identifyMethodList.isEmpty()) {
+            e.tableSwitch(0, identifyMethodList.size() - 1, defaultLabel, labels);
+        } else {
+            e.gotoLabel(defaultLabel);
+        }
+
+        // ============================================================
+        // 步骤3: 生成 case 分支
+        // ============================================================
+        for (int i = 0; i < identifyMethodList.size(); i++) {
+            Method method = identifyMethodList.get(i).access().method();
+            e.mark(labels[i]);
+
+            // 防御性检查：只处理返回值类型匹配的方法，其余跳到 default 分支，
+            // 避免用错误的返回指令（如 IRETURN 返回 long 值）导致 VerifyError
+            if (method.getReturnType() != primitiveType) {
+                e.gotoLabel(defaultLabel);
+                continue;
             }
 
-            if (!identifyMethodList.isEmpty()) {
-                mv.visitTableSwitchInsn(0, identifyMethodList.size() - 1, defaultLabel, labels);
-            } else {
-                mv.visitJumpInsn(Opcodes.GOTO, defaultLabel);
+            // 加载强转后的 instance
+            e.load(4, targetClass);
+
+            // 逐个加载参数：从 Object[] arguments 中读取并做拆箱 / 强转适配
+            Class<?>[] paramTypes = method.getParameterTypes();
+            for (int j = 0; j < paramTypes.length; j++) {
+                e.load(3, Object[].class);
+                e.pushInt(j);
+                e.arrayLoad(Object.class);
+                e.unboxOrCast(paramTypes[j]);
             }
 
-            // ============================================================
-            // 3. 生成 Case 分支
-            // ============================================================
-            for (int i = 0; i < identifyMethodList.size(); i++) {
-                MethodIdentify identifyMethod = identifyMethodList.get(i);
-                Method method = identifyMethod.access().method(); // 通过 access() 统一获取底层反射方法
+            // 调用目标方法：按声明类 owner 选择调用指令，接口用 INVOKEINTERFACE，
+            // 类方法（含 private，生成类与声明类是 nestmate）用 INVOKEVIRTUAL
+            e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
 
-                mv.visitLabel(labels[i]);
+            // 根据基本类型返回对应的 RETURN 指令（避免装箱）
+            e.returnValue(primitiveType);
+        }
 
-                // 防御性检查：只处理返回值类型匹配的方法
-                if (method.getReturnType() != primitiveType) {
-                    mv.visitJumpInsn(Opcodes.GOTO, defaultLabel);
-                    continue;
-                }
+        // ============================================================
+        // 步骤4: 处理 default 分支（索引越界 / 返回类型不匹配）
+        // ============================================================
+        e.mark(defaultLabel);
+        e.throwInvalidIndex(AsmUtil.INVALID_METHOD_INDEX_PREFIX);
 
-                // 加载目标对象
-                mv.visitVarInsn(Opcodes.ALOAD, 4);
-
-                // 循环加载参数
-                Class<?>[] paramTypes = method.getParameterTypes();
-                for (int j = 0; j < paramTypes.length; j++) {
-                    // A. 加载 Args 数组
-                    mv.visitVarInsn(Opcodes.ALOAD, 3);
-
-                    // B. 加载索引 (优化为单字节指令)
-                    switch (j) {
-                        case 0:
-                            mv.visitInsn(Opcodes.ICONST_0);
-                            break;
-                        case 1:
-                            mv.visitInsn(Opcodes.ICONST_1);
-                            break;
-                        case 2:
-                            mv.visitInsn(Opcodes.ICONST_2);
-                            break;
-                        case 3:
-                            mv.visitInsn(Opcodes.ICONST_3);
-                            break;
-                        case 4:
-                            mv.visitInsn(Opcodes.ICONST_4);
-                            break;
-                        case 5:
-                            mv.visitInsn(Opcodes.ICONST_5);
-                            break;
-                        default:
-                            mv.visitIntInsn(Opcodes.BIPUSH, j);
-                            break;
-                    }
-
-                    // C. 读取数组元素
-                    mv.visitInsn(Opcodes.AALOAD);
-
-                    // D. 参数适配 (拆箱或强转)
-                    AsmUtil.unboxOrCast(mv, paramTypes[j]);
-                }
-
-                // 调用方法：按声明类 owner 选择调用指令，接口用 INVOKEINTERFACE，类方法（含 private）用 INVOKEVIRTUAL。
-                // 不能固定用子类 owner 或 INVOKESPECIAL：父类方法按声明类路由，private 方法依赖 nestmate 关系。
-                AsmUtil.visitMethodInvoke(mv, method, targetClass);
-
-                // 根据基本类型返回对应的 RETURN 指令（避免装箱）
-                mv.visitInsn(AsmUtil.getReturnOpcode(primitiveType));
-            }
-
-            // ============================================================
-            // 4. Default 分支
-            // ============================================================
-            mv.visitLabel(defaultLabel);
-            AsmUtil.throwIAEForMethod(mv);
-
-            // ============================================================
-            // 5. 返回 ZERO，由 ByteBuddy/ASM 自动计算
-            // ============================================================
-            return ByteCodeAppender.Size.ZERO;
-        };
-    }
-
-    @Override
-    @NeverNull
-    public InstrumentedType prepare(@NeverNull InstrumentedType instrumentedType) {
-        return instrumentedType;
+        // 栈映射帧与 max 值由 ByteCodeSkeleton 的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
     }
 }
