@@ -1,6 +1,6 @@
 # BeanCopier 设计规范（bytebean-extensions 模块）
 
-本文档定义 `bytebean-extensions` 模块的分层边界、包结构与 `BeanCopier` 的复制语义契约，是 extensions 模块重构与 `docs/core/测试用例/BeanCopier测试用例.md` 的设计依据。
+本文档定义 `bytebean-extensions` 模块的分层边界、包结构与 `BeanCopier` 的复制语义契约，是 extensions 模块重构与 `../测试用例/BeanCopier测试用例.md` 的设计依据。
 
 > 规则来源：`../../../README.md`「主要特性 · Bean / Record 复制」与 `docs/core/规范` 下 core 层各设计规范。本文件只描述 extensions 层的策略与语义，不描述 invoker 运行时如何访问成员。
 
@@ -28,7 +28,8 @@ com.github.archtiger.bytebean.extensions
 │       ├── BeanCopyAction.java
 │       └── CopierResolver.java  # 解析器：配对属性、产出执行计划
 └── support/                     # 跨 feature 共用工具
-    └── BeanNamingUtil.java      # getter/setter 识别、命名与字段名互转
+    ├── BeanNamingUtil.java      # getter/setter 识别、命名与字段名互转
+    └── StrUtil.java             # 首字母大小写等最小字符串操作（替代 hutool StrUtil）
 ```
 
 约束：
@@ -79,7 +80,7 @@ com.github.archtiger.bytebean.extensions
 
 - getter：`public`、非 `static`、无参；`getXxx`（名称长度 > 3）或 `isXxx`（名称长度 > 2 且返回 `boolean` 原始类型）。
 - setter：`public`、非 `static`、`set` 前缀（名称长度 > 3）、恰好一个参数。
-- 声明类为 `Object` 的方法一律排除；继承链上的 getter/setter 均参与。
+- 声明类为 `Object` 的方法一律排除；继承链上的 getter/setter 均参与；协变覆写产生的**桥接方法（bridge+synthetic）一律排除**——桥接返回父类声明类型，混入同名视图会导致子类真实声明被遮蔽、类型匹配错误跳过（EB-010 实测暴露）。
 - **重载消歧（修复项）**：当前实现按方法名建 `Map<String, Method>`，同名重载会使 `Collectors.toMap` 抛 `IllegalStateException`。规范改为：先按识别规则过滤（getter 已保证无参；setter 已保证单参），剩余同键冲突时**保留遍历到的第一个声明**（子类优先），不得抛异常。
 
 ### 5.2 名称 → 字段名 / 字段名 → 方法名
@@ -126,7 +127,7 @@ com.github.archtiger.bytebean.extensions
 | :--- | :--- | :--- |
 | `bytebean-core` | 保留（compile） | 唯一的机制层来源 |
 | `net.bytebuddy:byte-buddy` | **移除** | 源码零使用；core 已有 ASM 字节码路径，extensions 不得自带第二套生成器 |
-| `cn.hutool:hutool-core` | **移除** | 仅用到 `ReflectUtil.getMethods`、`StrUtil.upperFirst/genGetter`；方法枚举改用 core `support.utils.ReflectUtil` 或 JDK，命名计算内联进 `BeanNamingUtil`。基础库不应向下游传递 hutool |
+| `cn.hutool:hutool-core` | **降级为 test scope** | 主代码仅用到 `ReflectUtil.getMethods`、`StrUtil.upperFirst/genGetter`；方法枚举改用 core `support.utils.ReflectUtil`，首字母大小写拆出 `support/StrUtil`。库模块 compile 依赖不得携带 hutool，测试代码可按需使用 |
 | `caffeine` | 保留（随 core 传递） | 缓存依赖 core 已引入的事实，版本由根 pom 统一管理 |
 | `junit-jupiter` | 保留（test） | 测试 |
 
@@ -138,4 +139,4 @@ com.github.archtiger.bytebean.extensions
 - 执行计划必须整体不可变（数组元素与 record 字段均 final），保证多线程共享同一复制函数安全；core 访问器本身线程安全。
 - 复制是**浅拷贝**：只搬运 getter 返回值引用，不克隆可变对象，Javadoc 必须明示。
 - 类无 public 无参构造的 bean 目标须由调用方自行实例化后传入（`copy(origin, target)` 不负责创建 bean），Record 目标例外（重建即创建）。
-- 文档配套：本模块测试用例文档为 `docs/core/测试用例/BeanCopier测试用例.md`，须覆盖第 3、5、6 节全部规则的正常分支与极端边界（null 入参、同名重载、无 setter、类型不匹配、final 组件、超 core 构造器阈值等）。
+- 文档配套：本模块测试用例文档为 `docs/extensions/测试用例/BeanCopier测试用例.md`，须覆盖第 3、5、6 节全部规则的正常分支与极端边界（null 入参、同名重载、无 setter、类型不匹配、final 组件、超 core 构造器阈值等）。
