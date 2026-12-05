@@ -1,0 +1,53 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.github.archtiger</groupId>
+        <artifactId>bytebean</artifactId>
+        <version>0.2.0</version>
+    </parent>
+    <artifactId>bytebean-benchmarks</artifactId>
+    <name>bytebean-benchmarks</name>
+
+    <!--
+        依赖说明：
+        1. bytebean-core：核心 API（FieldAccessors / MethodAccessors / ConstructorAccessors 等）
+        2. bytebean-extensions：扩展模块
+        3. lombok：benchmarks 自维护的 fixtures 实体在 main 下使用 @Setter @Getter，需 compile scope
+        4. jmh-core：JMH 注解（@Benchmark 等）与 Main 入口，main 源码直接引用
+        5. reflectasm：MethodInvoker*ReflectASMBenchmark 对比基准使用
+        6. hutool-core：ReflectUtil 对比基准使用
+    -->
+    <dependencies>
+        <!-- 核心 API -->
+        <dependency>
+            <groupId>com.github.archtiger</groupId>
+            <artifactId>bytebean-core</artifactId>
+        </dependency>
+        <!-- 扩展模块 -->
+        <dependency>
+            <groupId>com.github.archtiger</groupId>
+            <artifactId>bytebean-extensions</artifactId>
+        </dependency>
+        <!-- Lombok：benchmarks 自建 fixtures 实体（main 源码）使用 @Setter @Getter -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
+        <!-- JMH -->
+        <dependency>
+            <groupId>org.openjdk.jmh</groupId>
+            <artifactId>jmh-core</artifactId>
+        </dependency>
+        <!-- ReflectASM：方法访问对比基准 -->
+        <dependency>
+            <groupId>com.esotericsoftware</groupId>
+            <artifactId>reflectasm</artifactId>
+        </dependency>
+        <!-- Hutool ReflectUtil：字段访问对比基准 -->
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-core</artifactId>
+        </dependency>
+    </dependencies>
+</project>

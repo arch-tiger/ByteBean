@@ -13,6 +13,7 @@
     <modules>
         <module>bytebean-core</module>
         <module>bytebean-extensions</module>
+        <module>bytebean-benchmarks</module>
     </modules>
 
     <properties>
@@ -35,6 +36,19 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- ========== 内部子模块 ========== -->
+            <dependency>
+                <groupId>com.github.archtiger</groupId>
+                <artifactId>bytebean-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.archtiger</groupId>
+                <artifactId>bytebean-extensions</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <!-- ========== 第三方依赖 ========== -->
             <dependency>
                 <groupId>org.projectlombok</groupId>
                 <artifactId>lombok</artifactId>
@@ -65,17 +79,17 @@
                 <artifactId>reflectasm</artifactId>
                 <version>${reflectasm.version}</version>
             </dependency>
+            <!-- JMH：dependencyManagement 里不锁 scope，子模块按需声明；
+                 benchmarks 模块 main 源码需引用 JMH 注解，scope=compile -->
             <dependency>
                 <groupId>org.openjdk.jmh</groupId>
                 <artifactId>jmh-core</artifactId>
                 <version>${jmh.version}</version>
-                <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.openjdk.jmh</groupId>
                 <artifactId>jmh-generator-annprocess</artifactId>
                 <version>${jmh.version}</version>
-                <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.junit.jupiter</groupId>
