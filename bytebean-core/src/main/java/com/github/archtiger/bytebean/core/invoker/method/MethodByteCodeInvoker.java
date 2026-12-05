@@ -5,6 +5,7 @@ import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
+import java.util.Objects;
 
 /**
  * 基于字节码生成实现的方法访问器。
@@ -37,7 +38,7 @@ public final class MethodByteCodeInvoker implements MethodInvoker {
         }
         try {
             final Class<? extends MethodInvoker> invokerClass = generateResult.invokerClass();
-            final MethodInvoker methodInvoker = invokerClass.getDeclaredConstructor().newInstance();
+            final MethodInvoker methodInvoker = Objects.requireNonNull(invokerClass).getDeclaredConstructor().newInstance();
             return new MethodByteCodeInvoker(methodInvoker);
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
