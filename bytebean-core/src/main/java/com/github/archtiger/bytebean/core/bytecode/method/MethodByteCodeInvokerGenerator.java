@@ -3,13 +3,15 @@ package com.github.archtiger.bytebean.core.bytecode.method;
 import com.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
-import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
+import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
+import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
 import java.lang.invoke.MethodHandles;
+import java.util.List;
 
 /**
  * 方法访问器类的生成与缓存。
@@ -76,8 +78,14 @@ public final class MethodByteCodeInvokerGenerator {
         if (!methodGroup.ok()) {
             return ByteCodeGenerateResult.FAIL;
         }
-        // tableswitch 分支过多会触及 JVM 单方法 64KB 字节码上限，超出 ByteCode 能力范围时交给 Handle 策略
-        if (methodGroup.methodAllList().size() > ByteBeanConstant.METHOD_SHARDING_THRESHOLD_VALUE) {
+
+        // 通过体积预算评分判断是否适合走 ByteCode 路径：
+        // 估算方法访问器最宽分派方法体的字节码体积，与 JVM 65535×0.9 预算对比；
+        // score ≤ 1.0 表示生成必然成功，score > 1.0 表示分支 × 参数乘积已触 JVM 单方法字节码上限，
+        // 主动降级 MethodHandle 策略（避免 ASM 收尾阶段被动失败的生成成本）。
+        final List<MethodIdentify> allMethods = methodGroup.methodAllList();
+        if (ByteCodeBudgetScore.methodByteCodeBudgetScore(
+                allMethods.size(), totalParamCount(allMethods)) > 1.0) {
             return ByteCodeGenerateResult.FAIL;
         }
 
@@ -173,5 +181,19 @@ public final class MethodByteCodeInvokerGenerator {
     private static String capitalizedName(Class<?> primitiveType) {
         String name = primitiveType.getName();
         return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
+
+    /**
+     * 计算方法列表的总参数数（Σ 每方法参数数），供体积预算评分算法消费。
+     *
+     * @param methods 方法列表，非空
+     * @return 所有方法的参数数量之和
+     */
+    private static int totalParamCount(List<MethodIdentify> methods) {
+        int total = 0;
+        for (MethodIdentify id : methods) {
+            total += id.access().method().getParameterCount();
+        }
+        return total;
     }
 }

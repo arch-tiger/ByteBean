@@ -1,0 +1,31 @@
+package com.github.archtiger.bytebean.benchmarks.core;
+
+import com.github.archtiger.bytebean.benchmarks.core.invoker.constructor.ConstructorInvokerDegradeScoreBenchmark;
+import com.github.archtiger.bytebean.benchmarks.core.invoker.method.MethodInvokerDegradeScoreBenchmark;
+
+/**
+ * 降级评分校准基准统一启动器。
+ * <p>
+ * 一次运行方法域（PF-004）与构造器域（PF-005）两组 JMH 基准，
+ * 取代原先的单次快速验证脚本 {@code DegradeThresholdReport}。
+ *
+ * @author ByteBean Dev
+ */
+public final class DegradeScoreBenchmarkRunner {
+
+    private DegradeScoreBenchmarkRunner() {
+    }
+
+    /**
+     * 同时启动方法域与构造器域的降级评分校准基准。
+     *
+     * @param args JMH 运行参数（未使用，基准配置写在各类注解上）
+     * @throws Exception JMH 启动失败时抛出
+     */
+    public static void main(String[] args) throws Exception {
+        org.openjdk.jmh.Main.main(new String[]{
+                MethodInvokerDegradeScoreBenchmark.class.getName(),
+                ConstructorInvokerDegradeScoreBenchmark.class.getName()
+        });
+    }
+}

@@ -7,6 +7,7 @@ import com.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -133,28 +134,40 @@ class ConstructorAccessorsTest {
     // ==================== FT-006 ~ FT-007：策略选择与回退 ====================
 
     /**
-     * FT-006：构造器数 ≤ 20 优先选中字节码策略。
+     * FT-006：小规模构造器优先选中字节码策略。
+     * <p>
+     * 体积预算评分 {@code constructorByteCodeBudgetScore(N, ΣK) ≤ 1.0} 时选中 ByteCode。
+     * TestConstructorEntity 构造器数 ≤ 20 且参数数有限，score 远低于预算，
+     * 始终走 ByteCode 路径。
      */
     @Test
-    void ft006_le20ConstructorsPrefersByteCodeStrategy() {
+    void ft006_smallConstructorEntityPrefersByteCodeStrategy() {
         assertTrue(TestConstructorEntity.class.getDeclaredConstructors().length <= 20,
-                "夹具构造器数应不超过阈值 20");
+                "夹具构造器数应在小规模范围");
 
         ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
         assertTrue(underlyingInvokerOf(accessors) instanceof ConstructorByteCodeInvoker,
-                "未超阈值时应选中字节码路径，实际 " + underlyingInvokerOf(accessors).getClass().getName());
+                "体积预算安全区应选中字节码路径，实际 " + underlyingInvokerOf(accessors).getClass().getName());
     }
 
     /**
-     * FT-007：构造器数 > 20 自动回退 MethodHandle。
+     * FT-007：仅构造器数 > 阈值但参数极少时仍走 ByteCode 路径。
+     * <p>
+     * 原硬编码阈值 20 过于保守，21 个单参构造器（ΣK=21）经体积预算评分
+     * {@code constructorByteCodeBudgetScore(21, 21)} ≈ 0.014，远低于预算 1.0，
+     * 不再触发降级。降级触发条件为「分支数 × 每构造器参数数」乘积推高 score 至 1.0 以上。
      */
     @Test
-    void ft007_gt20ConstructorsFallsBackToMethodHandle() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(ConstructorOverThresholdEntity.class);
-        assertTrue(underlyingInvokerOf(accessors) instanceof ConstructorHandleInvoker,
-                "超阈值时应回退 MethodHandle 路径，实际 " + underlyingInvokerOf(accessors).getClass().getName());
+    void ft007_overCountButFewParamsStillSelectsByteCode() {
+        // 21 单参构造器：N=21, ΣK=21，估算体积=47+26×21+10×21=803，score≈0.014
+        double score = ByteCodeBudgetScore.constructorByteCodeBudgetScore(21, 21);
+        assertTrue(score <= 1.0, "21 单参构造器 score=" + score + " 应在安全区");
 
-        // 回退后对外行为一致
+        ConstructorAccessors accessors = ConstructorAccessors.of(ConstructorOverThresholdEntity.class);
+        assertTrue(underlyingInvokerOf(accessors) instanceof ConstructorByteCodeInvoker,
+                "参数极少时仍应走 ByteCode，实际 " + underlyingInvokerOf(accessors).getClass().getName());
+
+        // 对外行为仍一致
         int intIdx = accessors.getConstructorIndex(int.class);
         Object instance = accessors.newInstance(intIdx, 42);
         assertEquals(42, ((ConstructorOverThresholdEntity) instance).getValue());

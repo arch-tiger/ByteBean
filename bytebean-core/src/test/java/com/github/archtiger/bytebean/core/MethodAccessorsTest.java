@@ -7,6 +7,7 @@ import com.github.archtiger.bytebean.core.fixtures.method.RouteParentEntity;
 import com.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
 import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
+import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -167,29 +168,39 @@ class MethodAccessorsTest {
         assertEquals(456, accessors.invoke(getIndex, entity));
     }
 
-    // ==================== FT-010：方法数阈值两侧 ====================
+    // ==================== FT-010：方法体积预算评分边界 ====================
 
     /**
-     * FT-010：方法数恰好 400 / 401 时的策略选择与调用结果。
+     * FT-010：方法数 400 / 401 且无参时，体积预算评分均在安全区内，不触发降级。
      * <p>
-     * 夹具由动态工厂按数量生成；方法返回值固定为 vN，可直接断言统一索引路由是否正确。
+     * 动态工厂生成的是无参方法，400 方法 × ΣK=0 的 score ≈ 0.075，
+     * 401 方法 × ΣK=0 的 score ≈ 0.076，均远低于预算 1.0，
+     * 两侧都走 ByteCode 路径。降级触发条件为「方法数 × 平均每方法参数数」
+     * 乘积推高 score 至 1.0 以上（如 400 方法 × 平均 14 参数 → score ≈ 1.025）。
      */
     @Test
-    void ft010_methodCountThresholdSelectsStrategyOnBothSides() throws Exception {
-        final Class<?> atThreshold = DynamicMethodFixtureFactory.methodEntity(400);
-        final Class<?> overThreshold = DynamicMethodFixtureFactory.methodEntity(401);
+    void ft010_methodBudgetScoreBoth400And401SelectByteCode() throws Exception {
+        final Class<?> atCount = DynamicMethodFixtureFactory.methodEntity(400);
+        final Class<?> overCount = DynamicMethodFixtureFactory.methodEntity(401);
 
-        // 阈值上界走字节码，越界一个方法即回退 MethodHandle
-        assertNotNull(MethodByteCodeInvoker.of(atThreshold), "400 方法应生成字节码调用器");
-        assertNull(MethodByteCodeInvoker.of(overThreshold), "401 方法应回退到 MethodHandle");
+        // 无参方法的 score 计算：
+        // methodByteCodeBudgetScore(N, 0) = (53 + 11N) / 58981
+        double score400 = ByteCodeBudgetScore.methodByteCodeBudgetScore(400, 0);
+        double score401 = ByteCodeBudgetScore.methodByteCodeBudgetScore(401, 0);
+        assertTrue(score400 <= 1.0, "400 无参方法 score=" + score400 + " 应在安全区");
+        assertTrue(score401 <= 1.0, "401 无参方法 score=" + score401 + " 应在安全区");
 
-        final MethodAccessors atAccessors = MethodAccessors.of(atThreshold);
-        final MethodAccessors overAccessors = MethodAccessors.of(overThreshold);
-        assertNotNull(atAccessors, "阈值上界聚合层应可用");
-        assertNotNull(overAccessors, "阈值下界聚合层应可用");
+        // 两侧均应生成 ByteCode 调用器，不再因数量差异触发降级
+        assertNotNull(MethodByteCodeInvoker.of(atCount), "400 方法应生成字节码调用器");
+        assertNotNull(MethodByteCodeInvoker.of(overCount), "401 方法（无参）也应生成字节码调用器");
 
-        verifyFirstAndLastMethod(atAccessors, atThreshold, 400);
-        verifyFirstAndLastMethod(overAccessors, overThreshold, 401);
+        final MethodAccessors atAccessors = MethodAccessors.of(atCount);
+        final MethodAccessors overAccessors = MethodAccessors.of(overCount);
+        assertNotNull(atAccessors, "400 方法聚合层应可用");
+        assertNotNull(overAccessors, "401 方法聚合层应可用");
+
+        verifyFirstAndLastMethod(atAccessors, atCount, 400);
+        verifyFirstAndLastMethod(overAccessors, overCount, 401);
     }
 
     /**

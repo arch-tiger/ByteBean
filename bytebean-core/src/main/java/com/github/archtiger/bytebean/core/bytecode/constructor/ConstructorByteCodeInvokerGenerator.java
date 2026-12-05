@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.bytecode.constructor;
 import com.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
-import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
+import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
@@ -64,8 +64,13 @@ public final class ConstructorByteCodeInvokerGenerator {
         if (constructors.isEmpty()) {
             return ByteCodeGenerateResult.FAIL;
         }
-        // tableswitch 分支和生成类体积受 JVM 字节码上限约束，超出 ByteCode 能力范围时交给 Handle 策略
-        if (constructors.size() > ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE) {
+
+        // 通过体积预算评分判断是否适合走 ByteCode 路径：
+        // 估算构造器访问器最宽分派方法体（newInstance 全量 tableswitch）的字节码体积，
+        // 与 JVM 65535×0.9 预算对比；score ≤ 1.0 表示生成必然成功，score > 1.0 主动降级
+        // MethodHandle 策略（避免 ASM 收尾阶段被动失败的生成成本）。
+        if (ByteCodeBudgetScore.constructorByteCodeBudgetScore(
+                constructors.size(), totalParamCount(constructors)) > 1.0) {
             return ByteCodeGenerateResult.FAIL;
         }
 
@@ -119,5 +124,19 @@ public final class ConstructorByteCodeInvokerGenerator {
                             + ", falling back to MethodHandle strategy", e);
             return ByteCodeGenerateResult.FAIL;
         }
+    }
+
+    /**
+     * 计算构造器列表的总参数数（Σ 每构造器参数数），供体积预算评分算法消费。
+     *
+     * @param constructors 构造器列表，非空
+     * @return 所有构造器的参数数量之和
+     */
+    private static int totalParamCount(List<ConstructorAccessMeta> constructors) {
+        int total = 0;
+        for (ConstructorAccessMeta meta : constructors) {
+            total += meta.constructor().getParameterCount();
+        }
+        return total;
     }
 }
