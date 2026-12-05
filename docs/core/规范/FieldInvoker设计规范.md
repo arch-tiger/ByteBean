@@ -107,35 +107,49 @@ private final int[] localIndexes;             // 每个索引在声明类内的�
 ### 3.2 路由与索引转换算法
 
 ```java
+// 每个声明类先按与基础 invoker 同源的口径建立局部索引表
+Map<Class<?>, Map<String, Integer>> localIndexMaps = new HashMap<>();
+
 Class<?> currentClass = targetClass;
 FieldInvoker currentInvoker = invokerFor(targetClass);
-int localIndex = 0;  // 基础 invoker 的索引从 0 重新起算
 
 for (int i = 0; i < fieldAccessMetaList.size(); i++) {
     FieldAccess fieldAccessMeta = fieldAccessMetaList.get(i);
-    Class<?> declaringClass = fieldAccessMeta.field().getDeclaringClass();
+    Field field = fieldAccessMeta.field();
+    Class<?> declaringClass = field.getDeclaringClass();
 
-    // 字段归属切换到父类时，同步切换基础 invoker 并重置局部索引游标
+    // 字段归属切换到父类时，同步切换基础 invoker
     if (declaringClass != currentClass) {
         currentClass = declaringClass;
         currentInvoker = invokerFor(currentClass);
-        localIndex = 0;
+    }
+
+    // 局部索引从声明类自身的字段表查得，不用统一列表游标推算
+    int localIndex = localIndexMaps
+            .computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
+            .get(field.getName());
+    if (localIndex < 0) {
+        throw new IllegalStateException("无法定位字段的声明类内局部索引");
     }
 
     fieldInvokers[i] = currentInvoker;
-    fieldNames[i] = fieldAccessMeta.field().getName();
+    fieldNames[i] = field.getName();
     writable[i] = fieldAccessMeta.writable();
-    localIndexes[i] = localIndex++;
+    localIndexes[i] = localIndex;
 }
 ```
+
+其中 `localIndexMapFor(declaringClass)` 与基础 invoker 完全同源：
+`resolveFields(declaringClass).filter(f -> f.field().getDeclaringClass() == declaringClass)`，
+再按解析器已排好的类内顺序编号。
 
 ### 3.3 统一索引 vs 基础索引
 
 这里有一个关键设计：**统一索引与基础局部索引是两层下标，不能混用；聚合层负责转换**。
 
-同一声明类的字段在两层中的**相对顺序一致**，但**绝对下标相差子类字段数量**。基础 invoker 过滤掉非当前类字段后从 0 重新编号，因此父类字段的统一索引通常大于它的局部索引。
+基础 invoker 按声明类自身的完整字段表编号；统一列表则会因子类遮蔽而删掉父类同名字段。两者的类内排序规则一致，但字段集合可能不同，因此局部索引必须查表得到，不能用统一列表的游标推算。
 
-举例说明（`ChildEntity extends ParentEntity`，子类声明 2 个字段）：
+举例说明（`ChildEntity extends ParentEntity`，子类声明 2 个字段遮蔽父类 `publicField`）：
 
 ```
 统一索引 / 字段 / 声明类 / 父类局部索引
@@ -146,8 +160,10 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 4  defaultField          Parent   2
 5  parentTransientField  Parent   3
 6  privateField          Parent   4
-7  publicOnly            Parent   5
+7  publicOnly            Parent   6
 ```
+
+`ParentEntity` 自身的字段表里还有被子类遮蔽的 `publicField`（父类局部索引 5），统一列表中没有它，但父类基础 invoker 仍持有该下标。因此 `publicOnly` 必须查表得到 `6`；若沿用游标法会错成 `5`，实际读到 `publicField`。
 
 当上层调用 `factory.getInt(3, childInstance)` 时：
 - `FieldAccessors` 查 `fieldInvokers[3]` → 得到 `ParentEntity` 的基础 invoker
@@ -156,7 +172,7 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 如果直接透传统一索引 `3`，父类 invoker 会把 `3` 当作局部索引，命中 `parentTransientField`，造成越界或静默读错字段。
 
-> **前提条件**：`ByteBeanMemberResolver.resolveFields` 的输出顺序必须保证同一声明类的字段连续排列，且类内排序与基础 invoker 生成时一致；聚合层据此在声明类切换时重置局部索引游标。当前三级排序（类层级 → 类型描述符 → 字段名）满足该前提。
+> **前提条件**：`ByteBeanMemberResolver.resolveFields` 的三级排序（类层级 → 类型描述符 → 字段名）保证统一索引稳定、同声明类字段有序；聚合层与基础 invoker 各自按同一解析表达式重建声明类字段表并显式映射局部索引。由于不再依赖「统一列表的连续段等于声明类自身字段表」，父类字段被遮蔽导致统一列表缺项时也不会错位。
 
 ### 3.3.1 与 `MethodAccessors` 的局部索引建立方式对比
 
@@ -165,12 +181,12 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 | 维度 | `FieldAccessors`（本规范） | `MethodAccessors`（见 `MethodInvoker设计规范.md`） |
 | :--- | :--- | :--- |
 | 全局列表顺序 | 按「类层级 → 类型描述符 → 字段名」排序，同声明类连续 | 按「方法名 → 方法描述符」排序，不按声明类层级 |
-| 局部索引建立 | 遍历统一列表，遇 `declaringClass` 切换时重置游标并从 0 递增 | `MethodGroup.of(declaringClass).filterDeclared(declaringClass)` 重建局部视图，以 `Method` 对象为键显式映射 |
-| 基础 invoker 建表口径 | 基础层用 `resolveFields(...).filter(declaringClass == targetClass)` 取当前类字段 | 字节码 / MethodHandle 均用同一 `filterDeclared` 表达式重建，两条路径同源 |
-| 对排序的依赖 | **强依赖**同一声明类连续；排序改成交错会导致局部索引错配 | **不依赖**同一声明类连续；父类与子类方法交错排列也不会错位 |
-| 映射缺失保护 | 无映射表，顺序错配会静默读错字段 | 局部映射查不到方法时抛 `IllegalStateException` 快速失败 |
+| 局部索引建立 | 按声明类 `resolveFields(declaringClass).filter(declaringClass == targetClass)` 重建自身字段表，以字段名为键显式映射 | `MethodGroup.of(declaringClass).filterDeclared(declaringClass)` 重建局部视图，以 `Method` 对象为键显式映射 |
+| 基础 invoker 建表口径 | 基础层用同一 `resolveFields(...).filter(declaringClass == targetClass)` 表达式取当前类字段，两条路径同源 | 字节码 / MethodHandle 均用同一 `filterDeclared` 表达式重建，两条路径同源 |
+| 对排序的依赖 | 三级排序保证统一索引稳定与类内有序；不依赖「统一列表连续段等于声明类自身字段表」 | **不依赖**同一声明类连续；父类与子类方法交错排列也不会错位 |
+| 映射缺失保护 | 局部映射查不到字段时抛 `IllegalStateException` 快速失败 | 局部映射查不到方法时抛 `IllegalStateException` 快速失败 |
 
-> 不要把方法侧的「重建局部视图 + 显式对象键映射」做法直接套用到字段侧而删掉层级排序：字段侧游标法依赖 `resolveFields` 的连续性前提，一旦排序改成交错就会静默错配。对应实现见 `FieldAccessors` 类注释。
+> 字段侧保留三级排序以稳定统一索引，但局部索引改为与基础 invoker 同源重建显式映射；这样父类字段被子类的同名字段遮蔽、统一列表缺项时也不会错位。对应实现见 `FieldAccessors` 类注释。
 
 ### 3.4 字段操作规则
 
@@ -256,7 +272,7 @@ String privateValue = (String) factory.get(privateIndex, child);
 | 编号 | 约束 | 违反后果 |
 | :--- | :--- | :--- |
 | INV-01 | 基础 FieldInvoker 必须过滤掉 `declaringClass != targetClass` 的字段 | 父类字段在基础层产生索引，与统一索引冲突 |
-| INV-02 | 同一声明类字段在统一索引与基础局部索引中的相对顺序必须一致；聚合层必须按声明类偏移完成索引转换 | 直接透传统一索引会越界或读到错误字段 |
+| INV-02 | 聚合层必须与基础 invoker 同源重建声明类局部字段表，并显式映射局部索引；不得用统一列表游标推算 | 父类字段被子类遮蔽时统一列表缺项导致局部索引错位，读到错误字段 |
 | INV-03 | 每个字段必须被路由到其 `declaringClass` 对应的基础 invoker | 对父类 private 字段调用子类 invoker，会因不是 nestmate 而访问失败 |
 | INV-04 | 基础 invoker 失败时聚合层必须有回退路径（字节码失败回退 VarHandle） | 目标类无法被访问 |
 | INV-05 | 两条路径的异常消息必须由 AsmUtil 常量统一 | 相同错误产生不同消息，上层难以统一处理 |

@@ -186,11 +186,12 @@ class FieldAccessorsTest {
      * <p>
      * 夹具 ChildEntity extends ParentEntity，父类含 protectedField、defaultField、privateField、
      * publicOnly（不受遮蔽）。子类声明了同名字段 publicField 遮蔽父类对应字段；
-     * 聚合层 resolver 已过滤被遮蔽的父类字段，给 ParentEntity 分配局部索引时不再错位。
+     * 统一索引里父类 publicField 被过滤，但父类基础 invoker 仍按自身完整字段表编号。
      * <p>
-     * 历史问题：基础 invoker 独立解析 ParentEntity 时字段集合（含被遮蔽的 publicField）
-     * 与聚合层给 ParentEntity 的可见字段子集不一致，游标法 localIdx 错位。
-     * 当前修法：FieldAccessors 把已过滤遮蔽的字段子集传给基础 invoker，两边集合完全一致。
+     * 历史问题：聚合层用统一列表的游标推算局部索引，父类 publicField 被遮蔽后，
+     * 其后的 publicOnly 少算一位，实际命中 publicField。
+     * 当前修法：FieldAccessors 按 declaringClass 重建与基础 invoker 同源的局部索引表，
+     * 显式查表得到 publicOnly 的真实局部索引 6，不再依赖游标。
      */
     @Test
     void ft011_readParentFieldsViaUnifiedIndexWithDeclarationClassRouting() {
@@ -213,9 +214,9 @@ class FieldAccessorsTest {
         int transientIndex = accessors.getFieldGetterIndex("parentTransientField");
         assertNull(accessors.get(transientIndex, entity));
 
-        // 父类 public 字段（不受子类遮蔽，验证 localIdx 不再错位）
-        // 历史上 localIdx 指到了被遮蔽的 publicField 上，读回 "parent-public"；
-        // 修后应正确命中 publicOnly，读回 "parent-public-only"
+        // 父类 public 字段（不受子类遮蔽，验证局部索引按声明类自身字段表查表）
+        // 历史上游标法把 publicOnly 算成局部 5，命中被遮蔽的 publicField，读回 "parent-public"；
+        // 修后查表得到 6，正确命中 publicOnly，读回 "parent-public-only"
         int publicOnlyIndex = accessors.getFieldGetterIndex("publicOnly");
         assertEquals("parent-public-only", accessors.get(publicOnlyIndex, entity),
                 "不受遮蔽的父类 public 字段应正确命中 publicOnly 而非被遮蔽的 publicField");

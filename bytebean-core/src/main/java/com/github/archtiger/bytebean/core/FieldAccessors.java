@@ -12,7 +12,9 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Field;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -35,11 +37,10 @@ import java.util.Objects;
  * </ul>
  * <p>
  * <b>与 {@link MethodAccessors} 的实现差异（局部索引来源）：</b>
- * 字段侧依赖 {@link ByteBeanMemberResolver#resolveFields(Class)} 的三级排序（类层级 → 类型描述符 → 字段名）
- * 保证同一声明类的字段在统一索引中连续排列；建表时仅在 declaringClass 切换处重置游标并从 0 递增，
- * 得到基础 invoker 的局部索引。因此字段排序一旦改成交错，局部索引将与基础 invoker 错配。
- * 方法侧 {@link MethodAccessors} 不使用这种游标法：它按 {@code MethodGroup.of(declaringClass).filterDeclared(declaringClass)}
- * 以 {@code Method} 对象为键显式映射局部索引，不要求同一声明类的方法在全局列表中连续。
+ * 字段侧按声明类单独调用 {@link ByteBeanMemberResolver#resolveFields(Class)} 并过滤出该类自身字段，
+ * 建立「字段名 → 局部索引」映射；统一列表只负责统一索引与声明类路由，即使父类同名字段被子类遮蔽而缺席，
+ * 仍能查到声明类自身的真实局部下标。方法侧 {@link MethodAccessors} 则以 {@code Method} 对象为键
+ * 显式映射局部索引；两者都不依赖「统一列表的连续段等于声明类自身字段表」这一假设。
  * <p>
  * <b>设计规范：</b>{@code docs/规范/FieldInvoker设计规范.md}（方法侧对照见 {@code docs/规范/MethodInvoker设计规范.md}）。
  *
@@ -81,6 +82,7 @@ public final class FieldAccessors implements FieldInvoker {
      * 基础 invoker 只认识当前类声明字段的 0..N-1 下标；统一索引包含子类字段偏移，
      * 不能直接透传。该数组与 {@link #fieldInvokers} 配套使用：转发时以
      * {@code localIndexes[index]} 作为基础 invoker 的索引入参。
+     * 下标由声明类自身的字段表显式映射得到，而非统一列表的游标递增。
      */
     private final int[] localIndexes;
 
@@ -128,11 +130,11 @@ public final class FieldAccessors implements FieldInvoker {
             final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessMetaList.size()];
             final int[] localIndexes = new int[fieldAccessMetaList.size()];
 
+            // 每个声明类一套局部索引表，按 Class 缓存复用；建表口径与基础 invoker 同源
+            final Map<Class<?>, Map<String, Integer>> localIndexMaps = new HashMap<>();
+
             Class<?> currentClass = targetClass;
             FieldInvoker currentInvoker = invokerFor(targetClass);
-            // 基础 invoker 的字段从 0 重新编号；resolver 保证同一声明类的字段连续且顺序一致，
-            // 因此切换到父类时局部索引归零，之后同声明类字段按出现顺序递增。
-            int localIndex = 0;
 
             // fieldAccessList 是根据子类向上遍历的顺序
             for (int i = 0; i < fieldAccessMetaList.size(); i++) {
@@ -141,23 +143,57 @@ public final class FieldAccessors implements FieldInvoker {
 
                 final Class<?> declaringClass = field.getDeclaringClass();
 
-                // 字段非当前类时必定是找到了父类，更新当前类、基础 invoker 与局部索引游标
+                // 字段非当前类时必定是找到了父类，更新当前类与对应的基础 invoker；
+                // 局部索引不再随游标递增，改由声明类自身的字段表决定
                 if (declaringClass != currentClass) {
                     currentClass = declaringClass;
                     currentInvoker = invokerFor(currentClass);
-                    localIndex = 0;
+                }
+
+                final Integer localIndex = localIndexMaps
+                        .computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
+                        .get(field.getName());
+                // 声明类自身字段表必然包含该字段；查不到说明建表口径不一致，快速失败避免静默写错字段
+                if (localIndex == null) {
+                    throw new IllegalStateException("无法定位字段 " + declaringClass.getName()
+                            + "#" + field.getName() + " 的声明类内局部索引");
                 }
 
                 writable[i] = fieldAccessMeta.writable();
                 fieldNames[i] = field.getName();
                 fieldInvokers[i] = currentInvoker;
                 localIndexes[i] = localIndex;
-                localIndex++;
             }
 
             return new FieldAccessors(fieldInvokers, fieldNames, writable, localIndexes);
         });
 
+    }
+
+    /**
+     * 建立指定声明类内「字段名 → 局部索引」映射。
+     * <p>
+     * 必须与基础 invoker 完全一致地使用 {@link ByteBeanMemberResolver#resolveFields(Class)}
+     * 并过滤出 {@code declaringClass == targetClass} 的字段：统一列表会因子类遮蔽而删掉父类同名字段，
+     * 但基础 invoker 仍按声明类自身的完整字段表编号，只有同源重建映射才能避免局部索引错位。
+     * 同一声明类中字段名唯一，因此直接以字段名作为映射键。
+     *
+     * @param declaringClass 字段声明类
+     * @return 字段名到声明类内局部索引的不可变映射
+     */
+    private static Map<String, Integer> localIndexMapFor(Class<?> declaringClass) {
+        // 过滤条件与 FieldByteCodeInvokerGenerator / FieldVarHandleInvoker 的建表表达式保持一致
+        final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(declaringClass)
+                .stream()
+                .filter(meta -> meta.field().getDeclaringClass() == declaringClass)
+                .toList();
+
+        final Map<String, Integer> localIndexMap = new HashMap<>(fields.size());
+        // 局部索引严格按解析器已排好的类内顺序从 0 分配
+        for (int i = 0; i < fields.size(); i++) {
+            localIndexMap.put(fields.get(i).field().getName(), i);
+        }
+        return Map.copyOf(localIndexMap);
     }
 
     /**
