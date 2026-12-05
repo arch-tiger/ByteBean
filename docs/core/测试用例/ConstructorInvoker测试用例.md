@@ -1,7 +1,7 @@
 # ConstructorInvoker 测试用例
 
 > 本文档是 `ConstructorInvoker` / `ConstructorAccessors` 构造器实例化的 **唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
-> 测试代码的类名、包路径、拆分方式以 `docs/规范/测试规范.md` 为准；**代码中的用例、预期与编号以本文档为准**。
+> 测试代码的类名、包路径、拆分方式以 `../../测试规范.md` 为准； **代码中的用例、预期与编号以本文档为准**。
 > 本文档只承载 **镜像测试**两类：完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`）；
 > 领域功能测试（`DF-xxx`）与 JMH 性能测试（`PF-xxx`）按需另立文档。本文档不含任何实现代码，也不承担接口设计职责。
 
@@ -11,7 +11,7 @@
 
 ### 0.1 编写依据
 
-本文档以 `README.md`「操作规则 · 构造器操作规则」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可索引 / 可创建」成立，标记 `❌` 的行由完整功能测试验证其「不参与 / 被拒绝」规则成立；非法索引、`null`、参数数量 / 类型不符、极端取值、类级硬约束等**表格之外**的冲击则由极端边界测试验证拦截行为。
+本文档以 `../../../README.md`「操作规则 · 构造器操作规则」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可索引 / 可创建」成立，标记 `❌` 的行由完整功能测试验证其「不参与 / 被拒绝」规则成立；非法索引、`null`、参数数量 / 类型不符、极端取值、类级硬约束等**表格之外**的冲击则由极端边界测试验证拦截行为。
 
 README 未规定的机制（异常类型、构造器查询返回值、参数匹配口径、索引分配顺序、拆装箱口径、varargs / synthetic 口径、阈值回退形式）一律在本文档中显式约定，并标注为 `【本文档约定】`，不冒充 README 契约。
 
@@ -54,10 +54,10 @@ README 未规定的机制（异常类型、构造器查询返回值、参数匹�
 2. **构造器不继承**：所有构造器均来自目标类自身声明（`getDeclaredConstructors`），父类构造器一律不参与，不存在跨类路由；索引空间即目标类的声明类局部索引。`【README·构造器规则】`父类行
 3. 构造器查询不到（参数类型列表不匹配，或构造器因 `abstract` / `enum` 类级硬约束而不可用时）时，`getConstructorIndex(...)` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【本文档约定】`（README 只规定「不参与」，未规定返回形式）
 4. **查询匹配口径**：构造器查询必须**精确匹配参数类型列表**（含参数顺序，`Arrays.equals` 语义），不做多态兼容或自动拓宽；`int` 与 `Integer` 视为不同类型，各占独立索引。`【本文档约定】`（README 只说「按数组类型整体匹配」，未规定拆装箱对查询的影响）
-5. 非法索引与非法调用统一抛 `IllegalArgumentException`（**不是** `IndexOutOfBoundsException`），消息形如 `Invalid constructor index: <index>`。`【本文档约定】`（README 未规定异常类型；与 `docs/规范/设计规范.md` §1.2「三条运行时校验统一抛 `IllegalArgumentException`」同源语义）
+5. 非法索引与非法调用统一抛 `IllegalArgumentException`（ **不是** `IndexOutOfBoundsException`），消息形如 `Invalid constructor index: <index>`。`【本文档约定】`（README 未规定异常类型；与 `../../设计规范.md` §1.2「三条运行时校验统一抛 `IllegalArgumentException`」同源语义）
 6. **两条实现路径**：字节码路径（`ConstructorByteCodeInvoker`）与 MethodHandle 路径（`ConstructorHandleInvoker`），二者共享同一份声明类索引空间（目标类构造器不涉及父子路由），调用结果必须一致。**镜像测试直接调用基础实现类，不受工厂阈值限制**；`ConstructorAccessors` 层的策略选择、缓存与回退由 `FT-025 ~ FT-028` 覆盖。`【README·架构】`策略选择
 7. **自动拆装箱**：构造器基本类型参数可传对应包装类型的值（自动拆箱），引用类型参数可传 `null`；该转换由字节码层 `AsmUtil.unboxOrCast` 与 Handle 层 `asSpreader` 承担。`【README·构造器规则】`全部权限 + `【本文档约定】`自动拆装箱
-8. **类级硬约束的拒绝时机**：`abstract` 类与 `enum` 在**解析阶段即被拒绝**——`ByteBeanMemberResolver.resolveConstructors` 对两者抛 `IllegalArgumentException`，`ConstructorAccessors.of` 原样传播该异常。本结论与 `docs/测试用例/ByteBeanMemberResolver测试用例.md` 的 `EB-003` / `EB-004` 同源，本条只验证 `of` 对异常的透明传播。`【README·构造器规则】`硬约束两行
+8. **类级硬约束的拒绝时机**：`abstract` 类与 `enum` 在 **解析阶段即被拒绝**——`ByteBeanMemberResolver.resolveConstructors` 对两者抛 `IllegalArgumentException`，`ConstructorAccessors.of` 原样传播该异常。本结论与 `ByteBeanMemberResolver测试用例.md` 的 `EB-003` / `EB-004` 同源，本条只验证 `of` 对异常的透明传播。`【README·构造器规则】`硬约束两行
 9. **varargs / synthetic 口径**：varargs 构造器（如 `String...`）按**数组类型整体匹配**（即 `String[]`），不展开为多个参数；synthetic 构造器（非静态内部类的首参为外部实例 `this$0`）作为普通构造器收录，调用时必须显式传入外部实例。`【README·构造器规则】`varargs / synthetic 两行
 10. **阈值回退**：构造器阈值 20——目标类构造器数量 `> 20` 时字节码生成标记失败，`ConstructorAccessors.of` 自动回退 MethodHandle 路径。`【README·架构】`自动回退
 11. 本文档所有用例默认**单线程**执行；并发场景归领域功能测试（`DF`）。
@@ -71,7 +71,7 @@ README 未规定的机制（异常类型、构造器查询返回值、参数匹�
 | 极端边界测试 | `EB-001` ~ `EB-028` | `invoker/constructor/ConstructorByteCodeInvokerBoundaryTest`、`invoker/constructor/ConstructorHandleInvokerBoundaryTest` | 边界经各自基础 invoker，索引取声明类局部索引 | 同上；两文件共用抽象边界测试基类 |
 | 极端边界测试 | `EB-029` ~ `EB-034` | `ConstructorAccessorsTest` | 仅 `ConstructorAccessors` | 聚合层查询边界与类级参数边界，不写入镜像文件 |
 
-> 说明：`invoker/constructor/` 下现有的 `ConstructorInvokerTest`（混合层测试）与 `scenario/ConstructorInvokerScenarioTest` 属于历史产物；按 `docs/规范/测试规范.md` 的镜像拆分要求，本域测试将由上表文件承载（含共用的抽象基类），`ConstructorInvokerTest` 的重复职责在落地时移除或在附录 C 登记。
+> 说明：`invoker/constructor/` 下现有的 `ConstructorInvokerTest`（混合层测试）与 `scenario/ConstructorInvokerScenarioTest` 属于历史产物；按 `../../测试规范.md` 的镜像拆分要求，本域测试将由上表文件承载（含共用的抽象基类），`ConstructorInvokerTest` 的重复职责在落地时移除或在附录 C 登记。
 
 ### 0.6 编号维护约定
 
@@ -100,7 +100,7 @@ README 未规定的机制（异常类型、构造器查询返回值、参数匹�
 
 ## 二、测试夹具
 
-夹具按 `docs/规范/测试规范.md` 放在 `...core.fixtures.constructor` 包，声明为 `public`，命名 `XxxEntity`（不得以 `Test` 开头或结尾），**禁止内联在测试类中**。
+夹具按 `../../测试规范.md` 放在 `...core.fixtures.constructor` 包，声明为 `public`，命名 `XxxEntity`（不得以 `Test` 开头或结尾），**禁止内联在测试类中**。
 
 | 夹具 | 状态 | 描述 | 主要用途 |
 | :--- | :--- | :--- | :--- |

@@ -1,8 +1,8 @@
 # MethodInvoker 设计规范
 
-本文档定义 `MethodInvoker` 与 `MethodAccessors` 的职责边界、索引语义与调用契约，是 `docs/测试用例/MethodInvoker测试用例.md` 的设计依据。
+本文档定义 `MethodInvoker` 与 `MethodAccessors` 的职责边界、索引语义与调用契约，是 `../测试用例/MethodInvoker测试用例.md` 的设计依据。
 
-> 规则来源：`README.md`「操作规则 · 方法操作规则」。本文件只描述“方法如何被索引、路由与调用”，不描述解析器如何过滤成员（见 `ByteBeanMemberResolver` 设计规范）。
+> 规则来源：`../../../README.md`「操作规则 · 方法操作规则」。本文件只描述“方法如何被索引、路由与调用”，不描述解析器如何过滤成员（见 `ByteBeanMemberResolver` 设计规范）。
 
 ---
 
@@ -120,4 +120,4 @@
 
 ## 6. 对应用例文档
 
-功能与边界用例见 `docs/测试用例/MethodInvoker测试用例.md`。
+功能与边界用例见 `../测试用例/MethodInvoker测试用例.md`。

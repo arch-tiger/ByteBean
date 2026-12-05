@@ -1,8 +1,8 @@
 # ByteBeanMemberResolver 测试用例
 
-本文档是 `ByteBeanMemberResolver` 字段/方法/构造器解析规则的**唯一用例来源**，依据 `README.md`「操作规则」与 `docs/规范/ByteBeanMemberResolver设计规范.md`。
+本文档是 `ByteBeanMemberResolver` 字段/方法/构造器解析规则的**唯一用例来源**，依据 `../../../README.md`「操作规则」与 `../规范`。
 
-测试代码组织遵循 `docs/规范/测试规范.md`：本模块为 `support/resolver` 镜像测试，完整功能测试落在 `ByteBeanMemberResolverTest`，极端边界测试落在 `ByteBeanMemberResolverBoundaryTest`（EB-001 ~ EB-005）。
+测试代码组织遵循 `../../测试规范.md`：本模块为 `support/resolver` 镜像测试，完整功能测试落在 `ByteBeanMemberResolverTest`，极端边界测试落在 `ByteBeanMemberResolverBoundaryTest`（EB-001 ~ EB-005）。
 
 ---
 

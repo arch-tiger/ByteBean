@@ -2,7 +2,7 @@
 
 本文档定义 `ByteBeanMemberResolver` 的职责边界、过滤/排序契约与索引语义，是 `support/resolver` 镜像测试的设计依据。
 
-> 规则来源：`README.md`「操作规则 · 字段/方法/构造器操作规则」。本文件只描述“解析器应如何产出成员列表”，不描述 invoker 运行时如何访问成员。
+> 规则来源：`../../../README.md`「操作规则 · 字段/方法/构造器操作规则」。本文件只描述“解析器应如何产出成员列表”，不描述 invoker 运行时如何访问成员。
 
 ---
 
@@ -97,4 +97,4 @@
 
 ## 7. 对应用例文档
 
-功能与边界用例见 `docs/测试用例/ByteBeanMemberResolver测试用例.md`。
+功能与边界用例见 `../测试用例/ByteBeanMemberResolver测试用例.md`。
