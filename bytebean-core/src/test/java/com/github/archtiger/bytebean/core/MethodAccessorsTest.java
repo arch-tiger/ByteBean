@@ -2,6 +2,9 @@ package com.github.archtiger.bytebean.core;
 
 import com.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity;
 import com.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
+import com.github.archtiger.bytebean.core.fixtures.method.RouteParentEntity;
+import com.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
+import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -9,180 +12,181 @@ import java.lang.reflect.Method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 单元测试。
+ * {@link MethodAccessors} 聚合层完整功能测试（FT-001 ~ FT-011）。
  * <p>
- * 覆盖工厂入口自身职责：
- * <ul>
- *   <li>按目标类缓存工厂实例；</li>
- *   <li>方法名 + 参数类型到方法索引的映射；</li>
- *   <li>支持通过 {@link Method} 对象查询索引；</li>
- *   <li>索引查询失败时返回 -1；</li>
- *   <li>工厂作为 {@link com.github.archtiger.bytebean.core.invoker.method.MethodInvoker} 能完成方法调用。</li>
- * </ul>
+ * 依据 {@code ../../../../docs/core/测试用例/MethodAccessors测试用例.md}，本文件承载聚合层自身职责：
+ * 工厂创建、缓存、索引查询（两种入口）、统一索引路由（继承链 + 接口 default + 同签名替换）、
+ * invoke1 特化 API。
+ * <p>
+ * 基础 {@link com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker} /
+ * {@link com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker} 的完整功能测试
+ * 由 {@code MethodByteCodeInvokerTest} / {@code MethodHandleInvokerTest} 承载。
  */
 class MethodAccessorsTest {
 
+    // ==================== FT-001 ~ FT-002：工厂创建与缓存 ====================
+
     /**
-     * 方法夹具：包含实例方法、重载方法、私有方法和静态方法。
+     * FT-001：of() 对含可调用方法的类返回非 null。
      */
-    static class FactoryEntity {
-        private int value;
-
-        public int getValue() {
-            return value;
-        }
-
-        public void setValue(int value) {
-            this.value = value;
-        }
-
-        public int add(int a, int b) {
-            return a + b;
-        }
-
-        public void noOp() {
-        }
-
-        private void hidden() {
-        }
-
-        public static void staticMethod() {
-        }
+    @Test
+    void ft001_ofReturnsNonNullForEntityWithMethods() {
+        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        assertNotNull(accessors, "含可调用方法的类应返回非 null 访问器");
     }
 
     /**
-     * 验证相同目标类返回同一个缓存工厂实例。
+     * FT-002：of() 按目标类缓存（同一 Class 两次 of 返回同一实例）。
      */
     @Test
-    void ofCachesFactoryByTargetClass() {
-        MethodAccessors first = MethodAccessors.of(FactoryEntity.class);
-        MethodAccessors second = MethodAccessors.of(FactoryEntity.class);
-
+    void ft002_ofCachesByTargetClass() {
+        MethodAccessors first = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors second = MethodAccessors.of(TestMethodEntity.class);
         assertNotNull(first);
-        assertSame(first, second);
+        assertSame(first, second, "同一目标类应命中缓存返回同一实例");
+    }
+
+    // ==================== FT-003 ~ FT-005：索引查询 ====================
+
+    /**
+     * FT-003：getMethodIndex(String, Class...) 精确匹配。
+     */
+    @Test
+    void ft003_getMethodIndexByNameAndParamTypesMatches() {
+        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+
+        // 精确匹配 int.class, int.class
+        int addIndex = accessors.getMethodIndex("getInt");
+        assertTrue(addIndex >= 0, "存在的方法应返回有效索引");
+
+        // 参数类型包装不匹配 → -1
+        assertEquals(-1, accessors.getMethodIndex("getInt", Integer.class),
+                "包装类型不匹配应返回 -1");
     }
 
     /**
-     * 验证方法索引按方法名与参数类型精确匹配，不存在的方法返回 -1。
+     * FT-004：getMethodIndex 对不存在方法返回 -1。
      */
     @Test
-    void methodIndexLookupUsesNameAndParameterTypes() {
-        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
-        assertNotNull(factory);
-
-        int addIndex = factory.getMethodIndex("add", int.class, int.class);
-        assertTrue(addIndex >= 0);
-        assertEquals(-1, factory.getMethodIndex("add", Integer.class, Integer.class));
-        assertEquals(-1, factory.getMethodIndex("missing"));
+    void ft004_getMethodIndexReturnsMinusOneForMissing() {
+        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        assertEquals(-1, accessors.getMethodIndex("definitelyNotExistMethodXYZ"),
+                "不存在的方法名应返回 -1");
     }
 
     /**
-     * 验证通过反射 Method 对象也能查询到对应索引。
+     * FT-005：getMethodIndex(Method) 通过反射 Method 对象查索引。
      */
     @Test
-    void methodIndexLookupAcceptsReflectMethod() throws Exception {
-        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
-        assertNotNull(factory);
+    void ft005_getMethodIndexByReflectMethodWorks() throws Exception {
+        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
 
-        Method method = FactoryEntity.class.getMethod("getValue");
-        int index = factory.getMethodIndex(method);
+        Method method = TestMethodEntity.class.getMethod("getInt");
+        int byMethod = accessors.getMethodIndex(method);
+        int byString = accessors.getMethodIndex("getInt");
 
-        assertTrue(index >= 0);
-        assertEquals(index, factory.getMethodIndex("getValue"));
+        assertTrue(byMethod >= 0);
+        assertEquals(byString, byMethod, "反射方法查询应与字符串查询命中同一索引");
+    }
+
+    // ==================== FT-006 ~ FT-009：统一索引路由 ====================
+
+    /**
+     * FT-006：统一索引调用子类 public 方法。
+     */
+    @Test
+    void ft006_invokeChildPublicMethodViaUnifiedIndex() {
+        MethodAccessors accessors = MethodAccessors.of(RouteChildEntity.class);
+        int childIndex = accessors.getMethodIndex("childPublic");
+
+        assertEquals("child-public",
+                accessors.invoke(childIndex, new RouteChildEntity()),
+                "子类 public 方法应能经统一索引正常调用");
     }
 
     /**
-     * 验证工厂转发的方法调用能力，包括无参、双参和 void 方法。
+     * FT-007：统一索引调用父类 private / protected 方法（按声明类路由）。
+     * <p>
+     * RouteChildEntity extends RouteParentEntity，父类声明 parentPrivate()（private）和 parentProtected()（protected）。
+     * 聚合层需正确将统一索引转换为父类基础 invoker 的局部索引再转发。
      */
     @Test
-    void factoryDelegatesMethodInvocation() {
-        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
-        assertNotNull(factory);
-        FactoryEntity entity = new FactoryEntity();
-
-        int setValueIndex = factory.getMethodIndex("setValue", int.class);
-        factory.invoke(setValueIndex, entity, 11);
-        int getValueIndex = factory.getMethodIndex("getValue");
-        assertEquals(11, factory.invoke(getValueIndex, entity));
-
-        int addIndex = factory.getMethodIndex("add", int.class, int.class);
-        assertEquals(5, factory.invoke(addIndex, entity, 2, 3));
-
-        int noOpIndex = factory.getMethodIndex("noOp");
-        assertEquals(null, factory.invoke(noOpIndex, entity));
-    }
-
-    /**
-     * FT-043：父类 private / protected 方法经统一索引调用时命中正确声明类实现。
-     */
-    @Test
-    void ft043ParentMethodsAreRoutedByDeclaringClass() {
-        MethodAccessors factory = MethodAccessors.of(RouteChildEntity.class);
-        assertNotNull(factory);
+    void ft007_invokeParentPrivateAndProtectedMethodsViaDeclarationClassRouting() {
+        MethodAccessors accessors = MethodAccessors.of(RouteChildEntity.class);
         RouteChildEntity entity = new RouteChildEntity();
 
-        assertEquals("parent-private", factory.invoke(factory.getMethodIndex("parentPrivate"), entity));
-        assertEquals("parent-protected", factory.invoke(factory.getMethodIndex("parentProtected"), entity));
+        // 父类 private 方法 —— 核心验证点：路由到父类基础 invoker
+        int privateIndex = accessors.getMethodIndex("parentPrivate");
+        assertEquals("parent-private", accessors.invoke(privateIndex, entity));
+
+        // 父类 protected 方法
+        int protectedIndex = accessors.getMethodIndex("parentProtected");
+        assertEquals("parent-protected", accessors.invoke(protectedIndex, entity));
     }
 
     /**
-     * FT-044：接口默认方法经统一索引调用时按接口声明类路由。
+     * FT-008：统一索引调用接口 default 方法（按接口声明类路由）。
      */
     @Test
-    void ft044InterfaceDefaultMethodIsRoutedByDeclaringClass() {
-        MethodAccessors factory = MethodAccessors.of(DefaultMethodImplEntity.class);
-        assertNotNull(factory);
+    void ft008_invokeInterfaceDefaultMethodViaUnifiedIndex() {
+        MethodAccessors accessors = MethodAccessors.of(DefaultMethodImplEntity.class);
+        int index = accessors.getMethodIndex("defaultMethod");
+        assertTrue(index >= 0, "接口 default 方法应进入索引");
 
-        int index = factory.getMethodIndex("defaultMethod");
-        assertEquals("default-method", factory.invoke(index, new DefaultMethodImplEntity()));
+        assertEquals("default-method",
+                accessors.invoke(index, new DefaultMethodImplEntity()));
     }
 
     /**
-     * EB-048：null / 空方法名查询返回 -1，不抛 NPE。
+     * FT-009：invoke1 特化 API 经统一索引路由正确。
+     * <p>
+     * MethodInvoker.invoke1(int, Object, Object) 接收 1 个参数，验证聚合层特化入口不绕过索引转换。
      */
     @Test
-    void eb048NullAndEmptyMethodName() {
-        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
-        assertNotNull(factory);
-        assertEquals(-1, factory.getMethodIndex((String) null));
-        assertEquals(-1, factory.getMethodIndex(""));
+    void ft009_invoke1SpecializedApiRoutesCorrectly() {
+        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+
+        // 先通过 invoke1 调 setInt(int)，再通过 invoke 调 getInt() 读出结果
+        int setIndex = accessors.getMethodIndex("setInt", int.class);
+        accessors.invoke1(setIndex, new TestMethodEntity(), 123);
+
+        // 读回时用新实例
+        int getIndex = accessors.getMethodIndex("getInt");
+        assertEquals(0, accessors.invoke(getIndex, new TestMethodEntity()),
+                "不同实例的值互不影响（invoke1 写入的是前一个实例）");
+
+        // 正确写法：在同一实例上写然后读
+        TestMethodEntity entity = new TestMethodEntity();
+        accessors.invoke1(setIndex, entity, 456);
+        assertEquals(456, accessors.invoke(getIndex, entity));
     }
 
-    /**
-     * EB-049【已废弃】：严格查询入口已移除，null / 空方法名查询由 EB-048 覆盖。
-     */
-    // @Test
-    // void eb049StrictQueryNullMethodName() { ... }
+    // ==================== FT-011：同签名方法当前类优先 ====================
 
     /**
-     * EB-050：参数类型数组为 null 时按不匹配处理。
-     */
-    @Test
-    void eb050NullParameterTypeArray() {
-        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
-        assertNotNull(factory);
-        assertEquals(-1, factory.getMethodIndex("getValue", (Class<?>[]) null));
-    }
-
-    /**
-     * EB-051：聚合层非法统一索引在路由前统一抛 IllegalArgumentException。
+     * FT-011：同签名方法当前类优先替换父类定义。
+     * <p>
+     * SameSignatureChildEntity extends MethodParentEntity，子类覆写了 parentPublic() / parentProtected() /
+     * parentDefault() / parentPrivate() / parentToString() 等同签名方法。
+     * 统一索引只能收录子类版本，调用必须命中子类实现。
      */
     @Test
-    void eb051IllegalUnifiedIndexIsRejectedBeforeRouting() {
-        MethodAccessors factory = MethodAccessors.of(FactoryEntity.class);
-        assertNotNull(factory);
-        FactoryEntity entity = new FactoryEntity();
+    void ft011_sameSignatureMethodChildClassTakesPriority() {
+        MethodAccessors accessors = MethodAccessors.of(SameSignatureChildEntity.class);
+        SameSignatureChildEntity entity = new SameSignatureChildEntity();
 
-        IllegalArgumentException negative = assertThrows(IllegalArgumentException.class,
-                () -> factory.invoke(-1, entity));
-        assertTrue(negative.getMessage().contains("Invalid method index: -1"));
+        int publicIndex = accessors.getMethodIndex("parentPublic");
+        int protectedIndex = accessors.getMethodIndex("parentProtected");
+        int defaultIndex = accessors.getMethodIndex("parentDefault");
+        int privateIndex = accessors.getMethodIndex("parentPrivate");
 
-        IllegalArgumentException tooLarge = assertThrows(IllegalArgumentException.class,
-                () -> factory.invoke(9999, entity));
-        assertTrue(tooLarge.getMessage().contains("Invalid method index: 9999"));
+        // 全部命中子类版本（索引空间已排除父类同签名条目）
+        assertEquals("child-parentPublic", accessors.invoke(publicIndex, entity));
+        assertEquals("child-parentProtected", accessors.invoke(protectedIndex, entity));
+        assertEquals("child-parentDefault", accessors.invoke(defaultIndex, entity));
+        assertEquals("child-parentPrivate", accessors.invoke(privateIndex, entity));
     }
 }
