@@ -53,9 +53,11 @@
                  2) 仅嵌入 asm，其余依赖（caffeine / byte-buddy）保持正常传递依赖，不打包进来；
                  3) relocation 由 shade 在 package 阶段重写常量池完成，源码仍按 org.objectweb.asm 编写，
                     因此 IDE / reactor 编译（target/classes）不受影响；
-                 4) 源码层面 ASM 类型被限制在各组件自己的 bytecode 子包内（如 core.bytecode.field）：
-                    子包内的 ASM 工具与方法体写入器均为包私有，跨包只暴露不含 ASM 类型的生成器，
-                    因此 shaded 类型不会出现在任何对外 API 签名中。 -->
+                 4) 源码层面 ASM 类型只出现在 core.bytecode 包内的 ByteCodeSkeleton / AsmEmitter / ByteCodeLabel
+                    （三者构成 ASM 管线，AsmEmitter 与 ByteCodeLabel 的 ASM 字段为包私有）；
+                    各组件子包（core.bytecode.field 等）的方法体写入器只依赖 ByteCodeEmitter /
+                    MethodBodyWriter 这两个不含 ASM 类型的抽象，跨包无人接触 ASM，
+                    因此 shaded 类型不会出现在任何对外 API 签名中，也不会散落到各组件子包。 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>

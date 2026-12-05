@@ -1,18 +1,17 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
+import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import org.objectweb.asm.Label;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
+import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 
-import java.lang.reflect.Field;
 import java.util.List;
 
 /**
  * 字段setter字节码实现，为FieldInvoker生成高性能字段写入字节码。
  * <p>
- * 该类使用ASM字节码操作技术，通过tableswitch指令实现字段索引到字段写入的快速分发。
+ * 该类通过tableswitch指令实现字段索引到字段写入的快速分发。
  * 生成的字节码具有以下特点：
  * <ul>
  *   <li>在方法入口处一次性完成类型转换，避免在switch分支内重复检查</li>
@@ -51,88 +50,65 @@ final class FieldSetterByteCode implements MethodBodyWriter {
     }
 
     @Override
-    public void write(MethodVisitor mv) {
-        {
-            // 获取目标类的内部名称
-            String owner = Type.getInternalName(targetClass);
+    public void write(ByteCodeEmitter e) {
+        // ============================================================
+        // 步骤1: 将 instance 强制转换为目标类型
+        // ============================================================
+        // 方法签名: void set(int index, Object instance, Object value)
+        // 局部变量表:
+        //   slot 0: this
+        //   slot 1: int index
+        //   slot 2: Object instance
+        //   slot 3: Object value
+        //   slot 4: Target castedInstance
+        e.load(2, Object.class);
+        e.checkCast(targetClass);
+        e.store(4, targetClass);
 
-            // ============================================================
-            // 步骤1: 将 instance 强制转换为目标类型
-            // ============================================================
-            // 方法签名: void set(int index, Object instance, Object value)
-            // 局部变量表:
-            //   slot 0: this
-            //   slot 1: int index
-            //   slot 2: Object instance
-            //   slot 3: Object value
-            //   slot 4: Target castedInstance
+        // ============================================================
+        // 步骤2: 加载索引参数并生成 tableswitch
+        // ============================================================
+        e.load(1, int.class);
 
-            mv.visitVarInsn(Opcodes.ALOAD, 2);           // 加载 instance
-            mv.visitTypeInsn(Opcodes.CHECKCAST, owner); // 类型转换
-            mv.visitVarInsn(Opcodes.ASTORE, 4);        // 存储到 slot 4
+        ByteCodeLabel defaultLabel = e.newLabel();
+        ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
 
-            // ============================================================
-            // 步骤2: 加载索引参数
-            // ============================================================
-            mv.visitVarInsn(Opcodes.ILOAD, 1);
+        e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
 
-            // ============================================================
-            // 步骤3: 生成 tableswitch 指令
-            // ============================================================
-            Label defaultLabel = new Label();
-            Label[] labels = new Label[fields.size()];
-            for (int i = 0; i < labels.length; i++) labels[i] = new Label();
+        // ============================================================
+        // 步骤3: 为每个字段生成对应的 case 分支
+        // ============================================================
+        for (int i = 0; i < fields.size(); i++) {
+            FieldAccessMeta access = fields.get(i);
+            e.mark(labels[i]);
 
-            mv.visitTableSwitchInsn(0, fields.size() - 1, defaultLabel, labels);
-
-            // ============================================================
-            // 步骤4: 为每个字段生成对应的 case 分支
-            // ============================================================
-            for (int i = 0; i < fields.size(); i++) {
-                FieldAccessMeta access = fields.get(i);
-                Field f = access.field();
-                mv.visitLabel(labels[i]);
-
-                // 拒绝写入不可写字段（如 final）
-                if (!access.writable()) {
-                    mv.visitJumpInsn(Opcodes.GOTO, defaultLabel);
-                    continue;
-                }
-
-                // ========================================================
-                // 步骤4.2: 准备字段赋值
-                // ========================================================
-                // 加载 slot 4 的 castedInstance
-                mv.visitVarInsn(Opcodes.ALOAD, 4);
-
-                // 加载 slot 3 的 value
-                mv.visitVarInsn(Opcodes.ALOAD, 3);
-
-                // ========================================================
-                // 步骤4.3: 基本类型拆箱（Unboxing）
-                // ========================================================
-                AsmWriteUtil.unboxOrCast(mv, f.getType());
-
-                // ========================================================
-                // 步骤4.4: 写入字段值 (PUTFIELD)
-                // ========================================================
-                mv.visitFieldInsn(Opcodes.PUTFIELD,
-                        owner, f.getName(), Type.getDescriptor(f.getType()));
-
-                // ========================================================
-                // 步骤4.5: 返回
-                // ========================================================
-                mv.visitInsn(Opcodes.RETURN);
+            // 拒绝写入不可写字段（如 final）
+            if (!access.writable()) {
+                e.gotoLabel(defaultLabel);
+                continue;
             }
 
-            // ============================================================
-            // 步骤5: 处理 default 分支
-            // ============================================================
-            mv.visitLabel(defaultLabel);
+            // 加载 slot 4 的 castedInstance 与 slot 3 的 value
+            e.load(4, targetClass);
+            e.load(3, Object.class);
 
-            AsmWriteUtil.throwIAEForField(mv);
+            // 基本类型拆箱，引用类型强转到字段类型
+            e.unboxOrCast(access.field().getType());
 
-            // 栈映射帧与 max 值由生成器的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
+            // 写入字段值 (PUTFIELD)
+            e.putField(targetClass, access.field().getName(), access.field().getType());
+
+            // 返回
+            e.returnValue(void.class);
         }
+
+        // ============================================================
+        // 步骤4: 处理 default 分支（索引越界 / 写不可写字段）
+        // ============================================================
+        e.mark(defaultLabel);
+        e.throwInvalidIndex(AsmUtil.INVALID_FIELD_INDEX_PREFIX);
+
+        // 栈映射帧与 max 值由 ByteCodeSkeleton 的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
     }
 }

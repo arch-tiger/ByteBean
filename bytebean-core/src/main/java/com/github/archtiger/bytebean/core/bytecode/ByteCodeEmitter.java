@@ -1,0 +1,148 @@
+package com.github.archtiger.bytebean.core.bytecode;
+
+/**
+ * 字节码指令写入器抽象。
+ * <p>
+ * 设计目的：把 ASM 类型（{@code MethodVisitor} / {@code Opcodes} / {@code Type}）完全封在
+ * {@code core.bytecode} 包内，让各组件子包（{@code bytecode.field} 等）的方法体写入器
+ * 只依赖本接口即可发出指令，实现「ASM 类型零外露」而不必把三个组件合并成一个包。
+ * <p>
+ * 本接口的方法集按「组件生成器实际需要」收敛，不做前瞻性扩展；
+ * method / constructor 迁移时若缺少指令，再在本接口与 {@link AsmEmitter} 中补充。
+ * <p>
+ * 约束：
+ * <ul>
+ *   <li>类型参数一律用 {@link Class} 表达，内部自行换算 ASM 内部名与描述符，调用方不要拼字符串；</li>
+ *   <li>指令按调用顺序原样发出，接口不自动插入 {@code visitMaxs} / {@code visitEnd}，
+ *       这些收尾由 {@link ByteCodeSkeleton} 统一处理；</li>
+ *   <li>长整型与 double 的局部变量占两个 slot，需通过 {@link #slotSize(Class)} 计算下一个可用槽位。</li>
+ * </ul>
+ *
+ * @author archtiger
+ */
+public interface ByteCodeEmitter {
+
+    /**
+     * 返回类型在局部变量表 / 操作数栈上占用的 slot 数量。
+     * <p>
+     * long 与 double 占 2 个 slot，其余（含引用类型）占 1 个。
+     *
+     * @param type 字段或参数类型，非 null
+     * @return 占用的 slot 数量（1 或 2）
+     */
+    static int slotSize(Class<?> type) {
+        return (type == long.class || type == double.class) ? 2 : 1;
+    }
+
+    /**
+     * 创建一个未打点的分支标记。
+     *
+     * @return 新的标记句柄，供 {@link #mark(ByteCodeLabel)} 与跳转类方法使用
+     */
+    ByteCodeLabel newLabel();
+
+    /**
+     * 在当前指令位置打点。
+     *
+     * @param label 由本写入器创建的标记，重复打点会导致 ASM 校验失败
+     */
+    void mark(ByteCodeLabel label);
+
+    /**
+     * 从局部变量表加载值到栈顶，按类型自动选择 ILOAD / LLOAD / FLOAD / DLOAD / ALOAD。
+     *
+     * @param slot 局部变量槽位
+     * @param type 变量类型，非 null
+     */
+    void load(int slot, Class<?> type);
+
+    /**
+     * 把栈顶值存入局部变量表，按类型自动选择 ISTORE / LSTORE / FSTORE / DSTORE / ASTORE。
+     *
+     * @param slot 局部变量槽位
+     * @param type 变量类型，非 null
+     */
+    void store(int slot, Class<?> type);
+
+    /**
+     * 发出 {@code GETFIELD}：读取实例字段，值压入栈顶。
+     *
+     * @param owner 字段声明类（生成类需与其为 nestmate，否则私有字段无法访问）
+     * @param name  字段名
+     * @param type  字段类型，决定描述符
+     */
+    void getField(Class<?> owner, String name, Class<?> type);
+
+    /**
+     * 发出 {@code PUTFIELD}：把栈顶值写入实例字段（栈序需为 objectref, value）。
+     *
+     * @param owner 字段声明类
+     * @param name  字段名
+     * @param type  字段类型，决定描述符
+     */
+    void putField(Class<?> owner, String name, Class<?> type);
+
+    /**
+     * 发出 {@code CHECKCAST}，把栈顶引用转换为目标类型。
+     *
+     * @param type 目标类型，非 null
+     */
+    void checkCast(Class<?> type);
+
+    /**
+     * 基本类型装箱：栈顶为基本类型值，压出对应包装类引用；引用类型不做任何事。
+     *
+     * @param type 栈顶值的类型
+     */
+    void box(Class<?> type);
+
+    /**
+     * 基本类型拆箱：栈顶为包装类引用，先 {@code CHECKCAST} 再调用 {@code xxxValue()}；引用类型不做任何事。
+     *
+     * @param type 目标基本类型
+     */
+    void unbox(Class<?> type);
+
+    /**
+     * 拆箱或强转：基本类型走 {@link #unbox(Class)}，引用类型走 {@link #checkCast(Class)}。
+     * <p>
+     * 用于把 {@code Object} 参数适配到字段类型。
+     *
+     * @param type 目标字段类型
+     */
+    void unboxOrCast(Class<?> type);
+
+    /**
+     * 发出 {@code tableswitch}：栈顶为 int 索引，按 [low, high] 连续区间分发。
+     *
+     * @param low    最小索引
+     * @param high   最大索引
+     * @param dflt   区间外的默认分支标记
+     * @param labels 依次为 low..high 各索引的分支标记，长度必须等于 high - low + 1
+     */
+    void tableSwitch(int low, int high, ByteCodeLabel dflt, ByteCodeLabel[] labels);
+
+    /**
+     * 发出 {@code GOTO}，无条件跳转到指定标记。
+     *
+     * @param label 跳转目标
+     */
+    void gotoLabel(ByteCodeLabel label);
+
+    /**
+     * 发出与方法返回类型匹配的返回指令（RETURN / IRETURN / LRETURN / FRETURN / DRETURN / ARETURN）。
+     *
+     * @param type 方法返回类型，{@code void.class} 表示无返回值
+     */
+    void returnValue(Class<?> type);
+
+    /**
+     * 构造并抛出 {@code IllegalArgumentException}，消息为 {@code messagePrefix + 索引}，
+     * 索引从局部变量 slot 1 读取（各访问器方法签名统一为 {@code xxx(int index, ...)}）。
+     * <p>
+     * 调用前需保证栈为空；本方法以 {@code ATHROW} 结尾，不需要再发返回指令。
+     *
+     * @param messagePrefix 错误消息前缀，取自 {@code AsmUtil} 常量以保证两条实现路径消息一致
+     */
+    void throwInvalidIndex(String messagePrefix);
+}

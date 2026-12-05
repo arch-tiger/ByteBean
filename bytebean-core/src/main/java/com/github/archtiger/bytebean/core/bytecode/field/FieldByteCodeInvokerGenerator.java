@@ -1,5 +1,7 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
+import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
@@ -7,15 +9,9 @@ import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
-
 
 import java.lang.invoke.MethodHandles;
 import java.util.List;
-
 
 /**
  * 字段访问器类的生成与缓存。
@@ -24,9 +20,11 @@ import java.util.List;
  * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 字段。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
  * <p>
- * 类骨架由 ASM ClassWriter 直接展开（试点：field 路径已脱离 ByteBuddy 的 DSL），
- * 方法体指令由各 {@link MethodBodyWriter} 实现写入；栈映射帧与 max 值由
- * COMPUTE_FRAMES | COMPUTE_MAXS 自动计算。类加载仍走 JDK 的 defineHiddenClass(NESTMATE)。
+ * 字节码管线分层：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，方法体指令由各
+ * {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出。本类与同包写入器都不出现
+ * ASM 类型（ASM 只存在于 {@code core.bytecode} 包内），因此 shaded（relocation 后）的
+ * ASM 类型既不进运行时对外 API，也不进源码 API。类加载仍走 JDK 的
+ * defineHiddenClass(NESTMATE)。
  *
  * @author archtiger
  */
@@ -96,7 +94,7 @@ public final class FieldByteCodeInvokerGenerator {
     }
 
     /**
-     * 使用 ASM ClassWriter 生成 FieldInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
+     * 生成 FieldInvoker 实现类的字节码，并定义为目标类的 nestmate 隐藏类。
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名，与目标类同包
@@ -108,54 +106,32 @@ public final class FieldByteCodeInvokerGenerator {
                                                          List<FieldAccessMeta> fields) {
         byte[] bytecode;
         try {
-            // COMPUTE_FRAMES：自动生成 StackMapTable；COMPUTE_MAXS：自动计算 maxStack/maxLocals，
-            // 方法体写入方（MethodBodyWriter）无需关心帧与 max 值
-            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, FieldInvoker.class);
 
-            // 类声明：public final，父类 Object，实现 FieldInvoker 接口；
-            // 类名用点分全限定名转 ASM 内部名（隐藏类定义时该名仅作占位，运行时名由 JVM 追加 /0x 后缀）
-            cw.visit(Opcodes.V17,
-                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
-                    invokerName.replace('.', '/'),
-                    null,
-                    "java/lang/Object",
-                    new String[]{Type.getInternalName(FieldInvoker.class)});
-
-            // 默认构造器：生成类需可实例化，显式发出 super() 调用
-            MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
-            init.visitCode();
-            init.visitVarInsn(Opcodes.ALOAD, 0);
-            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-            init.visitInsn(Opcodes.RETURN);
-            init.visitMaxs(0, 0); // 参数被 COMPUTE_MAXS 忽略，值无意义
-            init.visitEnd();
+            // 默认构造器：生成类需可实例化
+            skeleton.defineDefaultConstructor();
 
             // 通用读写入口：Object get(int, Object) / void set(int, Object, Object)
-            emitMethod(cw, "get", descriptor(Object.class, int.class, Object.class),
+            skeleton.defineMethod("get", Object.class, new Class<?>[]{int.class, Object.class},
                     new FieldGetterByteCode(targetClass, fields));
-            emitMethod(cw, "set", descriptor(void.class, int.class, Object.class, Object.class),
+            skeleton.defineMethod("set", void.class, new Class<?>[]{int.class, Object.class, Object.class},
                     new FieldSetterByteCode(targetClass, fields));
 
             // 八种基本类型的无装箱 getter：xxx getXxx(int, Object)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
-                String name = primitiveType.getName();
-                String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
-                emitMethod(cw, "get" + suffix,
-                        descriptor(primitiveType, int.class, Object.class),
+                skeleton.defineMethod("get" + capitalizedName(primitiveType), primitiveType,
+                        new Class<?>[]{int.class, Object.class},
                         new PrimitiveFieldGetterByteCode(targetClass, fields, primitiveType));
             }
 
             // 八种基本类型的无装箱 setter：void setXxx(int, Object, xxx)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
-                String name = primitiveType.getName();
-                String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
-                emitMethod(cw, "set" + suffix,
-                        descriptor(void.class, int.class, Object.class, primitiveType),
+                skeleton.defineMethod("set" + capitalizedName(primitiveType), void.class,
+                        new Class<?>[]{int.class, Object.class, primitiveType},
                         new PrimitiveFieldSetterByteCode(targetClass, fields, primitiveType));
             }
 
-            cw.visitEnd();
-            bytecode = cw.toByteArray();
+            bytecode = skeleton.toBytes();
         } catch (RuntimeException e) {
             // 生成期异常（如 ASM 指令校验失败）视为字节码路径失败，交由上层回退 VarHandle
             LOG.log(System.Logger.Level.DEBUG,
@@ -180,36 +156,13 @@ public final class FieldByteCodeInvokerGenerator {
     }
 
     /**
-     * 由返回值与参数类型拼接 ASM 方法描述符。
-     * <p>
-     * 官方 ASM 的 {@code Type.getMethodDescriptor} 只接受 {@code Type} 参数，
-     * 这里直接基于 {@code Class} 拼接，避免逐个 {@code Type.getType} 转换。
+     * 基本类型名转方法名后缀，如 {@code int -> Int}。
      *
-     * @param returnType     返回值类型
-     * @param parameterTypes 参数类型列表
-     * @return ASM 方法描述符，如 {@code (ILjava/lang/Object;)Ljava/lang/Object;}
+     * @param primitiveType 基本类型
+     * @return 首字母大写的类型名
      */
-    private static String descriptor(Class<?> returnType, Class<?>... parameterTypes) {
-        StringBuilder sb = new StringBuilder("(");
-        for (Class<?> parameterType : parameterTypes) {
-            sb.append(Type.getDescriptor(parameterType));
-        }
-        return sb.append(')').append(Type.getDescriptor(returnType)).toString();
-    }
-
-    /**
-     * 展开单个 public 方法：发出方法签名，委托 {@link MethodBodyWriter} 写入方法体，并完成收尾。
-     *
-     * @param cw          类写入器
-     * @param name        方法名
-     * @param descriptor  方法描述符（ASM 格式）
-     * @param body        方法体写入器
-     */
-    private static void emitMethod(ClassWriter cw, String name, String descriptor, MethodBodyWriter body) {
-        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, descriptor, null, null);
-        mv.visitCode();
-        body.write(mv);
-        mv.visitMaxs(0, 0); // 参数被 COMPUTE_MAXS 忽略，值无意义
-        mv.visitEnd();
+    private static String capitalizedName(Class<?> primitiveType) {
+        String name = primitiveType.getName();
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 }

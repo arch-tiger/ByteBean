@@ -1,10 +1,10 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
+import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import org.objectweb.asm.Label;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
+import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -60,60 +60,53 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
     }
 
     @Override
-    public void write(MethodVisitor mv) {
-        {
-            String owner = Type.getInternalName(targetClass);
+    public void write(ByteCodeEmitter e) {
+        // ============================================================
+        // 步骤1: 将 instance 强制转换为目标类型
+        // slot: 0=this, 1=index, 2=instance, 3=castedInstance
+        // ============================================================
+        e.load(2, Object.class);
+        e.checkCast(targetClass);
+        e.store(3, targetClass);
 
-            // ============================================================
-            // 步骤1: 将 instance 强制转换为目标类型
-            // ============================================================
-            // slot: 0=this, 1=index, 2=instance, 3=castedInstance
-            mv.visitVarInsn(Opcodes.ALOAD, 2);
-            mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-            mv.visitVarInsn(Opcodes.ASTORE, 3);
+        // ============================================================
+        // 步骤2: 加载索引并生成 switch
+        // ============================================================
+        e.load(1, int.class);
 
-            // ============================================================
-            // 步骤2: 加载索引并生成 switch
-            // ============================================================
-            mv.visitVarInsn(Opcodes.ILOAD, 1);
+        ByteCodeLabel defaultLabel = e.newLabel();
+        ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
 
-            Label defaultLabel = new Label();
-            Label[] labels = new Label[fields.size()];
-            for (int i = 0; i < labels.length; i++) labels[i] = new Label();
+        e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
 
-            mv.visitTableSwitchInsn(0, fields.size() - 1, defaultLabel, labels);
+        // ============================================================
+        // 步骤3: 生成 case 分支
+        // ============================================================
+        for (int i = 0; i < fields.size(); i++) {
+            Field f = fields.get(i).field();
+            e.mark(labels[i]);
 
-            // ============================================================
-            // 步骤3: 生成 case 分支
-            // ============================================================
-            for (int i = 0; i < fields.size(); i++) {
-                Field f = fields.get(i).field();
-                mv.visitLabel(labels[i]);
-
-                // 类型校验：只处理指定基本类型的字段，其他跳转到 default
-                if (f.getType() != primitiveType) {
-                    mv.visitJumpInsn(Opcodes.GOTO, defaultLabel);
-                    continue;
-                }
-
-                // 读取字段值
-                mv.visitVarInsn(Opcodes.ALOAD, 3);
-                String desc = Type.getDescriptor(f.getType());
-                mv.visitFieldInsn(Opcodes.GETFIELD, owner, f.getName(), desc);
-
-                // 根据基本类型选择对应的 RETURN 指令 (IRETURN, LRETURN, FRETURN, DRETURN)
-                mv.visitInsn(AsmWriteUtil.getReturnOpcode(primitiveType));
+            // 类型校验：只处理指定基本类型的字段，其他跳转到 default
+            if (f.getType() != primitiveType) {
+                e.gotoLabel(defaultLabel);
+                continue;
             }
 
-            // ============================================================
-            // 步骤4: 处理 default 分支
-            // ============================================================
-            mv.visitLabel(defaultLabel);
+            // 读取字段值
+            e.load(3, targetClass);
+            e.getField(targetClass, f.getName(), f.getType());
 
-            // 抛出 IllegalArgumentException 异常
-            AsmWriteUtil.throwIAEForField(mv);
-
-            // 栈映射帧与 max 值由生成器的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
+            // 根据基本类型选择对应的 RETURN 指令 (IRETURN, LRETURN, FRETURN, DRETURN)
+            e.returnValue(primitiveType);
         }
+
+        // ============================================================
+        // 步骤4: 处理 default 分支（索引越界 / 类型不匹配）
+        // ============================================================
+        e.mark(defaultLabel);
+        e.throwInvalidIndex(AsmUtil.INVALID_FIELD_INDEX_PREFIX);
+
+        // 栈映射帧与 max 值由 ByteCodeSkeleton 的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
     }
 }

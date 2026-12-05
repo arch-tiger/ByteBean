@@ -1,10 +1,10 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
+import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import org.objectweb.asm.Label;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
+import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -69,79 +69,67 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
     }
 
     @Override
-    public void write(MethodVisitor mv) {
-        {
-            String owner = Type.getInternalName(targetClass);
+    public void write(ByteCodeEmitter e) {
+        // ============================================================
+        // 步骤1: 计算局部变量表位置并转换 instance
+        // ============================================================
+        // 方法签名: void set(int index, Object instance, <primitive> value)
+        // 局部变量表布局:
+        //   slot 0: this
+        //   slot 1: int index
+        //   slot 2: Object instance
+        //   slot 3: <primitive> value (注意: long/double 占用 slot 3 和 4)
+        // 计算存放 castedInstance 的 slot 索引 (跳过 value 占用的 slot)
+        int castedInstanceSlot = 3 + ByteCodeEmitter.slotSize(primitiveType);
 
-            // ============================================================
-            // 步骤1: 计算局部变量表位置并转换 instance
-            // ============================================================
-            // 方法签名: void set(int index, Object instance, <primitive> value)
-            // 局部变量表布局:
-            //   slot 0: this
-            //   slot 1: int index
-            //   slot 2: Object instance
-            //   slot 3: <primitive> value (注意: long/double 占用 slot 3 和 4)
+        e.load(2, Object.class);
+        e.checkCast(targetClass);
+        e.store(castedInstanceSlot, targetClass);
 
-            // 计算基本类型 value 占用的 slot 数量 (1 或 2)
-            int valueSlotSize = AsmWriteUtil.slotSize(primitiveType);
-            // 计算存放 castedInstance 的 slot 索引 (跳过 value 占用的 slot)
-            int castedInstanceSlot = 3 + valueSlotSize;
+        // ============================================================
+        // 步骤2: 加载索引并生成 switch
+        // ============================================================
+        e.load(1, int.class);
 
-            mv.visitVarInsn(Opcodes.ALOAD, 2);
-            mv.visitTypeInsn(Opcodes.CHECKCAST, owner);
-            mv.visitVarInsn(Opcodes.ASTORE, castedInstanceSlot);
+        ByteCodeLabel defaultLabel = e.newLabel();
+        ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
 
-            // ============================================================
-            // 步骤2: 加载索引并生成 switch
-            // ============================================================
-            mv.visitVarInsn(Opcodes.ILOAD, 1);
+        e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
 
-            Label defaultLabel = new Label();
-            Label[] labels = new Label[fields.size()];
-            for (int i = 0; i < labels.length; i++) labels[i] = new Label();
+        // ============================================================
+        // 步骤3: 生成 case 分支
+        // ============================================================
+        for (int i = 0; i < fields.size(); i++) {
+            FieldAccessMeta access = fields.get(i);
+            Field f = access.field();
+            e.mark(labels[i]);
 
-            mv.visitTableSwitchInsn(0, fields.size() - 1, defaultLabel, labels);
-
-            // ============================================================
-            // 步骤3: 生成 case 分支
-            // ============================================================
-            for (int i = 0; i < fields.size(); i++) {
-                FieldAccessMeta access = fields.get(i);
-                Field f = access.field();
-                mv.visitLabel(labels[i]);
-
-                final boolean notPrimitive = f.getType() != primitiveType;
-
-                // 拒绝处理: 类型不匹配 或 不可写字段（如 final）
-                if (notPrimitive || !access.writable()) {
-                    mv.visitJumpInsn(Opcodes.GOTO, defaultLabel);
-                    continue;
-                }
-
-                // 加载目标对象引用
-                mv.visitVarInsn(Opcodes.ALOAD, castedInstanceSlot);
-
-                // 加载基本类型的 value 参数 (从 slot 3 开始)
-                mv.visitVarInsn(AsmWriteUtil.getLoadOpcode(primitiveType), 3);
-
-                // 设置字段值 (PUTFIELD)
-                String desc = Type.getDescriptor(f.getType());
-                mv.visitFieldInsn(Opcodes.PUTFIELD, owner, f.getName(), desc);
-
-                // 返回
-                mv.visitInsn(Opcodes.RETURN);
+            // 拒绝处理: 类型不匹配 或 不可写字段（如 final）
+            if (f.getType() != primitiveType || !access.writable()) {
+                e.gotoLabel(defaultLabel);
+                continue;
             }
 
-            // ============================================================
-            // 步骤4: 处理 default 分支
-            // ============================================================
-            mv.visitLabel(defaultLabel);
+            // 加载目标对象引用
+            e.load(castedInstanceSlot, targetClass);
 
-            // 抛出 IllegalArgumentException 异常
-            AsmWriteUtil.throwIAEForField(mv);
+            // 加载基本类型的 value 参数 (从 slot 3 开始)
+            e.load(3, primitiveType);
 
-            // 栈映射帧与 max 值由生成器的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
+            // 设置字段值 (PUTFIELD)
+            e.putField(targetClass, f.getName(), f.getType());
+
+            // 返回
+            e.returnValue(void.class);
         }
+
+        // ============================================================
+        // 步骤4: 处理 default 分支（索引越界 / 类型不匹配 / 写 final）
+        // ============================================================
+        e.mark(defaultLabel);
+        e.throwInvalidIndex(AsmUtil.INVALID_FIELD_INDEX_PREFIX);
+
+        // 栈映射帧与 max 值由 ByteCodeSkeleton 的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
     }
 }
