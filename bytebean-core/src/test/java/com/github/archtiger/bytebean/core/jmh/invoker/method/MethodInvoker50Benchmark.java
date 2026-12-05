@@ -1,316 +1,447 @@
 package com.github.archtiger.bytebean.core.jmh.invoker.method;
 
 import cn.hutool.core.util.ReflectUtil;
-import com.esotericsoftware.reflectasm.MethodAccess;
-import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.MethodAccessors;
 import com.github.archtiger.bytebean.core.fixtures.entity.Field50Entity;
-import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.Fork;
+import org.openjdk.jmh.annotations.Level;
+import org.openjdk.jmh.annotations.Measurement;
+import org.openjdk.jmh.annotations.Mode;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Scope;
+import org.openjdk.jmh.annotations.Setup;
+import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
-import java.lang.reflect.Method;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.invoke.VarHandle;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * MethodInvoker性能测试 - 50字段版本
- * 只测试 getter 和 setter 调用，对比5种方式的性能
- * 所有字段均为对象类型（Integer）
+ * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 50）。
+ * <p>
+ * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、HUTOOL（ReflectUtil.invoke）、
+ * METHODHANDLE（invokeExact）、BYTEBEAN（MethodAccessors）；VARHANDLE 仅作字段直读参考值，
+ * 不参与方法调用方式的比值判定（用例文档已登记该例外）。被测实体为 Field50Entity，遍历其全部
+ * getFieldX / setFieldX 方法，规模按测试规范 §4.2 以类名后缀区分。
+ * <p>
+ * 所有 setter 路径在遍历后统一读回全部字段交给 Blackhole，保证写操作不会被 JIT 消除，
+ * 且各路径承担相同的读回开销；用例定义与判定标准见
+ * {@code docs/性能基准/MethodInvokerJMH性能基准用例.md}。
  *
  * @author ZIJIDELU
- * @datetime 2026/1/15
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
-@Warmup(iterations = 3, time = 2, timeUnit = TimeUnit.SECONDS)
-@Measurement(iterations = 5, time = 2, timeUnit = TimeUnit.SECONDS)
+@Warmup(iterations = 3, time = 2)
+@Measurement(iterations = 5, time = 2)
 @Fork(1)
 @State(Scope.Benchmark)
 public class MethodInvoker50Benchmark {
 
-    private static final int TEST_COUNT = 50;
-    
+    /** 被测实体的字段数，与夹具声明的字段数量一致。 */
+    private static final int FIELD_COUNT = 50;
+
+    /** 各对象类型的写入值均为编译期常量，避免基准方法内构造临时对象。 */
+    private static final Integer WRITE_VALUE = 100;
+    private static final Long WRITE_VALUE_LONG = 100L;
+    private static final String WRITE_VALUE_STRING = "100";
+    private static final Double WRITE_VALUE_DOUBLE = 100.0;
+    private static final Boolean WRITE_VALUE_BOOLEAN = Boolean.TRUE;
+    private static final Float WRITE_VALUE_FLOAT = 100.0F;
+    private static final Character WRITE_VALUE_CHARACTER = '1';
+    private static final Short WRITE_VALUE_SHORT = (short) 100;
+    private static final Byte WRITE_VALUE_BYTE = (byte) 100;
+
+    /** 六种方式共用的实体实例。 */
     private Field50Entity entity;
-    
-    // ========== MethodHandle ==========
-    private List<MethodHandle> methodHandleGetters;
-    private List<MethodHandle> methodHandleSetters;
-    
-    // ========== Reflection ==========
-    private List<Method> reflectionGetters;
-    private List<Method> reflectionSetters;
-    
-    // ========== ReflectASM ==========
-    private MethodAccess reflectasmMethodAccess;
-    private List<Integer> reflectasmGetterIndexes;
-    private List<Integer> reflectasmSetterIndexes;
-    
-    // ========== MethodInvokerFactory ==========
+
+    /** 预热后的 getter / setter MethodHandle 列表。 */
+    private List<MethodHandle> getterHandles;
+    private List<MethodHandle> setterHandles;
+
+    /** 预热后的反射方法列表，Hutool 路径复用同一批 Method 对象。 */
+    private List<Method> reflectGetters;
+    private List<Method> reflectSetters;
+
+    /** 字段直读参考基线使用的 VarHandle 列表，同时用于 setter 路径的状态读回。 */
+    private List<VarHandle> fieldVarHandles;
+
+    /** ByteBean 方法访问器与全部 getter / setter 的统一索引。 */
     private MethodAccessors methodAccessors;
-    private List<Integer> methodInvokerHelperGetterIndexes;
-    private List<Integer> methodInvokerHelperSetterIndexes;
+    private int[] getterIndexes;
+    private int[] setterIndexes;
 
-    // ========== MethodHandleInvoker ==========
-    private MethodHandleInvoker methodHandleInvoker;
-    private List<Integer> methodHandleInvokerGetterIndexes;
-    private List<Integer> methodHandleInvokerSetterIndexes;
+    /** 按字段实际类型预先准备的写入值，避免基准方法内构造临时对象。 */
+    private Object[] setterValues;
 
-    // ========== Hutool ReflectUtil ==========
-    private List<Method> hutoolGetters;
-    private List<Method> hutoolSetters;
-    
-    private Integer testValue = 100;
-    
+    /** 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。 */
+    private Object[][] setterArgs;
+
+    /**
+     * 一次性准备实体、反射方法、JDK 句柄、VarHandle 与 ByteBean 索引，基准方法内不做准备工作。
+     *
+     * @throws ReflectiveOperationException 方法或字段解析失败时抛出
+     */
     @Setup(Level.Trial)
-    public void setup() throws Throwable {
+    public void setup() throws ReflectiveOperationException {
         entity = new Field50Entity();
-        
-        // 初始化 MethodHandle
-        methodHandleGetters = new ArrayList<>(TEST_COUNT);
-        methodHandleSetters = new ArrayList<>(TEST_COUNT);
-        
-        // 初始化反射
-        reflectionGetters = new ArrayList<>(TEST_COUNT);
-        reflectionSetters = new ArrayList<>(TEST_COUNT);
-        
-        // 初始化 ReflectASM
-        reflectasmMethodAccess = MethodAccess.get(Field50Entity.class);
-        reflectasmGetterIndexes = new ArrayList<>(TEST_COUNT);
-        reflectasmSetterIndexes = new ArrayList<>(TEST_COUNT);
-        
-        // 初始化 MethodInvokerFactory
+        getterHandles = new ArrayList<>(FIELD_COUNT);
+        setterHandles = new ArrayList<>(FIELD_COUNT);
+        reflectGetters = new ArrayList<>(FIELD_COUNT);
+        reflectSetters = new ArrayList<>(FIELD_COUNT);
+        fieldVarHandles = new ArrayList<>(FIELD_COUNT);
+        getterIndexes = new int[FIELD_COUNT];
+        setterIndexes = new int[FIELD_COUNT];
+        setterValues = new Object[FIELD_COUNT];
+        setterArgs = new Object[FIELD_COUNT][];
+
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(Field50Entity.class, lookup);
         methodAccessors = MethodAccessors.of(Field50Entity.class);
-        methodInvokerHelperGetterIndexes = new ArrayList<>(TEST_COUNT);
-        methodInvokerHelperSetterIndexes = new ArrayList<>(TEST_COUNT);
 
-        // 初始化 MethodHandleInvoker
-        methodHandleInvoker = MethodHandleInvoker.of(Field50Entity.class);
-        methodHandleInvokerGetterIndexes = new ArrayList<>(TEST_COUNT);
-        methodHandleInvokerSetterIndexes = new ArrayList<>(TEST_COUNT);
+        for (int i = 1; i <= FIELD_COUNT; i++) {
+            final String fieldName = "field" + i;
+            final String capitalizedName = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
+            final String getterName = "get" + capitalizedName;
+            final String setterName = "set" + capitalizedName;
 
-        // 初始化 Hutool ReflectUtil
-        hutoolGetters = new ArrayList<>(TEST_COUNT);
-        hutoolSetters = new ArrayList<>(TEST_COUNT);
-        
-        MethodHandles.Lookup lookup = MethodHandles.lookup();
-        
-        for (int i = 1; i <= TEST_COUNT; i++) {
-            String fieldName = "field" + i;
-            String capitalizedName = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
-            String getterName = "get" + capitalizedName;
-            String setterName = "set" + capitalizedName;
-            
-            // 获取反射方法 - 参数类型为 Integer.class
-            Method getter = Field50Entity.class.getMethod(getterName);
-            Method setter = Field50Entity.class.getMethod(setterName, Integer.class);
-            reflectionGetters.add(getter);
-            reflectionSetters.add(setter);
-            
-            // 获取 MethodHandle
-            MethodHandle getterHandle = lookup.unreflect(getter);
-            MethodHandle setterHandle = lookup.unreflect(setter);
-            methodHandleGetters.add(getterHandle);
-            methodHandleSetters.add(setterHandle);
-            
-            // 获取 ReflectASM 索引 - 参数类型为 Integer.class
-            int reflectasmGetterIndex = reflectasmMethodAccess.getIndex(getterName);
-            int reflectasmSetterIndex = reflectasmMethodAccess.getIndex(setterName, Integer.class);
-            reflectasmGetterIndexes.add(reflectasmGetterIndex);
-            reflectasmSetterIndexes.add(reflectasmSetterIndex);
-            
-            // 获取 MethodInvokerFactory 索引 - 参数类型为 Integer.class
-            int methodInvokerHelperGetterIndex = methodAccessors.getMethodIndex(getterName);
-            int methodInvokerHelperSetterIndex = methodAccessors.getMethodIndex(setterName, Integer.class);
-            methodInvokerHelperGetterIndexes.add(methodInvokerHelperGetterIndex);
-            methodInvokerHelperSetterIndexes.add(methodInvokerHelperSetterIndex);
+            // 按夹具实际字段类型定位方法：N=1000 的夹具由九种对象类型分段组成，不能统一按 Integer 定位
+            final Class<?> fieldType = Field50Entity.class.getDeclaredField(fieldName).getType();
+            final Method getter = Field50Entity.class.getMethod(getterName);
+            final Method setter = Field50Entity.class.getMethod(setterName, fieldType);
+            reflectGetters.add(getter);
+            reflectSetters.add(setter);
+            // 句柄签名在 Setup 中统一为 Object，invokeExact 调用点无需按字段类型分支；转换成本不计入基准
+            getterHandles.add(lookup.unreflect(getter)
+                    .asType(MethodType.methodType(Object.class, Field50Entity.class)));
+            setterHandles.add(lookup.unreflect(setter)
+                    .asType(MethodType.methodType(void.class, Field50Entity.class, Object.class)));
+            fieldVarHandles.add(entityLookup.findVarHandle(Field50Entity.class, fieldName, fieldType));
+            setterValues[i - 1] = valueForType(fieldType);
+            setterArgs[i - 1] = new Object[]{setterValues[i - 1]};
 
-            // 获取 MethodHandleInvoker 索引 - 参数类型为 Integer.class（从 MethodInvokerFactory 获取）
-            int methodHandleInvokerGetterIndex = methodAccessors.getMethodIndex(getterName);
-            int methodHandleInvokerSetterIndex = methodAccessors.getMethodIndex(setterName, Integer.class);
-            methodHandleInvokerGetterIndexes.add(methodHandleInvokerGetterIndex);
-            methodHandleInvokerSetterIndexes.add(methodHandleInvokerSetterIndex);
-
-            // 获取 Hutool ReflectUtil 方法
-            hutoolGetters.add(getter);
-            hutoolSetters.add(setter);
+            getterIndexes[i - 1] = methodAccessors.getMethodIndex(getterName);
+            setterIndexes[i - 1] = methodAccessors.getMethodIndex(setterName, fieldType);
+            // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
+            if (getterIndexes[i - 1] < 0 || setterIndexes[i - 1] < 0) {
+                throw new IllegalStateException("Cannot find getter/setter for field: " + fieldName);
+            }
         }
     }
 
-    // ==================== MethodHandle ====================
+    /**
+     * 按字段实际类型返回对应写入值，只在 Setup 中调用一次。
+     *
+     * @param fieldType 字段声明类型
+     * @return 与该类型匹配的预装箱写入值
+     */
+    private static Object valueForType(Class<?> fieldType) {
+        if (fieldType == Integer.class) {
+            return WRITE_VALUE;
+        }
+        if (fieldType == Long.class) {
+            return WRITE_VALUE_LONG;
+        }
+        if (fieldType == String.class) {
+            return WRITE_VALUE_STRING;
+        }
+        if (fieldType == Double.class) {
+            return WRITE_VALUE_DOUBLE;
+        }
+        if (fieldType == Boolean.class) {
+            return WRITE_VALUE_BOOLEAN;
+        }
+        if (fieldType == Float.class) {
+            return WRITE_VALUE_FLOAT;
+        }
+        if (fieldType == Character.class) {
+            return WRITE_VALUE_CHARACTER;
+        }
+        if (fieldType == Short.class) {
+            return WRITE_VALUE_SHORT;
+        }
+        if (fieldType == Byte.class) {
+            return WRITE_VALUE_BYTE;
+        }
+        throw new IllegalStateException("Unsupported field type: " + fieldType);
+    }
 
+    /**
+     * 读回全部字段状态并交给 Blackhole，防止 setter 路径的写操作被 JIT 消除。
+     * 所有 setter 基准共用本方法，读回开销在各路径间保持一致。
+     *
+     * @param blackhole 消费字段当前值
+     */
+    private void consumeAllFields(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(fieldVarHandles.get(i).get(entity));
+        }
+    }
+
+    /**
+     * PF-002-01：直接调用全部 getter，主基线。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     */
     @Benchmark
-    public void test_MethodHandle_Getter(Blackhole bh) throws Throwable   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            MethodHandle getter = methodHandleGetters.get(i);
-            Object result = getter.invokeExact(entity);
-            bh.consume(result);  // 消费返回值防 DCE
-        }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+    public void directGet(Blackhole blackhole) {
+        blackhole.consume(entity.getField1());
+        blackhole.consume(entity.getField2());
+        blackhole.consume(entity.getField3());
+        blackhole.consume(entity.getField4());
+        blackhole.consume(entity.getField5());
+        blackhole.consume(entity.getField6());
+        blackhole.consume(entity.getField7());
+        blackhole.consume(entity.getField8());
+        blackhole.consume(entity.getField9());
+        blackhole.consume(entity.getField10());
+        blackhole.consume(entity.getField11());
+        blackhole.consume(entity.getField12());
+        blackhole.consume(entity.getField13());
+        blackhole.consume(entity.getField14());
+        blackhole.consume(entity.getField15());
+        blackhole.consume(entity.getField16());
+        blackhole.consume(entity.getField17());
+        blackhole.consume(entity.getField18());
+        blackhole.consume(entity.getField19());
+        blackhole.consume(entity.getField20());
+        blackhole.consume(entity.getField21());
+        blackhole.consume(entity.getField22());
+        blackhole.consume(entity.getField23());
+        blackhole.consume(entity.getField24());
+        blackhole.consume(entity.getField25());
+        blackhole.consume(entity.getField26());
+        blackhole.consume(entity.getField27());
+        blackhole.consume(entity.getField28());
+        blackhole.consume(entity.getField29());
+        blackhole.consume(entity.getField30());
+        blackhole.consume(entity.getField31());
+        blackhole.consume(entity.getField32());
+        blackhole.consume(entity.getField33());
+        blackhole.consume(entity.getField34());
+        blackhole.consume(entity.getField35());
+        blackhole.consume(entity.getField36());
+        blackhole.consume(entity.getField37());
+        blackhole.consume(entity.getField38());
+        blackhole.consume(entity.getField39());
+        blackhole.consume(entity.getField40());
+        blackhole.consume(entity.getField41());
+        blackhole.consume(entity.getField42());
+        blackhole.consume(entity.getField43());
+        blackhole.consume(entity.getField44());
+        blackhole.consume(entity.getField45());
+        blackhole.consume(entity.getField46());
+        blackhole.consume(entity.getField47());
+        blackhole.consume(entity.getField48());
+        blackhole.consume(entity.getField49());
+        blackhole.consume(entity.getField50());
     }
 
+    /**
+     * PF-002-01：直接调用全部 setter，随后读回全部字段状态。
+     *
+     * @param blackhole 消费读回的字段值
+     */
     @Benchmark
-    public void test_MethodHandle_Setter(Blackhole bh) throws Throwable   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            MethodHandle setter = methodHandleSetters.get(i);
-            setter.invokeExact(entity, testValue);
-            bh.consume(entity);  // 消费 entity 防 DCE
-        }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+    public void directSet(Blackhole blackhole) {
+        entity.setField1(WRITE_VALUE);
+        entity.setField2(WRITE_VALUE);
+        entity.setField3(WRITE_VALUE);
+        entity.setField4(WRITE_VALUE);
+        entity.setField5(WRITE_VALUE);
+        entity.setField6(WRITE_VALUE);
+        entity.setField7(WRITE_VALUE);
+        entity.setField8(WRITE_VALUE);
+        entity.setField9(WRITE_VALUE);
+        entity.setField10(WRITE_VALUE);
+        entity.setField11(WRITE_VALUE);
+        entity.setField12(WRITE_VALUE);
+        entity.setField13(WRITE_VALUE);
+        entity.setField14(WRITE_VALUE);
+        entity.setField15(WRITE_VALUE);
+        entity.setField16(WRITE_VALUE);
+        entity.setField17(WRITE_VALUE);
+        entity.setField18(WRITE_VALUE);
+        entity.setField19(WRITE_VALUE);
+        entity.setField20(WRITE_VALUE);
+        entity.setField21(WRITE_VALUE);
+        entity.setField22(WRITE_VALUE);
+        entity.setField23(WRITE_VALUE);
+        entity.setField24(WRITE_VALUE);
+        entity.setField25(WRITE_VALUE);
+        entity.setField26(WRITE_VALUE);
+        entity.setField27(WRITE_VALUE);
+        entity.setField28(WRITE_VALUE);
+        entity.setField29(WRITE_VALUE);
+        entity.setField30(WRITE_VALUE);
+        entity.setField31(WRITE_VALUE);
+        entity.setField32(WRITE_VALUE);
+        entity.setField33(WRITE_VALUE);
+        entity.setField34(WRITE_VALUE);
+        entity.setField35(WRITE_VALUE);
+        entity.setField36(WRITE_VALUE);
+        entity.setField37(WRITE_VALUE);
+        entity.setField38(WRITE_VALUE);
+        entity.setField39(WRITE_VALUE);
+        entity.setField40(WRITE_VALUE);
+        entity.setField41(WRITE_VALUE);
+        entity.setField42(WRITE_VALUE);
+        entity.setField43(WRITE_VALUE);
+        entity.setField44(WRITE_VALUE);
+        entity.setField45(WRITE_VALUE);
+        entity.setField46(WRITE_VALUE);
+        entity.setField47(WRITE_VALUE);
+        entity.setField48(WRITE_VALUE);
+        entity.setField49(WRITE_VALUE);
+        entity.setField50(WRITE_VALUE);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== Reflection ====================
-
+    /**
+     * PF-002-02：传统反射遍历全部 getter。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     * @throws ReflectiveOperationException 反射调用失败时抛出
+     */
     @Benchmark
-    public void test_Reflection_Getter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            Method getter = reflectionGetters.get(i);
-            Object result = getter.invoke(entity);
-            bh.consume(result);  // 消费返回值防 DCE
+    public void reflectGet(Blackhole blackhole) throws ReflectiveOperationException {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(reflectGetters.get(i).invoke(entity));
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-02：传统反射遍历全部 setter。
+     *
+     * @param blackhole 消费读回的字段值
+     * @throws ReflectiveOperationException 反射调用失败时抛出
+     */
     @Benchmark
-    public void test_Reflection_Setter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            Method setter = reflectionSetters.get(i);
-            setter.invoke(entity, testValue);
-            bh.consume(entity);  // 消费 entity 防 DCE
+    public void reflectSet(Blackhole blackhole) throws ReflectiveOperationException {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            reflectSetters.get(i).invoke(entity, setterArgs[i]);
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== ReflectASM ====================
-
+    /**
+     * PF-002-03：Hutool ReflectUtil 遍历全部 getter。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     */
     @Benchmark
-    public void test_ReflectASM_Getter(Blackhole bh) {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = reflectasmGetterIndexes.get(i);
-            Object result = reflectasmMethodAccess.invoke(entity, index);
-            bh.consume(result);  // 消费返回值防 DCE
+    public void hutoolGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(ReflectUtil.invoke(entity, reflectGetters.get(i)));
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-03：Hutool ReflectUtil 遍历全部 setter。
+     *
+     * @param blackhole 消费读回的字段值
+     */
     @Benchmark
-    public void test_ReflectASM_Setter(Blackhole bh) {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = reflectasmSetterIndexes.get(i);
-            reflectasmMethodAccess.invoke(entity, index, testValue);
+    public void hutoolSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            ReflectUtil.invoke(entity, reflectSetters.get(i), setterArgs[i]);
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== MethodInvokerFactory (varargs) ====================
-
+    /**
+     * PF-002-04：MethodHandle 用 invokeExact 遍历全部 getter，调用点返回类型与句柄精确匹配。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     * @throws Throwable 句柄调用失败时抛出
+     */
     @Benchmark
-    public void test_MethodInvokerHelper_Getter_Varargs(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = methodInvokerHelperGetterIndexes.get(i);
-            Object result = methodAccessors.invoke(index, entity);
-            bh.consume(result);
+    public void methodHandleGet(Blackhole blackhole) throws Throwable {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            Object value = getterHandles.get(i).invokeExact(entity);
+            blackhole.consume(value);
         }
-        // 循环整体消费
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-04：MethodHandle 用 invokeExact 遍历全部 setter。
+     *
+     * @param blackhole 消费读回的字段值
+     * @throws Throwable 句柄调用失败时抛出
+     */
     @Benchmark
-    public void test_MethodInvokerHelper_Setter_Varargs(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = methodInvokerHelperSetterIndexes.get(i);
-            methodAccessors.invoke1(index, entity, testValue);
+    public void methodHandleSet(Blackhole blackhole) throws Throwable {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            setterHandles.get(i).invokeExact(entity, setterValues[i]);
         }
-        // 循环整体消费
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== MethodHandleInvoker ====================
-
+    /**
+     * PF-002-05：ByteBean MethodAccessors 按索引遍历全部 getter。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     */
     @Benchmark
-    public void test_MethodHandleInvoker_Getter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = methodHandleInvokerGetterIndexes.get(i);
-            Object result = methodHandleInvoker.invoke(index, entity);
-            bh.consume(result);  // 消费返回值防 DCE
+    public void byteBeanGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(methodAccessors.invoke(getterIndexes[i], entity));
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-05：ByteBean MethodAccessors 按索引遍历全部 setter。
+     *
+     * @param blackhole 消费读回的字段值
+     */
     @Benchmark
-    public void test_MethodHandleInvoker_Setter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = methodHandleInvokerSetterIndexes.get(i);
-            methodHandleInvoker.invoke1(index, entity, testValue);
+    public void byteBeanSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            methodAccessors.invoke1(setterIndexes[i], entity, setterValues[i]);
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== Hutool ReflectUtil ====================
-
+    /**
+     * PF-002-06：VarHandle 字段直读参考值，不参与方法调用方式的比值判定。
+     *
+     * @param blackhole 消费每个字段值
+     */
     @Benchmark
-    public void test_Hutool_Getter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            Method getter = hutoolGetters.get(i);
-            Object result = ReflectUtil.invoke(entity, getter);
-            bh.consume(result);  // 消费返回值防 DCE
+    public void varHandleGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(fieldVarHandles.get(i).get(entity));
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-06：VarHandle 字段直写参考值，不参与方法调用方式的比值判定。
+     *
+     * @param blackhole 消费读回的字段值
+     */
     @Benchmark
-    public void test_Hutool_Setter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            Method setter = hutoolSetters.get(i);
-            ReflectUtil.invoke(entity, setter, testValue);
+    public void varHandleSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            fieldVarHandles.get(i).set(entity, setterValues[i]);
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
-    
-    @TearDown(Level.Trial)
-    public void tearDown() {
-        entity = null;
 
-        // MethodHandle
-        methodHandleGetters = null;
-        methodHandleSetters = null;
-        
-        // Reflection
-        reflectionGetters = null;
-        reflectionSetters = null;
-        
-        // ReflectASM
-        reflectasmMethodAccess = null;
-        reflectasmGetterIndexes = null;
-        reflectasmSetterIndexes = null;
-        
-        // MethodInvokerFactory
-        methodAccessors = null;
-        methodInvokerHelperGetterIndexes = null;
-        methodInvokerHelperSetterIndexes = null;
-
-        // MethodHandleInvoker
-        methodHandleInvoker = null;
-        methodHandleInvokerGetterIndexes = null;
-        methodHandleInvokerSetterIndexes = null;
-
-        // Hutool ReflectUtil
-        hutoolGetters = null;
-        hutoolSetters = null;
-    }
-    
+    /**
+     * 以完整类名运行该基准，避免与其他基准互相干扰。
+     *
+     * @param args JMH 运行参数
+     * @throws Exception JMH 启动失败时抛出
+     */
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{MethodInvoker50Benchmark.class.getName()});
     }

@@ -1,324 +1,2347 @@
 package com.github.archtiger.bytebean.core.jmh.invoker.method;
 
 import cn.hutool.core.util.ReflectUtil;
-import com.esotericsoftware.reflectasm.MethodAccess;
-import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.MethodAccessors;
 import com.github.archtiger.bytebean.core.fixtures.entity.Field1000Entity;
-import org.openjdk.jmh.annotations.*;
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.Fork;
+import org.openjdk.jmh.annotations.Level;
+import org.openjdk.jmh.annotations.Measurement;
+import org.openjdk.jmh.annotations.Mode;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Scope;
+import org.openjdk.jmh.annotations.Setup;
+import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
-import java.lang.reflect.Method;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.invoke.VarHandle;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * MethodInvoker性能测试 - 1000字段版本
- * 只测试 getter 和 setter 调用，对比5种方式的性能
- * 注意：Field1000Entity 包含多种字段类型，但为了保持测试一致性，
- * 本测试只使用前100个字段进行setter测试（这些字段都是Integer类型）
+ * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 1000）。
+ * <p>
+ * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、HUTOOL（ReflectUtil.invoke）、
+ * METHODHANDLE（invokeExact）、BYTEBEAN（MethodAccessors）；VARHANDLE 仅作字段直读参考值，
+ * 不参与方法调用方式的比值判定（用例文档已登记该例外）。被测实体为 Field1000Entity，遍历其全部
+ * getFieldX / setFieldX 方法，规模按测试规范 §4.2 以类名后缀区分。
+ * <p>
+ * 所有 setter 路径在遍历后统一读回全部字段交给 Blackhole，保证写操作不会被 JIT 消除，
+ * 且各路径承担相同的读回开销；用例定义与判定标准见
+ * {@code docs/性能基准/MethodInvokerJMH性能基准用例.md}。
  *
  * @author ZIJIDELU
- * @datetime 2026/1/15
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
-@Warmup(iterations = 3, time = 2, timeUnit = TimeUnit.SECONDS)
-@Measurement(iterations = 5, time = 2, timeUnit = TimeUnit.SECONDS)
+@Warmup(iterations = 3, time = 2)
+@Measurement(iterations = 5, time = 2)
 @Fork(1)
 @State(Scope.Benchmark)
 public class MethodInvoker1000Benchmark {
 
-    private static final int TEST_COUNT = 1000;
-    
+    /** 被测实体的字段数，与夹具声明的字段数量一致。 */
+    private static final int FIELD_COUNT = 1000;
+
+    /** 各对象类型的写入值均为编译期常量，避免基准方法内构造临时对象。 */
+    private static final Integer WRITE_VALUE = 100;
+    private static final Long WRITE_VALUE_LONG = 100L;
+    private static final String WRITE_VALUE_STRING = "100";
+    private static final Double WRITE_VALUE_DOUBLE = 100.0;
+    private static final Boolean WRITE_VALUE_BOOLEAN = Boolean.TRUE;
+    private static final Float WRITE_VALUE_FLOAT = 100.0F;
+    private static final Character WRITE_VALUE_CHARACTER = '1';
+    private static final Short WRITE_VALUE_SHORT = (short) 100;
+    private static final Byte WRITE_VALUE_BYTE = (byte) 100;
+
+    /** 六种方式共用的实体实例。 */
     private Field1000Entity entity;
 
-    // ========== MethodHandle ==========
-    private List<MethodHandle> methodHandleGetters;
-    private List<MethodHandle> methodHandleSetters;
-    
-    // ========== Reflection ==========
-    private List<Method> reflectionGetters;
-    private List<Method> reflectionSetters;
-    
-    // ========== ReflectASM ==========
-    private MethodAccess reflectasmMethodAccess;
-    private List<Integer> reflectasmGetterIndexes;
-    private List<Integer> reflectasmSetterIndexes;
-    
-    // ========== MethodInvokerFactory ==========
+    /** 预热后的 getter / setter MethodHandle 列表。 */
+    private List<MethodHandle> getterHandles;
+    private List<MethodHandle> setterHandles;
+
+    /** 预热后的反射方法列表，Hutool 路径复用同一批 Method 对象。 */
+    private List<Method> reflectGetters;
+    private List<Method> reflectSetters;
+
+    /** 字段直读参考基线使用的 VarHandle 列表，同时用于 setter 路径的状态读回。 */
+    private List<VarHandle> fieldVarHandles;
+
+    /** ByteBean 方法访问器与全部 getter / setter 的统一索引。 */
     private MethodAccessors methodAccessors;
-    private List<Integer> methodInvokerHelperGetterIndexes;
-    private List<Integer> methodInvokerHelperSetterIndexes;
+    private int[] getterIndexes;
+    private int[] setterIndexes;
 
-    // ========== MethodHandleInvoker ==========
-    private MethodHandleInvoker methodHandleInvoker;
-    private List<Integer> methodHandleInvokerGetterIndexes;
-    private List<Integer> methodHandleInvokerSetterIndexes;
+    /** 按字段实际类型预先准备的写入值，避免基准方法内构造临时对象。 */
+    private Object[] setterValues;
 
-    // ========== Hutool ReflectUtil ==========
-    private List<Method> hutoolGetters;
-    private List<Method> hutoolSetters;
-    
-    private Integer testValue = 1000;
+    /** 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。 */
+    private Object[][] setterArgs;
 
+    /**
+     * 一次性准备实体、反射方法、JDK 句柄、VarHandle 与 ByteBean 索引，基准方法内不做准备工作。
+     *
+     * @throws ReflectiveOperationException 方法或字段解析失败时抛出
+     */
     @Setup(Level.Trial)
-    public void setup() throws Throwable {
+    public void setup() throws ReflectiveOperationException {
         entity = new Field1000Entity();
+        getterHandles = new ArrayList<>(FIELD_COUNT);
+        setterHandles = new ArrayList<>(FIELD_COUNT);
+        reflectGetters = new ArrayList<>(FIELD_COUNT);
+        reflectSetters = new ArrayList<>(FIELD_COUNT);
+        fieldVarHandles = new ArrayList<>(FIELD_COUNT);
+        getterIndexes = new int[FIELD_COUNT];
+        setterIndexes = new int[FIELD_COUNT];
+        setterValues = new Object[FIELD_COUNT];
+        setterArgs = new Object[FIELD_COUNT][];
 
-        // 初始化 MethodHandle
-        methodHandleGetters = new ArrayList<>(TEST_COUNT);
-        methodHandleSetters = new ArrayList<>(TEST_COUNT);
-
-        // 初始化反射
-        reflectionGetters = new ArrayList<>(TEST_COUNT);
-        reflectionSetters = new ArrayList<>(TEST_COUNT);
-
-        // 初始化 ReflectASM
-        reflectasmMethodAccess = MethodAccess.get(Field1000Entity.class);
-        reflectasmGetterIndexes = new ArrayList<>(TEST_COUNT);
-        reflectasmSetterIndexes = new ArrayList<>(TEST_COUNT);
-
-        // 初始化 MethodInvokerFactory
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(Field1000Entity.class, lookup);
         methodAccessors = MethodAccessors.of(Field1000Entity.class);
-        methodInvokerHelperGetterIndexes = new ArrayList<>(TEST_COUNT);
-        methodInvokerHelperSetterIndexes = new ArrayList<>(TEST_COUNT);
 
-        // 初始化 MethodHandleInvoker
-        methodHandleInvoker = MethodHandleInvoker.of(Field1000Entity.class);
-        methodHandleInvokerGetterIndexes = new ArrayList<>(TEST_COUNT);
-        methodHandleInvokerSetterIndexes = new ArrayList<>(TEST_COUNT);
+        for (int i = 1; i <= FIELD_COUNT; i++) {
+            final String fieldName = "field" + i;
+            final String capitalizedName = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
+            final String getterName = "get" + capitalizedName;
+            final String setterName = "set" + capitalizedName;
 
-        // 初始化 Hutool ReflectUtil
-        hutoolGetters = new ArrayList<>(TEST_COUNT);
-        hutoolSetters = new ArrayList<>(TEST_COUNT);
+            // 按夹具实际字段类型定位方法：N=1000 的夹具由九种对象类型分段组成，不能统一按 Integer 定位
+            final Class<?> fieldType = Field1000Entity.class.getDeclaredField(fieldName).getType();
+            final Method getter = Field1000Entity.class.getMethod(getterName);
+            final Method setter = Field1000Entity.class.getMethod(setterName, fieldType);
+            reflectGetters.add(getter);
+            reflectSetters.add(setter);
+            // 句柄签名在 Setup 中统一为 Object，invokeExact 调用点无需按字段类型分支；转换成本不计入基准
+            getterHandles.add(lookup.unreflect(getter)
+                    .asType(MethodType.methodType(Object.class, Field1000Entity.class)));
+            setterHandles.add(lookup.unreflect(setter)
+                    .asType(MethodType.methodType(void.class, Field1000Entity.class, Object.class)));
+            fieldVarHandles.add(entityLookup.findVarHandle(Field1000Entity.class, fieldName, fieldType));
+            setterValues[i - 1] = valueForType(fieldType);
+            setterArgs[i - 1] = new Object[]{setterValues[i - 1]};
 
-        MethodHandles.Lookup lookup = MethodHandles.lookup();
-
-        for (int i = 1; i <= TEST_COUNT; i++) {
-            String fieldName = "field" + i;
-            String capitalizedName = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
-            String getterName = "get" + capitalizedName;
-            String setterName = "set" + capitalizedName;
-
-            // 获取反射方法 - 动态检测字段类型
-            Method getter = Field1000Entity.class.getMethod(getterName);
-            Class<?> paramType = getter.getReturnType();
-            Method setter = Field1000Entity.class.getMethod(setterName, paramType);
-            reflectionGetters.add(getter);
-            reflectionSetters.add(setter);
-
-            // 获取 MethodHandle
-            MethodHandle getterHandle = lookup.unreflect(getter);
-            MethodHandle setterHandle = lookup.unreflect(setter);
-            methodHandleGetters.add(getterHandle);
-            methodHandleSetters.add(setterHandle);
-
-            // 获取 ReflectASM 索引 - 动态参数类型
-            int reflectasmGetterIndex = reflectasmMethodAccess.getIndex(getterName);
-            int reflectasmSetterIndex = reflectasmMethodAccess.getIndex(setterName, paramType);
-            reflectasmGetterIndexes.add(reflectasmGetterIndex);
-            reflectasmSetterIndexes.add(reflectasmSetterIndex);
-
-            // 获取 MethodInvokerFactory 索引 - 动态参数类型
-            int methodInvokerHelperGetterIndex = methodAccessors.getMethodIndex(getterName);
-            int methodInvokerHelperSetterIndex = methodAccessors.getMethodIndex(setterName, paramType);
-            methodInvokerHelperGetterIndexes.add(methodInvokerHelperGetterIndex);
-            methodInvokerHelperSetterIndexes.add(methodInvokerHelperSetterIndex);
-
-            // 获取 MethodHandleInvoker 索引 - 动态参数类型（从 MethodInvokerFactory 获取）
-            int methodHandleInvokerGetterIndex = methodAccessors.getMethodIndex(getterName);
-            int methodHandleInvokerSetterIndex = methodAccessors.getMethodIndex(setterName, paramType);
-            methodHandleInvokerGetterIndexes.add(methodHandleInvokerGetterIndex);
-            methodHandleInvokerSetterIndexes.add(methodHandleInvokerSetterIndex);
-
-            // 获取 Hutool ReflectUtil 方法
-            hutoolGetters.add(getter);
-            hutoolSetters.add(setter);
+            getterIndexes[i - 1] = methodAccessors.getMethodIndex(getterName);
+            setterIndexes[i - 1] = methodAccessors.getMethodIndex(setterName, fieldType);
+            // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
+            if (getterIndexes[i - 1] < 0 || setterIndexes[i - 1] < 0) {
+                throw new IllegalStateException("Cannot find getter/setter for field: " + fieldName);
+            }
         }
     }
-    
-    // ==================== MethodHandle ====================
-    
+
+    /**
+     * 按字段实际类型返回对应写入值，只在 Setup 中调用一次。
+     *
+     * @param fieldType 字段声明类型
+     * @return 与该类型匹配的预装箱写入值
+     */
+    private static Object valueForType(Class<?> fieldType) {
+        if (fieldType == Integer.class) {
+            return WRITE_VALUE;
+        }
+        if (fieldType == Long.class) {
+            return WRITE_VALUE_LONG;
+        }
+        if (fieldType == String.class) {
+            return WRITE_VALUE_STRING;
+        }
+        if (fieldType == Double.class) {
+            return WRITE_VALUE_DOUBLE;
+        }
+        if (fieldType == Boolean.class) {
+            return WRITE_VALUE_BOOLEAN;
+        }
+        if (fieldType == Float.class) {
+            return WRITE_VALUE_FLOAT;
+        }
+        if (fieldType == Character.class) {
+            return WRITE_VALUE_CHARACTER;
+        }
+        if (fieldType == Short.class) {
+            return WRITE_VALUE_SHORT;
+        }
+        if (fieldType == Byte.class) {
+            return WRITE_VALUE_BYTE;
+        }
+        throw new IllegalStateException("Unsupported field type: " + fieldType);
+    }
+
+    /**
+     * 读回全部字段状态并交给 Blackhole，防止 setter 路径的写操作被 JIT 消除。
+     * 所有 setter 基准共用本方法，读回开销在各路径间保持一致。
+     *
+     * @param blackhole 消费字段当前值
+     */
+    private void consumeAllFields(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(fieldVarHandles.get(i).get(entity));
+        }
+    }
+
+    /**
+     * PF-002-01：直接调用全部 getter，主基线。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     */
     @Benchmark
-    public void test_MethodHandle_Getter(Blackhole bh) throws Throwable   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            MethodHandle getter = methodHandleGetters.get(i);
-            Object result = getter.invokeExact(entity);
-            bh.consume(result);  // 消费返回值防 DCE
-        }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+    public void directGet(Blackhole blackhole) {
+        blackhole.consume(entity.getField1());
+        blackhole.consume(entity.getField2());
+        blackhole.consume(entity.getField3());
+        blackhole.consume(entity.getField4());
+        blackhole.consume(entity.getField5());
+        blackhole.consume(entity.getField6());
+        blackhole.consume(entity.getField7());
+        blackhole.consume(entity.getField8());
+        blackhole.consume(entity.getField9());
+        blackhole.consume(entity.getField10());
+        blackhole.consume(entity.getField11());
+        blackhole.consume(entity.getField12());
+        blackhole.consume(entity.getField13());
+        blackhole.consume(entity.getField14());
+        blackhole.consume(entity.getField15());
+        blackhole.consume(entity.getField16());
+        blackhole.consume(entity.getField17());
+        blackhole.consume(entity.getField18());
+        blackhole.consume(entity.getField19());
+        blackhole.consume(entity.getField20());
+        blackhole.consume(entity.getField21());
+        blackhole.consume(entity.getField22());
+        blackhole.consume(entity.getField23());
+        blackhole.consume(entity.getField24());
+        blackhole.consume(entity.getField25());
+        blackhole.consume(entity.getField26());
+        blackhole.consume(entity.getField27());
+        blackhole.consume(entity.getField28());
+        blackhole.consume(entity.getField29());
+        blackhole.consume(entity.getField30());
+        blackhole.consume(entity.getField31());
+        blackhole.consume(entity.getField32());
+        blackhole.consume(entity.getField33());
+        blackhole.consume(entity.getField34());
+        blackhole.consume(entity.getField35());
+        blackhole.consume(entity.getField36());
+        blackhole.consume(entity.getField37());
+        blackhole.consume(entity.getField38());
+        blackhole.consume(entity.getField39());
+        blackhole.consume(entity.getField40());
+        blackhole.consume(entity.getField41());
+        blackhole.consume(entity.getField42());
+        blackhole.consume(entity.getField43());
+        blackhole.consume(entity.getField44());
+        blackhole.consume(entity.getField45());
+        blackhole.consume(entity.getField46());
+        blackhole.consume(entity.getField47());
+        blackhole.consume(entity.getField48());
+        blackhole.consume(entity.getField49());
+        blackhole.consume(entity.getField50());
+        blackhole.consume(entity.getField51());
+        blackhole.consume(entity.getField52());
+        blackhole.consume(entity.getField53());
+        blackhole.consume(entity.getField54());
+        blackhole.consume(entity.getField55());
+        blackhole.consume(entity.getField56());
+        blackhole.consume(entity.getField57());
+        blackhole.consume(entity.getField58());
+        blackhole.consume(entity.getField59());
+        blackhole.consume(entity.getField60());
+        blackhole.consume(entity.getField61());
+        blackhole.consume(entity.getField62());
+        blackhole.consume(entity.getField63());
+        blackhole.consume(entity.getField64());
+        blackhole.consume(entity.getField65());
+        blackhole.consume(entity.getField66());
+        blackhole.consume(entity.getField67());
+        blackhole.consume(entity.getField68());
+        blackhole.consume(entity.getField69());
+        blackhole.consume(entity.getField70());
+        blackhole.consume(entity.getField71());
+        blackhole.consume(entity.getField72());
+        blackhole.consume(entity.getField73());
+        blackhole.consume(entity.getField74());
+        blackhole.consume(entity.getField75());
+        blackhole.consume(entity.getField76());
+        blackhole.consume(entity.getField77());
+        blackhole.consume(entity.getField78());
+        blackhole.consume(entity.getField79());
+        blackhole.consume(entity.getField80());
+        blackhole.consume(entity.getField81());
+        blackhole.consume(entity.getField82());
+        blackhole.consume(entity.getField83());
+        blackhole.consume(entity.getField84());
+        blackhole.consume(entity.getField85());
+        blackhole.consume(entity.getField86());
+        blackhole.consume(entity.getField87());
+        blackhole.consume(entity.getField88());
+        blackhole.consume(entity.getField89());
+        blackhole.consume(entity.getField90());
+        blackhole.consume(entity.getField91());
+        blackhole.consume(entity.getField92());
+        blackhole.consume(entity.getField93());
+        blackhole.consume(entity.getField94());
+        blackhole.consume(entity.getField95());
+        blackhole.consume(entity.getField96());
+        blackhole.consume(entity.getField97());
+        blackhole.consume(entity.getField98());
+        blackhole.consume(entity.getField99());
+        blackhole.consume(entity.getField100());
+        blackhole.consume(entity.getField101());
+        blackhole.consume(entity.getField102());
+        blackhole.consume(entity.getField103());
+        blackhole.consume(entity.getField104());
+        blackhole.consume(entity.getField105());
+        blackhole.consume(entity.getField106());
+        blackhole.consume(entity.getField107());
+        blackhole.consume(entity.getField108());
+        blackhole.consume(entity.getField109());
+        blackhole.consume(entity.getField110());
+        blackhole.consume(entity.getField111());
+        blackhole.consume(entity.getField112());
+        blackhole.consume(entity.getField113());
+        blackhole.consume(entity.getField114());
+        blackhole.consume(entity.getField115());
+        blackhole.consume(entity.getField116());
+        blackhole.consume(entity.getField117());
+        blackhole.consume(entity.getField118());
+        blackhole.consume(entity.getField119());
+        blackhole.consume(entity.getField120());
+        blackhole.consume(entity.getField121());
+        blackhole.consume(entity.getField122());
+        blackhole.consume(entity.getField123());
+        blackhole.consume(entity.getField124());
+        blackhole.consume(entity.getField125());
+        blackhole.consume(entity.getField126());
+        blackhole.consume(entity.getField127());
+        blackhole.consume(entity.getField128());
+        blackhole.consume(entity.getField129());
+        blackhole.consume(entity.getField130());
+        blackhole.consume(entity.getField131());
+        blackhole.consume(entity.getField132());
+        blackhole.consume(entity.getField133());
+        blackhole.consume(entity.getField134());
+        blackhole.consume(entity.getField135());
+        blackhole.consume(entity.getField136());
+        blackhole.consume(entity.getField137());
+        blackhole.consume(entity.getField138());
+        blackhole.consume(entity.getField139());
+        blackhole.consume(entity.getField140());
+        blackhole.consume(entity.getField141());
+        blackhole.consume(entity.getField142());
+        blackhole.consume(entity.getField143());
+        blackhole.consume(entity.getField144());
+        blackhole.consume(entity.getField145());
+        blackhole.consume(entity.getField146());
+        blackhole.consume(entity.getField147());
+        blackhole.consume(entity.getField148());
+        blackhole.consume(entity.getField149());
+        blackhole.consume(entity.getField150());
+        blackhole.consume(entity.getField151());
+        blackhole.consume(entity.getField152());
+        blackhole.consume(entity.getField153());
+        blackhole.consume(entity.getField154());
+        blackhole.consume(entity.getField155());
+        blackhole.consume(entity.getField156());
+        blackhole.consume(entity.getField157());
+        blackhole.consume(entity.getField158());
+        blackhole.consume(entity.getField159());
+        blackhole.consume(entity.getField160());
+        blackhole.consume(entity.getField161());
+        blackhole.consume(entity.getField162());
+        blackhole.consume(entity.getField163());
+        blackhole.consume(entity.getField164());
+        blackhole.consume(entity.getField165());
+        blackhole.consume(entity.getField166());
+        blackhole.consume(entity.getField167());
+        blackhole.consume(entity.getField168());
+        blackhole.consume(entity.getField169());
+        blackhole.consume(entity.getField170());
+        blackhole.consume(entity.getField171());
+        blackhole.consume(entity.getField172());
+        blackhole.consume(entity.getField173());
+        blackhole.consume(entity.getField174());
+        blackhole.consume(entity.getField175());
+        blackhole.consume(entity.getField176());
+        blackhole.consume(entity.getField177());
+        blackhole.consume(entity.getField178());
+        blackhole.consume(entity.getField179());
+        blackhole.consume(entity.getField180());
+        blackhole.consume(entity.getField181());
+        blackhole.consume(entity.getField182());
+        blackhole.consume(entity.getField183());
+        blackhole.consume(entity.getField184());
+        blackhole.consume(entity.getField185());
+        blackhole.consume(entity.getField186());
+        blackhole.consume(entity.getField187());
+        blackhole.consume(entity.getField188());
+        blackhole.consume(entity.getField189());
+        blackhole.consume(entity.getField190());
+        blackhole.consume(entity.getField191());
+        blackhole.consume(entity.getField192());
+        blackhole.consume(entity.getField193());
+        blackhole.consume(entity.getField194());
+        blackhole.consume(entity.getField195());
+        blackhole.consume(entity.getField196());
+        blackhole.consume(entity.getField197());
+        blackhole.consume(entity.getField198());
+        blackhole.consume(entity.getField199());
+        blackhole.consume(entity.getField200());
+        blackhole.consume(entity.getField201());
+        blackhole.consume(entity.getField202());
+        blackhole.consume(entity.getField203());
+        blackhole.consume(entity.getField204());
+        blackhole.consume(entity.getField205());
+        blackhole.consume(entity.getField206());
+        blackhole.consume(entity.getField207());
+        blackhole.consume(entity.getField208());
+        blackhole.consume(entity.getField209());
+        blackhole.consume(entity.getField210());
+        blackhole.consume(entity.getField211());
+        blackhole.consume(entity.getField212());
+        blackhole.consume(entity.getField213());
+        blackhole.consume(entity.getField214());
+        blackhole.consume(entity.getField215());
+        blackhole.consume(entity.getField216());
+        blackhole.consume(entity.getField217());
+        blackhole.consume(entity.getField218());
+        blackhole.consume(entity.getField219());
+        blackhole.consume(entity.getField220());
+        blackhole.consume(entity.getField221());
+        blackhole.consume(entity.getField222());
+        blackhole.consume(entity.getField223());
+        blackhole.consume(entity.getField224());
+        blackhole.consume(entity.getField225());
+        blackhole.consume(entity.getField226());
+        blackhole.consume(entity.getField227());
+        blackhole.consume(entity.getField228());
+        blackhole.consume(entity.getField229());
+        blackhole.consume(entity.getField230());
+        blackhole.consume(entity.getField231());
+        blackhole.consume(entity.getField232());
+        blackhole.consume(entity.getField233());
+        blackhole.consume(entity.getField234());
+        blackhole.consume(entity.getField235());
+        blackhole.consume(entity.getField236());
+        blackhole.consume(entity.getField237());
+        blackhole.consume(entity.getField238());
+        blackhole.consume(entity.getField239());
+        blackhole.consume(entity.getField240());
+        blackhole.consume(entity.getField241());
+        blackhole.consume(entity.getField242());
+        blackhole.consume(entity.getField243());
+        blackhole.consume(entity.getField244());
+        blackhole.consume(entity.getField245());
+        blackhole.consume(entity.getField246());
+        blackhole.consume(entity.getField247());
+        blackhole.consume(entity.getField248());
+        blackhole.consume(entity.getField249());
+        blackhole.consume(entity.getField250());
+        blackhole.consume(entity.getField251());
+        blackhole.consume(entity.getField252());
+        blackhole.consume(entity.getField253());
+        blackhole.consume(entity.getField254());
+        blackhole.consume(entity.getField255());
+        blackhole.consume(entity.getField256());
+        blackhole.consume(entity.getField257());
+        blackhole.consume(entity.getField258());
+        blackhole.consume(entity.getField259());
+        blackhole.consume(entity.getField260());
+        blackhole.consume(entity.getField261());
+        blackhole.consume(entity.getField262());
+        blackhole.consume(entity.getField263());
+        blackhole.consume(entity.getField264());
+        blackhole.consume(entity.getField265());
+        blackhole.consume(entity.getField266());
+        blackhole.consume(entity.getField267());
+        blackhole.consume(entity.getField268());
+        blackhole.consume(entity.getField269());
+        blackhole.consume(entity.getField270());
+        blackhole.consume(entity.getField271());
+        blackhole.consume(entity.getField272());
+        blackhole.consume(entity.getField273());
+        blackhole.consume(entity.getField274());
+        blackhole.consume(entity.getField275());
+        blackhole.consume(entity.getField276());
+        blackhole.consume(entity.getField277());
+        blackhole.consume(entity.getField278());
+        blackhole.consume(entity.getField279());
+        blackhole.consume(entity.getField280());
+        blackhole.consume(entity.getField281());
+        blackhole.consume(entity.getField282());
+        blackhole.consume(entity.getField283());
+        blackhole.consume(entity.getField284());
+        blackhole.consume(entity.getField285());
+        blackhole.consume(entity.getField286());
+        blackhole.consume(entity.getField287());
+        blackhole.consume(entity.getField288());
+        blackhole.consume(entity.getField289());
+        blackhole.consume(entity.getField290());
+        blackhole.consume(entity.getField291());
+        blackhole.consume(entity.getField292());
+        blackhole.consume(entity.getField293());
+        blackhole.consume(entity.getField294());
+        blackhole.consume(entity.getField295());
+        blackhole.consume(entity.getField296());
+        blackhole.consume(entity.getField297());
+        blackhole.consume(entity.getField298());
+        blackhole.consume(entity.getField299());
+        blackhole.consume(entity.getField300());
+        blackhole.consume(entity.getField301());
+        blackhole.consume(entity.getField302());
+        blackhole.consume(entity.getField303());
+        blackhole.consume(entity.getField304());
+        blackhole.consume(entity.getField305());
+        blackhole.consume(entity.getField306());
+        blackhole.consume(entity.getField307());
+        blackhole.consume(entity.getField308());
+        blackhole.consume(entity.getField309());
+        blackhole.consume(entity.getField310());
+        blackhole.consume(entity.getField311());
+        blackhole.consume(entity.getField312());
+        blackhole.consume(entity.getField313());
+        blackhole.consume(entity.getField314());
+        blackhole.consume(entity.getField315());
+        blackhole.consume(entity.getField316());
+        blackhole.consume(entity.getField317());
+        blackhole.consume(entity.getField318());
+        blackhole.consume(entity.getField319());
+        blackhole.consume(entity.getField320());
+        blackhole.consume(entity.getField321());
+        blackhole.consume(entity.getField322());
+        blackhole.consume(entity.getField323());
+        blackhole.consume(entity.getField324());
+        blackhole.consume(entity.getField325());
+        blackhole.consume(entity.getField326());
+        blackhole.consume(entity.getField327());
+        blackhole.consume(entity.getField328());
+        blackhole.consume(entity.getField329());
+        blackhole.consume(entity.getField330());
+        blackhole.consume(entity.getField331());
+        blackhole.consume(entity.getField332());
+        blackhole.consume(entity.getField333());
+        blackhole.consume(entity.getField334());
+        blackhole.consume(entity.getField335());
+        blackhole.consume(entity.getField336());
+        blackhole.consume(entity.getField337());
+        blackhole.consume(entity.getField338());
+        blackhole.consume(entity.getField339());
+        blackhole.consume(entity.getField340());
+        blackhole.consume(entity.getField341());
+        blackhole.consume(entity.getField342());
+        blackhole.consume(entity.getField343());
+        blackhole.consume(entity.getField344());
+        blackhole.consume(entity.getField345());
+        blackhole.consume(entity.getField346());
+        blackhole.consume(entity.getField347());
+        blackhole.consume(entity.getField348());
+        blackhole.consume(entity.getField349());
+        blackhole.consume(entity.getField350());
+        blackhole.consume(entity.getField351());
+        blackhole.consume(entity.getField352());
+        blackhole.consume(entity.getField353());
+        blackhole.consume(entity.getField354());
+        blackhole.consume(entity.getField355());
+        blackhole.consume(entity.getField356());
+        blackhole.consume(entity.getField357());
+        blackhole.consume(entity.getField358());
+        blackhole.consume(entity.getField359());
+        blackhole.consume(entity.getField360());
+        blackhole.consume(entity.getField361());
+        blackhole.consume(entity.getField362());
+        blackhole.consume(entity.getField363());
+        blackhole.consume(entity.getField364());
+        blackhole.consume(entity.getField365());
+        blackhole.consume(entity.getField366());
+        blackhole.consume(entity.getField367());
+        blackhole.consume(entity.getField368());
+        blackhole.consume(entity.getField369());
+        blackhole.consume(entity.getField370());
+        blackhole.consume(entity.getField371());
+        blackhole.consume(entity.getField372());
+        blackhole.consume(entity.getField373());
+        blackhole.consume(entity.getField374());
+        blackhole.consume(entity.getField375());
+        blackhole.consume(entity.getField376());
+        blackhole.consume(entity.getField377());
+        blackhole.consume(entity.getField378());
+        blackhole.consume(entity.getField379());
+        blackhole.consume(entity.getField380());
+        blackhole.consume(entity.getField381());
+        blackhole.consume(entity.getField382());
+        blackhole.consume(entity.getField383());
+        blackhole.consume(entity.getField384());
+        blackhole.consume(entity.getField385());
+        blackhole.consume(entity.getField386());
+        blackhole.consume(entity.getField387());
+        blackhole.consume(entity.getField388());
+        blackhole.consume(entity.getField389());
+        blackhole.consume(entity.getField390());
+        blackhole.consume(entity.getField391());
+        blackhole.consume(entity.getField392());
+        blackhole.consume(entity.getField393());
+        blackhole.consume(entity.getField394());
+        blackhole.consume(entity.getField395());
+        blackhole.consume(entity.getField396());
+        blackhole.consume(entity.getField397());
+        blackhole.consume(entity.getField398());
+        blackhole.consume(entity.getField399());
+        blackhole.consume(entity.getField400());
+        blackhole.consume(entity.getField401());
+        blackhole.consume(entity.getField402());
+        blackhole.consume(entity.getField403());
+        blackhole.consume(entity.getField404());
+        blackhole.consume(entity.getField405());
+        blackhole.consume(entity.getField406());
+        blackhole.consume(entity.getField407());
+        blackhole.consume(entity.getField408());
+        blackhole.consume(entity.getField409());
+        blackhole.consume(entity.getField410());
+        blackhole.consume(entity.getField411());
+        blackhole.consume(entity.getField412());
+        blackhole.consume(entity.getField413());
+        blackhole.consume(entity.getField414());
+        blackhole.consume(entity.getField415());
+        blackhole.consume(entity.getField416());
+        blackhole.consume(entity.getField417());
+        blackhole.consume(entity.getField418());
+        blackhole.consume(entity.getField419());
+        blackhole.consume(entity.getField420());
+        blackhole.consume(entity.getField421());
+        blackhole.consume(entity.getField422());
+        blackhole.consume(entity.getField423());
+        blackhole.consume(entity.getField424());
+        blackhole.consume(entity.getField425());
+        blackhole.consume(entity.getField426());
+        blackhole.consume(entity.getField427());
+        blackhole.consume(entity.getField428());
+        blackhole.consume(entity.getField429());
+        blackhole.consume(entity.getField430());
+        blackhole.consume(entity.getField431());
+        blackhole.consume(entity.getField432());
+        blackhole.consume(entity.getField433());
+        blackhole.consume(entity.getField434());
+        blackhole.consume(entity.getField435());
+        blackhole.consume(entity.getField436());
+        blackhole.consume(entity.getField437());
+        blackhole.consume(entity.getField438());
+        blackhole.consume(entity.getField439());
+        blackhole.consume(entity.getField440());
+        blackhole.consume(entity.getField441());
+        blackhole.consume(entity.getField442());
+        blackhole.consume(entity.getField443());
+        blackhole.consume(entity.getField444());
+        blackhole.consume(entity.getField445());
+        blackhole.consume(entity.getField446());
+        blackhole.consume(entity.getField447());
+        blackhole.consume(entity.getField448());
+        blackhole.consume(entity.getField449());
+        blackhole.consume(entity.getField450());
+        blackhole.consume(entity.getField451());
+        blackhole.consume(entity.getField452());
+        blackhole.consume(entity.getField453());
+        blackhole.consume(entity.getField454());
+        blackhole.consume(entity.getField455());
+        blackhole.consume(entity.getField456());
+        blackhole.consume(entity.getField457());
+        blackhole.consume(entity.getField458());
+        blackhole.consume(entity.getField459());
+        blackhole.consume(entity.getField460());
+        blackhole.consume(entity.getField461());
+        blackhole.consume(entity.getField462());
+        blackhole.consume(entity.getField463());
+        blackhole.consume(entity.getField464());
+        blackhole.consume(entity.getField465());
+        blackhole.consume(entity.getField466());
+        blackhole.consume(entity.getField467());
+        blackhole.consume(entity.getField468());
+        blackhole.consume(entity.getField469());
+        blackhole.consume(entity.getField470());
+        blackhole.consume(entity.getField471());
+        blackhole.consume(entity.getField472());
+        blackhole.consume(entity.getField473());
+        blackhole.consume(entity.getField474());
+        blackhole.consume(entity.getField475());
+        blackhole.consume(entity.getField476());
+        blackhole.consume(entity.getField477());
+        blackhole.consume(entity.getField478());
+        blackhole.consume(entity.getField479());
+        blackhole.consume(entity.getField480());
+        blackhole.consume(entity.getField481());
+        blackhole.consume(entity.getField482());
+        blackhole.consume(entity.getField483());
+        blackhole.consume(entity.getField484());
+        blackhole.consume(entity.getField485());
+        blackhole.consume(entity.getField486());
+        blackhole.consume(entity.getField487());
+        blackhole.consume(entity.getField488());
+        blackhole.consume(entity.getField489());
+        blackhole.consume(entity.getField490());
+        blackhole.consume(entity.getField491());
+        blackhole.consume(entity.getField492());
+        blackhole.consume(entity.getField493());
+        blackhole.consume(entity.getField494());
+        blackhole.consume(entity.getField495());
+        blackhole.consume(entity.getField496());
+        blackhole.consume(entity.getField497());
+        blackhole.consume(entity.getField498());
+        blackhole.consume(entity.getField499());
+        blackhole.consume(entity.getField500());
+        blackhole.consume(entity.getField501());
+        blackhole.consume(entity.getField502());
+        blackhole.consume(entity.getField503());
+        blackhole.consume(entity.getField504());
+        blackhole.consume(entity.getField505());
+        blackhole.consume(entity.getField506());
+        blackhole.consume(entity.getField507());
+        blackhole.consume(entity.getField508());
+        blackhole.consume(entity.getField509());
+        blackhole.consume(entity.getField510());
+        blackhole.consume(entity.getField511());
+        blackhole.consume(entity.getField512());
+        blackhole.consume(entity.getField513());
+        blackhole.consume(entity.getField514());
+        blackhole.consume(entity.getField515());
+        blackhole.consume(entity.getField516());
+        blackhole.consume(entity.getField517());
+        blackhole.consume(entity.getField518());
+        blackhole.consume(entity.getField519());
+        blackhole.consume(entity.getField520());
+        blackhole.consume(entity.getField521());
+        blackhole.consume(entity.getField522());
+        blackhole.consume(entity.getField523());
+        blackhole.consume(entity.getField524());
+        blackhole.consume(entity.getField525());
+        blackhole.consume(entity.getField526());
+        blackhole.consume(entity.getField527());
+        blackhole.consume(entity.getField528());
+        blackhole.consume(entity.getField529());
+        blackhole.consume(entity.getField530());
+        blackhole.consume(entity.getField531());
+        blackhole.consume(entity.getField532());
+        blackhole.consume(entity.getField533());
+        blackhole.consume(entity.getField534());
+        blackhole.consume(entity.getField535());
+        blackhole.consume(entity.getField536());
+        blackhole.consume(entity.getField537());
+        blackhole.consume(entity.getField538());
+        blackhole.consume(entity.getField539());
+        blackhole.consume(entity.getField540());
+        blackhole.consume(entity.getField541());
+        blackhole.consume(entity.getField542());
+        blackhole.consume(entity.getField543());
+        blackhole.consume(entity.getField544());
+        blackhole.consume(entity.getField545());
+        blackhole.consume(entity.getField546());
+        blackhole.consume(entity.getField547());
+        blackhole.consume(entity.getField548());
+        blackhole.consume(entity.getField549());
+        blackhole.consume(entity.getField550());
+        blackhole.consume(entity.getField551());
+        blackhole.consume(entity.getField552());
+        blackhole.consume(entity.getField553());
+        blackhole.consume(entity.getField554());
+        blackhole.consume(entity.getField555());
+        blackhole.consume(entity.getField556());
+        blackhole.consume(entity.getField557());
+        blackhole.consume(entity.getField558());
+        blackhole.consume(entity.getField559());
+        blackhole.consume(entity.getField560());
+        blackhole.consume(entity.getField561());
+        blackhole.consume(entity.getField562());
+        blackhole.consume(entity.getField563());
+        blackhole.consume(entity.getField564());
+        blackhole.consume(entity.getField565());
+        blackhole.consume(entity.getField566());
+        blackhole.consume(entity.getField567());
+        blackhole.consume(entity.getField568());
+        blackhole.consume(entity.getField569());
+        blackhole.consume(entity.getField570());
+        blackhole.consume(entity.getField571());
+        blackhole.consume(entity.getField572());
+        blackhole.consume(entity.getField573());
+        blackhole.consume(entity.getField574());
+        blackhole.consume(entity.getField575());
+        blackhole.consume(entity.getField576());
+        blackhole.consume(entity.getField577());
+        blackhole.consume(entity.getField578());
+        blackhole.consume(entity.getField579());
+        blackhole.consume(entity.getField580());
+        blackhole.consume(entity.getField581());
+        blackhole.consume(entity.getField582());
+        blackhole.consume(entity.getField583());
+        blackhole.consume(entity.getField584());
+        blackhole.consume(entity.getField585());
+        blackhole.consume(entity.getField586());
+        blackhole.consume(entity.getField587());
+        blackhole.consume(entity.getField588());
+        blackhole.consume(entity.getField589());
+        blackhole.consume(entity.getField590());
+        blackhole.consume(entity.getField591());
+        blackhole.consume(entity.getField592());
+        blackhole.consume(entity.getField593());
+        blackhole.consume(entity.getField594());
+        blackhole.consume(entity.getField595());
+        blackhole.consume(entity.getField596());
+        blackhole.consume(entity.getField597());
+        blackhole.consume(entity.getField598());
+        blackhole.consume(entity.getField599());
+        blackhole.consume(entity.getField600());
+        blackhole.consume(entity.getField601());
+        blackhole.consume(entity.getField602());
+        blackhole.consume(entity.getField603());
+        blackhole.consume(entity.getField604());
+        blackhole.consume(entity.getField605());
+        blackhole.consume(entity.getField606());
+        blackhole.consume(entity.getField607());
+        blackhole.consume(entity.getField608());
+        blackhole.consume(entity.getField609());
+        blackhole.consume(entity.getField610());
+        blackhole.consume(entity.getField611());
+        blackhole.consume(entity.getField612());
+        blackhole.consume(entity.getField613());
+        blackhole.consume(entity.getField614());
+        blackhole.consume(entity.getField615());
+        blackhole.consume(entity.getField616());
+        blackhole.consume(entity.getField617());
+        blackhole.consume(entity.getField618());
+        blackhole.consume(entity.getField619());
+        blackhole.consume(entity.getField620());
+        blackhole.consume(entity.getField621());
+        blackhole.consume(entity.getField622());
+        blackhole.consume(entity.getField623());
+        blackhole.consume(entity.getField624());
+        blackhole.consume(entity.getField625());
+        blackhole.consume(entity.getField626());
+        blackhole.consume(entity.getField627());
+        blackhole.consume(entity.getField628());
+        blackhole.consume(entity.getField629());
+        blackhole.consume(entity.getField630());
+        blackhole.consume(entity.getField631());
+        blackhole.consume(entity.getField632());
+        blackhole.consume(entity.getField633());
+        blackhole.consume(entity.getField634());
+        blackhole.consume(entity.getField635());
+        blackhole.consume(entity.getField636());
+        blackhole.consume(entity.getField637());
+        blackhole.consume(entity.getField638());
+        blackhole.consume(entity.getField639());
+        blackhole.consume(entity.getField640());
+        blackhole.consume(entity.getField641());
+        blackhole.consume(entity.getField642());
+        blackhole.consume(entity.getField643());
+        blackhole.consume(entity.getField644());
+        blackhole.consume(entity.getField645());
+        blackhole.consume(entity.getField646());
+        blackhole.consume(entity.getField647());
+        blackhole.consume(entity.getField648());
+        blackhole.consume(entity.getField649());
+        blackhole.consume(entity.getField650());
+        blackhole.consume(entity.getField651());
+        blackhole.consume(entity.getField652());
+        blackhole.consume(entity.getField653());
+        blackhole.consume(entity.getField654());
+        blackhole.consume(entity.getField655());
+        blackhole.consume(entity.getField656());
+        blackhole.consume(entity.getField657());
+        blackhole.consume(entity.getField658());
+        blackhole.consume(entity.getField659());
+        blackhole.consume(entity.getField660());
+        blackhole.consume(entity.getField661());
+        blackhole.consume(entity.getField662());
+        blackhole.consume(entity.getField663());
+        blackhole.consume(entity.getField664());
+        blackhole.consume(entity.getField665());
+        blackhole.consume(entity.getField666());
+        blackhole.consume(entity.getField667());
+        blackhole.consume(entity.getField668());
+        blackhole.consume(entity.getField669());
+        blackhole.consume(entity.getField670());
+        blackhole.consume(entity.getField671());
+        blackhole.consume(entity.getField672());
+        blackhole.consume(entity.getField673());
+        blackhole.consume(entity.getField674());
+        blackhole.consume(entity.getField675());
+        blackhole.consume(entity.getField676());
+        blackhole.consume(entity.getField677());
+        blackhole.consume(entity.getField678());
+        blackhole.consume(entity.getField679());
+        blackhole.consume(entity.getField680());
+        blackhole.consume(entity.getField681());
+        blackhole.consume(entity.getField682());
+        blackhole.consume(entity.getField683());
+        blackhole.consume(entity.getField684());
+        blackhole.consume(entity.getField685());
+        blackhole.consume(entity.getField686());
+        blackhole.consume(entity.getField687());
+        blackhole.consume(entity.getField688());
+        blackhole.consume(entity.getField689());
+        blackhole.consume(entity.getField690());
+        blackhole.consume(entity.getField691());
+        blackhole.consume(entity.getField692());
+        blackhole.consume(entity.getField693());
+        blackhole.consume(entity.getField694());
+        blackhole.consume(entity.getField695());
+        blackhole.consume(entity.getField696());
+        blackhole.consume(entity.getField697());
+        blackhole.consume(entity.getField698());
+        blackhole.consume(entity.getField699());
+        blackhole.consume(entity.getField700());
+        blackhole.consume(entity.getField701());
+        blackhole.consume(entity.getField702());
+        blackhole.consume(entity.getField703());
+        blackhole.consume(entity.getField704());
+        blackhole.consume(entity.getField705());
+        blackhole.consume(entity.getField706());
+        blackhole.consume(entity.getField707());
+        blackhole.consume(entity.getField708());
+        blackhole.consume(entity.getField709());
+        blackhole.consume(entity.getField710());
+        blackhole.consume(entity.getField711());
+        blackhole.consume(entity.getField712());
+        blackhole.consume(entity.getField713());
+        blackhole.consume(entity.getField714());
+        blackhole.consume(entity.getField715());
+        blackhole.consume(entity.getField716());
+        blackhole.consume(entity.getField717());
+        blackhole.consume(entity.getField718());
+        blackhole.consume(entity.getField719());
+        blackhole.consume(entity.getField720());
+        blackhole.consume(entity.getField721());
+        blackhole.consume(entity.getField722());
+        blackhole.consume(entity.getField723());
+        blackhole.consume(entity.getField724());
+        blackhole.consume(entity.getField725());
+        blackhole.consume(entity.getField726());
+        blackhole.consume(entity.getField727());
+        blackhole.consume(entity.getField728());
+        blackhole.consume(entity.getField729());
+        blackhole.consume(entity.getField730());
+        blackhole.consume(entity.getField731());
+        blackhole.consume(entity.getField732());
+        blackhole.consume(entity.getField733());
+        blackhole.consume(entity.getField734());
+        blackhole.consume(entity.getField735());
+        blackhole.consume(entity.getField736());
+        blackhole.consume(entity.getField737());
+        blackhole.consume(entity.getField738());
+        blackhole.consume(entity.getField739());
+        blackhole.consume(entity.getField740());
+        blackhole.consume(entity.getField741());
+        blackhole.consume(entity.getField742());
+        blackhole.consume(entity.getField743());
+        blackhole.consume(entity.getField744());
+        blackhole.consume(entity.getField745());
+        blackhole.consume(entity.getField746());
+        blackhole.consume(entity.getField747());
+        blackhole.consume(entity.getField748());
+        blackhole.consume(entity.getField749());
+        blackhole.consume(entity.getField750());
+        blackhole.consume(entity.getField751());
+        blackhole.consume(entity.getField752());
+        blackhole.consume(entity.getField753());
+        blackhole.consume(entity.getField754());
+        blackhole.consume(entity.getField755());
+        blackhole.consume(entity.getField756());
+        blackhole.consume(entity.getField757());
+        blackhole.consume(entity.getField758());
+        blackhole.consume(entity.getField759());
+        blackhole.consume(entity.getField760());
+        blackhole.consume(entity.getField761());
+        blackhole.consume(entity.getField762());
+        blackhole.consume(entity.getField763());
+        blackhole.consume(entity.getField764());
+        blackhole.consume(entity.getField765());
+        blackhole.consume(entity.getField766());
+        blackhole.consume(entity.getField767());
+        blackhole.consume(entity.getField768());
+        blackhole.consume(entity.getField769());
+        blackhole.consume(entity.getField770());
+        blackhole.consume(entity.getField771());
+        blackhole.consume(entity.getField772());
+        blackhole.consume(entity.getField773());
+        blackhole.consume(entity.getField774());
+        blackhole.consume(entity.getField775());
+        blackhole.consume(entity.getField776());
+        blackhole.consume(entity.getField777());
+        blackhole.consume(entity.getField778());
+        blackhole.consume(entity.getField779());
+        blackhole.consume(entity.getField780());
+        blackhole.consume(entity.getField781());
+        blackhole.consume(entity.getField782());
+        blackhole.consume(entity.getField783());
+        blackhole.consume(entity.getField784());
+        blackhole.consume(entity.getField785());
+        blackhole.consume(entity.getField786());
+        blackhole.consume(entity.getField787());
+        blackhole.consume(entity.getField788());
+        blackhole.consume(entity.getField789());
+        blackhole.consume(entity.getField790());
+        blackhole.consume(entity.getField791());
+        blackhole.consume(entity.getField792());
+        blackhole.consume(entity.getField793());
+        blackhole.consume(entity.getField794());
+        blackhole.consume(entity.getField795());
+        blackhole.consume(entity.getField796());
+        blackhole.consume(entity.getField797());
+        blackhole.consume(entity.getField798());
+        blackhole.consume(entity.getField799());
+        blackhole.consume(entity.getField800());
+        blackhole.consume(entity.getField801());
+        blackhole.consume(entity.getField802());
+        blackhole.consume(entity.getField803());
+        blackhole.consume(entity.getField804());
+        blackhole.consume(entity.getField805());
+        blackhole.consume(entity.getField806());
+        blackhole.consume(entity.getField807());
+        blackhole.consume(entity.getField808());
+        blackhole.consume(entity.getField809());
+        blackhole.consume(entity.getField810());
+        blackhole.consume(entity.getField811());
+        blackhole.consume(entity.getField812());
+        blackhole.consume(entity.getField813());
+        blackhole.consume(entity.getField814());
+        blackhole.consume(entity.getField815());
+        blackhole.consume(entity.getField816());
+        blackhole.consume(entity.getField817());
+        blackhole.consume(entity.getField818());
+        blackhole.consume(entity.getField819());
+        blackhole.consume(entity.getField820());
+        blackhole.consume(entity.getField821());
+        blackhole.consume(entity.getField822());
+        blackhole.consume(entity.getField823());
+        blackhole.consume(entity.getField824());
+        blackhole.consume(entity.getField825());
+        blackhole.consume(entity.getField826());
+        blackhole.consume(entity.getField827());
+        blackhole.consume(entity.getField828());
+        blackhole.consume(entity.getField829());
+        blackhole.consume(entity.getField830());
+        blackhole.consume(entity.getField831());
+        blackhole.consume(entity.getField832());
+        blackhole.consume(entity.getField833());
+        blackhole.consume(entity.getField834());
+        blackhole.consume(entity.getField835());
+        blackhole.consume(entity.getField836());
+        blackhole.consume(entity.getField837());
+        blackhole.consume(entity.getField838());
+        blackhole.consume(entity.getField839());
+        blackhole.consume(entity.getField840());
+        blackhole.consume(entity.getField841());
+        blackhole.consume(entity.getField842());
+        blackhole.consume(entity.getField843());
+        blackhole.consume(entity.getField844());
+        blackhole.consume(entity.getField845());
+        blackhole.consume(entity.getField846());
+        blackhole.consume(entity.getField847());
+        blackhole.consume(entity.getField848());
+        blackhole.consume(entity.getField849());
+        blackhole.consume(entity.getField850());
+        blackhole.consume(entity.getField851());
+        blackhole.consume(entity.getField852());
+        blackhole.consume(entity.getField853());
+        blackhole.consume(entity.getField854());
+        blackhole.consume(entity.getField855());
+        blackhole.consume(entity.getField856());
+        blackhole.consume(entity.getField857());
+        blackhole.consume(entity.getField858());
+        blackhole.consume(entity.getField859());
+        blackhole.consume(entity.getField860());
+        blackhole.consume(entity.getField861());
+        blackhole.consume(entity.getField862());
+        blackhole.consume(entity.getField863());
+        blackhole.consume(entity.getField864());
+        blackhole.consume(entity.getField865());
+        blackhole.consume(entity.getField866());
+        blackhole.consume(entity.getField867());
+        blackhole.consume(entity.getField868());
+        blackhole.consume(entity.getField869());
+        blackhole.consume(entity.getField870());
+        blackhole.consume(entity.getField871());
+        blackhole.consume(entity.getField872());
+        blackhole.consume(entity.getField873());
+        blackhole.consume(entity.getField874());
+        blackhole.consume(entity.getField875());
+        blackhole.consume(entity.getField876());
+        blackhole.consume(entity.getField877());
+        blackhole.consume(entity.getField878());
+        blackhole.consume(entity.getField879());
+        blackhole.consume(entity.getField880());
+        blackhole.consume(entity.getField881());
+        blackhole.consume(entity.getField882());
+        blackhole.consume(entity.getField883());
+        blackhole.consume(entity.getField884());
+        blackhole.consume(entity.getField885());
+        blackhole.consume(entity.getField886());
+        blackhole.consume(entity.getField887());
+        blackhole.consume(entity.getField888());
+        blackhole.consume(entity.getField889());
+        blackhole.consume(entity.getField890());
+        blackhole.consume(entity.getField891());
+        blackhole.consume(entity.getField892());
+        blackhole.consume(entity.getField893());
+        blackhole.consume(entity.getField894());
+        blackhole.consume(entity.getField895());
+        blackhole.consume(entity.getField896());
+        blackhole.consume(entity.getField897());
+        blackhole.consume(entity.getField898());
+        blackhole.consume(entity.getField899());
+        blackhole.consume(entity.getField900());
+        blackhole.consume(entity.getField901());
+        blackhole.consume(entity.getField902());
+        blackhole.consume(entity.getField903());
+        blackhole.consume(entity.getField904());
+        blackhole.consume(entity.getField905());
+        blackhole.consume(entity.getField906());
+        blackhole.consume(entity.getField907());
+        blackhole.consume(entity.getField908());
+        blackhole.consume(entity.getField909());
+        blackhole.consume(entity.getField910());
+        blackhole.consume(entity.getField911());
+        blackhole.consume(entity.getField912());
+        blackhole.consume(entity.getField913());
+        blackhole.consume(entity.getField914());
+        blackhole.consume(entity.getField915());
+        blackhole.consume(entity.getField916());
+        blackhole.consume(entity.getField917());
+        blackhole.consume(entity.getField918());
+        blackhole.consume(entity.getField919());
+        blackhole.consume(entity.getField920());
+        blackhole.consume(entity.getField921());
+        blackhole.consume(entity.getField922());
+        blackhole.consume(entity.getField923());
+        blackhole.consume(entity.getField924());
+        blackhole.consume(entity.getField925());
+        blackhole.consume(entity.getField926());
+        blackhole.consume(entity.getField927());
+        blackhole.consume(entity.getField928());
+        blackhole.consume(entity.getField929());
+        blackhole.consume(entity.getField930());
+        blackhole.consume(entity.getField931());
+        blackhole.consume(entity.getField932());
+        blackhole.consume(entity.getField933());
+        blackhole.consume(entity.getField934());
+        blackhole.consume(entity.getField935());
+        blackhole.consume(entity.getField936());
+        blackhole.consume(entity.getField937());
+        blackhole.consume(entity.getField938());
+        blackhole.consume(entity.getField939());
+        blackhole.consume(entity.getField940());
+        blackhole.consume(entity.getField941());
+        blackhole.consume(entity.getField942());
+        blackhole.consume(entity.getField943());
+        blackhole.consume(entity.getField944());
+        blackhole.consume(entity.getField945());
+        blackhole.consume(entity.getField946());
+        blackhole.consume(entity.getField947());
+        blackhole.consume(entity.getField948());
+        blackhole.consume(entity.getField949());
+        blackhole.consume(entity.getField950());
+        blackhole.consume(entity.getField951());
+        blackhole.consume(entity.getField952());
+        blackhole.consume(entity.getField953());
+        blackhole.consume(entity.getField954());
+        blackhole.consume(entity.getField955());
+        blackhole.consume(entity.getField956());
+        blackhole.consume(entity.getField957());
+        blackhole.consume(entity.getField958());
+        blackhole.consume(entity.getField959());
+        blackhole.consume(entity.getField960());
+        blackhole.consume(entity.getField961());
+        blackhole.consume(entity.getField962());
+        blackhole.consume(entity.getField963());
+        blackhole.consume(entity.getField964());
+        blackhole.consume(entity.getField965());
+        blackhole.consume(entity.getField966());
+        blackhole.consume(entity.getField967());
+        blackhole.consume(entity.getField968());
+        blackhole.consume(entity.getField969());
+        blackhole.consume(entity.getField970());
+        blackhole.consume(entity.getField971());
+        blackhole.consume(entity.getField972());
+        blackhole.consume(entity.getField973());
+        blackhole.consume(entity.getField974());
+        blackhole.consume(entity.getField975());
+        blackhole.consume(entity.getField976());
+        blackhole.consume(entity.getField977());
+        blackhole.consume(entity.getField978());
+        blackhole.consume(entity.getField979());
+        blackhole.consume(entity.getField980());
+        blackhole.consume(entity.getField981());
+        blackhole.consume(entity.getField982());
+        blackhole.consume(entity.getField983());
+        blackhole.consume(entity.getField984());
+        blackhole.consume(entity.getField985());
+        blackhole.consume(entity.getField986());
+        blackhole.consume(entity.getField987());
+        blackhole.consume(entity.getField988());
+        blackhole.consume(entity.getField989());
+        blackhole.consume(entity.getField990());
+        blackhole.consume(entity.getField991());
+        blackhole.consume(entity.getField992());
+        blackhole.consume(entity.getField993());
+        blackhole.consume(entity.getField994());
+        blackhole.consume(entity.getField995());
+        blackhole.consume(entity.getField996());
+        blackhole.consume(entity.getField997());
+        blackhole.consume(entity.getField998());
+        blackhole.consume(entity.getField999());
+        blackhole.consume(entity.getField1000());
     }
 
+    /**
+     * PF-002-01：直接调用全部 setter，随后读回全部字段状态。
+     *
+     * @param blackhole 消费读回的字段值
+     */
     @Benchmark
-    public void test_MethodHandle_Setter(Blackhole bh) throws Throwable   {
-        // 只测试前100个字段（都是Integer类型）
-        for (int i = 0; i < 100; i++) {
-            MethodHandle setter = methodHandleSetters.get(i);
-            setter.invokeExact(entity, testValue);
-            bh.consume(entity);  // 消费 entity 防 DCE
-        }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+    public void directSet(Blackhole blackhole) {
+        entity.setField1(WRITE_VALUE);
+        entity.setField2(WRITE_VALUE);
+        entity.setField3(WRITE_VALUE);
+        entity.setField4(WRITE_VALUE);
+        entity.setField5(WRITE_VALUE);
+        entity.setField6(WRITE_VALUE);
+        entity.setField7(WRITE_VALUE);
+        entity.setField8(WRITE_VALUE);
+        entity.setField9(WRITE_VALUE);
+        entity.setField10(WRITE_VALUE);
+        entity.setField11(WRITE_VALUE);
+        entity.setField12(WRITE_VALUE);
+        entity.setField13(WRITE_VALUE);
+        entity.setField14(WRITE_VALUE);
+        entity.setField15(WRITE_VALUE);
+        entity.setField16(WRITE_VALUE);
+        entity.setField17(WRITE_VALUE);
+        entity.setField18(WRITE_VALUE);
+        entity.setField19(WRITE_VALUE);
+        entity.setField20(WRITE_VALUE);
+        entity.setField21(WRITE_VALUE);
+        entity.setField22(WRITE_VALUE);
+        entity.setField23(WRITE_VALUE);
+        entity.setField24(WRITE_VALUE);
+        entity.setField25(WRITE_VALUE);
+        entity.setField26(WRITE_VALUE);
+        entity.setField27(WRITE_VALUE);
+        entity.setField28(WRITE_VALUE);
+        entity.setField29(WRITE_VALUE);
+        entity.setField30(WRITE_VALUE);
+        entity.setField31(WRITE_VALUE);
+        entity.setField32(WRITE_VALUE);
+        entity.setField33(WRITE_VALUE);
+        entity.setField34(WRITE_VALUE);
+        entity.setField35(WRITE_VALUE);
+        entity.setField36(WRITE_VALUE);
+        entity.setField37(WRITE_VALUE);
+        entity.setField38(WRITE_VALUE);
+        entity.setField39(WRITE_VALUE);
+        entity.setField40(WRITE_VALUE);
+        entity.setField41(WRITE_VALUE);
+        entity.setField42(WRITE_VALUE);
+        entity.setField43(WRITE_VALUE);
+        entity.setField44(WRITE_VALUE);
+        entity.setField45(WRITE_VALUE);
+        entity.setField46(WRITE_VALUE);
+        entity.setField47(WRITE_VALUE);
+        entity.setField48(WRITE_VALUE);
+        entity.setField49(WRITE_VALUE);
+        entity.setField50(WRITE_VALUE);
+        entity.setField51(WRITE_VALUE);
+        entity.setField52(WRITE_VALUE);
+        entity.setField53(WRITE_VALUE);
+        entity.setField54(WRITE_VALUE);
+        entity.setField55(WRITE_VALUE);
+        entity.setField56(WRITE_VALUE);
+        entity.setField57(WRITE_VALUE);
+        entity.setField58(WRITE_VALUE);
+        entity.setField59(WRITE_VALUE);
+        entity.setField60(WRITE_VALUE);
+        entity.setField61(WRITE_VALUE);
+        entity.setField62(WRITE_VALUE);
+        entity.setField63(WRITE_VALUE);
+        entity.setField64(WRITE_VALUE);
+        entity.setField65(WRITE_VALUE);
+        entity.setField66(WRITE_VALUE);
+        entity.setField67(WRITE_VALUE);
+        entity.setField68(WRITE_VALUE);
+        entity.setField69(WRITE_VALUE);
+        entity.setField70(WRITE_VALUE);
+        entity.setField71(WRITE_VALUE);
+        entity.setField72(WRITE_VALUE);
+        entity.setField73(WRITE_VALUE);
+        entity.setField74(WRITE_VALUE);
+        entity.setField75(WRITE_VALUE);
+        entity.setField76(WRITE_VALUE);
+        entity.setField77(WRITE_VALUE);
+        entity.setField78(WRITE_VALUE);
+        entity.setField79(WRITE_VALUE);
+        entity.setField80(WRITE_VALUE);
+        entity.setField81(WRITE_VALUE);
+        entity.setField82(WRITE_VALUE);
+        entity.setField83(WRITE_VALUE);
+        entity.setField84(WRITE_VALUE);
+        entity.setField85(WRITE_VALUE);
+        entity.setField86(WRITE_VALUE);
+        entity.setField87(WRITE_VALUE);
+        entity.setField88(WRITE_VALUE);
+        entity.setField89(WRITE_VALUE);
+        entity.setField90(WRITE_VALUE);
+        entity.setField91(WRITE_VALUE);
+        entity.setField92(WRITE_VALUE);
+        entity.setField93(WRITE_VALUE);
+        entity.setField94(WRITE_VALUE);
+        entity.setField95(WRITE_VALUE);
+        entity.setField96(WRITE_VALUE);
+        entity.setField97(WRITE_VALUE);
+        entity.setField98(WRITE_VALUE);
+        entity.setField99(WRITE_VALUE);
+        entity.setField100(WRITE_VALUE);
+        entity.setField101(WRITE_VALUE_LONG);
+        entity.setField102(WRITE_VALUE_LONG);
+        entity.setField103(WRITE_VALUE_LONG);
+        entity.setField104(WRITE_VALUE_LONG);
+        entity.setField105(WRITE_VALUE_LONG);
+        entity.setField106(WRITE_VALUE_LONG);
+        entity.setField107(WRITE_VALUE_LONG);
+        entity.setField108(WRITE_VALUE_LONG);
+        entity.setField109(WRITE_VALUE_LONG);
+        entity.setField110(WRITE_VALUE_LONG);
+        entity.setField111(WRITE_VALUE_LONG);
+        entity.setField112(WRITE_VALUE_LONG);
+        entity.setField113(WRITE_VALUE_LONG);
+        entity.setField114(WRITE_VALUE_LONG);
+        entity.setField115(WRITE_VALUE_LONG);
+        entity.setField116(WRITE_VALUE_LONG);
+        entity.setField117(WRITE_VALUE_LONG);
+        entity.setField118(WRITE_VALUE_LONG);
+        entity.setField119(WRITE_VALUE_LONG);
+        entity.setField120(WRITE_VALUE_LONG);
+        entity.setField121(WRITE_VALUE_LONG);
+        entity.setField122(WRITE_VALUE_LONG);
+        entity.setField123(WRITE_VALUE_LONG);
+        entity.setField124(WRITE_VALUE_LONG);
+        entity.setField125(WRITE_VALUE_LONG);
+        entity.setField126(WRITE_VALUE_LONG);
+        entity.setField127(WRITE_VALUE_LONG);
+        entity.setField128(WRITE_VALUE_LONG);
+        entity.setField129(WRITE_VALUE_LONG);
+        entity.setField130(WRITE_VALUE_LONG);
+        entity.setField131(WRITE_VALUE_LONG);
+        entity.setField132(WRITE_VALUE_LONG);
+        entity.setField133(WRITE_VALUE_LONG);
+        entity.setField134(WRITE_VALUE_LONG);
+        entity.setField135(WRITE_VALUE_LONG);
+        entity.setField136(WRITE_VALUE_LONG);
+        entity.setField137(WRITE_VALUE_LONG);
+        entity.setField138(WRITE_VALUE_LONG);
+        entity.setField139(WRITE_VALUE_LONG);
+        entity.setField140(WRITE_VALUE_LONG);
+        entity.setField141(WRITE_VALUE_LONG);
+        entity.setField142(WRITE_VALUE_LONG);
+        entity.setField143(WRITE_VALUE_LONG);
+        entity.setField144(WRITE_VALUE_LONG);
+        entity.setField145(WRITE_VALUE_LONG);
+        entity.setField146(WRITE_VALUE_LONG);
+        entity.setField147(WRITE_VALUE_LONG);
+        entity.setField148(WRITE_VALUE_LONG);
+        entity.setField149(WRITE_VALUE_LONG);
+        entity.setField150(WRITE_VALUE_LONG);
+        entity.setField151(WRITE_VALUE_LONG);
+        entity.setField152(WRITE_VALUE_LONG);
+        entity.setField153(WRITE_VALUE_LONG);
+        entity.setField154(WRITE_VALUE_LONG);
+        entity.setField155(WRITE_VALUE_LONG);
+        entity.setField156(WRITE_VALUE_LONG);
+        entity.setField157(WRITE_VALUE_LONG);
+        entity.setField158(WRITE_VALUE_LONG);
+        entity.setField159(WRITE_VALUE_LONG);
+        entity.setField160(WRITE_VALUE_LONG);
+        entity.setField161(WRITE_VALUE_LONG);
+        entity.setField162(WRITE_VALUE_LONG);
+        entity.setField163(WRITE_VALUE_LONG);
+        entity.setField164(WRITE_VALUE_LONG);
+        entity.setField165(WRITE_VALUE_LONG);
+        entity.setField166(WRITE_VALUE_LONG);
+        entity.setField167(WRITE_VALUE_LONG);
+        entity.setField168(WRITE_VALUE_LONG);
+        entity.setField169(WRITE_VALUE_LONG);
+        entity.setField170(WRITE_VALUE_LONG);
+        entity.setField171(WRITE_VALUE_LONG);
+        entity.setField172(WRITE_VALUE_LONG);
+        entity.setField173(WRITE_VALUE_LONG);
+        entity.setField174(WRITE_VALUE_LONG);
+        entity.setField175(WRITE_VALUE_LONG);
+        entity.setField176(WRITE_VALUE_LONG);
+        entity.setField177(WRITE_VALUE_LONG);
+        entity.setField178(WRITE_VALUE_LONG);
+        entity.setField179(WRITE_VALUE_LONG);
+        entity.setField180(WRITE_VALUE_LONG);
+        entity.setField181(WRITE_VALUE_LONG);
+        entity.setField182(WRITE_VALUE_LONG);
+        entity.setField183(WRITE_VALUE_LONG);
+        entity.setField184(WRITE_VALUE_LONG);
+        entity.setField185(WRITE_VALUE_LONG);
+        entity.setField186(WRITE_VALUE_LONG);
+        entity.setField187(WRITE_VALUE_LONG);
+        entity.setField188(WRITE_VALUE_LONG);
+        entity.setField189(WRITE_VALUE_LONG);
+        entity.setField190(WRITE_VALUE_LONG);
+        entity.setField191(WRITE_VALUE_LONG);
+        entity.setField192(WRITE_VALUE_LONG);
+        entity.setField193(WRITE_VALUE_LONG);
+        entity.setField194(WRITE_VALUE_LONG);
+        entity.setField195(WRITE_VALUE_LONG);
+        entity.setField196(WRITE_VALUE_LONG);
+        entity.setField197(WRITE_VALUE_LONG);
+        entity.setField198(WRITE_VALUE_LONG);
+        entity.setField199(WRITE_VALUE_LONG);
+        entity.setField200(WRITE_VALUE_LONG);
+        entity.setField201(WRITE_VALUE_STRING);
+        entity.setField202(WRITE_VALUE_STRING);
+        entity.setField203(WRITE_VALUE_STRING);
+        entity.setField204(WRITE_VALUE_STRING);
+        entity.setField205(WRITE_VALUE_STRING);
+        entity.setField206(WRITE_VALUE_STRING);
+        entity.setField207(WRITE_VALUE_STRING);
+        entity.setField208(WRITE_VALUE_STRING);
+        entity.setField209(WRITE_VALUE_STRING);
+        entity.setField210(WRITE_VALUE_STRING);
+        entity.setField211(WRITE_VALUE_STRING);
+        entity.setField212(WRITE_VALUE_STRING);
+        entity.setField213(WRITE_VALUE_STRING);
+        entity.setField214(WRITE_VALUE_STRING);
+        entity.setField215(WRITE_VALUE_STRING);
+        entity.setField216(WRITE_VALUE_STRING);
+        entity.setField217(WRITE_VALUE_STRING);
+        entity.setField218(WRITE_VALUE_STRING);
+        entity.setField219(WRITE_VALUE_STRING);
+        entity.setField220(WRITE_VALUE_STRING);
+        entity.setField221(WRITE_VALUE_STRING);
+        entity.setField222(WRITE_VALUE_STRING);
+        entity.setField223(WRITE_VALUE_STRING);
+        entity.setField224(WRITE_VALUE_STRING);
+        entity.setField225(WRITE_VALUE_STRING);
+        entity.setField226(WRITE_VALUE_STRING);
+        entity.setField227(WRITE_VALUE_STRING);
+        entity.setField228(WRITE_VALUE_STRING);
+        entity.setField229(WRITE_VALUE_STRING);
+        entity.setField230(WRITE_VALUE_STRING);
+        entity.setField231(WRITE_VALUE_STRING);
+        entity.setField232(WRITE_VALUE_STRING);
+        entity.setField233(WRITE_VALUE_STRING);
+        entity.setField234(WRITE_VALUE_STRING);
+        entity.setField235(WRITE_VALUE_STRING);
+        entity.setField236(WRITE_VALUE_STRING);
+        entity.setField237(WRITE_VALUE_STRING);
+        entity.setField238(WRITE_VALUE_STRING);
+        entity.setField239(WRITE_VALUE_STRING);
+        entity.setField240(WRITE_VALUE_STRING);
+        entity.setField241(WRITE_VALUE_STRING);
+        entity.setField242(WRITE_VALUE_STRING);
+        entity.setField243(WRITE_VALUE_STRING);
+        entity.setField244(WRITE_VALUE_STRING);
+        entity.setField245(WRITE_VALUE_STRING);
+        entity.setField246(WRITE_VALUE_STRING);
+        entity.setField247(WRITE_VALUE_STRING);
+        entity.setField248(WRITE_VALUE_STRING);
+        entity.setField249(WRITE_VALUE_STRING);
+        entity.setField250(WRITE_VALUE_STRING);
+        entity.setField251(WRITE_VALUE_STRING);
+        entity.setField252(WRITE_VALUE_STRING);
+        entity.setField253(WRITE_VALUE_STRING);
+        entity.setField254(WRITE_VALUE_STRING);
+        entity.setField255(WRITE_VALUE_STRING);
+        entity.setField256(WRITE_VALUE_STRING);
+        entity.setField257(WRITE_VALUE_STRING);
+        entity.setField258(WRITE_VALUE_STRING);
+        entity.setField259(WRITE_VALUE_STRING);
+        entity.setField260(WRITE_VALUE_STRING);
+        entity.setField261(WRITE_VALUE_STRING);
+        entity.setField262(WRITE_VALUE_STRING);
+        entity.setField263(WRITE_VALUE_STRING);
+        entity.setField264(WRITE_VALUE_STRING);
+        entity.setField265(WRITE_VALUE_STRING);
+        entity.setField266(WRITE_VALUE_STRING);
+        entity.setField267(WRITE_VALUE_STRING);
+        entity.setField268(WRITE_VALUE_STRING);
+        entity.setField269(WRITE_VALUE_STRING);
+        entity.setField270(WRITE_VALUE_STRING);
+        entity.setField271(WRITE_VALUE_STRING);
+        entity.setField272(WRITE_VALUE_STRING);
+        entity.setField273(WRITE_VALUE_STRING);
+        entity.setField274(WRITE_VALUE_STRING);
+        entity.setField275(WRITE_VALUE_STRING);
+        entity.setField276(WRITE_VALUE_STRING);
+        entity.setField277(WRITE_VALUE_STRING);
+        entity.setField278(WRITE_VALUE_STRING);
+        entity.setField279(WRITE_VALUE_STRING);
+        entity.setField280(WRITE_VALUE_STRING);
+        entity.setField281(WRITE_VALUE_STRING);
+        entity.setField282(WRITE_VALUE_STRING);
+        entity.setField283(WRITE_VALUE_STRING);
+        entity.setField284(WRITE_VALUE_STRING);
+        entity.setField285(WRITE_VALUE_STRING);
+        entity.setField286(WRITE_VALUE_STRING);
+        entity.setField287(WRITE_VALUE_STRING);
+        entity.setField288(WRITE_VALUE_STRING);
+        entity.setField289(WRITE_VALUE_STRING);
+        entity.setField290(WRITE_VALUE_STRING);
+        entity.setField291(WRITE_VALUE_STRING);
+        entity.setField292(WRITE_VALUE_STRING);
+        entity.setField293(WRITE_VALUE_STRING);
+        entity.setField294(WRITE_VALUE_STRING);
+        entity.setField295(WRITE_VALUE_STRING);
+        entity.setField296(WRITE_VALUE_STRING);
+        entity.setField297(WRITE_VALUE_STRING);
+        entity.setField298(WRITE_VALUE_STRING);
+        entity.setField299(WRITE_VALUE_STRING);
+        entity.setField300(WRITE_VALUE_STRING);
+        entity.setField301(WRITE_VALUE_DOUBLE);
+        entity.setField302(WRITE_VALUE_DOUBLE);
+        entity.setField303(WRITE_VALUE_DOUBLE);
+        entity.setField304(WRITE_VALUE_DOUBLE);
+        entity.setField305(WRITE_VALUE_DOUBLE);
+        entity.setField306(WRITE_VALUE_DOUBLE);
+        entity.setField307(WRITE_VALUE_DOUBLE);
+        entity.setField308(WRITE_VALUE_DOUBLE);
+        entity.setField309(WRITE_VALUE_DOUBLE);
+        entity.setField310(WRITE_VALUE_DOUBLE);
+        entity.setField311(WRITE_VALUE_DOUBLE);
+        entity.setField312(WRITE_VALUE_DOUBLE);
+        entity.setField313(WRITE_VALUE_DOUBLE);
+        entity.setField314(WRITE_VALUE_DOUBLE);
+        entity.setField315(WRITE_VALUE_DOUBLE);
+        entity.setField316(WRITE_VALUE_DOUBLE);
+        entity.setField317(WRITE_VALUE_DOUBLE);
+        entity.setField318(WRITE_VALUE_DOUBLE);
+        entity.setField319(WRITE_VALUE_DOUBLE);
+        entity.setField320(WRITE_VALUE_DOUBLE);
+        entity.setField321(WRITE_VALUE_DOUBLE);
+        entity.setField322(WRITE_VALUE_DOUBLE);
+        entity.setField323(WRITE_VALUE_DOUBLE);
+        entity.setField324(WRITE_VALUE_DOUBLE);
+        entity.setField325(WRITE_VALUE_DOUBLE);
+        entity.setField326(WRITE_VALUE_DOUBLE);
+        entity.setField327(WRITE_VALUE_DOUBLE);
+        entity.setField328(WRITE_VALUE_DOUBLE);
+        entity.setField329(WRITE_VALUE_DOUBLE);
+        entity.setField330(WRITE_VALUE_DOUBLE);
+        entity.setField331(WRITE_VALUE_DOUBLE);
+        entity.setField332(WRITE_VALUE_DOUBLE);
+        entity.setField333(WRITE_VALUE_DOUBLE);
+        entity.setField334(WRITE_VALUE_DOUBLE);
+        entity.setField335(WRITE_VALUE_DOUBLE);
+        entity.setField336(WRITE_VALUE_DOUBLE);
+        entity.setField337(WRITE_VALUE_DOUBLE);
+        entity.setField338(WRITE_VALUE_DOUBLE);
+        entity.setField339(WRITE_VALUE_DOUBLE);
+        entity.setField340(WRITE_VALUE_DOUBLE);
+        entity.setField341(WRITE_VALUE_DOUBLE);
+        entity.setField342(WRITE_VALUE_DOUBLE);
+        entity.setField343(WRITE_VALUE_DOUBLE);
+        entity.setField344(WRITE_VALUE_DOUBLE);
+        entity.setField345(WRITE_VALUE_DOUBLE);
+        entity.setField346(WRITE_VALUE_DOUBLE);
+        entity.setField347(WRITE_VALUE_DOUBLE);
+        entity.setField348(WRITE_VALUE_DOUBLE);
+        entity.setField349(WRITE_VALUE_DOUBLE);
+        entity.setField350(WRITE_VALUE_DOUBLE);
+        entity.setField351(WRITE_VALUE_DOUBLE);
+        entity.setField352(WRITE_VALUE_DOUBLE);
+        entity.setField353(WRITE_VALUE_DOUBLE);
+        entity.setField354(WRITE_VALUE_DOUBLE);
+        entity.setField355(WRITE_VALUE_DOUBLE);
+        entity.setField356(WRITE_VALUE_DOUBLE);
+        entity.setField357(WRITE_VALUE_DOUBLE);
+        entity.setField358(WRITE_VALUE_DOUBLE);
+        entity.setField359(WRITE_VALUE_DOUBLE);
+        entity.setField360(WRITE_VALUE_DOUBLE);
+        entity.setField361(WRITE_VALUE_DOUBLE);
+        entity.setField362(WRITE_VALUE_DOUBLE);
+        entity.setField363(WRITE_VALUE_DOUBLE);
+        entity.setField364(WRITE_VALUE_DOUBLE);
+        entity.setField365(WRITE_VALUE_DOUBLE);
+        entity.setField366(WRITE_VALUE_DOUBLE);
+        entity.setField367(WRITE_VALUE_DOUBLE);
+        entity.setField368(WRITE_VALUE_DOUBLE);
+        entity.setField369(WRITE_VALUE_DOUBLE);
+        entity.setField370(WRITE_VALUE_DOUBLE);
+        entity.setField371(WRITE_VALUE_DOUBLE);
+        entity.setField372(WRITE_VALUE_DOUBLE);
+        entity.setField373(WRITE_VALUE_DOUBLE);
+        entity.setField374(WRITE_VALUE_DOUBLE);
+        entity.setField375(WRITE_VALUE_DOUBLE);
+        entity.setField376(WRITE_VALUE_DOUBLE);
+        entity.setField377(WRITE_VALUE_DOUBLE);
+        entity.setField378(WRITE_VALUE_DOUBLE);
+        entity.setField379(WRITE_VALUE_DOUBLE);
+        entity.setField380(WRITE_VALUE_DOUBLE);
+        entity.setField381(WRITE_VALUE_DOUBLE);
+        entity.setField382(WRITE_VALUE_DOUBLE);
+        entity.setField383(WRITE_VALUE_DOUBLE);
+        entity.setField384(WRITE_VALUE_DOUBLE);
+        entity.setField385(WRITE_VALUE_DOUBLE);
+        entity.setField386(WRITE_VALUE_DOUBLE);
+        entity.setField387(WRITE_VALUE_DOUBLE);
+        entity.setField388(WRITE_VALUE_DOUBLE);
+        entity.setField389(WRITE_VALUE_DOUBLE);
+        entity.setField390(WRITE_VALUE_DOUBLE);
+        entity.setField391(WRITE_VALUE_DOUBLE);
+        entity.setField392(WRITE_VALUE_DOUBLE);
+        entity.setField393(WRITE_VALUE_DOUBLE);
+        entity.setField394(WRITE_VALUE_DOUBLE);
+        entity.setField395(WRITE_VALUE_DOUBLE);
+        entity.setField396(WRITE_VALUE_DOUBLE);
+        entity.setField397(WRITE_VALUE_DOUBLE);
+        entity.setField398(WRITE_VALUE_DOUBLE);
+        entity.setField399(WRITE_VALUE_DOUBLE);
+        entity.setField400(WRITE_VALUE_DOUBLE);
+        entity.setField401(WRITE_VALUE_BOOLEAN);
+        entity.setField402(WRITE_VALUE_BOOLEAN);
+        entity.setField403(WRITE_VALUE_BOOLEAN);
+        entity.setField404(WRITE_VALUE_BOOLEAN);
+        entity.setField405(WRITE_VALUE_BOOLEAN);
+        entity.setField406(WRITE_VALUE_BOOLEAN);
+        entity.setField407(WRITE_VALUE_BOOLEAN);
+        entity.setField408(WRITE_VALUE_BOOLEAN);
+        entity.setField409(WRITE_VALUE_BOOLEAN);
+        entity.setField410(WRITE_VALUE_BOOLEAN);
+        entity.setField411(WRITE_VALUE_BOOLEAN);
+        entity.setField412(WRITE_VALUE_BOOLEAN);
+        entity.setField413(WRITE_VALUE_BOOLEAN);
+        entity.setField414(WRITE_VALUE_BOOLEAN);
+        entity.setField415(WRITE_VALUE_BOOLEAN);
+        entity.setField416(WRITE_VALUE_BOOLEAN);
+        entity.setField417(WRITE_VALUE_BOOLEAN);
+        entity.setField418(WRITE_VALUE_BOOLEAN);
+        entity.setField419(WRITE_VALUE_BOOLEAN);
+        entity.setField420(WRITE_VALUE_BOOLEAN);
+        entity.setField421(WRITE_VALUE_BOOLEAN);
+        entity.setField422(WRITE_VALUE_BOOLEAN);
+        entity.setField423(WRITE_VALUE_BOOLEAN);
+        entity.setField424(WRITE_VALUE_BOOLEAN);
+        entity.setField425(WRITE_VALUE_BOOLEAN);
+        entity.setField426(WRITE_VALUE_BOOLEAN);
+        entity.setField427(WRITE_VALUE_BOOLEAN);
+        entity.setField428(WRITE_VALUE_BOOLEAN);
+        entity.setField429(WRITE_VALUE_BOOLEAN);
+        entity.setField430(WRITE_VALUE_BOOLEAN);
+        entity.setField431(WRITE_VALUE_BOOLEAN);
+        entity.setField432(WRITE_VALUE_BOOLEAN);
+        entity.setField433(WRITE_VALUE_BOOLEAN);
+        entity.setField434(WRITE_VALUE_BOOLEAN);
+        entity.setField435(WRITE_VALUE_BOOLEAN);
+        entity.setField436(WRITE_VALUE_BOOLEAN);
+        entity.setField437(WRITE_VALUE_BOOLEAN);
+        entity.setField438(WRITE_VALUE_BOOLEAN);
+        entity.setField439(WRITE_VALUE_BOOLEAN);
+        entity.setField440(WRITE_VALUE_BOOLEAN);
+        entity.setField441(WRITE_VALUE_BOOLEAN);
+        entity.setField442(WRITE_VALUE_BOOLEAN);
+        entity.setField443(WRITE_VALUE_BOOLEAN);
+        entity.setField444(WRITE_VALUE_BOOLEAN);
+        entity.setField445(WRITE_VALUE_BOOLEAN);
+        entity.setField446(WRITE_VALUE_BOOLEAN);
+        entity.setField447(WRITE_VALUE_BOOLEAN);
+        entity.setField448(WRITE_VALUE_BOOLEAN);
+        entity.setField449(WRITE_VALUE_BOOLEAN);
+        entity.setField450(WRITE_VALUE_BOOLEAN);
+        entity.setField451(WRITE_VALUE_BOOLEAN);
+        entity.setField452(WRITE_VALUE_BOOLEAN);
+        entity.setField453(WRITE_VALUE_BOOLEAN);
+        entity.setField454(WRITE_VALUE_BOOLEAN);
+        entity.setField455(WRITE_VALUE_BOOLEAN);
+        entity.setField456(WRITE_VALUE_BOOLEAN);
+        entity.setField457(WRITE_VALUE_BOOLEAN);
+        entity.setField458(WRITE_VALUE_BOOLEAN);
+        entity.setField459(WRITE_VALUE_BOOLEAN);
+        entity.setField460(WRITE_VALUE_BOOLEAN);
+        entity.setField461(WRITE_VALUE_BOOLEAN);
+        entity.setField462(WRITE_VALUE_BOOLEAN);
+        entity.setField463(WRITE_VALUE_BOOLEAN);
+        entity.setField464(WRITE_VALUE_BOOLEAN);
+        entity.setField465(WRITE_VALUE_BOOLEAN);
+        entity.setField466(WRITE_VALUE_BOOLEAN);
+        entity.setField467(WRITE_VALUE_BOOLEAN);
+        entity.setField468(WRITE_VALUE_BOOLEAN);
+        entity.setField469(WRITE_VALUE_BOOLEAN);
+        entity.setField470(WRITE_VALUE_BOOLEAN);
+        entity.setField471(WRITE_VALUE_BOOLEAN);
+        entity.setField472(WRITE_VALUE_BOOLEAN);
+        entity.setField473(WRITE_VALUE_BOOLEAN);
+        entity.setField474(WRITE_VALUE_BOOLEAN);
+        entity.setField475(WRITE_VALUE_BOOLEAN);
+        entity.setField476(WRITE_VALUE_BOOLEAN);
+        entity.setField477(WRITE_VALUE_BOOLEAN);
+        entity.setField478(WRITE_VALUE_BOOLEAN);
+        entity.setField479(WRITE_VALUE_BOOLEAN);
+        entity.setField480(WRITE_VALUE_BOOLEAN);
+        entity.setField481(WRITE_VALUE_BOOLEAN);
+        entity.setField482(WRITE_VALUE_BOOLEAN);
+        entity.setField483(WRITE_VALUE_BOOLEAN);
+        entity.setField484(WRITE_VALUE_BOOLEAN);
+        entity.setField485(WRITE_VALUE_BOOLEAN);
+        entity.setField486(WRITE_VALUE_BOOLEAN);
+        entity.setField487(WRITE_VALUE_BOOLEAN);
+        entity.setField488(WRITE_VALUE_BOOLEAN);
+        entity.setField489(WRITE_VALUE_BOOLEAN);
+        entity.setField490(WRITE_VALUE_BOOLEAN);
+        entity.setField491(WRITE_VALUE_BOOLEAN);
+        entity.setField492(WRITE_VALUE_BOOLEAN);
+        entity.setField493(WRITE_VALUE_BOOLEAN);
+        entity.setField494(WRITE_VALUE_BOOLEAN);
+        entity.setField495(WRITE_VALUE_BOOLEAN);
+        entity.setField496(WRITE_VALUE_BOOLEAN);
+        entity.setField497(WRITE_VALUE_BOOLEAN);
+        entity.setField498(WRITE_VALUE_BOOLEAN);
+        entity.setField499(WRITE_VALUE_BOOLEAN);
+        entity.setField500(WRITE_VALUE_BOOLEAN);
+        entity.setField501(WRITE_VALUE_FLOAT);
+        entity.setField502(WRITE_VALUE_FLOAT);
+        entity.setField503(WRITE_VALUE_FLOAT);
+        entity.setField504(WRITE_VALUE_FLOAT);
+        entity.setField505(WRITE_VALUE_FLOAT);
+        entity.setField506(WRITE_VALUE_FLOAT);
+        entity.setField507(WRITE_VALUE_FLOAT);
+        entity.setField508(WRITE_VALUE_FLOAT);
+        entity.setField509(WRITE_VALUE_FLOAT);
+        entity.setField510(WRITE_VALUE_FLOAT);
+        entity.setField511(WRITE_VALUE_FLOAT);
+        entity.setField512(WRITE_VALUE_FLOAT);
+        entity.setField513(WRITE_VALUE_FLOAT);
+        entity.setField514(WRITE_VALUE_FLOAT);
+        entity.setField515(WRITE_VALUE_FLOAT);
+        entity.setField516(WRITE_VALUE_FLOAT);
+        entity.setField517(WRITE_VALUE_FLOAT);
+        entity.setField518(WRITE_VALUE_FLOAT);
+        entity.setField519(WRITE_VALUE_FLOAT);
+        entity.setField520(WRITE_VALUE_FLOAT);
+        entity.setField521(WRITE_VALUE_FLOAT);
+        entity.setField522(WRITE_VALUE_FLOAT);
+        entity.setField523(WRITE_VALUE_FLOAT);
+        entity.setField524(WRITE_VALUE_FLOAT);
+        entity.setField525(WRITE_VALUE_FLOAT);
+        entity.setField526(WRITE_VALUE_FLOAT);
+        entity.setField527(WRITE_VALUE_FLOAT);
+        entity.setField528(WRITE_VALUE_FLOAT);
+        entity.setField529(WRITE_VALUE_FLOAT);
+        entity.setField530(WRITE_VALUE_FLOAT);
+        entity.setField531(WRITE_VALUE_FLOAT);
+        entity.setField532(WRITE_VALUE_FLOAT);
+        entity.setField533(WRITE_VALUE_FLOAT);
+        entity.setField534(WRITE_VALUE_FLOAT);
+        entity.setField535(WRITE_VALUE_FLOAT);
+        entity.setField536(WRITE_VALUE_FLOAT);
+        entity.setField537(WRITE_VALUE_FLOAT);
+        entity.setField538(WRITE_VALUE_FLOAT);
+        entity.setField539(WRITE_VALUE_FLOAT);
+        entity.setField540(WRITE_VALUE_FLOAT);
+        entity.setField541(WRITE_VALUE_FLOAT);
+        entity.setField542(WRITE_VALUE_FLOAT);
+        entity.setField543(WRITE_VALUE_FLOAT);
+        entity.setField544(WRITE_VALUE_FLOAT);
+        entity.setField545(WRITE_VALUE_FLOAT);
+        entity.setField546(WRITE_VALUE_FLOAT);
+        entity.setField547(WRITE_VALUE_FLOAT);
+        entity.setField548(WRITE_VALUE_FLOAT);
+        entity.setField549(WRITE_VALUE_FLOAT);
+        entity.setField550(WRITE_VALUE_FLOAT);
+        entity.setField551(WRITE_VALUE_FLOAT);
+        entity.setField552(WRITE_VALUE_FLOAT);
+        entity.setField553(WRITE_VALUE_FLOAT);
+        entity.setField554(WRITE_VALUE_FLOAT);
+        entity.setField555(WRITE_VALUE_FLOAT);
+        entity.setField556(WRITE_VALUE_FLOAT);
+        entity.setField557(WRITE_VALUE_FLOAT);
+        entity.setField558(WRITE_VALUE_FLOAT);
+        entity.setField559(WRITE_VALUE_FLOAT);
+        entity.setField560(WRITE_VALUE_FLOAT);
+        entity.setField561(WRITE_VALUE_FLOAT);
+        entity.setField562(WRITE_VALUE_FLOAT);
+        entity.setField563(WRITE_VALUE_FLOAT);
+        entity.setField564(WRITE_VALUE_FLOAT);
+        entity.setField565(WRITE_VALUE_FLOAT);
+        entity.setField566(WRITE_VALUE_FLOAT);
+        entity.setField567(WRITE_VALUE_FLOAT);
+        entity.setField568(WRITE_VALUE_FLOAT);
+        entity.setField569(WRITE_VALUE_FLOAT);
+        entity.setField570(WRITE_VALUE_FLOAT);
+        entity.setField571(WRITE_VALUE_FLOAT);
+        entity.setField572(WRITE_VALUE_FLOAT);
+        entity.setField573(WRITE_VALUE_FLOAT);
+        entity.setField574(WRITE_VALUE_FLOAT);
+        entity.setField575(WRITE_VALUE_FLOAT);
+        entity.setField576(WRITE_VALUE_FLOAT);
+        entity.setField577(WRITE_VALUE_FLOAT);
+        entity.setField578(WRITE_VALUE_FLOAT);
+        entity.setField579(WRITE_VALUE_FLOAT);
+        entity.setField580(WRITE_VALUE_FLOAT);
+        entity.setField581(WRITE_VALUE_FLOAT);
+        entity.setField582(WRITE_VALUE_FLOAT);
+        entity.setField583(WRITE_VALUE_FLOAT);
+        entity.setField584(WRITE_VALUE_FLOAT);
+        entity.setField585(WRITE_VALUE_FLOAT);
+        entity.setField586(WRITE_VALUE_FLOAT);
+        entity.setField587(WRITE_VALUE_FLOAT);
+        entity.setField588(WRITE_VALUE_FLOAT);
+        entity.setField589(WRITE_VALUE_FLOAT);
+        entity.setField590(WRITE_VALUE_FLOAT);
+        entity.setField591(WRITE_VALUE_FLOAT);
+        entity.setField592(WRITE_VALUE_FLOAT);
+        entity.setField593(WRITE_VALUE_FLOAT);
+        entity.setField594(WRITE_VALUE_FLOAT);
+        entity.setField595(WRITE_VALUE_FLOAT);
+        entity.setField596(WRITE_VALUE_FLOAT);
+        entity.setField597(WRITE_VALUE_FLOAT);
+        entity.setField598(WRITE_VALUE_FLOAT);
+        entity.setField599(WRITE_VALUE_FLOAT);
+        entity.setField600(WRITE_VALUE_FLOAT);
+        entity.setField601(WRITE_VALUE_CHARACTER);
+        entity.setField602(WRITE_VALUE_CHARACTER);
+        entity.setField603(WRITE_VALUE_CHARACTER);
+        entity.setField604(WRITE_VALUE_CHARACTER);
+        entity.setField605(WRITE_VALUE_CHARACTER);
+        entity.setField606(WRITE_VALUE_CHARACTER);
+        entity.setField607(WRITE_VALUE_CHARACTER);
+        entity.setField608(WRITE_VALUE_CHARACTER);
+        entity.setField609(WRITE_VALUE_CHARACTER);
+        entity.setField610(WRITE_VALUE_CHARACTER);
+        entity.setField611(WRITE_VALUE_CHARACTER);
+        entity.setField612(WRITE_VALUE_CHARACTER);
+        entity.setField613(WRITE_VALUE_CHARACTER);
+        entity.setField614(WRITE_VALUE_CHARACTER);
+        entity.setField615(WRITE_VALUE_CHARACTER);
+        entity.setField616(WRITE_VALUE_CHARACTER);
+        entity.setField617(WRITE_VALUE_CHARACTER);
+        entity.setField618(WRITE_VALUE_CHARACTER);
+        entity.setField619(WRITE_VALUE_CHARACTER);
+        entity.setField620(WRITE_VALUE_CHARACTER);
+        entity.setField621(WRITE_VALUE_CHARACTER);
+        entity.setField622(WRITE_VALUE_CHARACTER);
+        entity.setField623(WRITE_VALUE_CHARACTER);
+        entity.setField624(WRITE_VALUE_CHARACTER);
+        entity.setField625(WRITE_VALUE_CHARACTER);
+        entity.setField626(WRITE_VALUE_CHARACTER);
+        entity.setField627(WRITE_VALUE_CHARACTER);
+        entity.setField628(WRITE_VALUE_CHARACTER);
+        entity.setField629(WRITE_VALUE_CHARACTER);
+        entity.setField630(WRITE_VALUE_CHARACTER);
+        entity.setField631(WRITE_VALUE_CHARACTER);
+        entity.setField632(WRITE_VALUE_CHARACTER);
+        entity.setField633(WRITE_VALUE_CHARACTER);
+        entity.setField634(WRITE_VALUE_CHARACTER);
+        entity.setField635(WRITE_VALUE_CHARACTER);
+        entity.setField636(WRITE_VALUE_CHARACTER);
+        entity.setField637(WRITE_VALUE_CHARACTER);
+        entity.setField638(WRITE_VALUE_CHARACTER);
+        entity.setField639(WRITE_VALUE_CHARACTER);
+        entity.setField640(WRITE_VALUE_CHARACTER);
+        entity.setField641(WRITE_VALUE_CHARACTER);
+        entity.setField642(WRITE_VALUE_CHARACTER);
+        entity.setField643(WRITE_VALUE_CHARACTER);
+        entity.setField644(WRITE_VALUE_CHARACTER);
+        entity.setField645(WRITE_VALUE_CHARACTER);
+        entity.setField646(WRITE_VALUE_CHARACTER);
+        entity.setField647(WRITE_VALUE_CHARACTER);
+        entity.setField648(WRITE_VALUE_CHARACTER);
+        entity.setField649(WRITE_VALUE_CHARACTER);
+        entity.setField650(WRITE_VALUE_CHARACTER);
+        entity.setField651(WRITE_VALUE_CHARACTER);
+        entity.setField652(WRITE_VALUE_CHARACTER);
+        entity.setField653(WRITE_VALUE_CHARACTER);
+        entity.setField654(WRITE_VALUE_CHARACTER);
+        entity.setField655(WRITE_VALUE_CHARACTER);
+        entity.setField656(WRITE_VALUE_CHARACTER);
+        entity.setField657(WRITE_VALUE_CHARACTER);
+        entity.setField658(WRITE_VALUE_CHARACTER);
+        entity.setField659(WRITE_VALUE_CHARACTER);
+        entity.setField660(WRITE_VALUE_CHARACTER);
+        entity.setField661(WRITE_VALUE_CHARACTER);
+        entity.setField662(WRITE_VALUE_CHARACTER);
+        entity.setField663(WRITE_VALUE_CHARACTER);
+        entity.setField664(WRITE_VALUE_CHARACTER);
+        entity.setField665(WRITE_VALUE_CHARACTER);
+        entity.setField666(WRITE_VALUE_CHARACTER);
+        entity.setField667(WRITE_VALUE_CHARACTER);
+        entity.setField668(WRITE_VALUE_CHARACTER);
+        entity.setField669(WRITE_VALUE_CHARACTER);
+        entity.setField670(WRITE_VALUE_CHARACTER);
+        entity.setField671(WRITE_VALUE_CHARACTER);
+        entity.setField672(WRITE_VALUE_CHARACTER);
+        entity.setField673(WRITE_VALUE_CHARACTER);
+        entity.setField674(WRITE_VALUE_CHARACTER);
+        entity.setField675(WRITE_VALUE_CHARACTER);
+        entity.setField676(WRITE_VALUE_CHARACTER);
+        entity.setField677(WRITE_VALUE_CHARACTER);
+        entity.setField678(WRITE_VALUE_CHARACTER);
+        entity.setField679(WRITE_VALUE_CHARACTER);
+        entity.setField680(WRITE_VALUE_CHARACTER);
+        entity.setField681(WRITE_VALUE_CHARACTER);
+        entity.setField682(WRITE_VALUE_CHARACTER);
+        entity.setField683(WRITE_VALUE_CHARACTER);
+        entity.setField684(WRITE_VALUE_CHARACTER);
+        entity.setField685(WRITE_VALUE_CHARACTER);
+        entity.setField686(WRITE_VALUE_CHARACTER);
+        entity.setField687(WRITE_VALUE_CHARACTER);
+        entity.setField688(WRITE_VALUE_CHARACTER);
+        entity.setField689(WRITE_VALUE_CHARACTER);
+        entity.setField690(WRITE_VALUE_CHARACTER);
+        entity.setField691(WRITE_VALUE_CHARACTER);
+        entity.setField692(WRITE_VALUE_CHARACTER);
+        entity.setField693(WRITE_VALUE_CHARACTER);
+        entity.setField694(WRITE_VALUE_CHARACTER);
+        entity.setField695(WRITE_VALUE_CHARACTER);
+        entity.setField696(WRITE_VALUE_CHARACTER);
+        entity.setField697(WRITE_VALUE_CHARACTER);
+        entity.setField698(WRITE_VALUE_CHARACTER);
+        entity.setField699(WRITE_VALUE_CHARACTER);
+        entity.setField700(WRITE_VALUE_CHARACTER);
+        entity.setField701(WRITE_VALUE_SHORT);
+        entity.setField702(WRITE_VALUE_SHORT);
+        entity.setField703(WRITE_VALUE_SHORT);
+        entity.setField704(WRITE_VALUE_SHORT);
+        entity.setField705(WRITE_VALUE_SHORT);
+        entity.setField706(WRITE_VALUE_SHORT);
+        entity.setField707(WRITE_VALUE_SHORT);
+        entity.setField708(WRITE_VALUE_SHORT);
+        entity.setField709(WRITE_VALUE_SHORT);
+        entity.setField710(WRITE_VALUE_SHORT);
+        entity.setField711(WRITE_VALUE_SHORT);
+        entity.setField712(WRITE_VALUE_SHORT);
+        entity.setField713(WRITE_VALUE_SHORT);
+        entity.setField714(WRITE_VALUE_SHORT);
+        entity.setField715(WRITE_VALUE_SHORT);
+        entity.setField716(WRITE_VALUE_SHORT);
+        entity.setField717(WRITE_VALUE_SHORT);
+        entity.setField718(WRITE_VALUE_SHORT);
+        entity.setField719(WRITE_VALUE_SHORT);
+        entity.setField720(WRITE_VALUE_SHORT);
+        entity.setField721(WRITE_VALUE_SHORT);
+        entity.setField722(WRITE_VALUE_SHORT);
+        entity.setField723(WRITE_VALUE_SHORT);
+        entity.setField724(WRITE_VALUE_SHORT);
+        entity.setField725(WRITE_VALUE_SHORT);
+        entity.setField726(WRITE_VALUE_SHORT);
+        entity.setField727(WRITE_VALUE_SHORT);
+        entity.setField728(WRITE_VALUE_SHORT);
+        entity.setField729(WRITE_VALUE_SHORT);
+        entity.setField730(WRITE_VALUE_SHORT);
+        entity.setField731(WRITE_VALUE_SHORT);
+        entity.setField732(WRITE_VALUE_SHORT);
+        entity.setField733(WRITE_VALUE_SHORT);
+        entity.setField734(WRITE_VALUE_SHORT);
+        entity.setField735(WRITE_VALUE_SHORT);
+        entity.setField736(WRITE_VALUE_SHORT);
+        entity.setField737(WRITE_VALUE_SHORT);
+        entity.setField738(WRITE_VALUE_SHORT);
+        entity.setField739(WRITE_VALUE_SHORT);
+        entity.setField740(WRITE_VALUE_SHORT);
+        entity.setField741(WRITE_VALUE_SHORT);
+        entity.setField742(WRITE_VALUE_SHORT);
+        entity.setField743(WRITE_VALUE_SHORT);
+        entity.setField744(WRITE_VALUE_SHORT);
+        entity.setField745(WRITE_VALUE_SHORT);
+        entity.setField746(WRITE_VALUE_SHORT);
+        entity.setField747(WRITE_VALUE_SHORT);
+        entity.setField748(WRITE_VALUE_SHORT);
+        entity.setField749(WRITE_VALUE_SHORT);
+        entity.setField750(WRITE_VALUE_SHORT);
+        entity.setField751(WRITE_VALUE_SHORT);
+        entity.setField752(WRITE_VALUE_SHORT);
+        entity.setField753(WRITE_VALUE_SHORT);
+        entity.setField754(WRITE_VALUE_SHORT);
+        entity.setField755(WRITE_VALUE_SHORT);
+        entity.setField756(WRITE_VALUE_SHORT);
+        entity.setField757(WRITE_VALUE_SHORT);
+        entity.setField758(WRITE_VALUE_SHORT);
+        entity.setField759(WRITE_VALUE_SHORT);
+        entity.setField760(WRITE_VALUE_SHORT);
+        entity.setField761(WRITE_VALUE_SHORT);
+        entity.setField762(WRITE_VALUE_SHORT);
+        entity.setField763(WRITE_VALUE_SHORT);
+        entity.setField764(WRITE_VALUE_SHORT);
+        entity.setField765(WRITE_VALUE_SHORT);
+        entity.setField766(WRITE_VALUE_SHORT);
+        entity.setField767(WRITE_VALUE_SHORT);
+        entity.setField768(WRITE_VALUE_SHORT);
+        entity.setField769(WRITE_VALUE_SHORT);
+        entity.setField770(WRITE_VALUE_SHORT);
+        entity.setField771(WRITE_VALUE_SHORT);
+        entity.setField772(WRITE_VALUE_SHORT);
+        entity.setField773(WRITE_VALUE_SHORT);
+        entity.setField774(WRITE_VALUE_SHORT);
+        entity.setField775(WRITE_VALUE_SHORT);
+        entity.setField776(WRITE_VALUE_SHORT);
+        entity.setField777(WRITE_VALUE_SHORT);
+        entity.setField778(WRITE_VALUE_SHORT);
+        entity.setField779(WRITE_VALUE_SHORT);
+        entity.setField780(WRITE_VALUE_SHORT);
+        entity.setField781(WRITE_VALUE_SHORT);
+        entity.setField782(WRITE_VALUE_SHORT);
+        entity.setField783(WRITE_VALUE_SHORT);
+        entity.setField784(WRITE_VALUE_SHORT);
+        entity.setField785(WRITE_VALUE_SHORT);
+        entity.setField786(WRITE_VALUE_SHORT);
+        entity.setField787(WRITE_VALUE_SHORT);
+        entity.setField788(WRITE_VALUE_SHORT);
+        entity.setField789(WRITE_VALUE_SHORT);
+        entity.setField790(WRITE_VALUE_SHORT);
+        entity.setField791(WRITE_VALUE_SHORT);
+        entity.setField792(WRITE_VALUE_SHORT);
+        entity.setField793(WRITE_VALUE_SHORT);
+        entity.setField794(WRITE_VALUE_SHORT);
+        entity.setField795(WRITE_VALUE_SHORT);
+        entity.setField796(WRITE_VALUE_SHORT);
+        entity.setField797(WRITE_VALUE_SHORT);
+        entity.setField798(WRITE_VALUE_SHORT);
+        entity.setField799(WRITE_VALUE_SHORT);
+        entity.setField800(WRITE_VALUE_SHORT);
+        entity.setField801(WRITE_VALUE_BYTE);
+        entity.setField802(WRITE_VALUE_BYTE);
+        entity.setField803(WRITE_VALUE_BYTE);
+        entity.setField804(WRITE_VALUE_BYTE);
+        entity.setField805(WRITE_VALUE_BYTE);
+        entity.setField806(WRITE_VALUE_BYTE);
+        entity.setField807(WRITE_VALUE_BYTE);
+        entity.setField808(WRITE_VALUE_BYTE);
+        entity.setField809(WRITE_VALUE_BYTE);
+        entity.setField810(WRITE_VALUE_BYTE);
+        entity.setField811(WRITE_VALUE_BYTE);
+        entity.setField812(WRITE_VALUE_BYTE);
+        entity.setField813(WRITE_VALUE_BYTE);
+        entity.setField814(WRITE_VALUE_BYTE);
+        entity.setField815(WRITE_VALUE_BYTE);
+        entity.setField816(WRITE_VALUE_BYTE);
+        entity.setField817(WRITE_VALUE_BYTE);
+        entity.setField818(WRITE_VALUE_BYTE);
+        entity.setField819(WRITE_VALUE_BYTE);
+        entity.setField820(WRITE_VALUE_BYTE);
+        entity.setField821(WRITE_VALUE_BYTE);
+        entity.setField822(WRITE_VALUE_BYTE);
+        entity.setField823(WRITE_VALUE_BYTE);
+        entity.setField824(WRITE_VALUE_BYTE);
+        entity.setField825(WRITE_VALUE_BYTE);
+        entity.setField826(WRITE_VALUE_BYTE);
+        entity.setField827(WRITE_VALUE_BYTE);
+        entity.setField828(WRITE_VALUE_BYTE);
+        entity.setField829(WRITE_VALUE_BYTE);
+        entity.setField830(WRITE_VALUE_BYTE);
+        entity.setField831(WRITE_VALUE_BYTE);
+        entity.setField832(WRITE_VALUE_BYTE);
+        entity.setField833(WRITE_VALUE_BYTE);
+        entity.setField834(WRITE_VALUE_BYTE);
+        entity.setField835(WRITE_VALUE_BYTE);
+        entity.setField836(WRITE_VALUE_BYTE);
+        entity.setField837(WRITE_VALUE_BYTE);
+        entity.setField838(WRITE_VALUE_BYTE);
+        entity.setField839(WRITE_VALUE_BYTE);
+        entity.setField840(WRITE_VALUE_BYTE);
+        entity.setField841(WRITE_VALUE_BYTE);
+        entity.setField842(WRITE_VALUE_BYTE);
+        entity.setField843(WRITE_VALUE_BYTE);
+        entity.setField844(WRITE_VALUE_BYTE);
+        entity.setField845(WRITE_VALUE_BYTE);
+        entity.setField846(WRITE_VALUE_BYTE);
+        entity.setField847(WRITE_VALUE_BYTE);
+        entity.setField848(WRITE_VALUE_BYTE);
+        entity.setField849(WRITE_VALUE_BYTE);
+        entity.setField850(WRITE_VALUE_BYTE);
+        entity.setField851(WRITE_VALUE_BYTE);
+        entity.setField852(WRITE_VALUE_BYTE);
+        entity.setField853(WRITE_VALUE_BYTE);
+        entity.setField854(WRITE_VALUE_BYTE);
+        entity.setField855(WRITE_VALUE_BYTE);
+        entity.setField856(WRITE_VALUE_BYTE);
+        entity.setField857(WRITE_VALUE_BYTE);
+        entity.setField858(WRITE_VALUE_BYTE);
+        entity.setField859(WRITE_VALUE_BYTE);
+        entity.setField860(WRITE_VALUE_BYTE);
+        entity.setField861(WRITE_VALUE_BYTE);
+        entity.setField862(WRITE_VALUE_BYTE);
+        entity.setField863(WRITE_VALUE_BYTE);
+        entity.setField864(WRITE_VALUE_BYTE);
+        entity.setField865(WRITE_VALUE_BYTE);
+        entity.setField866(WRITE_VALUE_BYTE);
+        entity.setField867(WRITE_VALUE_BYTE);
+        entity.setField868(WRITE_VALUE_BYTE);
+        entity.setField869(WRITE_VALUE_BYTE);
+        entity.setField870(WRITE_VALUE_BYTE);
+        entity.setField871(WRITE_VALUE_BYTE);
+        entity.setField872(WRITE_VALUE_BYTE);
+        entity.setField873(WRITE_VALUE_BYTE);
+        entity.setField874(WRITE_VALUE_BYTE);
+        entity.setField875(WRITE_VALUE_BYTE);
+        entity.setField876(WRITE_VALUE_BYTE);
+        entity.setField877(WRITE_VALUE_BYTE);
+        entity.setField878(WRITE_VALUE_BYTE);
+        entity.setField879(WRITE_VALUE_BYTE);
+        entity.setField880(WRITE_VALUE_BYTE);
+        entity.setField881(WRITE_VALUE_BYTE);
+        entity.setField882(WRITE_VALUE_BYTE);
+        entity.setField883(WRITE_VALUE_BYTE);
+        entity.setField884(WRITE_VALUE_BYTE);
+        entity.setField885(WRITE_VALUE_BYTE);
+        entity.setField886(WRITE_VALUE_BYTE);
+        entity.setField887(WRITE_VALUE_BYTE);
+        entity.setField888(WRITE_VALUE_BYTE);
+        entity.setField889(WRITE_VALUE_BYTE);
+        entity.setField890(WRITE_VALUE_BYTE);
+        entity.setField891(WRITE_VALUE_BYTE);
+        entity.setField892(WRITE_VALUE_BYTE);
+        entity.setField893(WRITE_VALUE_BYTE);
+        entity.setField894(WRITE_VALUE_BYTE);
+        entity.setField895(WRITE_VALUE_BYTE);
+        entity.setField896(WRITE_VALUE_BYTE);
+        entity.setField897(WRITE_VALUE_BYTE);
+        entity.setField898(WRITE_VALUE_BYTE);
+        entity.setField899(WRITE_VALUE_BYTE);
+        entity.setField900(WRITE_VALUE_BYTE);
+        entity.setField901(WRITE_VALUE);
+        entity.setField902(WRITE_VALUE);
+        entity.setField903(WRITE_VALUE);
+        entity.setField904(WRITE_VALUE);
+        entity.setField905(WRITE_VALUE);
+        entity.setField906(WRITE_VALUE);
+        entity.setField907(WRITE_VALUE);
+        entity.setField908(WRITE_VALUE);
+        entity.setField909(WRITE_VALUE);
+        entity.setField910(WRITE_VALUE);
+        entity.setField911(WRITE_VALUE);
+        entity.setField912(WRITE_VALUE);
+        entity.setField913(WRITE_VALUE);
+        entity.setField914(WRITE_VALUE);
+        entity.setField915(WRITE_VALUE);
+        entity.setField916(WRITE_VALUE);
+        entity.setField917(WRITE_VALUE);
+        entity.setField918(WRITE_VALUE);
+        entity.setField919(WRITE_VALUE);
+        entity.setField920(WRITE_VALUE);
+        entity.setField921(WRITE_VALUE);
+        entity.setField922(WRITE_VALUE);
+        entity.setField923(WRITE_VALUE);
+        entity.setField924(WRITE_VALUE);
+        entity.setField925(WRITE_VALUE);
+        entity.setField926(WRITE_VALUE);
+        entity.setField927(WRITE_VALUE);
+        entity.setField928(WRITE_VALUE);
+        entity.setField929(WRITE_VALUE);
+        entity.setField930(WRITE_VALUE);
+        entity.setField931(WRITE_VALUE);
+        entity.setField932(WRITE_VALUE);
+        entity.setField933(WRITE_VALUE);
+        entity.setField934(WRITE_VALUE);
+        entity.setField935(WRITE_VALUE);
+        entity.setField936(WRITE_VALUE);
+        entity.setField937(WRITE_VALUE);
+        entity.setField938(WRITE_VALUE);
+        entity.setField939(WRITE_VALUE);
+        entity.setField940(WRITE_VALUE);
+        entity.setField941(WRITE_VALUE);
+        entity.setField942(WRITE_VALUE);
+        entity.setField943(WRITE_VALUE);
+        entity.setField944(WRITE_VALUE);
+        entity.setField945(WRITE_VALUE);
+        entity.setField946(WRITE_VALUE);
+        entity.setField947(WRITE_VALUE);
+        entity.setField948(WRITE_VALUE);
+        entity.setField949(WRITE_VALUE);
+        entity.setField950(WRITE_VALUE);
+        entity.setField951(WRITE_VALUE);
+        entity.setField952(WRITE_VALUE);
+        entity.setField953(WRITE_VALUE);
+        entity.setField954(WRITE_VALUE);
+        entity.setField955(WRITE_VALUE);
+        entity.setField956(WRITE_VALUE);
+        entity.setField957(WRITE_VALUE);
+        entity.setField958(WRITE_VALUE);
+        entity.setField959(WRITE_VALUE);
+        entity.setField960(WRITE_VALUE);
+        entity.setField961(WRITE_VALUE);
+        entity.setField962(WRITE_VALUE);
+        entity.setField963(WRITE_VALUE);
+        entity.setField964(WRITE_VALUE);
+        entity.setField965(WRITE_VALUE);
+        entity.setField966(WRITE_VALUE);
+        entity.setField967(WRITE_VALUE);
+        entity.setField968(WRITE_VALUE);
+        entity.setField969(WRITE_VALUE);
+        entity.setField970(WRITE_VALUE);
+        entity.setField971(WRITE_VALUE);
+        entity.setField972(WRITE_VALUE);
+        entity.setField973(WRITE_VALUE);
+        entity.setField974(WRITE_VALUE);
+        entity.setField975(WRITE_VALUE);
+        entity.setField976(WRITE_VALUE);
+        entity.setField977(WRITE_VALUE);
+        entity.setField978(WRITE_VALUE);
+        entity.setField979(WRITE_VALUE);
+        entity.setField980(WRITE_VALUE);
+        entity.setField981(WRITE_VALUE);
+        entity.setField982(WRITE_VALUE);
+        entity.setField983(WRITE_VALUE);
+        entity.setField984(WRITE_VALUE);
+        entity.setField985(WRITE_VALUE);
+        entity.setField986(WRITE_VALUE);
+        entity.setField987(WRITE_VALUE);
+        entity.setField988(WRITE_VALUE);
+        entity.setField989(WRITE_VALUE);
+        entity.setField990(WRITE_VALUE);
+        entity.setField991(WRITE_VALUE);
+        entity.setField992(WRITE_VALUE);
+        entity.setField993(WRITE_VALUE);
+        entity.setField994(WRITE_VALUE);
+        entity.setField995(WRITE_VALUE);
+        entity.setField996(WRITE_VALUE);
+        entity.setField997(WRITE_VALUE);
+        entity.setField998(WRITE_VALUE);
+        entity.setField999(WRITE_VALUE);
+        entity.setField1000(WRITE_VALUE);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== Reflection ====================
-
+    /**
+     * PF-002-02：传统反射遍历全部 getter。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     * @throws ReflectiveOperationException 反射调用失败时抛出
+     */
     @Benchmark
-    public void test_Reflection_Getter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            Method getter = reflectionGetters.get(i);
-            Object result = getter.invoke(entity);
-            bh.consume(result);  // 消费返回值防 DCE
+    public void reflectGet(Blackhole blackhole) throws ReflectiveOperationException {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(reflectGetters.get(i).invoke(entity));
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-02：传统反射遍历全部 setter。
+     *
+     * @param blackhole 消费读回的字段值
+     * @throws ReflectiveOperationException 反射调用失败时抛出
+     */
     @Benchmark
-    public void test_Reflection_Setter(Blackhole bh) throws Exception   {
-        // 只测试前100个字段（都是Integer类型）
-        for (int i = 0; i < 100; i++) {
-            Method setter = reflectionSetters.get(i);
-            setter.invoke(entity, testValue);
-            bh.consume(entity);  // 消费 entity 防 DCE
+    public void reflectSet(Blackhole blackhole) throws ReflectiveOperationException {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            reflectSetters.get(i).invoke(entity, setterArgs[i]);
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== ReflectASM ====================
-
+    /**
+     * PF-002-03：Hutool ReflectUtil 遍历全部 getter。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     */
     @Benchmark
-    public void test_ReflectASM_Getter(Blackhole bh) {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = reflectasmGetterIndexes.get(i);
-            Object result = reflectasmMethodAccess.invoke(entity, index);
-            bh.consume(result);  // 消费返回值防 DCE
+    public void hutoolGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(ReflectUtil.invoke(entity, reflectGetters.get(i)));
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-03：Hutool ReflectUtil 遍历全部 setter。
+     *
+     * @param blackhole 消费读回的字段值
+     */
     @Benchmark
-    public void test_ReflectASM_Setter(Blackhole bh) {
-        // 只测试前100个字段（都是Integer类型）
-        for (int i = 0; i < 100; i++) {
-            int index = reflectasmSetterIndexes.get(i);
-            reflectasmMethodAccess.invoke(entity, index, testValue);
+    public void hutoolSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            ReflectUtil.invoke(entity, reflectSetters.get(i), setterArgs[i]);
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== MethodInvokerFactory (varargs) ====================
-
+    /**
+     * PF-002-04：MethodHandle 用 invokeExact 遍历全部 getter，调用点返回类型与句柄精确匹配。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     * @throws Throwable 句柄调用失败时抛出
+     */
     @Benchmark
-    public void test_MethodInvokerHelper_Getter_Varargs(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = methodInvokerHelperGetterIndexes.get(i);
-            Object result = methodAccessors.invoke(index, entity);
-            bh.consume(result);
+    public void methodHandleGet(Blackhole blackhole) throws Throwable {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            Object value = getterHandles.get(i).invokeExact(entity);
+            blackhole.consume(value);
         }
-        // 循环整体消费
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-04：MethodHandle 用 invokeExact 遍历全部 setter。
+     *
+     * @param blackhole 消费读回的字段值
+     * @throws Throwable 句柄调用失败时抛出
+     */
     @Benchmark
-    public void test_MethodInvokerHelper_Setter_Varargs(Blackhole bh) throws Exception   {
-        // 只测试前100个字段（都是Integer类型）
-        for (int i = 0; i < 100; i++) {
-            int index = methodInvokerHelperSetterIndexes.get(i);
-            methodAccessors.invoke1(index, entity, testValue);
+    public void methodHandleSet(Blackhole blackhole) throws Throwable {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            setterHandles.get(i).invokeExact(entity, setterValues[i]);
         }
-        // 循环整体消费
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== MethodHandleInvoker ====================
-
+    /**
+     * PF-002-05：ByteBean MethodAccessors 按索引遍历全部 getter。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     */
     @Benchmark
-    public void test_MethodHandleInvoker_Getter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            int index = methodHandleInvokerGetterIndexes.get(i);
-            Object result = methodHandleInvoker.invoke(index, entity);
-            bh.consume(result);  // 消费返回值防 DCE
+    public void byteBeanGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(methodAccessors.invoke(getterIndexes[i], entity));
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-05：ByteBean MethodAccessors 按索引遍历全部 setter。
+     *
+     * @param blackhole 消费读回的字段值
+     */
     @Benchmark
-    public void test_MethodHandleInvoker_Setter(Blackhole bh) throws Exception   {
-        // 只测试前100个字段（都是Integer类型）
-        for (int i = 0; i < 100; i++) {
-            int index = methodHandleInvokerSetterIndexes.get(i);
-            methodHandleInvoker.invoke1(index, entity, testValue);
+    public void byteBeanSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            methodAccessors.invoke1(setterIndexes[i], entity, setterValues[i]);
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
+        consumeAllFields(blackhole);
     }
 
-    // ==================== Hutool ReflectUtil ====================
-
+    /**
+     * PF-002-06：VarHandle 字段直读参考值，不参与方法调用方式的比值判定。
+     *
+     * @param blackhole 消费每个字段值
+     */
     @Benchmark
-    public void test_Hutool_Getter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            Method getter = hutoolGetters.get(i);
-            Object result = ReflectUtil.invoke(entity, getter);
-            bh.consume(result);  // 消费返回值防 DCE
+    public void varHandleGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(fieldVarHandles.get(i).get(entity));
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
     }
 
+    /**
+     * PF-002-06：VarHandle 字段直写参考值，不参与方法调用方式的比值判定。
+     *
+     * @param blackhole 消费读回的字段值
+     */
     @Benchmark
-    public void test_Hutool_Setter(Blackhole bh) throws Exception   {
-        // 只测试前100个字段（都是Integer类型）
-        for (int i = 0; i < 100; i++) {
-            Method setter = hutoolSetters.get(i);
-            ReflectUtil.invoke(entity, setter, testValue);
+    public void varHandleSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            fieldVarHandles.get(i).set(entity, setterValues[i]);
         }
-        // 循环整体消费：防止循环体被 JIT 消除
-        bh.consume(entity);
-    }
-    
-    @TearDown(Level.Trial)
-    public void tearDown() {
-        entity = null;
-
-        // MethodHandle
-        methodHandleGetters = null;
-        methodHandleSetters = null;
-
-        // Reflection
-        reflectionGetters = null;
-        reflectionSetters = null;
-
-        // ReflectASM
-        reflectasmMethodAccess = null;
-        reflectasmGetterIndexes = null;
-        reflectasmSetterIndexes = null;
-
-        // MethodInvokerFactory
-        methodAccessors = null;
-        methodInvokerHelperGetterIndexes = null;
-        methodInvokerHelperSetterIndexes = null;
-
-        // MethodHandleInvoker
-        methodHandleInvoker = null;
-        methodHandleInvokerGetterIndexes = null;
-        methodHandleInvokerSetterIndexes = null;
-
-        // Hutool ReflectUtil
-        hutoolGetters = null;
-        hutoolSetters = null;
+        consumeAllFields(blackhole);
     }
 
+    /**
+     * 以完整类名运行该基准，避免与其他基准互相干扰。
+     *
+     * @param args JMH 运行参数
+     * @throws Exception JMH 启动失败时抛出
+     */
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{MethodInvoker1000Benchmark.class.getName()});
     }

@@ -1,28 +1,40 @@
 package com.github.archtiger.bytebean.core.jmh.invoker.field;
 
 import cn.hutool.core.util.ReflectUtil;
-import com.esotericsoftware.reflectasm.FieldAccess;
-import com.github.archtiger.bytebean.core.fixtures.entity.PublicField50TestEntity;
 import com.github.archtiger.bytebean.core.FieldAccessors;
-import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
-import org.openjdk.jmh.annotations.*;
+import com.github.archtiger.bytebean.core.fixtures.entity.Field50Entity;
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.Fork;
+import org.openjdk.jmh.annotations.Level;
+import org.openjdk.jmh.annotations.Measurement;
+import org.openjdk.jmh.annotations.Mode;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Scope;
+import org.openjdk.jmh.annotations.Setup;
+import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 字段访问性能基准测试
+ * 单字段读 / 写性能基准（JMH 用例 PF-001，规模 N = 50）。
  * <p>
- * 对比五种字段访问方式的性能：
- * 1. Hutool ReflectUtil 反射工具
- * 2. FieldVarHandleInvoker (Java 9+)
- * 3. 标准 Java 反射
- * 4. ReflectASM (字节码生成)
- * 5. FieldInvokerFactory (封装了 FieldVarHandleInvoker)
+ * 六种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
+ * HUTOOL（ReflectUtil）、VARHANDLE（JDK 原生 VarHandle）、METHODHANDLE（invokeExact）、
+ * BYTEBEAN（FieldAccessors）。被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
+ * <p>
+ * 规模按测试规范 §4.2 以类名后缀区分；阈值 500 两侧由 N=500 与 N=1000 两个类覆盖（PF-001-08）。
+ * 写入路径统一消费实体状态字段，避免 JIT 将写操作消除；用例定义与判定标准见
+ * {@code docs/性能基准/FieldInvokerJMH性能基准用例.md}。
  *
  * @author ZIJIDELU
- * @datetime 2026/1/20
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -32,340 +44,198 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class FieldInvoker50Benchmark {
 
-    /**
-     * 测试实体
-     */
-    private PublicField50TestEntity entity;
+    /** 六种方式共同读写的字段名。 */
+    private static final String FIELD_NAME = "field5";
 
-    /**
-     * 标准反射方式：使用 Field 对象
-     */
-    private Field standardReflectionField;
+    /** 预先装箱的写入值，避免基准方法内构造临时对象。 */
+    private static final Integer WRITE_VALUE = 999;
 
-    /**
-     * ReflectASM 方式：使用 FieldAccess
-     */
-    private FieldAccess reflectasmAccess;
-    private int reflectasmFieldIndex;
-    private int reflectasmFirstFieldIndex;
-    private int reflectasmMiddleFieldIndex;
-    private int reflectasmLastFieldIndex;
+    /** 六种方式共用的实体实例。 */
+    private Field50Entity entity;
 
-    /**
-     * VarHandle 方式：使用 FieldVarHandleInvoker
-     */
-    private FieldVarHandleInvoker varHandleInvoker;
-    private int varHandleFieldIndex;
-    private int varHandleFirstFieldIndex;
-    private int varHandleMiddleFieldIndex;
-    private int varHandleLastFieldIndex;
+    /** 预热后的反射字段对象。 */
+    private Field reflectField;
 
-    /**
-     * FieldInvokerFactory 方式：使用 FieldInvokerFactory
-     */
+    /** JDK 原生 VarHandle，由 privateLookupIn 取得实体 nest 权限后创建。 */
+    private VarHandle varHandle;
+
+    /** field5 的 getter / setter 句柄，调用点使用 invokeExact 精确匹配。 */
+    private MethodHandle getterHandle;
+    private MethodHandle setterHandle;
+
+    /** 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。 */
+    private Object[] setterArgs;
+
+    /** ByteBean 字段访问器与 field5 的统一索引。 */
     private FieldAccessors fieldAccessors;
-    private int fieldInvokerFieldIndex;
-    private int fieldInvokerFirstFieldIndex;
-    private int fieldInvokerMiddleFieldIndex;
-    private int fieldInvokerLastFieldIndex;
+    private int fieldIndex;
 
+    /**
+     * 一次性准备实体、反射字段、JDK 句柄与 ByteBean 索引，基准方法内不做准备工作。
+     *
+     * @throws ReflectiveOperationException 字段或方法解析失败时抛出
+     */
     @Setup(Level.Trial)
-    public void setup() throws Exception {
-        entity = new PublicField50TestEntity();
+    public void setup() throws ReflectiveOperationException {
+        entity = new Field50Entity();
 
-        // 初始化标准反射
-        standardReflectionField = PublicField50TestEntity.class.getDeclaredField("field25");
-        standardReflectionField.setAccessible(true);
+        reflectField = Field50Entity.class.getDeclaredField(FIELD_NAME);
+        reflectField.setAccessible(true);
 
-        // 初始化 ReflectASM
-        reflectasmAccess = FieldAccess.get(PublicField50TestEntity.class);
-        reflectasmFieldIndex = reflectasmAccess.getIndex("field25");
-        reflectasmFirstFieldIndex = reflectasmAccess.getIndex("field1");
-        reflectasmMiddleFieldIndex = reflectasmAccess.getIndex("field25");
-        reflectasmLastFieldIndex = reflectasmAccess.getIndex("field50");
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        varHandle = MethodHandles.privateLookupIn(Field50Entity.class, lookup)
+                .findVarHandle(Field50Entity.class, FIELD_NAME, Integer.class);
+        getterHandle = lookup.findVirtual(Field50Entity.class, "getField5",
+                MethodType.methodType(Integer.class));
+        setterHandle = lookup.findVirtual(Field50Entity.class, "setField5",
+                MethodType.methodType(void.class, Integer.class));
+        setterArgs = new Object[]{WRITE_VALUE};
 
-        // 初始化 VarHandle
-        varHandleInvoker = FieldVarHandleInvoker.of(PublicField50TestEntity.class);
-        fieldAccessors = FieldAccessors.of(PublicField50TestEntity.class);
-        fieldInvokerFieldIndex = fieldAccessors.getFieldGetterIndex("field25");
-        fieldInvokerFirstFieldIndex = fieldAccessors.getFieldGetterIndex("field1");
-        fieldInvokerMiddleFieldIndex = fieldAccessors.getFieldGetterIndex("field25");
-        fieldInvokerLastFieldIndex = fieldAccessors.getFieldGetterIndex("field50");
-        varHandleFieldIndex = fieldInvokerFieldIndex; // 同一个索引
-        varHandleFirstFieldIndex = fieldInvokerFirstFieldIndex;
-        varHandleMiddleFieldIndex = fieldInvokerMiddleFieldIndex;
-        varHandleLastFieldIndex = fieldInvokerLastFieldIndex;
+        fieldAccessors = FieldAccessors.of(Field50Entity.class);
+        fieldIndex = fieldAccessors.getFieldGetterIndex(FIELD_NAME);
+        // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
+        if (fieldIndex < 0) {
+            throw new IllegalStateException("Cannot find field: " + FIELD_NAME);
+        }
     }
 
     /**
-     * FieldVarHandleInvoker - 读取字段
+     * PF-001-01：直接调用 getter，主基线。
+     *
+     * @return 字段当前值
      */
     @Benchmark
-    public Object fieldVarHandleInvokerGet() {
-        return varHandleInvoker.get(varHandleFieldIndex, entity);
+    public Object directGet() {
+        return entity.getField5();
     }
 
     /**
-     * FieldVarHandleInvoker - 设置字段
+     * PF-001-02：直接调用 setter，随后消费状态字段防止写操作被消除。
+     *
+     * @param blackhole 消费写入后的字段值
      */
     @Benchmark
-    public void fieldVarHandleInvokerSet(Blackhole bh) {
-        varHandleInvoker.set(varHandleFieldIndex, entity, 999);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
+    public void directSet(Blackhole blackhole) {
+        entity.setField5(WRITE_VALUE);
+        blackhole.consume(entity.field5);
     }
 
     /**
-     * 标准反射 - 读取字段
+     * PF-001-03：传统反射读。
+     *
+     * @return 字段当前值
+     * @throws IllegalAccessException 反射读取失败时抛出
      */
     @Benchmark
-    public Object standardReflectionGet() throws IllegalAccessException {
-        return standardReflectionField.get(entity);
+    public Object reflectGet() throws IllegalAccessException {
+        return reflectField.get(entity);
     }
 
     /**
-     * 标准反射 - 设置字段
+     * PF-001-03：传统反射写。
+     *
+     * @param blackhole 消费写入后的字段值
+     * @throws IllegalAccessException 反射写入失败时抛出
      */
     @Benchmark
-    public void standardReflectionSet(Blackhole bh) throws IllegalAccessException   {
-        standardReflectionField.set(entity, 999);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
+    public void reflectSet(Blackhole blackhole) throws IllegalAccessException {
+        reflectField.set(entity, WRITE_VALUE);
+        blackhole.consume(entity.field5);
     }
 
     /**
-     * ReflectASM - 读取字段
+     * PF-001-04：Hutool 按字段名读。
+     *
+     * @return 字段当前值
      */
     @Benchmark
-    public Object reflectasmGet() {
-        return reflectasmAccess.get(entity, reflectasmFieldIndex);
+    public Object hutoolGet() {
+        return ReflectUtil.getFieldValue(entity, FIELD_NAME);
     }
 
     /**
-     * ReflectASM - 设置字段
+     * PF-001-04：Hutool 按字段名写。
+     *
+     * @param blackhole 消费写入后的字段值
      */
     @Benchmark
-    public void reflectasmSet(Blackhole bh) {
-        reflectasmAccess.set(entity, reflectasmFieldIndex, 999);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
+    public void hutoolSet(Blackhole blackhole) {
+        ReflectUtil.setFieldValue(entity, FIELD_NAME, WRITE_VALUE);
+        blackhole.consume(entity.field5);
     }
 
     /**
-     * FieldInvokerFactory (包含 VarHandle) - 读取字段
+     * PF-001-05：JDK 原生 VarHandle 读。
+     *
+     * @return 字段当前值
      */
     @Benchmark
-    public Object fieldInvokerGet() {
-        return fieldAccessors.get(fieldInvokerFieldIndex, entity);
+    public Object varHandleGet() {
+        return varHandle.get(entity);
     }
 
     /**
-     * FieldInvokerFactory (包含 VarHandle) - 设置字段
+     * PF-001-05：JDK 原生 VarHandle 写。
+     *
+     * @param blackhole 消费写入后的字段值
      */
     @Benchmark
-    public void fieldInvokerSet(Blackhole bh) {
-        fieldAccessors.set(fieldInvokerFieldIndex, entity, 999);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
+    public void varHandleSet(Blackhole blackhole) {
+        varHandle.set(entity, WRITE_VALUE);
+        blackhole.consume(entity.field5);
     }
 
     /**
-     * 多字段访问基准测试 - 读取 10 个字段
-     * 模拟实际使用场景：访问多个字段
+     * PF-001-06：MethodHandle 用 invokeExact 调用 getter，调用点返回类型与句柄精确匹配。
+     *
+     * @return 字段当前值
+     * @throws Throwable 句柄调用失败时抛出
      */
     @Benchmark
-    public void reflectUtilGetMultipleFields(Blackhole bh) throws IllegalAccessException   {
-        ReflectUtil.getFieldValue(entity, "field25");
-        ReflectUtil.setFieldValue(entity, "field25", 1);
-        ReflectUtil.getFieldValue(entity, "field25");
-        ReflectUtil.setFieldValue(entity, "field25", 2);
-        ReflectUtil.getFieldValue(entity, "field25");
-        ReflectUtil.setFieldValue(entity, "field25", 3);
-        ReflectUtil.getFieldValue(entity, "field25");
-        ReflectUtil.setFieldValue(entity, "field25", 4);
-        ReflectUtil.getFieldValue(entity, "field25");
-        ReflectUtil.setFieldValue(entity, "field25", 5);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
-    }
-
-    @Benchmark
-    public void fieldVarHandleInvokerGetMultipleFields(Blackhole bh) {
-        varHandleInvoker.get(varHandleFieldIndex, entity);
-        varHandleInvoker.set(varHandleFieldIndex, entity, 1);
-        varHandleInvoker.get(varHandleFieldIndex, entity);
-        varHandleInvoker.set(varHandleFieldIndex, entity, 2);
-        varHandleInvoker.get(varHandleFieldIndex, entity);
-        varHandleInvoker.set(varHandleFieldIndex, entity, 3);
-        varHandleInvoker.get(varHandleFieldIndex, entity);
-        varHandleInvoker.set(varHandleFieldIndex, entity, 4);
-        varHandleInvoker.get(varHandleFieldIndex, entity);
-        varHandleInvoker.set(varHandleFieldIndex, entity, 5);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
-    }
-
-    @Benchmark
-    public void fieldInvokerGetMultipleFields(Blackhole bh) {
-        fieldAccessors.get(fieldInvokerFieldIndex, entity);
-        fieldAccessors.set(fieldInvokerFieldIndex, entity, 1);
-        fieldAccessors.get(fieldInvokerFieldIndex, entity);
-        fieldAccessors.set(fieldInvokerFieldIndex, entity, 2);
-        fieldAccessors.get(fieldInvokerFieldIndex, entity);
-        fieldAccessors.set(fieldInvokerFieldIndex, entity, 3);
-        fieldAccessors.get(fieldInvokerFieldIndex, entity);
-        fieldAccessors.set(fieldInvokerFieldIndex, entity, 4);
-        fieldAccessors.get(fieldInvokerFieldIndex, entity);
-        fieldAccessors.set(fieldInvokerFieldIndex, entity, 5);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
-    }
-
-    @Benchmark
-    public void standardReflectionGetMultipleFields(Blackhole bh) throws IllegalAccessException   {
-        standardReflectionField.get(entity);
-        standardReflectionField.set(entity, 1);
-        standardReflectionField.get(entity);
-        standardReflectionField.set(entity, 2);
-        standardReflectionField.get(entity);
-        standardReflectionField.set(entity, 3);
-        standardReflectionField.get(entity);
-        standardReflectionField.set(entity, 4);
-        standardReflectionField.get(entity);
-        standardReflectionField.set(entity, 5);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
-    }
-
-    @Benchmark
-    public void reflectasmGetMultipleFields(Blackhole bh) {
-        reflectasmAccess.get(entity, reflectasmFieldIndex);
-        reflectasmAccess.set(entity, reflectasmFieldIndex, 1);
-        reflectasmAccess.get(entity, reflectasmFieldIndex);
-        reflectasmAccess.set(entity, reflectasmFieldIndex, 2);
-        reflectasmAccess.get(entity, reflectasmFieldIndex);
-        reflectasmAccess.set(entity, reflectasmFieldIndex, 3);
-        reflectasmAccess.get(entity, reflectasmFieldIndex);
-        reflectasmAccess.set(entity, reflectasmFieldIndex, 4);
-        reflectasmAccess.get(entity, reflectasmFieldIndex);
-        reflectasmAccess.set(entity, reflectasmFieldIndex, 5);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
+    public Object methodHandleGet() throws Throwable {
+        return (Integer) getterHandle.invokeExact(entity);
     }
 
     /**
-     * 不同字段位置的性能测试
-     * 测试访问第一个、中间和最后一个字段的性能差异
+     * PF-001-06：MethodHandle 用 invokeExact 调用 setter。
+     *
+     * @param blackhole 消费写入后的字段值
+     * @throws Throwable 句柄调用失败时抛出
      */
     @Benchmark
-    public Object fieldVarHandleInvokerGetFirstField() {
-        return varHandleInvoker.get(varHandleFirstFieldIndex, entity);
-    }
-
-    @Benchmark
-    public Object fieldVarHandleInvokerGetMiddleField() {
-        return varHandleInvoker.get(varHandleMiddleFieldIndex, entity);
-    }
-
-    @Benchmark
-    public Object fieldVarHandleInvokerGetLastField() {
-        return varHandleInvoker.get(varHandleLastFieldIndex, entity);
-    }
-
-    @Benchmark
-    public Object fieldInvokerGetFirstField() {
-        return fieldAccessors.get(fieldInvokerFirstFieldIndex, entity);
-    }
-
-    @Benchmark
-    public Object fieldInvokerGetMiddleField() {
-        return fieldAccessors.get(fieldInvokerMiddleFieldIndex, entity);
-    }
-
-    @Benchmark
-    public Object fieldInvokerGetLastField() {
-        return fieldAccessors.get(fieldInvokerLastFieldIndex, entity);
-    }
-
-    @Benchmark
-    public Object reflectasmGetFirstField() {
-        return reflectasmAccess.get(entity, reflectasmFirstFieldIndex);
-    }
-
-    @Benchmark
-    public Object reflectasmGetMiddleField() {
-        return reflectasmAccess.get(entity, reflectasmMiddleFieldIndex);
-    }
-
-    @Benchmark
-    public Object reflectasmGetLastField() {
-        return reflectasmAccess.get(entity, reflectasmLastFieldIndex);
+    public void methodHandleSet(Blackhole blackhole) throws Throwable {
+        setterHandle.invokeExact(entity, WRITE_VALUE);
+        blackhole.consume(entity.field5);
     }
 
     /**
-     * 使用 Hutool 的 ReflectUtil 工具类
+     * PF-001-07：ByteBean FieldAccessors 按索引读。
+     *
+     * @return 字段当前值
      */
     @Benchmark
-    public Object reflectUtilGet() {
-        return ReflectUtil.getFieldValue(entity, "field25");
-    }
-
-    @Benchmark
-    public void reflectUtilSet(Blackhole bh) {
-        ReflectUtil.setFieldValue(entity, "field25", 999);
-        // 消费状态字段防 JIT DCE
-        bh.consume(entity);
+    public Object byteBeanGet() {
+        return fieldAccessors.get(fieldIndex, entity);
     }
 
     /**
-     * 性能对比测试 - 所有方法
-     * 使用相同的操作模式进行对比
+     * PF-001-07：ByteBean FieldAccessors 按索引写。
+     *
+     * @param blackhole 消费写入后的字段值
      */
     @Benchmark
-    public Object fieldVarHandleInvokerMixedOperations() {
-        varHandleInvoker.set(varHandleFieldIndex, entity, 100);
-        Object result = varHandleInvoker.get(varHandleFieldIndex, entity);
-        varHandleInvoker.set(varHandleFieldIndex, entity, 200);
-        return varHandleInvoker.get(varHandleFieldIndex, entity);
-    }
-
-    @Benchmark
-    public Object fieldInvokerMixedOperations() {
-        fieldAccessors.set(fieldInvokerFieldIndex, entity, 100);
-        Object result = fieldAccessors.get(fieldInvokerFieldIndex, entity);
-        fieldAccessors.set(fieldInvokerFieldIndex, entity, 200);
-        return fieldAccessors.get(fieldInvokerFieldIndex, entity);
-    }
-
-    @Benchmark
-    public Object reflectasmMixedOperations() {
-        reflectasmAccess.set(entity, reflectasmFieldIndex, 100);
-        Object result = reflectasmAccess.get(entity, reflectasmFieldIndex);
-        reflectasmAccess.set(entity, reflectasmFieldIndex, 200);
-        return reflectasmAccess.get(entity, reflectasmFieldIndex);
-    }
-
-    @Benchmark
-    public Object standardReflectionMixedOperations() throws IllegalAccessException  {
-        standardReflectionField.set(entity, 100);
-        Object result = standardReflectionField.get(entity);
-        standardReflectionField.set(entity, 200);
-        return standardReflectionField.get(entity);
-    }
-
-    @Benchmark
-    public Object reflectUtilMixedOperations() {
-        ReflectUtil.setFieldValue(entity, "field25", 100);
-        Object result = ReflectUtil.getFieldValue(entity, "field25");
-        ReflectUtil.setFieldValue(entity, "field25", 200);
-        return ReflectUtil.getFieldValue(entity, "field25");
+    public void byteBeanSet(Blackhole blackhole) {
+        fieldAccessors.set(fieldIndex, entity, WRITE_VALUE);
+        blackhole.consume(entity.field5);
     }
 
     /**
-     * 主方法 - 直接运行 JMH 基准测试
+     * 以完整类名运行该基准，避免与其他基准互相干扰。
+     *
+     * @param args JMH 运行参数
+     * @throws Exception JMH 启动失败时抛出
      */
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{FieldInvoker50Benchmark.class.getName()});
-
     }
 }
