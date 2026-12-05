@@ -190,7 +190,7 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 ### 3.4 字段操作规则
 
-Factory 严格对齐「字段操作规范」的全部规则：
+Factory 严格对齐 README「操作规则 · 字段操作规则」的全部规则：
 
 | 规则 | Factory 如何保证 |
 | :--- | :--- |
