@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
+import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;

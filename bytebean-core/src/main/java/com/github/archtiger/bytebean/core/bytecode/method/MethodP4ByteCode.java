@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
 import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
+import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 
 import java.lang.reflect.Method;
 import java.util.List;

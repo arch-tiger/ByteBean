@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
-import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
+import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;

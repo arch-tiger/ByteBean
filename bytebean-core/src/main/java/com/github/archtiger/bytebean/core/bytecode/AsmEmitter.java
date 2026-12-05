@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode;
 
-import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
+import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
