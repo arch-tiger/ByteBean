@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -52,7 +52,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
      */
     private void checkIndex(int index) {
         if (index < 0 || index >= methodHandles.length) {
-            throw new IllegalArgumentException(AsmUtil.INVALID_METHOD_INDEX_PREFIX + index);
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
         }
     }
 

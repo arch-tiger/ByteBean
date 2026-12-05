@@ -38,7 +38,7 @@
 
 1. 构造器索引查询失败（参数类型不匹配）时返回 `-1`（`ExceptionCode.INVALID_INDEX`），**不抛异常**。
 2. 统一索引非法（负数或越界）时，`newInstance(int, Object...)` 抛 `IllegalArgumentException`，
-   消息前缀 `AsmUtil.INVALID_CONSTRUCTOR_INDEX_PREFIX`。
+   消息前缀 `MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX`。
 3. `newInstance()`（无参入口）固定调用无参构造器，**不做索引校验**（底层 invoker 实现保证）。
 4. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`。
 5. `getConstructorIndex(Class...)` 的 `paramTypes` 数组为 `null` 时返回 `-1`（`Arrays.equals(null, ...)` 永远 false）。

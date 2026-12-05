@@ -37,7 +37,7 @@
 
 1. 方法索引查询失败（方法名不存在、参数类型不匹配）时返回 `-1`（`ExceptionCode.INVALID_INDEX`），**不抛异常**。
 2. 统一索引非法（负数或越界）时，聚合层所有调用入口统一抛 `IllegalArgumentException`，
-   消息前缀 `AsmUtil.INVALID_METHOD_INDEX_PREFIX`。
+   消息前缀 `MessagePrefixes.INVALID_METHOD_INDEX_PREFIX`。
 3. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`。
 4. 两条策略路径（ByteCode / MethodHandle）经同一统一索引调用，返回值必须一致。
 5. 同签名方法**当前类优先、替换父类定义**：子类覆写父类方法时，统一索引只收录子类版本，调用命中子类实现。

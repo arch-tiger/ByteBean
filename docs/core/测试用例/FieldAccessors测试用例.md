@@ -35,7 +35,7 @@
 2. 字段索引查询失败（字段名不存在、被 static/synthetic/同名替换排除）时返回 `-1`（`ExceptionCode.INVALID_INDEX`），**不抛异常**。
    `final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。
 3. 统一索引非法（负数或越界）时，聚合层所有读写入口统一抛 `IllegalArgumentException`，
-   消息前缀 `AsmUtil.INVALID_FIELD_INDEX_PREFIX`，**不使用** `IndexOutOfBoundsException` 或 `ArrayIndexOutOfBoundsException`。
+   消息前缀 `MessagePrefixes.INVALID_FIELD_INDEX_PREFIX`，**不使用** `IndexOutOfBoundsException` 或 `ArrayIndexOutOfBoundsException`。
 4. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`（primitive / 数组不支持）。
 5. 字段数 ≤ 500 时字节码策略生成成功（`FieldByteCodeInvoker.of(targetClass)` 非 null）；
    > 500 时字节码策略返回 null，聚合层自动回退 VarHandle 策略，对外行为等价。

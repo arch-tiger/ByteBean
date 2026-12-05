@@ -1,6 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode;
 
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -191,18 +191,18 @@ final class AsmEmitter implements ByteCodeEmitter {
     @Override
     public void throwArgumentCountMismatch(int expected) {
         // 入口栈：[actual:int]，构建 "wrong number of arguments: " + actual + " expected: N"；
-        // 消息字面量取 AsmUtil 常量，与 MethodHandle 路径同源（全局设计规范 1.3）
+        // 消息字面量取 MessagePrefixes 常量，与 MethodHandle 路径同源（全局设计规范 1.3）
         mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
         mv.visitInsn(Opcodes.DUP);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
-        mv.visitLdcInsn(AsmUtil.WRONG_ARGUMENT_COUNT_PREFIX);
+        mv.visitLdcInsn(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                 "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
         // 栈此时为 [actual, sb]，交换后 append(I) 接收 sb 与实际个数
         mv.visitInsn(Opcodes.SWAP);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                 "(I)Ljava/lang/StringBuilder;", false);
-        mv.visitLdcInsn(AsmUtil.ARG_COUNT_EXPECTED_INFIX + expected);
+        mv.visitLdcInsn(MessagePrefixes.ARG_COUNT_EXPECTED_INFIX + expected);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                 "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",

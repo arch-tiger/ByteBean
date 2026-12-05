@@ -143,7 +143,7 @@ public interface ByteCodeEmitter {
      * <p>
      * 调用前需保证栈为空；本方法以 {@code ATHROW} 结尾，不需要再发返回指令。
      *
-     * @param messagePrefix 错误消息前缀，取自 {@code AsmUtil} 常量以保证两条实现路径消息一致
+     * @param messagePrefix 错误消息前缀，取自 {@code MessagePrefixes} 常量以保证两条实现路径消息一致
      */
     void throwInvalidIndex(String messagePrefix);
 
@@ -209,7 +209,7 @@ public interface ByteCodeEmitter {
      * {@code wrong number of arguments: <实际个数> expected: <期望个数>}。
      * <p>
      * 调用前栈顶需为实际参数个数（int），由 {@link #arrayLength()} 或 {@link #pushInt(int)} 压入；
-     * 本方法以 {@code ATHROW} 结尾。消息字面量取自 {@code AsmUtil} 常量，与 MethodHandle 路径同源。
+     * 本方法以 {@code ATHROW} 结尾。消息字面量取自 {@code MessagePrefixes} 常量，与 MethodHandle 路径同源。
      *
      * @param expected 生成期已知的期望参数个数
      */

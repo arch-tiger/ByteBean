@@ -62,7 +62,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 | :--- | :--- |
 | `of(Class)` | 解析 → 构造参数类型表 → 优先 `ConstructorByteCodeInvoker.of(targetClass)`，返回 `null` 时回退 `ConstructorHandleInvoker.of(targetClass)`；结果按目标类进 Caffeine 弱引用缓存（键、值均 weak，类卸载即回收） |
 | `of(Class)` 空列表 | `resolveConstructors` 返回空列表时返回 `null`（防御分支：受支持的目标类至少含 1 个构造器） |
-| `newInstance(int, Object...)` | 先校验索引边界，越界抛 `IllegalArgumentException(AsmUtil.INVALID_CONSTRUCTOR_INDEX_PREFIX + index)`；再取 `constructorParameterTypes[index]`，**参数列表为空时短路调用 `newInstance()`**，不向基础层透传 `args`（公共约定与 EB-014：无参构造器不读取 args，`args` 为 `null` 亦须成功） |
+| `newInstance(int, Object...)` | 先校验索引边界，越界抛 `IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index)`；再取 `constructorParameterTypes[index]`，**参数列表为空时短路调用 `newInstance()`**，不向基础层透传 `args`（公共约定与 EB-014：无参构造器不读取 args，`args` 为 `null` 亦须成功） |
 | `newInstance()` | 直接转发基础层的无参入口（调索引 0 构造器） |
 
 > 索引校验必须发生在路由之前，否则基础层数组越界会以 `ArrayIndexOutOfBoundsException` 形态泄漏（公共约定 5）。
@@ -87,7 +87,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 
 1. `iload_1` + `tableswitch 0..N-1`，`default` 分支抛 `IllegalArgumentException(Invalid constructor index: <index>)`
 2. 每个 case：`new targetClass` + `dup`（一份交给 `<init>` 消费，一份留作 `areturn`）
-3. **参数数量校验**（`paramTypes.length > 0` 时）：`aload_2 + arraylength` 与期望个数 `if_icmpeq` 跳过；不符则重新压入实际个数并发出与 JDK 原生反射同格式的 `IllegalArgumentException("wrong number of arguments: <实际> expected: <期望>")`（消息字面量集中在 `AsmUtil.WRONG_ARGUMENT_COUNT_PREFIX` / `ARG_COUNT_EXPECTED_INFIX`）
+3. **参数数量校验**（`paramTypes.length > 0` 时）：`aload_2 + arraylength` 与期望个数 `if_icmpeq` 跳过；不符则重新压入实际个数并发出与 JDK 原生反射同格式的 `IllegalArgumentException("wrong number of arguments: <实际> expected: <期望>")`（消息字面量集中在 `MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX` / `ARG_COUNT_EXPECTED_INFIX`）
 4. 逐个加载 `args[j]`（`aload_2` + 常量索引 + `aaload`）后按形参类型 `unboxOrCast`：基本类型走 `CHECKCAST 包装类 + xxxValue()`，引用类型（含 varargs 的数组类型）走 `CHECKCAST`，`null` 由后续拆箱暴露为 `NullPointerException`
 5. `invokespecial <init>` 描述符由形参类型拼出（`String...` 即 `([Ljava/lang/String;)V`，天然按数组整体匹配），`areturn` 返回实例
 
@@ -131,8 +131,8 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 | INV-01 | 两条基础实现与聚合层共用 `resolveConstructors` 的同一索引空间，任何一方不得重排 | 同一索引在不同路径实例化出不同构造器 |
 | INV-02 | 存在无参构造器时它必定是索引 0，`newInstance()` 一律调用索引 0 构造器；无 0 参构造器时（如非静态内部类）索引 0 是参数最少者，P0 入口按 JDK 语义抛参数数量异常 | 无参入口与聚合层短路行为不一致；或 P0 生成期写死 `()V` 导致 `NoSuchMethodError` |
 | INV-03 | 父类构造器一律不进入索引（构造器不继承） | 出现跨类路由需求，破坏单层索引模型 |
-| INV-04 | 非法索引统一抛 `IllegalArgumentException`，消息取 `AsmUtil.INVALID_CONSTRUCTOR_INDEX_PREFIX`，且在路由 / 数组访问前校验 | 相同错误在两路径形态不同，上层难以统一处理 |
-| INV-05 | 参数数量不符必须拦截，不得静默忽略多余参数；字节码路径的消息与 JDK 原生反射同格式，字面量集中在 `AsmUtil`（Handle 路径的消息形态见 §4.3 已知差异） | 多传参数被静默忽略；或消息字面量散落各处 |
+| INV-04 | 非法索引统一抛 `IllegalArgumentException`，消息取 `MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX`，且在路由 / 数组访问前校验 | 相同错误在两路径形态不同，上层难以统一处理 |
+| INV-05 | 参数数量不符必须拦截，不得静默忽略多余参数；字节码路径的消息与 JDK 原生反射同格式，字面量集中在 `MessagePrefixes`（Handle 路径的消息形态见 §4.3 已知差异） | 多传参数被静默忽略；或消息字面量散落各处 |
 | INV-06 | 索引对应的构造器参数为空时，任何入口都不得读取 `args` | `newInstance(0, null)` 抛 `NullPointerException` / `WrongMethodTypeException` |
 | INV-07 | 生成类必须以 NESTMATE 隐藏类定义，owner 取目标类自身 | private 构造器调用失败 |
 | INV-08 | 构造器数 `> 20`（`ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE`）或生成 / 定义失败时返回失败结果，由聚合层回退 MethodHandle | 超阈值生成超大 switch；或可用性下降 |
@@ -154,4 +154,4 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 | :--- | :--- | :--- |
 | 2026-12-05 | 初版：补齐构造器领域的设计规范，覆盖 README 构造器操作规则 6 行与测试用例文档 11 条公共约定的实现落点 | 缺失文档补齐（AGENTS.md 1.3 文档摆放规则） |
 | 2026-12-05 | 字节码路径脱离 ByteBuddy DSL：类骨架改由 `ByteCodeSkeleton` 展开，方法体经 `ByteCodeEmitter` 发出，`ConstructorByteCode` / `ConstructorP0ByteCode` 降为包私有；行为与指令序列不变（javap 逐条比对 + 构造器领域用例全绿，全量 reactor 构建通过） | README「主要特性 · 自动回退」未变；实现层重构，见 §4.1 ASM 隔离段 |
-| 2026-12-05 | `AsmUtil` 新增 `WRONG_ARGUMENT_COUNT_PREFIX` / `ARG_COUNT_EXPECTED_INFIX` 常量，`throwIAEForArgumentCount` 与本路径的 `AsmEmitter` 共用 | 沿用全局 `docs/设计规范.md` §1.3 确立的「异常消息字面量集中在 AsmUtil、禁止手写字符串」原则（该条原文面向字段域，构造器域按同一原则落地，见 §4.3 待决项） |
+| 2026-12-05 | `MessagePrefixes` 新增 `WRONG_ARGUMENT_COUNT_PREFIX` / `ARG_COUNT_EXPECTED_INFIX` 常量，`throwIAEForArgumentCount` 与本路径的 `AsmEmitter` 共用 | 沿用全局 `docs/设计规范.md` §1.3 确立的「异常消息字面量集中在 MessagePrefixes、禁止手写字符串」原则（该条原文面向字段域，构造器域按同一原则落地，见 §4.3 待决项） |

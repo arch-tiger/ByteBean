@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -91,11 +91,11 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
     /**
      * 检查索引是否在有效范围内。
      * 索引是 ByteBean 定义的成员索引，非法索引属于参数错误，统一抛出 IllegalArgumentException，
-     * 与字节码路径 {@code AsmUtil.throwIAEForField} 保持一致。
+     * 与字节码路径 {@code MessagePrefixes.throwIAEForField} 保持一致。
      */
     private void checkIndex(int index) {
         if (index < 0 || index >= varHandles.length) {
-            throw new IllegalArgumentException(AsmUtil.INVALID_FIELD_INDEX_PREFIX + index);
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
         }
     }
 
@@ -106,7 +106,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
     private void checkWritable(int index) {
         checkIndex(index);
         if (!writable[index]) {
-            throw new IllegalArgumentException(AsmUtil.CANNOT_WRITE_FIELD_PREFIX + index);
+            throw new IllegalArgumentException(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX + index);
         }
     }
 
@@ -122,7 +122,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
      */
     private void checkType(int index, Class<?> expected) {
         if (fieldTypes[index] != expected) {
-            throw new IllegalArgumentException(AsmUtil.INVALID_FIELD_INDEX_PREFIX + index);
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
         }
     }
 

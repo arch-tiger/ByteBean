@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
 import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 
 import java.lang.reflect.Constructor;
 import java.util.List;
@@ -129,10 +129,10 @@ final class ConstructorByteCode implements MethodBodyWriter {
 
         // ============================================================
         // 步骤4: 处理 default 分支（索引越界）
-        // 消息前缀取 AsmUtil 常量，与聚合层 ConstructorAccessors 同源
+        // 消息前缀取 MessagePrefixes 常量，与聚合层 ConstructorAccessors 同源
         // ============================================================
         e.mark(defaultLabel);
-        e.throwInvalidIndex(AsmUtil.INVALID_CONSTRUCTOR_INDEX_PREFIX);
+        e.throwInvalidIndex(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
 
         // 栈映射帧与 max 值由 ByteCodeSkeleton 的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
     }

@@ -56,7 +56,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 ### 0.4 公共约定
 
-1. 字段索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法写入统一抛 `IllegalArgumentException`，**不使用** `IndexOutOfBoundsException`。`【本文档约定】`（README 未规定异常类型；与字节码路径 `AsmUtil.throwIAEForField` 保持一致）
+1. 字段索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法写入统一抛 `IllegalArgumentException`，**不使用** `IndexOutOfBoundsException`。`【本文档约定】`（README 未规定异常类型；与字节码路径 `MessagePrefixes.throwIAEForField` 保持一致）
 2. 字段查询不到（字段名不存在，或字段因 `static`、`synthetic`、被子类同名字段替换而未进入索引）时，`getFieldGetterIndex` / `getFieldSetterIndex` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。查询失败只返回 `-1`，不提供抛异常的「严格查询」入口，调用方自行决定如何处理。`【本文档约定】`（README 只规定「不访问 / 不参与」，未规定返回形式）
 3. **索引空间分两层**（详见 0.4.1）：`FieldAccessors` 持有「目标类 + 全部父类」的**统一索引**，基础 `FieldInvoker` 持有「当前类声明字段」的**局部索引**。getter / setter 共用同一份索引空间指同一层内部：「可读」由字段是否进入该层索引空间决定，「可写」单独判定；字段是否进入统一索引按 README 12 条规则计算，不再按 `private` 可见性排除父类字段。`final` 字段可读不可写。`【README·字段规则】`（`final` 行）+ `【本文档约定】`（索引实现）
 4. 索引分配三级原则：**第一**按声明类层级（子类字段永远在父类字段之前，父类按继承链由上到下）；**第二**按字段类型描述符；**第三**按字段名。从 `0` 开始连续分配，无跳号、无重复。该规则对统一索引与基础局部索引均成立，但两者的 `0..N-1` 只在各自层内有效；同一声明类的字段因此连续排列。`【README·架构】`索引机制 + `【本文档约定】`（三级排序）

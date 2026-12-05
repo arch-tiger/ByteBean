@@ -6,7 +6,7 @@ import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
@@ -249,7 +249,7 @@ public final class FieldAccessors implements FieldInvoker {
      */
     private void checkIndex(int index) {
         if (index < 0 || index >= fieldNames.length) {
-            throw new IllegalArgumentException(AsmUtil.INVALID_FIELD_INDEX_PREFIX + index);
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
         }
     }
 

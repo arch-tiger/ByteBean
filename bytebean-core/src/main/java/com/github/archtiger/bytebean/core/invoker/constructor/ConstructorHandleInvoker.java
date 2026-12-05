@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.constructor;
 
 import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -115,7 +115,7 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
     @Override
     public Object newInstance(int index, Object... args) {
         if (index < 0 || index >= constructorParameterTypes.length) {
-            throw new IllegalArgumentException(AsmUtil.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
         }
 
         final Class<?>[] paramTypes = constructorParameterTypes[index];

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * <p>
  * 非法索引按公共约定 5 严格断言：抛 {@code IllegalArgumentException}，
  * 消息形如 {@code Invalid constructor index: <index>}（由生成的 tableswitch
- * default 分支经 {@code AsmUtil.throwIAEForConstructor} 抛出）。
+ * default 分支经 {@code MessagePrefixes.throwIAEForConstructor} 抛出）。
  * 完整功能用例见 {@link ConstructorByteCodeInvokerTest}。
  */
 class ConstructorByteCodeInvokerBoundaryTest extends AbstractConstructorInvokerBoundaryTest {

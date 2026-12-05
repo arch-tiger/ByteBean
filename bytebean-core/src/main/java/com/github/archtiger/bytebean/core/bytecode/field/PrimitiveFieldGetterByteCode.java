@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
 import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -105,7 +105,7 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
         // 步骤4: 处理 default 分支（索引越界 / 类型不匹配）
         // ============================================================
         e.mark(defaultLabel);
-        e.throwInvalidIndex(AsmUtil.INVALID_FIELD_INDEX_PREFIX);
+        e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
 
         // 栈映射帧与 max 值由 ByteCodeSkeleton 的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
     }

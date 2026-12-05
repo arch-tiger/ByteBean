@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
 import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -140,7 +140,7 @@ final class MethodP5ByteCode implements MethodBodyWriter {
         // 步骤4: 处理 default 分支（索引越界 / 参数数量不匹配）
         // ============================================================
         e.mark(defaultLabel);
-        e.throwInvalidIndex(AsmUtil.INVALID_METHOD_INDEX_PREFIX);
+        e.throwInvalidIndex(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
 
         // 栈映射帧与 max 值由 ByteCodeSkeleton 的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
     }

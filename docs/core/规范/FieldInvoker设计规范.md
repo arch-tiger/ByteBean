@@ -76,7 +76,7 @@ final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClas
 
 | 契约 | 说明 |
 | :--- | :--- |
-| 异常消息一致 | 消息前缀统一在 `AsmUtil` 常量中，禁止手写字符串 |
+| 异常消息一致 | 消息前缀统一在 `MessagePrefixes` 常量中，禁止手写字符串 |
 | 运行时三类校验 | 索引边界、特化类型匹配、可写性 |
 | 校验顺序 | 先 boundary，再 type（特化入口），最后 writable（写入时） |
 | 统一抛 `IllegalArgumentException` | 不引入自定义异常子类 |
@@ -279,5 +279,5 @@ String privateValue = (String) factory.get(privateIndex, child);
 | INV-02 | 聚合层必须与基础 invoker 同源重建声明类局部字段表，并显式映射局部索引；不得用统一列表游标推算 | 父类字段被子类遮蔽时统一列表缺项导致局部索引错位，读到错误字段 |
 | INV-03 | 每个字段必须被路由到其 `declaringClass` 对应的基础 invoker | 对父类 private 字段调用子类 invoker，会因不是 nestmate 而访问失败 |
 | INV-04 | 基础 invoker 失败时聚合层必须有回退路径（字节码失败回退 VarHandle） | 目标类无法被访问 |
-| INV-05 | 两条路径的异常消息必须由 AsmUtil 常量统一 | 相同错误产生不同消息，上层难以统一处理 |
+| INV-05 | 两条路径的异常消息必须由 MessagePrefixes 常量统一 | 相同错误产生不同消息，上层难以统一处理 |
 | INV-06 | `FieldAccessors` 与 `FieldInvoker` 接口解耦 | 上层依赖具体类而非接口，替换实现困难 |

@@ -6,7 +6,7 @@ import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
@@ -135,9 +135,9 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     @Override
     public Object newInstance(int index, Object... args) {
         // 非法索引消息的改动：由误用的「字段索引」前缀改为构造器专属前缀，
-        // 与字节码路径（AsmUtil.throwIAEForConstructor）保持一致，满足用例文档公共约定 5 的消息格式
+        // 与字节码路径（MessagePrefixes.throwIAEForConstructor）保持一致，满足用例文档公共约定 5 的消息格式
         if (index < 0 || index >= constructorParameterTypes.length) {
-            throw new IllegalArgumentException(AsmUtil.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
         }
 
         // 获取构造器参数类型

@@ -4,7 +4,7 @@ import com.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
 import com.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
+import com.github.archtiger.bytebean.core.support.utils.MessagePrefixes;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -96,10 +96,10 @@ final class FieldGetterByteCode implements MethodBodyWriter {
 
         // ============================================================
         // 步骤4: 处理 default 分支（索引越界）
-        // 消息前缀复用 AsmUtil 常量，保证与 VarHandle 路径一致（INV-05）
+        // 消息前缀复用 MessagePrefixes 常量，保证与 VarHandle 路径一致（INV-05）
         // ============================================================
         e.mark(defaultLabel);
-        e.throwInvalidIndex(AsmUtil.INVALID_FIELD_INDEX_PREFIX);
+        e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
 
         // 栈映射帧与 max 值由 ByteCodeSkeleton 的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
     }
