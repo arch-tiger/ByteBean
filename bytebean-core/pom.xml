@@ -11,12 +11,7 @@
     <url>https://github.com/arch-tiger/ByteBean</url>
 
     <dependencies>
-        <!-- ByteBuddy 仅用于测试场景中生成/校验字节码；主代码描述符计算已统一使用官方 ASM Type -->
-        <dependency>
-            <groupId>net.bytebuddy</groupId>
-            <artifactId>byte-buddy</artifactId>
-            <scope>test</scope>
-        </dependency>
+        <!-- 正常依赖 -->
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm</artifactId>
@@ -29,6 +24,14 @@
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
             <optional>true</optional>
+        </dependency>
+
+        <!-- 测试依赖 -->
+        <!-- ByteBuddy 仅用于测试场景中生成/校验字节码；主代码描述符计算已统一使用官方 ASM Type -->
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>cn.hutool</groupId>

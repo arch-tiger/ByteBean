@@ -11,10 +11,13 @@
     <url>https://github.com/arch-tiger/ByteBean</url>
 
     <dependencies>
+        <!-- 正常依赖 -->
         <dependency>
             <groupId>com.github.archtiger</groupId>
             <artifactId>bytebean-core</artifactId>
         </dependency>
+
+        <!-- 测试依赖 -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

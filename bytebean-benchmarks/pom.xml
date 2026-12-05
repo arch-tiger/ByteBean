@@ -19,6 +19,7 @@
         6. hutool-core：ReflectUtil 对比基准使用
     -->
     <dependencies>
+        <!-- 正常依赖：本模块无显式测试作用域依赖 -->
         <!-- 核心 API -->
         <dependency>
             <groupId>com.github.archtiger</groupId>
