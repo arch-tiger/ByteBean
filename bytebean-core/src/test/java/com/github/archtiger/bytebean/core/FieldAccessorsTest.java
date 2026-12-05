@@ -184,14 +184,13 @@ class FieldAccessorsTest {
     /**
      * FT-011：统一索引读取父类字段（索引转换 + 按声明类路由）。
      * <p>
-     * 夹具 ChildEntity extends ParentEntity，父类含 protectedField、defaultField、
-     * privateField、parentTransientField。这些字段没有同名遮蔽干扰，
-     * 路由转换能正确命中父类基础 invoker 的局部索引。
+     * 夹具 ChildEntity extends ParentEntity，父类含 protectedField、defaultField、privateField、
+     * publicOnly（不受遮蔽）。子类声明了同名字段 publicField 遮蔽父类对应字段；
+     * 聚合层 resolver 已过滤被遮蔽的父类字段，给 ParentEntity 分配局部索引时不再错位。
      * <p>
-     * <b>已知限制</b>：同名遮蔽场景下（子类声明与父类同名字段），聚合层游标切换法
-     * 的 localIdx 会因父类被遮蔽字段不进入继承链统一索引而产生错位。
-     * publicOnly（父类 String）前面有被遮蔽的 publicField 占位，导致路由错位 —
-     * 本条用例避开 publicOnly，仅覆盖无遮蔽的字段。
+     * 历史问题：基础 invoker 独立解析 ParentEntity 时字段集合（含被遮蔽的 publicField）
+     * 与聚合层给 ParentEntity 的可见字段子集不一致，游标法 localIdx 错位。
+     * 当前修法：FieldAccessors 把已过滤遮蔽的字段子集传给基础 invoker，两边集合完全一致。
      */
     @Test
     void ft011_readParentFieldsViaUnifiedIndexWithDeclarationClassRouting() {
@@ -213,6 +212,13 @@ class FieldAccessorsTest {
         // 父类 transient 字段（按普通字段处理）
         int transientIndex = accessors.getFieldGetterIndex("parentTransientField");
         assertNull(accessors.get(transientIndex, entity));
+
+        // 父类 public 字段（不受子类遮蔽，验证 localIdx 不再错位）
+        // 历史上 localIdx 指到了被遮蔽的 publicField 上，读回 "parent-public"；
+        // 修后应正确命中 publicOnly，读回 "parent-public-only"
+        int publicOnlyIndex = accessors.getFieldGetterIndex("publicOnly");
+        assertEquals("parent-public-only", accessors.get(publicOnlyIndex, entity),
+                "不受遮蔽的父类 public 字段应正确命中 publicOnly 而非被遮蔽的 publicField");
     }
 
     // ==================== FT-012 ~ FT-013：统一索引写入 + 特化 API ====================

@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
-import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
+import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -30,7 +30,7 @@ public final class MethodByteCodeInvoker implements MethodInvoker {
      */
     @Nullable
     public static MethodByteCodeInvoker of(Class<?> targetClass) {
-        final BytecodeGenerateResult<Class<? extends MethodInvoker>> generateResult =
+        final ByteCodeGenerateResult<Class<? extends MethodInvoker>> generateResult =
                 MethodByteCodeInvokerGenerator.generateClass(targetClass);
         if (!generateResult.ok()) {
             return null;

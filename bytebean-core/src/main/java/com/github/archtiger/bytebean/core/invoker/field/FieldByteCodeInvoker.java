@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
-import com.github.archtiger.bytebean.core.support.model.BytecodeGenerateResult;
+import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -30,7 +30,7 @@ public final class FieldByteCodeInvoker implements FieldInvoker {
      */
     @Nullable
     public static FieldByteCodeInvoker of(Class<?> targetClass) {
-        final BytecodeGenerateResult<Class<? extends FieldInvoker>> generateResult =
+        final ByteCodeGenerateResult<Class<? extends FieldInvoker>> generateResult =
                 FieldByteCodeInvokerGenerator.generateClass(targetClass);
         if (!generateResult.ok()) {
             return null;
