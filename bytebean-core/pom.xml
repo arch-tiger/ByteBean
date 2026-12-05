@@ -16,6 +16,10 @@
             <artifactId>byte-buddy</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>
         </dependency>
@@ -40,5 +44,63 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 把 ASM repackage 到字节码生成器的私有命名空间后嵌入本模块 jar：
+                 1) 使用方 classpath 上其他库自带的 ASM 版本（含 ByteBuddy 内置的 relocated ASM）
+                    不会与本模块的字节码生成代码冲突，也不受 ASM 大版本升级影响；
+                 2) 仅嵌入 asm，其余依赖（caffeine / byte-buddy）保持正常传递依赖，不打包进来；
+                 3) relocation 由 shade 在 package 阶段重写常量池完成，源码仍按 org.objectweb.asm 编写，
+                    因此 IDE / reactor 编译（target/classes）不受影响；
+                 4) 源码层面 ASM 类型被限制在各组件自己的 bytecode 子包内（如 core.bytecode.field）：
+                    子包内的 ASM 工具与方法体写入器均为包私有，跨包只暴露不含 ASM 类型的生成器，
+                    因此 shaded 类型不会出现在任何对外 API 签名中。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>shade-asm</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <!-- 只处理 asm，避免把 caffeine / byte-buddy 一起嵌入发布 jar -->
+                            <artifactSet>
+                                <includes>
+                                    <include>org.ow2.asm:asm</include>
+                                </includes>
+                            </artifactSet>
+                            <relocations>
+                                <relocation>
+                                    <pattern>org.objectweb.asm</pattern>
+                                    <shadedPattern>com.github.archtiger.bytebean.shaded.asm</shadedPattern>
+                                </relocation>
+                            </relocations>
+                            <!-- ASM jar 内不含 LICENSE 文件，relocation 后再分发需自带署名，
+                                 故随 shaded jar 输出许可声明（见 src/main/resources 同名文件） -->
+                            <filters>
+                                <filter>
+                                    <artifact>org.ow2.asm:asm</artifact>
+                                    <excludes>
+                                        <!-- relocated 后模块描述符会与本 jar 的自动模块名冲突，必须剔除 -->
+                                        <exclude>module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <!-- 生成去掉 asm 依赖的发布 pom：类已 relocate 内嵌，无需再向使用方传递该依赖 -->
+                            <createDependencyReducedPom>true</createDependencyReducedPom>
+                            <!-- 默认写在 ${basedir} 会污染工作区（需额外 gitignore）；改到 target/ 下随清理一并移除，
+                                 install / deploy 仍会使用这份 reduced pom 作为发布 pom -->
+                            <dependencyReducedPomLocation>${project.build.directory}/dependency-reduced-pom.xml</dependencyReducedPomLocation>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

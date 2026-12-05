@@ -7,12 +7,11 @@ import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
-import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.asm.AsmVisitorWrapper;
-import net.bytebuddy.description.modifier.TypeManifestation;
-import net.bytebuddy.description.modifier.Visibility;
-import net.bytebuddy.dynamic.DynamicType;
-import net.bytebuddy.jar.asm.ClassWriter;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+
 
 import java.lang.invoke.MethodHandles;
 import java.util.List;
@@ -24,6 +23,10 @@ import java.util.List;
  * 只负责生成 {@link FieldInvoker} 实现类：通过索引和 tableswitch 直接读写字段，避免反射开销。
  * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 字段。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
+ * <p>
+ * 类骨架由 ASM ClassWriter 直接展开（试点：field 路径已脱离 ByteBuddy 的 DSL），
+ * 方法体指令由各 {@link MethodBodyWriter} 实现写入；栈映射帧与 max 值由
+ * COMPUTE_FRAMES | COMPUTE_MAXS 自动计算。类加载仍走 JDK 的 defineHiddenClass(NESTMATE)。
  *
  * @author archtiger
  */
@@ -43,6 +46,14 @@ public final class FieldByteCodeInvokerGenerator {
      */
     private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
             new SimpleClassValue<>(FieldByteCodeInvokerGenerator::doGenerate);
+
+    /**
+     * 八种基本类型，用于展开 getXxx/setXxx 特化方法的签名。
+     */
+    private static final Class<?>[] PRIMITIVE_TYPES = {
+            byte.class, short.class, int.class, long.class,
+            float.class, double.class, boolean.class, char.class
+    };
 
     private FieldByteCodeInvokerGenerator() {
     }
@@ -85,7 +96,7 @@ public final class FieldByteCodeInvokerGenerator {
     }
 
     /**
-     * 使用 ByteBuddy 生成 FieldInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
+     * 使用 ASM ClassWriter 生成 FieldInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
      *
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名，与目标类同包
@@ -96,83 +107,61 @@ public final class FieldByteCodeInvokerGenerator {
                                                          String invokerName,
                                                          List<FieldAccessMeta> fields) {
         byte[] bytecode;
-        try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
-                .subclass(Object.class)
-                .implement(FieldInvoker.class)
-                .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
-                // 设置生成类的名称
-                .name(invokerName)
-                // 定义 get 方法: Object get(int index, Object instance)
-                // PUBLIC: 方法访问权限为 public
-                // Object.class: 返回值类型
-                // int.class, Object.class: 参数类型（索引和目标对象）
-                .defineMethod("get", Object.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                // 使用 FieldGetterByteCode 作为方法实现的字节码生成器
-                .intercept(new FieldGetterByteCode(targetClass, fields))
-                // 定义 set 方法: void set(int index, Object instance, Object value)
-                .defineMethod("set", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, Object.class)
-                // 使用 FieldSetterByteCode 作为方法实现的字节码生成器
-                .intercept(new FieldSetterByteCode(targetClass, fields))
-                // 基本类型 getter 方法
-                .defineMethod("getByte", byte.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                .intercept(new PrimitiveFieldGetterByteCode(targetClass, fields, byte.class))
-                .defineMethod("getShort", short.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                .intercept(new PrimitiveFieldGetterByteCode(targetClass, fields, short.class))
-                .defineMethod("getInt", int.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                .intercept(new PrimitiveFieldGetterByteCode(targetClass, fields, int.class))
-                .defineMethod("getLong", long.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                .intercept(new PrimitiveFieldGetterByteCode(targetClass, fields, long.class))
-                .defineMethod("getFloat", float.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                .intercept(new PrimitiveFieldGetterByteCode(targetClass, fields, float.class))
-                .defineMethod("getDouble", double.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                .intercept(new PrimitiveFieldGetterByteCode(targetClass, fields, double.class))
-                .defineMethod("getBoolean", boolean.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                .intercept(new PrimitiveFieldGetterByteCode(targetClass, fields, boolean.class))
-                .defineMethod("getChar", char.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class)
-                .intercept(new PrimitiveFieldGetterByteCode(targetClass, fields, char.class))
-                // 基本类型 setter 方法
-                .defineMethod("setByte", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, byte.class)
-                .intercept(new PrimitiveFieldSetterByteCode(targetClass, fields, byte.class))
-                .defineMethod("setShort", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, short.class)
-                .intercept(new PrimitiveFieldSetterByteCode(targetClass, fields, short.class))
-                .defineMethod("setInt", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, int.class)
-                .intercept(new PrimitiveFieldSetterByteCode(targetClass, fields, int.class))
-                .defineMethod("setLong", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, long.class)
-                .intercept(new PrimitiveFieldSetterByteCode(targetClass, fields, long.class))
-                .defineMethod("setFloat", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, float.class)
-                .intercept(new PrimitiveFieldSetterByteCode(targetClass, fields, float.class))
-                .defineMethod("setDouble", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, double.class)
-                .intercept(new PrimitiveFieldSetterByteCode(targetClass, fields, double.class))
-                .defineMethod("setBoolean", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, boolean.class)
-                .intercept(new PrimitiveFieldSetterByteCode(targetClass, fields, boolean.class))
-                .defineMethod("setChar", void.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object.class, char.class)
-                .intercept(new PrimitiveFieldSetterByteCode(targetClass, fields, char.class))
-                // 自动计算
-                .visit(new AsmVisitorWrapper.ForDeclaredMethods()
-                        .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-                )
-                // 生成字节码
-                .make()
-        ) {
-            bytecode = unloaded.getBytes();
+        try {
+            // COMPUTE_FRAMES：自动生成 StackMapTable；COMPUTE_MAXS：自动计算 maxStack/maxLocals，
+            // 方法体写入方（MethodBodyWriter）无需关心帧与 max 值
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+
+            // 类声明：public final，父类 Object，实现 FieldInvoker 接口；
+            // 类名用点分全限定名转 ASM 内部名（隐藏类定义时该名仅作占位，运行时名由 JVM 追加 /0x 后缀）
+            cw.visit(Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
+                    invokerName.replace('.', '/'),
+                    null,
+                    "java/lang/Object",
+                    new String[]{Type.getInternalName(FieldInvoker.class)});
+
+            // 默认构造器：生成类需可实例化，显式发出 super() 调用
+            MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0); // 参数被 COMPUTE_MAXS 忽略，值无意义
+            init.visitEnd();
+
+            // 通用读写入口：Object get(int, Object) / void set(int, Object, Object)
+            emitMethod(cw, "get", descriptor(Object.class, int.class, Object.class),
+                    new FieldGetterByteCode(targetClass, fields));
+            emitMethod(cw, "set", descriptor(void.class, int.class, Object.class, Object.class),
+                    new FieldSetterByteCode(targetClass, fields));
+
+            // 八种基本类型的无装箱 getter：xxx getXxx(int, Object)
+            for (Class<?> primitiveType : PRIMITIVE_TYPES) {
+                String name = primitiveType.getName();
+                String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+                emitMethod(cw, "get" + suffix,
+                        descriptor(primitiveType, int.class, Object.class),
+                        new PrimitiveFieldGetterByteCode(targetClass, fields, primitiveType));
+            }
+
+            // 八种基本类型的无装箱 setter：void setXxx(int, Object, xxx)
+            for (Class<?> primitiveType : PRIMITIVE_TYPES) {
+                String name = primitiveType.getName();
+                String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+                emitMethod(cw, "set" + suffix,
+                        descriptor(void.class, int.class, Object.class, primitiveType),
+                        new PrimitiveFieldSetterByteCode(targetClass, fields, primitiveType));
+            }
+
+            cw.visitEnd();
+            bytecode = cw.toByteArray();
+        } catch (RuntimeException e) {
+            // 生成期异常（如 ASM 指令校验失败）视为字节码路径失败，交由上层回退 VarHandle
+            LOG.log(System.Logger.Level.DEBUG,
+                    "Cannot generate FieldInvoker bytecode for " + targetClass.getName()
+                            + ", falling back to VarHandle strategy", e);
+            return ByteCodeGenerateResult.FAIL;
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
@@ -188,5 +177,39 @@ public final class FieldByteCodeInvokerGenerator {
                             + ", falling back to VarHandle strategy", e);
             return ByteCodeGenerateResult.FAIL;
         }
+    }
+
+    /**
+     * 由返回值与参数类型拼接 ASM 方法描述符。
+     * <p>
+     * 官方 ASM 的 {@code Type.getMethodDescriptor} 只接受 {@code Type} 参数，
+     * 这里直接基于 {@code Class} 拼接，避免逐个 {@code Type.getType} 转换。
+     *
+     * @param returnType     返回值类型
+     * @param parameterTypes 参数类型列表
+     * @return ASM 方法描述符，如 {@code (ILjava/lang/Object;)Ljava/lang/Object;}
+     */
+    private static String descriptor(Class<?> returnType, Class<?>... parameterTypes) {
+        StringBuilder sb = new StringBuilder("(");
+        for (Class<?> parameterType : parameterTypes) {
+            sb.append(Type.getDescriptor(parameterType));
+        }
+        return sb.append(')').append(Type.getDescriptor(returnType)).toString();
+    }
+
+    /**
+     * 展开单个 public 方法：发出方法签名，委托 {@link MethodBodyWriter} 写入方法体，并完成收尾。
+     *
+     * @param cw          类写入器
+     * @param name        方法名
+     * @param descriptor  方法描述符（ASM 格式）
+     * @param body        方法体写入器
+     */
+    private static void emitMethod(ClassWriter cw, String name, String descriptor, MethodBodyWriter body) {
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, descriptor, null, null);
+        mv.visitCode();
+        body.write(mv);
+        mv.visitMaxs(0, 0); // 参数被 COMPUTE_MAXS 忽略，值无意义
+        mv.visitEnd();
     }
 }

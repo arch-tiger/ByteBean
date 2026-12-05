@@ -24,10 +24,14 @@
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-assembly-plugin.version>3.7.1</maven-assembly-plugin.version>
         <maven-surefire-plugin.version>3.2.2</maven-surefire-plugin.version>
+        <maven-shade-plugin.version>3.6.0</maven-shade-plugin.version>
         <lombok.version>1.18.42</lombok.version>
         <hutool.version>5.8.42</hutool.version>
         <caffeine.version>3.3.1</caffeine.version>
         <bytebuddy.version>1.18.17</bytebuddy.version>
+        <!-- 官方 ASM：field 生成器试点脱离 ByteBuddy DSL 后使用；
+             版本与 ByteBuddy 1.18.x 内置 relocated ASM 保持一致，避免迁移期双 ASM 行为差异 -->
+        <asm.version>9.9</asm.version>
         <reflectasm.version>1.11.9</reflectasm.version>
         <jmh.version>1.37</jmh.version>
         <junit.version>5.14.2</junit.version>
@@ -73,6 +77,11 @@
                 <groupId>net.bytebuddy</groupId>
                 <artifactId>byte-buddy-agent</artifactId>
                 <version>${bytebuddy.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.ow2.asm</groupId>
+                <artifactId>asm</artifactId>
+                <version>${asm.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.esotericsoftware</groupId>
@@ -158,6 +167,14 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>${maven-surefire-plugin.version}</version>
+                </plugin>
+
+                <!-- Shade：用于把 ASM repackage 进字节码生成器的私有命名空间，
+                     具体 relocation 规则在各模块内声明 -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-shade-plugin</artifactId>
+                    <version>${maven-shade-plugin.version}</version>
                 </plugin>
 
             </plugins>

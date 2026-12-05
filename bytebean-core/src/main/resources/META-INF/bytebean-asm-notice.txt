@@ -1,0 +1,17 @@
+ByteBean repackages the ASM library into the private package
+com.github.archtiger.bytebean.shaded.asm (via maven-shade-plugin relocation),
+so that ByteBean's bytecode generators do not conflict with an ASM version
+already present on the consumer classpath.
+
+Upstream project: ASM (ObjectWeb), https://asm.ow2.io/
+Upstream artifact: org.ow2.asm:asm
+Upstream version repackaged here: 9.9
+
+ASM is dual licensed under:
+  - Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+  - BSD-3-Clause: https://asm.ow2.io/license.html
+
+The upstream ASM artifact does not ship a license file in its jar, so this
+notice records the attribution required when redistributing the relocated
+classes. The original (unmodified) license texts are available at the URLs
+above and are not reproduced here.

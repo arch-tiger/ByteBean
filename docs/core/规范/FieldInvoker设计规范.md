@@ -54,8 +54,12 @@ final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClas
 
 #### FieldByteCodeInvoker
 
-- 通过 ByteBuddy 生成字节码实现类，每个方法内部用 `tableswitch` 按索引分支
-- 生成类是目标类的 **nestmate 隐藏类**，天然可访问 private 字段
+- 通过 ASM ClassWriter 直接展开类骨架、`MethodBodyWriter` 实现类写入方法体（field 路径已脱离 ByteBuddy DSL），每个方法内部用 `tableswitch` 按索引分支
+- ASM 以 maven-shade relocation 内嵌在 `com.github.archtiger.bytebean.shaded.asm` 私有命名空间：源码按 `org.objectweb.asm` 编写，发布 jar 内为 shaded 名，避免与使用方 classpath 上的 ASM（含 ByteBuddy 内置 relocated ASM）版本冲突
+- ASM 类型在源码层被限制在 `bytecode.field` 子包内：`MethodBodyWriter`、`AsmWriteUtil` 与各 `XxxByteCode` 方法体写入器均为包私有，跨包只暴露不含 ASM 类型的 `FieldByteCodeInvokerGenerator`（对外签名只有 `generateClass(Class<?>)`），构成「relocation + 包私有」双重隔离
+- 目录分层与生成器保持一致：每个组件的字节码管线自成子包（`bytecode.field` / `bytecode.method` / `bytecode.constructor`），ASM 工具随组件下沉为包私有，不因封装而合并子包
+- 栈映射帧与 maxStack/maxLocals 由 `COMPUTE_FRAMES | COMPUTE_MAXS` 自动计算
+- 生成类经 JDK `MethodHandles.Lookup#defineHiddenClass(NESTMATE)` 定义为目标类的 **nestmate 隐藏类**，天然可访问 private 字段
 - 索引 0..N-1 对应当前类的 N 个字段
 - 生成失败（字段数 > 阈值 500、或 nestmate 定义失败）返回 `null`
 

@@ -1,14 +1,10 @@
 package com.github.archtiger.bytebean.core.bytecode.field;
 
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
-import net.bytebuddy.dynamic.scaffold.InstrumentedType;
-import net.bytebuddy.implementation.Implementation;
-import net.bytebuddy.utility.nullability.NeverNull;
-import net.bytebuddy.implementation.bytecode.ByteCodeAppender;
-import net.bytebuddy.jar.asm.Label;
-import net.bytebuddy.jar.asm.Opcodes;
-import net.bytebuddy.jar.asm.Type;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -31,7 +27,7 @@ import java.util.List;
  *
  * @author ZIJIDELU
  */
-public final class FieldSetterByteCode implements Implementation {
+final class FieldSetterByteCode implements MethodBodyWriter {
 
     /**
      * 目标类，用于类型检查和字节码生成。
@@ -55,9 +51,8 @@ public final class FieldSetterByteCode implements Implementation {
     }
 
     @Override
-    @NeverNull
-    public ByteCodeAppender appender(@NeverNull Target implementationTarget) {
-        return (mv, ctx, md) -> {
+    public void write(MethodVisitor mv) {
+        {
             // 获取目标类的内部名称
             String owner = Type.getInternalName(targetClass);
 
@@ -116,7 +111,7 @@ public final class FieldSetterByteCode implements Implementation {
                 // ========================================================
                 // 步骤4.3: 基本类型拆箱（Unboxing）
                 // ========================================================
-                AsmUtil.unboxOrCast(mv, f.getType());
+                AsmWriteUtil.unboxOrCast(mv, f.getType());
 
                 // ========================================================
                 // 步骤4.4: 写入字段值 (PUTFIELD)
@@ -135,18 +130,9 @@ public final class FieldSetterByteCode implements Implementation {
             // ============================================================
             mv.visitLabel(defaultLabel);
 
-            AsmUtil.throwIAEForField(mv);
+            AsmWriteUtil.throwIAEForField(mv);
 
-            // ============================================================
-            // 返回 Size.ZERO，由 ByteBuddy 自动计算
-            // ============================================================
-            return ByteCodeAppender.Size.ZERO;
-        };
-    }
-
-    @Override
-    @NeverNull
-    public InstrumentedType prepare(@NeverNull InstrumentedType instrumentedType) {
-        return instrumentedType;
+            // 栈映射帧与 max 值由生成器的 ClassWriter（COMPUTE_FRAMES | COMPUTE_MAXS）统一计算
+        }
     }
 }
