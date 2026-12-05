@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.benchmarks.core.invoker.field;
+package com.github.archtiger.bytebean.benchmarks.core.invoker.field.degrade;
 
 import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;

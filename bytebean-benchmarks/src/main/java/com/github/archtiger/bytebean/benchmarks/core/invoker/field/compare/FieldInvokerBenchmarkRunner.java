@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.benchmarks.core.invoker.field;
+package com.github.archtiger.bytebean.benchmarks.core.invoker.field.compare;
 
 import java.io.IOException;
 

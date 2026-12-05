@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.benchmarks.core.invoker.method;
+package com.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
@@ -14,12 +14,12 @@ import java.lang.invoke.MethodType;
 import java.util.concurrent.TimeUnit;
 
 /**
- * MethodInvoker性能测试 - 1000字段5参数版本
+ * MethodInvoker性能测试 - 100字段5参数版本
  * 所有方法都测试5参数，对比5种方式的性能
  * 所有字段均为对象类型（Integer）
  *
  * @author ZIJIDELU
- * @datetime 2026/1/19
+ * @datetime 2026/1/16
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -27,9 +27,9 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
 @Fork(1)
 @State(Scope.Benchmark)
-public class MethodInvoker1000ManyParameterBenchmark {
+public class MethodInvoker100ManyParameterBenchmark {
 
-    private static final int TEST_COUNT = 1000;
+    private static final int TEST_COUNT = 100;
 
     private Object entity;
 
@@ -65,8 +65,8 @@ public class MethodInvoker1000ManyParameterBenchmark {
         // 初始化 MethodHandle
         MethodHandles.Lookup lookup = MethodHandles.lookup();
 
-        // 使用第一个5参数方法进行测试
-        String methodName = "setFiveFields_1_5";
+        // 使用5参数方法进行测试
+        String methodName = "setFiveFields";
 
         // 获取反射方法 - 参数类型为 5个 Integer.class
         reflectionSetter = entityClass.getMethod(methodName,
@@ -127,7 +127,7 @@ public class MethodInvoker1000ManyParameterBenchmark {
     @Benchmark
     public void test_MethodInvokerHelper_Setter(Blackhole bh) throws Exception   {
         for (int i = 0; i < TEST_COUNT; i++) {
-            methodAccessors.invoke(methodInvokerHelperSetterIndex, entity, V1, V2, V3, V4, V5);
+            methodAccessors.invoke5(methodInvokerHelperSetterIndex, entity, V1, V2, V3, V4, V5);
         }
         bh.consume(entity);
     }
@@ -163,6 +163,6 @@ public class MethodInvoker1000ManyParameterBenchmark {
     }
 
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{MethodInvoker1000ManyParameterBenchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{MethodInvoker100ManyParameterBenchmark.class.getName()});
     }
 }

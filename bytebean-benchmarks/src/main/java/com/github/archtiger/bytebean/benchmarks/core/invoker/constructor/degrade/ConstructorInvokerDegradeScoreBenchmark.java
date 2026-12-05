@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.benchmarks.core.invoker.constructor;
+package com.github.archtiger.bytebean.benchmarks.core.invoker.constructor.degrade;
 
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;

@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.benchmarks.core.invoker.method;
+package com.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import java.io.IOException;
 

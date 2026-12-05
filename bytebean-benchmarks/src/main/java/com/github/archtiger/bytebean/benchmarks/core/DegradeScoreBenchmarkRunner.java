@@ -1,14 +1,16 @@
 package com.github.archtiger.bytebean.benchmarks.core;
 
-import com.github.archtiger.bytebean.benchmarks.core.invoker.constructor.ConstructorInvokerDegradeScoreBenchmark;
-import com.github.archtiger.bytebean.benchmarks.core.invoker.field.FieldInvokerDegradeScoreBenchmark;
-import com.github.archtiger.bytebean.benchmarks.core.invoker.method.MethodInvokerDegradeScoreBenchmark;
+import com.github.archtiger.bytebean.benchmarks.core.invoker.constructor.degrade.ConstructorInvokerDegradeScoreBenchmark;
+import com.github.archtiger.bytebean.benchmarks.core.invoker.field.degrade.FieldInvokerDegradeScoreBenchmark;
+import com.github.archtiger.bytebean.benchmarks.core.invoker.method.degrade.MethodInvokerDegradeScoreBenchmark;
 
 /**
  * 降级评分校准基准统一启动器。
  * <p>
  * 依次运行字段数量拐点（PF-006）、方法域（PF-004）与构造器域（PF-005）三组 JMH 基准，
  * 取代原先的单次快速验证脚本 {@code DegradeThresholdReport}。
+ * 三个基准均位于各领域的 degrade 子包，与 compare 子包的性能对比基准分离，
+ * 避免仅对比 ByteBean 两条内部路径的分值基准混入外部库横向对照。
  *
  * @author ByteBean Dev
  */

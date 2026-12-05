@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.benchmarks.core.invoker.method;
+package com.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.github.archtiger.bytebean.core.MethodAccessors;
@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 1000）。
+ * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 200）。
  * <p>
  * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、HUTOOL（ReflectUtil.invoke）、
  * METHODHANDLE（invokeExact）、BYTEBEAN（MethodAccessors）；VARHANDLE 仅作字段直读参考值，
@@ -45,10 +45,10 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
 @Fork(1)
 @State(Scope.Benchmark)
-public class MethodInvoker1000Benchmark {
+public class MethodInvoker200Benchmark {
 
     /** 被测实体的字段数，与夹具声明的字段数量一致。 */
-    private static final int FIELD_COUNT = 1000;
+    private static final int FIELD_COUNT = 200;
 
     /** 各对象类型的写入值均为编译期常量，避免基准方法内构造临时对象。 */
     private static final Integer WRITE_VALUE = 100;
@@ -361,6 +361,6 @@ public class MethodInvoker1000Benchmark {
      * @throws Exception JMH 启动失败时抛出
      */
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{MethodInvoker1000Benchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{MethodInvoker200Benchmark.class.getName()});
     }
 }
