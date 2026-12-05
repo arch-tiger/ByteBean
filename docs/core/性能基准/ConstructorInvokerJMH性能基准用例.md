@@ -29,13 +29,13 @@
 
 ### 0.3 输入规模
 
-固定为 100 参数构造器（`fixtures.entity.Constructor100Entity`），重点观察多参数装箱与参数数组传递的开销。参数数组 `1..100` 在 `@Setup` 中准备一次并复用。
+按 Bean 场景统一字段数 N 取代表点：`10 / 100 / 200 / 250`（构造器参数数 = N，对应 record 组件数），与字段域、方法域（2N）共用同一 N。250 逼近 JVM 实例方法 254 参数上限，是可行上沿；各规模点的参数数组 `1..N` 在 `@Setup` 中准备一次并复用。`【测试规范》4.2.1】`
 
 ### 0.4 公平性约定与基准编写约束
 
-- **统一输入源**：五种方式共用同一个 `Object[] arguments`（100 个装箱 Integer）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【测试规范】`
+- **统一输入源**：五种方式共用同一个 `Object[] arguments`（N 个装箱 Integer，N = 10 / 100 / 200 / 250）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【测试规范】`
 - **消费对象状态**：所有路径都消费实例的 `sum` 字段，而不是只消费对象引用，强制 JIT 完成构造与字段计算，避免直接调用被标量替换优化成近乎零成本。`【测试规范】`
-- **MethodHandle 正常用法**：用预生成的 `asSpreader(Object[].class, 100)` + `invokeExact`，不用 `invokeWithArguments` 这种最慢的调用形式。`【测试规范】`
+- **MethodHandle 正常用法**：用预生成的 `asSpreader(Object[].class, N)` + `invokeExact`，不用 `invokeWithArguments` 这种最慢的调用形式。`【测试规范】`
 - 输入数据通过 `@State` 承载；准备与清理放入 `@Setup` / `@TearDown`，基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造。`【测试规范】`
 
 ---
@@ -44,9 +44,9 @@
 
 | 项目 | 内容 |
 | :--- | :--- |
-| 编号 / 被测点 | `PF-003`：100 参数构造器实例化，五类方式横向对比 |
+| 编号 / 被测点 | `PF-003`：N 参数构造器实例化（N = 10 / 100 / 200 / 250），五类方式横向对比 |
 | 对照基线 | `DIRECT`（直接 `new`）为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | `fixtures.entity.Constructor100Entity`，构造器接收 100 个 `int` 参数 |
+| 输入与规模 | ByteBuddy 按 N 动态生成的构造器实体，构造器接收 N 个 `int` 参数 |
 | 指标 | 平均耗时（ns/op），主指标 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(3)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |
@@ -58,7 +58,7 @@
 
 | 编号 | 场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| PF-003-01 | 100 参数直接构造 | `DIRECT` 从共用 `Object[]` 逐项取参并强转，调用 `new Constructor100Entity(...)`，`Blackhole` 消费 `sum` | 实例创建成功，不抛异常 | `【用户约定】` |
+| PF-003-01 | N 参数直接构造 | `DIRECT` 从共用 `Object[]` 逐项取参并强转，调用动态实体构造器，`Blackhole` 消费 `sum` | 实例创建成功，不抛异常 | `【用户约定】` |
 | PF-003-02 | 传统反射构造 | `REFLECT` 用预解析的 `Constructor.newInstance(arguments)` | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 | PF-003-03 | Hutool 构造 | `HUTOOL` 用 `ReflectUtil.newInstance(Class, arguments)` | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 | PF-003-04 | MethodHandle 构造 | `METHODHANDLE` 用预生成的 `asSpreader` + `invokeExact` 调用 | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |

@@ -26,15 +26,20 @@ import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 50 参数构造器实例化性能对比（JMH 用例 PF-003 的同构补充）。
+ * 250 参数构造器实例化性能对比（JMH 用例 PF-003 的同构补充）。
  * <p>
  * 五类方式横向对比：直接调用、传统反射、Hutool ReflectUtil、MethodHandle、ByteBean Accessor。
- * 测量口径与 100 参数基准一致，仅将参数规模由 100 调整为 50，便于观察参数数量对调用机制开销的影响。
+ * 测量口径与其他规模点一致，参数规模取统一区间 10 / 100 / 200 / 250 的 250，逼近 JVM 254 参数槽上限（见 docs/测试规范.md 4.2.1）。
  * 现有用例文档仅覆盖 100 参数场景（PF-003），本基准不另立用例编号。
+ * <p>
+ * <b>规模约束</b>：250 个 int 参数加 this 共 251 个参数槽，低于 JVM 实例方法 255 槽上限；
+ * 按现有体积预算模型评分约 0.044，远低于 0.13 降级阈值，因此 ByteBean 项仍走字节码路径，
+ * 不会与 MethodHandle 项退化为同一实现。参数下标超过 127 后取参指令由 BIPUSH 切换为 SIPUSH，
+ * 该成本已由评分模型的每参数上界覆盖，不改变基准的横向可比性。
  * <p>
  * <b>公平性约定</b>：
  * <ol>
- *   <li>所有路径共用同一个 {@code Object[] arguments} 作为输入：50 个装箱 Integer，
+ *   <li>所有路径共用同一个 {@code Object[] arguments} 作为输入：250 个装箱 Integer，
  *       直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身；</li>
  *   <li>所有路径都消费实例的 {@code sum} 字段而非仅消费引用，
  *       强制 JIT 完成对象构造与字段计算，避免标量替换把直接调用优化成近乎零成本；</li>
@@ -50,19 +55,19 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
 @Fork(3)
 @State(Scope.Benchmark)
-public class ConstructorInvoker50Benchmark {
+public class ConstructorInvoker250Benchmark {
 
     /** 基准参数个数，与动态生成实体的构造器参数数量一致。 */
-    private static final int PARAMETER_COUNT = 50;
+    private static final int PARAMETER_COUNT = 250;
 
-    /** 50 个 int.class 组成的参数类型数组，用于反射 / MethodHandle / ByteBean 定位唯一构造器。 */
+    /** 250 个 int.class 组成的参数类型数组，用于反射 / MethodHandle / ByteBean 定位唯一构造器。 */
     private static final Class<?>[] PARAMETER_TYPES = new Class<?>[PARAMETER_COUNT];
 
     static {
         Arrays.fill(PARAMETER_TYPES, int.class);
     }
 
-    /** 1..50 的装箱参数数组，在 Setup 中创建一次，所有路径共用同一份输入。 */
+    /** 1..250 的装箱参数数组，在 Setup 中创建一次，所有路径共用同一份输入。 */
     private Object[] arguments;
 
     /** 动态生成的实体 Class，Hutool 路径按 Class 实例化时复用。 */
@@ -77,13 +82,13 @@ public class ConstructorInvoker50Benchmark {
     /** 传统反射构造器对象。 */
     private Constructor<?> reflectiveConstructor;
 
-    /** 预生成的 spreader：把 Object[] 摊开成 50 个参数，配合 invokeExact 使用。 */
+    /** 预生成的 spreader：把 Object[] 摊开成 250 个参数，配合 invokeExact 使用。 */
     private MethodHandle constructorSpreader;
 
     /** ByteBean 聚合构造器访问器。 */
     private ConstructorAccessors byteBeanAccessors;
 
-    /** 50 参数构造器在 ByteBean 索引空间中的位置。 */
+    /** 250 参数构造器在 ByteBean 索引空间中的位置。 */
     private int byteBeanConstructorIndex;
 
     /**
@@ -110,7 +115,7 @@ public class ConstructorInvoker50Benchmark {
 
         final MethodHandle constructorHandle = entityLookup.findConstructor(
                 entityClass, MethodType.methodType(void.class, PARAMETER_TYPES));
-        // 构造器原型的 50 个 int 先 asType 成 50 个 Object（由句柄负责拆箱），
+        // 构造器原型的 250 个 int 先 asType 成 250 个 Object（由句柄负责拆箱），
         // 再 asSpreader 成单个 Object[] 入参，避免每次 invokeWithArguments 的动态解包开销；
         // 返回类型统一为 Object，使 invokeExact 调用点与动态类的具体类型解耦。
         final MethodType boxedParameterTypes = MethodType.methodType(
@@ -184,6 +189,6 @@ public class ConstructorInvoker50Benchmark {
 
     /** 以完整类名运行该基准，避免与其他基准互相干扰。 */
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{ConstructorInvoker50Benchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{ConstructorInvoker250Benchmark.class.getName()});
     }
 }

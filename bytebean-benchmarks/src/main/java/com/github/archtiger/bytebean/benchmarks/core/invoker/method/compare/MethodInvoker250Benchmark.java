@@ -26,12 +26,12 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 1000）。
+ * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 250）。
  * <p>
  * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、HUTOOL（ReflectUtil.invoke）、
  * METHODHANDLE（invokeExact）、BYTEBEAN（MethodAccessors）；VARHANDLE 仅作字段直读参考值，
  * 不参与方法调用方式的比值判定（用例文档已登记该例外）。被测实体由 ByteBuddy 按规模动态生成，遍历其全部
- * getFieldX / setFieldX 方法，规模按分区选取（10 / 100 / 200 / 1000）；200 为字节码上沿（score≈0.109）、1000 为回退区代表点，阈值附近的密集扫描由 PF-004 覆盖。
+ * getFieldX / setFieldX 方法（方法数 2N = 500），规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与字段域、构造器域共用字段数 N（见 docs/测试规范.md 4.2.1）；250 的 score≈0.137 位于回退区，阈值附近的密集扫描由 method.degrade 下的 MethodInvokerDegradeScoreBenchmark 覆盖。
  * <p>
  * 所有 setter 路径在遍历后统一读回全部字段交给 Blackhole，保证写操作不会被 JIT 消除，
  * 且各路径承担相同的读回开销；用例定义与判定标准见
@@ -45,10 +45,10 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
 @Fork(1)
 @State(Scope.Benchmark)
-public class MethodInvoker1000Benchmark {
+public class MethodInvoker250Benchmark {
 
     /** 被测实体的字段数，与夹具声明的字段数量一致。 */
-    private static final int FIELD_COUNT = 1000;
+    private static final int FIELD_COUNT = 250;
 
     /** 各对象类型的写入值均为编译期常量，避免基准方法内构造临时对象。 */
     private static final Integer WRITE_VALUE = 100;
@@ -124,7 +124,7 @@ public class MethodInvoker1000Benchmark {
             final String getterName = "get" + capitalizedName;
             final String setterName = "set" + capitalizedName;
 
-            // 按动态实体字段类型定位方法：N=1000 的夹具由九种对象类型分段组成，不能统一按 Integer 定位
+            // 按动态实体字段类型定位方法：N=250 的夹具由九种对象类型分段组成，不能统一按 Integer 定位
             final Class<?> fieldType = entityClass.getDeclaredField(fieldName).getType();
             final Method getter = entityClass.getMethod(getterName);
             final Method setter = entityClass.getMethod(setterName, fieldType);
@@ -361,6 +361,6 @@ public class MethodInvoker1000Benchmark {
      * @throws Exception JMH 启动失败时抛出
      */
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{MethodInvoker1000Benchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{MethodInvoker250Benchmark.class.getName()});
     }
 }

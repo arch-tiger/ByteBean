@@ -5,9 +5,9 @@ import java.io.IOException;
 /**
  * MethodInvoker JMH 基准统一启动器。
  * <p>
- * 管理方法包全部性能对比基准：按分区选取的 10 / 100 / 200 / 1000，
- * 以及多参数、单方法等独立对比基准。
- * 阈值附近的密集扫描由 MethodInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
+ * 管理方法包全部性能对比基准：按 Bean 场景统一区间选取的 10 / 100 / 200 / 250
+ * （实际方法数为字段数 N 的两倍，见 docs/测试规范.md 4.2.1），以及多参数、单方法等独立对比基准。
+ * 阈值附近的密集扫描由 method.degrade 下的 MethodInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
  *
  * @author ArchTiger
  * @date 2026/1/21 21:23
@@ -24,7 +24,7 @@ public class MethodInvokerRunner {
                 MethodInvoker10Benchmark.class.getName(),
                 MethodInvoker100Benchmark.class.getName(),
                 MethodInvoker200Benchmark.class.getName(),
-                MethodInvoker1000Benchmark.class.getName(),
+                MethodInvoker250Benchmark.class.getName(),
                 MethodInvoker100ManyParameterBenchmark.class.getName(),
                 MethodInvoker1000ManyParameterBenchmark.class.getName(),
                 MethodInvoker1000SingleMethodBenchmark.class.getName()

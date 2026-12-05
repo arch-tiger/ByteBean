@@ -24,13 +24,13 @@ import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单字段读 / 写性能基准（JMH 用例 PF-001，规模 N = 1000）。
+ * 单字段读 / 写性能基准（JMH 用例 PF-001，规模 N = 250）。
  * <p>
  * 六种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
  * HUTOOL（ReflectUtil）、VARHANDLE（JDK 原生 VarHandle）、METHODHANDLE（invokeExact）、
  * BYTEBEAN（FieldAccessors）。被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
  * <p>
- * 规模按分区选取（10 / 100 / 465 / 1000）；465 为字节码策略上沿、1000 为回退区代表点，阈值附近的密集扫描由 PF-006 覆盖。
+ * 规模按分区选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/测试规范.md 4.2.1。原 465 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
  * 写入路径统一消费实体状态字段，避免 JIT 将写操作消除；用例定义与判定标准见
  * {@code docs/性能基准/FieldInvokerJMH性能基准用例.md}。
  *
@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
 @Fork(1)
 @State(Scope.Benchmark)
-public class FieldInvoker1000Benchmark {
+public class FieldInvoker250Benchmark {
 
     /** 六种方式共同读写的字段名。 */
     private static final String FIELD_NAME = "field5";
@@ -84,7 +84,7 @@ public class FieldInvoker1000Benchmark {
     @Setup(Level.Trial)
     public void setup() throws ReflectiveOperationException {
         // 被测实体按规模动态生成；所有访问路径共用同一个 Class 与实例
-        final Class<?> entityClass = BenchmarkEntityFactory.fieldEntityClass(1000);
+        final Class<?> entityClass = BenchmarkEntityFactory.fieldEntityClass(250);
         entity = entityClass.getDeclaredConstructor().newInstance();
         directGetter = BenchmarkEntityFactory.directGetter(entityClass, "getField5", Integer.class);
         directSetter = BenchmarkEntityFactory.directSetter(entityClass, "setField5", Integer.class);
@@ -250,6 +250,6 @@ public class FieldInvoker1000Benchmark {
      * @throws Exception JMH 启动失败时抛出
      */
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{FieldInvoker1000Benchmark.class.getName()});
+        org.openjdk.jmh.Main.main(new String[]{FieldInvoker250Benchmark.class.getName()});
     }
 }

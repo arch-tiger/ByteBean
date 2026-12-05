@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * HUTOOL（ReflectUtil）、VARHANDLE（JDK 原生 VarHandle）、METHODHANDLE（invokeExact）、
  * BYTEBEAN（FieldAccessors）。被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
  * <p>
- * 规模按分区选取（10 / 100 / 465 / 1000）；465 为字节码策略上沿、1000 为回退区代表点，阈值附近的密集扫描由 PF-006 覆盖。
+ * 规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/测试规范.md 4.2.1。原 465 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
  * 写入路径统一消费实体状态字段，避免 JIT 将写操作消除；用例定义与判定标准见
  * {@code docs/性能基准/FieldInvokerJMH性能基准用例.md}。
  *

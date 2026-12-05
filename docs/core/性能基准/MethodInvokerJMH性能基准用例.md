@@ -33,7 +33,7 @@
 
 ### 0.3 规模维度
 
-按策略分区取代表点：`10 / 100 / 200 / 1000`。方法域 score = (53 + 32N) / 58981（N 为字段数，每字段一对 getter/setter、setter 带 1 参数），N ≈ 238 越过 0.13 降级：200 为字节码上沿（score ≈ 0.109），1000 为回退区代表点；阈值附近的密集扫描由 `PF-004`（`MethodInvokerDegradeScoreBenchmark`）覆盖，本基准不重复。`【README·架构】【测试规范】`
+按 Bean 场景统一字段数 N 取代表点：`10 / 100 / 200 / 250`（实际方法数 2N = 20 / 200 / 400 / 500），与字段域、构造器参数数共用同一 N。方法域 score = (53 + 32N) / 58981（N 为字段数，每字段一对 getter/setter、setter 带 1 参数），N ≈ 238 越过 0.13 降级：200 为字节码上沿（score ≈ 0.109），250 为回退区代表点（score ≈ 0.137）。原 1000 超出 JVM 254 构造器参数槽上限，不再进入横向对照；阈值附近的密集扫描由 `PF-004`（`MethodInvokerDegradeScoreBenchmark`）覆盖，本基准不重复。`【测试规范》4.2.1】`
 
 ### 0.4 基准编写约束
 
@@ -49,7 +49,7 @@
 | :--- | :--- |
 | 编号 / 被测点 | `PF-002`：批量 getter / setter 调用，访问方式横向对比 |
 | 对照基线 | `DIRECT` 为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 200 / 1000），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
+| 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 200 / 250，方法数 2N），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
 | 指标 | 平均耗时（ns/op），主指标 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |

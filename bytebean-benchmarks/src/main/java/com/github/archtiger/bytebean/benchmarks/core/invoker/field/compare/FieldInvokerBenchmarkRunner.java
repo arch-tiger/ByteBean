@@ -5,9 +5,10 @@ import java.io.IOException;
 /**
  * FieldInvoker JMH 基准统一启动器。
  * <p>
- * 管理字段包全部性能对比基准：按分区选取的 10 / 100 / 465 / 1000，
+ * 管理字段包全部性能对比基准：按 Bean 场景统一区间选取的 10 / 100 / 200 / 250，
  * 以及字段辅助基准 DocumentGetterBenchmark、FieldAccessorBenchmark。
- * 阈值附近的密集扫描由 FieldInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
+ * 规模区间与构造器、方法域共用字段数 N（见 docs/测试规范.md 4.2.1）；
+ * 阈值附近的密集扫描由 field.degrade 下的 FieldInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
  *
  * @author ZIJIDELU
  * @datetime 2026/1/21 14:21
@@ -23,8 +24,8 @@ public class FieldInvokerBenchmarkRunner {
         return new String[]{
                 FieldInvoker10Benchmark.class.getName(),
                 FieldInvoker100Benchmark.class.getName(),
-                FieldInvoker465Benchmark.class.getName(),
-                FieldInvoker1000Benchmark.class.getName(),
+                FieldInvoker200Benchmark.class.getName(),
+                FieldInvoker250Benchmark.class.getName(),
                 DocumentGetterBenchmark.class.getName(),
                 FieldAccessorBenchmark.class.getName()
         };
