@@ -18,16 +18,25 @@ public final class DegradeScoreBenchmarkRunner {
     }
 
     /**
+     * 返回降级评分校准基准的类名列表，供上层 runner 聚合。
+     *
+     * @return 字段、方法、构造器域的降级评分基准类名
+     */
+    public static String[] benchmarkClasses() {
+        return new String[]{
+                FieldInvokerDegradeScoreBenchmark.class.getName(),
+                MethodInvokerDegradeScoreBenchmark.class.getName(),
+                ConstructorInvokerDegradeScoreBenchmark.class.getName()
+        };
+    }
+
+    /**
      * 依次启动字段、方法与构造器域的降级评分校准基准，字段域排在最前。
      *
      * @param args JMH 运行参数（未使用，基准配置写在各类注解上）
      * @throws Exception JMH 启动失败时抛出
      */
     public static void main(String[] args) throws Exception {
-        org.openjdk.jmh.Main.main(new String[]{
-                FieldInvokerDegradeScoreBenchmark.class.getName(),
-                MethodInvokerDegradeScoreBenchmark.class.getName(),
-                ConstructorInvokerDegradeScoreBenchmark.class.getName()
-        });
+        org.openjdk.jmh.Main.main(benchmarkClasses());
     }
 }

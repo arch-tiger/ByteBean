@@ -51,7 +51,7 @@
 | 对照基线 | `METHODHANDLE`（普通回退 invoker） |
 | 输入与规模 | 动态类：`1x1` ~ `20x150`，格式为 `NxK` |
 | 指标 | 平均耗时（ns/op），主指标；判定量 `R = BYTECODE / METHODHANDLE`，`R > 1` 表示字节码更慢 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(3 × 1s)`、`@Fork(1)`、`@State(Scope.Thread)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Thread)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | 在误差区间不重叠且 `R > 1` 的最小组合处判定为性能交叉点；其评分值作为构造器侧降级阈值 |
 

@@ -18,8 +18,8 @@ import java.util.function.Function;
 @BenchmarkMode(Mode.AverageTime) // 测试平均耗时
 @OutputTimeUnit(TimeUnit.NANOSECONDS) // 单位：纳秒
 @State(Scope.Thread)
-@Warmup(iterations = 5, time = 1) // 预热5次，每次1秒（极其重要，让JIT充分编译）
-@Measurement(iterations = 5, time = 1) // 测量5次，每次1秒
+@Warmup(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
+@Measurement(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
 @Fork(1) // 派生1个独立JVM进程执行
 public class DocumentGetterBenchmark {
 

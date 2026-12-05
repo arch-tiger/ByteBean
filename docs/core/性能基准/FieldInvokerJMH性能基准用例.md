@@ -15,7 +15,7 @@
 | `【测试规范】` | `../../测试规范.md` 第 4 节对 jmh 基准的约束 |
 | `【README·架构】` | README 中的策略阈值与缓存机制说明 |
 
-### 0.2 六种对比方式
+### 0.2 对比方式（含例外登记）
 
 | 代号 | 访问方式 | 初始化时机 |
 | :--- | :--- | :--- |
@@ -25,10 +25,13 @@
 | `VARHANDLE` | JDK 9+ `VarHandle.get` / `set` | `@Setup` 用 `privateLookupIn` + `findVarHandle` 创建句柄 |
 | `METHODHANDLE` | JDK 9+ `MethodHandle` 调用 getter / setter | `@Setup` 用 `lookup.unreflect` 或 `findVirtual` 创建句柄 |
 | `BYTEBEAN` | ByteBean `FieldAccessors` | `@Setup` 由 `of(Class)` 创建并缓存索引 |
+| `REFLECTASM` | ReflectASM `FieldAccess` 字段读写 | 本域暂未接入，见下方例外登记 |
+
+> **例外登记**：规范要求 ByteBean 性能对比基准覆盖六类对照，其中 ReflectASM 字段访问（`FieldAccess`）本域暂未接入；PF-001 规模分区基准仍按前六类对比，ReflectASM 对照由方法域多参数代表点 `MethodInvoker100ManyParameterBenchmark` / `MethodInvoker1000ManyParameterBenchmark` 覆盖。待字段域接入 `FieldAccess` 后补测并移除本例外。`【测试规范》4.4】`
 
 ### 0.3 规模维度
 
-覆盖策略阈值 465 及其两侧：`10 / 50 / 100 / 150 / 200 / 250 / 300 / 500 / 1000`（500 / 1000 位于阈值之上）。`【README·架构】`
+按策略分区取代表点：`10 / 100 / 465 / 1000`。10 为小区、100 为中区、465 为字节码策略上沿、1000 为回退区代表点；阈值两侧的密集扫描由 `PF-006`（`FieldInvokerDegradeScoreBenchmark`）覆盖，本基准不重复。`【README·架构】【测试规范】`
 
 ### 0.4 基准编写约束
 
@@ -45,9 +48,9 @@
 | :--- | :--- |
 | 编号 / 被测点 | `PF-001`：单字段读 / 写，六种访问方式横向对比 |
 | 对照基线 | `DIRECT`（直接调用）为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | `fixtures.entity.FieldNEntity`（N = 10 / 50 / 100 / 150 / 200 / 250 / 300 / 500 / 1000），字段名 `field5`；单字段读、单字段写 |
+| 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 465 / 1000），字段名 `field5`；单字段读、单字段写 |
 | 指标 | 平均耗时（ns/op），主指标；吞吐仅作辅助 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 2s)`、`@Measurement(5 × 2s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；不写绝对耗时作为跨环境硬指标 |
 
@@ -64,7 +67,7 @@
 | PF-001-05 | VarHandle 读 / 写 | `VARHANDLE` 用 `@Setup` 创建的句柄读写 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
 | PF-001-06 | MethodHandle 读 / 写 | `METHODHANDLE` 用 `invokeExact` 调用 getter / setter | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
 | PF-001-07 | ByteBean Accessor 读 / 写 | `BYTEBEAN` 用 `FieldAccessors` 按索引读写 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
-| PF-001-08 | 阈值两侧规模一致 | 同一基准方法在 N = 500 与 N = 1000 下各跑一轮 | 六种方式均正常完成，无异常，索引不越界 | `【README·架构】` |
+| PF-001-08 | 策略分区边界一致 | 同一基准方法在 N = 465（字节码上沿）与 N = 1000（回退区）下各跑一轮 | 六种方式均正常完成，无异常，索引不越界 | `【README·架构】` |
 
 ---
 

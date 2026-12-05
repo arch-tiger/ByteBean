@@ -3,13 +3,14 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.method;
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import com.github.archtiger.bytebean.core.MethodAccessors;
-import com.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
+import com.github.archtiger.bytebean.benchmarks.core.fixtures.BenchmarkEntityFactory;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -30,7 +31,7 @@ public class MethodInvoker100ManyParameterBenchmark {
 
     private static final int TEST_COUNT = 100;
 
-    private Field100Entity entity;
+    private Object entity;
 
     // ========== MethodHandle ==========
     private MethodHandle methodHandleSetter;
@@ -57,7 +58,9 @@ public class MethodInvoker100ManyParameterBenchmark {
 
     @Setup(Level.Trial)
     public void setup() throws Throwable {
-        entity = new Field100Entity();
+        // 被测实体按规模动态生成，五参数方法由工厂保证存在
+        final Class<?> entityClass = BenchmarkEntityFactory.fieldEntityClass(TEST_COUNT);
+        entity = entityClass.getDeclaredConstructor().newInstance();
 
         // 初始化 MethodHandle
         MethodHandles.Lookup lookup = MethodHandles.lookup();
@@ -66,19 +69,22 @@ public class MethodInvoker100ManyParameterBenchmark {
         String methodName = "setFiveFields";
 
         // 获取反射方法 - 参数类型为 5个 Integer.class
-        reflectionSetter = Field100Entity.class.getMethod(methodName,
+        reflectionSetter = entityClass.getMethod(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
         // 获取 MethodHandle
-        methodHandleSetter = lookup.unreflect(reflectionSetter);
+        // 接收者适配为 Object，invokeExact 调用点与动态实体类型解耦
+        methodHandleSetter = lookup.unreflect(reflectionSetter).asType(
+                MethodType.methodType(void.class, Object.class,
+                        Integer.class, Integer.class, Integer.class, Integer.class, Integer.class));
 
         // 获取 ReflectASM 索引 - 参数类型为 5个 Integer.class
-        reflectasmMethodAccess = MethodAccess.get(Field100Entity.class);
+        reflectasmMethodAccess = MethodAccess.get(entityClass);
         reflectasmSetterIndex = reflectasmMethodAccess.getIndex(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
         // 获取 MethodInvokerFactory 索引 - 参数类型为 5个 Integer.class
-        methodAccessors = MethodAccessors.of(Field100Entity.class);
+        methodAccessors = MethodAccessors.of(entityClass);
         methodInvokerHelperSetterIndex = methodAccessors.getMethodIndex(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 

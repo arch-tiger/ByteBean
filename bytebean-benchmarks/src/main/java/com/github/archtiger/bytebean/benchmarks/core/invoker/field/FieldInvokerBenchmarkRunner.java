@@ -5,23 +5,38 @@ import java.io.IOException;
 /**
  * FieldInvoker JMH 基准统一启动器。
  * <p>
- * 集中运行不同字段数量下的 FieldInvoker 性能基准类。
+ * 管理字段包全部性能对比基准：按分区选取的 10 / 100 / 465 / 1000，
+ * 以及字段辅助基准 DocumentGetterBenchmark、FieldAccessorBenchmark。
+ * 阈值附近的密集扫描由 FieldInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
  *
  * @author ZIJIDELU
  * @datetime 2026/1/21 14:21
  */
 public class FieldInvokerBenchmarkRunner {
-    public static void main(String[] args) throws IOException {
-        org.openjdk.jmh.Main.main(new String[]{
+
+    /**
+     * 返回字段包全部性能对比基准的类名列表，供上层 runner 聚合。
+     *
+     * @return 字段包分区基准与辅助基准的类名
+     */
+    public static String[] benchmarkClasses() {
+        return new String[]{
                 FieldInvoker10Benchmark.class.getName(),
-                FieldInvoker50Benchmark.class.getName(),
                 FieldInvoker100Benchmark.class.getName(),
-                FieldInvoker150Benchmark.class.getName(),
-                FieldInvoker200Benchmark.class.getName(),
-                FieldInvoker250Benchmark.class.getName(),
-                FieldInvoker300Benchmark.class.getName(),
-                FieldInvoker500Benchmark.class.getName(),
-                FieldInvoker1000Benchmark.class.getName()
-        });
+                FieldInvoker465Benchmark.class.getName(),
+                FieldInvoker1000Benchmark.class.getName(),
+                DocumentGetterBenchmark.class.getName(),
+                FieldAccessorBenchmark.class.getName()
+        };
+    }
+
+    /**
+     * 运行字段包全部性能对比基准。
+     *
+     * @param args JMH 运行参数（未使用，基准配置写在各类注解上）
+     * @throws IOException JMH 启动失败时抛出
+     */
+    public static void main(String[] args) throws IOException {
+        org.openjdk.jmh.Main.main(benchmarkClasses());
     }
 }

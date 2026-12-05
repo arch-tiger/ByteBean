@@ -3,12 +3,13 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.method;
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import com.github.archtiger.bytebean.core.MethodAccessors;
-import com.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field1000Entity;
+import com.github.archtiger.bytebean.benchmarks.core.fixtures.BenchmarkEntityFactory;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +33,7 @@ public class MethodInvoker1000SingleMethodBenchmark {
 
     private static final int TEST_COUNT = 100;
     
-    private Field1000Entity entity;
+    private Object entity;
 
     // ========== MethodHandle ==========
     private List<MethodHandle> methodHandleGetters;
@@ -60,7 +61,9 @@ public class MethodInvoker1000SingleMethodBenchmark {
     
     @Setup(Level.Trial)
     public void setup() throws Throwable {
-        entity = new Field1000Entity();
+        // 被测实体按规模动态生成，getter/setter 契约与原夹具一致
+        final Class<?> entityClass = BenchmarkEntityFactory.fieldEntityClass(1000);
+        entity = entityClass.getDeclaredConstructor().newInstance();
         
         // 初始化 MethodHandle
         methodHandleGetters = new ArrayList<>(TEST_COUNT);
@@ -71,12 +74,12 @@ public class MethodInvoker1000SingleMethodBenchmark {
         reflectionSetters = new ArrayList<>(TEST_COUNT);
         
         // 初始化 ReflectASM
-        reflectasmMethodAccess = MethodAccess.get(Field1000Entity.class);
+        reflectasmMethodAccess = MethodAccess.get(entityClass);
         reflectasmGetterIndexes = new ArrayList<>(TEST_COUNT);
         reflectasmSetterIndexes = new ArrayList<>(TEST_COUNT);
         
         // 初始化 MethodInvokerFactory
-        methodAccessors = MethodAccessors.of(Field1000Entity.class);
+        methodAccessors = MethodAccessors.of(entityClass);
         methodInvokerHelperGetterIndexes = new ArrayList<>(TEST_COUNT);
         methodInvokerHelperSetterIndexes = new ArrayList<>(TEST_COUNT);
         
@@ -93,14 +96,17 @@ public class MethodInvoker1000SingleMethodBenchmark {
             String setterName = "set" + capitalizedName;
             
             // 获取反射方法 - 参数类型为 Integer.class
-            Method getter = Field1000Entity.class.getMethod(getterName);
-            Method setter = Field1000Entity.class.getMethod(setterName, Integer.class);
+            Method getter = entityClass.getMethod(getterName);
+            Method setter = entityClass.getMethod(setterName, Integer.class);
             reflectionGetters.add(getter);
             reflectionSetters.add(setter);
             
             // 获取 MethodHandle
-            MethodHandle getterHandle = lookup.unreflect(getter);
-            MethodHandle setterHandle = lookup.unreflect(setter);
+            // 接收者适配为 Object，invokeExact 调用点与动态实体类型解耦
+            MethodHandle getterHandle = lookup.unreflect(getter)
+                    .asType(MethodType.methodType(Object.class, Object.class));
+            MethodHandle setterHandle = lookup.unreflect(setter)
+                    .asType(MethodType.methodType(void.class, Object.class, Object.class));
             methodHandleGetters.add(getterHandle);
             methodHandleSetters.add(setterHandle);
             

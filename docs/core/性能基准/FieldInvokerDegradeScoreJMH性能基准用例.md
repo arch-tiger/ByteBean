@@ -55,7 +55,7 @@
 | 对照基线 | `VARHANDLE`（普通回退 invoker） |
 | 输入与规模 | 动态类：1 ~ 465 个 `int` 字段，格式 `N` |
 | 指标 | 平均耗时（ns/op），主指标；判定量 `R = BYTECODE / VARHANDLE`，`R > 1` 表示字节码更慢；读 / 写分别计算 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(3 × 1s)`、`@Fork(1)`、`@State(Scope.Thread)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Thread)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | 在误差区间不重叠且 `R > 1` 的最小字段数处判定为性能拐点；写入路径优先（分派方法体最宽）；若区间内不出现，记录 `R` 趋势与拐点下界 |
 

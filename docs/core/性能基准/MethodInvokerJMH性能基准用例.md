@@ -23,14 +23,17 @@
 | `REFLECT` | 传统反射 `Method.invoke` | ✅ 传统基线 | `@Setup(Level.Trial)` 一次性解析方法 |
 | `HUTOOL` | Hutool `ReflectUtil.invoke` | ✅ | `@Setup` 准备方法对象 |
 | `METHODHANDLE` | JDK 9+ `MethodHandle.invokeExact` | ✅ | `@Setup` 用 `lookup.unreflect` 创建句柄 |
+| `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | ✅ | `@Setup` 用 `MethodAccess.get` 创建并缓存索引 |
 | `BYTEBEAN` | ByteBean `MethodAccessors` | ✅ | `@Setup` 由 `of(Class)` 创建并缓存索引 |
 | `VARHANDLE` | JDK 9+ `VarHandle.get`（字段直读参考） | ❌ 仅作参考值 | `@Setup` 用 `privateLookupIn` + `findVarHandle` 创建句柄 |
 
 > **例外登记**：`VARHANDLE` 只能读写字段，不能调用方法；本域的 `VARHANDLE` 行是「字段直读」基线，用于说明方法调用与字段访问的开销差异，不参与方法调用方式的比值判定。`【测试规范】`允许的间接覆盖方式。
+>
+> **覆盖说明**：`REFLECTASM` 对照由多参数代表点 `MethodInvoker100ManyParameterBenchmark` / `MethodInvoker1000ManyParameterBenchmark` 及单方法基准 `MethodInvoker1000SingleMethodBenchmark` 提供，主规模分区基准不重复实现。`【测试规范》4.4】`
 
 ### 0.3 规模维度
 
-覆盖夹具规模点：`10 / 50 / 100 / 150 / 200 / 250 / 300 / 500 / 1000`。`【README·架构】`
+按策略分区取代表点：`10 / 100 / 200 / 1000`。方法域 score = (53 + 32N) / 58981（N 为字段数，每字段一对 getter/setter、setter 带 1 参数），N ≈ 238 越过 0.13 降级：200 为字节码上沿（score ≈ 0.109），1000 为回退区代表点；阈值附近的密集扫描由 `PF-004`（`MethodInvokerDegradeScoreBenchmark`）覆盖，本基准不重复。`【README·架构】【测试规范】`
 
 ### 0.4 基准编写约束
 
@@ -46,9 +49,9 @@
 | :--- | :--- |
 | 编号 / 被测点 | `PF-002`：批量 getter / setter 调用，访问方式横向对比 |
 | 对照基线 | `DIRECT` 为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | `fixtures.entity.FieldNEntity`（N = 10 / 50 / 100 / 150 / 200 / 250 / 300 / 500 / 1000），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
+| 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 200 / 1000），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
 | 指标 | 平均耗时（ns/op），主指标 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 2s)`、`@Measurement(5 × 2s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；`VARHANDLE` 作为字段直读参考值单独记录，不参与方法调用方式的比值判定 |
 
@@ -64,6 +67,7 @@
 | PF-002-04 | 批量 MethodHandle 调用 | `METHODHANDLE` 用 `invokeExact` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-05 | 批量 ByteBean Accessor 调用 | `BYTEBEAN` 用 `MethodAccessors` 按索引遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-06 | VarHandle 字段直读参考 | `VARHANDLE` 按字段名直读全部字段 | 与 `DIRECT` 读到相同值，单独记录不参与方法调用比值 | `【用户约定】` |
+| PF-002-07 | ReflectASM 方法调用 | `REFLECTASM` 由独立基准用 `MethodAccess` 按索引调用 | 与 `DIRECT` 行为一致 | `【测试规范》4.4】` |
 
 ---
 

@@ -48,7 +48,7 @@
 | 对照基线 | `DIRECT`（直接 `new`）为主基线；`REFLECT` 为传统基线 |
 | 输入与规模 | `fixtures.entity.Constructor100Entity`，构造器接收 100 个 `int` 参数 |
 | 指标 | 平均耗时（ns/op），主指标 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(5 × 2s)`、`@Measurement(10 × 2s)`、`@Fork(3)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(3)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；不写绝对耗时作为跨环境硬指标 |
 

@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.field;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.github.archtiger.bytebean.core.FieldAccessors;
-import com.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entity;
+import com.github.archtiger.bytebean.benchmarks.core.fixtures.BenchmarkEntityFactory;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * HUTOOL（ReflectUtil）、VARHANDLE（JDK 原生 VarHandle）、METHODHANDLE（invokeExact）、
  * BYTEBEAN（FieldAccessors）。被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
  * <p>
- * 规模按测试规范 §4.2 以类名后缀区分；阈值 465 两侧由 N=300 与 N=500 两个类覆盖（PF-001-08）。
+ * 规模按分区选取（10 / 100 / 465 / 1000）；465 为字节码策略上沿、1000 为回退区代表点，阈值附近的密集扫描由 PF-006 覆盖。
  * 写入路径统一消费实体状态字段，避免 JIT 将写操作消除；用例定义与判定标准见
  * {@code docs/性能基准/FieldInvokerJMH性能基准用例.md}。
  *
@@ -38,8 +38,8 @@ import java.util.concurrent.TimeUnit;
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
-@Warmup(iterations = 3, time = 2)
-@Measurement(iterations = 5, time = 2)
+@Warmup(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
+@Measurement(iterations = 3, time = 3, timeUnit = TimeUnit.SECONDS)
 @Fork(1)
 @State(Scope.Benchmark)
 public class FieldInvoker10Benchmark {
@@ -51,7 +51,13 @@ public class FieldInvoker10Benchmark {
     private static final Integer WRITE_VALUE = 999;
 
     /** 六种方式共用的实体实例。 */
-    private Field10Entity entity;
+    private Object entity;
+
+    /** 绑定动态实体 getter 的直调句柄，作为不经过反射的读取基线。 */
+    private BenchmarkEntityFactory.DirectGetter directGetter;
+
+    /** 绑定动态实体 setter 的直调句柄，作为不经过反射的写入基线。 */
+    private BenchmarkEntityFactory.DirectSetter directSetter;
 
     /** 预热后的反射字段对象。 */
     private Field reflectField;
@@ -71,27 +77,35 @@ public class FieldInvoker10Benchmark {
     private int fieldIndex;
 
     /**
-     * 一次性准备实体、反射字段、JDK 句柄与 ByteBean 索引，基准方法内不做准备工作。
+     * 一次性生成实体并准备反射字段、JDK 句柄与 ByteBean 索引，基准方法内不做准备工作。
      *
      * @throws ReflectiveOperationException 字段或方法解析失败时抛出
      */
     @Setup(Level.Trial)
     public void setup() throws ReflectiveOperationException {
-        entity = new Field10Entity();
+        // 被测实体按规模动态生成；所有访问路径共用同一个 Class 与实例
+        final Class<?> entityClass = BenchmarkEntityFactory.fieldEntityClass(10);
+        entity = entityClass.getDeclaredConstructor().newInstance();
+        directGetter = BenchmarkEntityFactory.directGetter(entityClass, "getField5", Integer.class);
+        directSetter = BenchmarkEntityFactory.directSetter(entityClass, "setField5", Integer.class);
 
-        reflectField = Field10Entity.class.getDeclaredField(FIELD_NAME);
+        reflectField = entityClass.getDeclaredField(FIELD_NAME);
         reflectField.setAccessible(true);
 
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
-        varHandle = MethodHandles.privateLookupIn(Field10Entity.class, lookup)
-                .findVarHandle(Field10Entity.class, FIELD_NAME, Integer.class);
-        getterHandle = lookup.findVirtual(Field10Entity.class, "getField5",
-                MethodType.methodType(Integer.class));
-        setterHandle = lookup.findVirtual(Field10Entity.class, "setField5",
-                MethodType.methodType(void.class, Integer.class));
+        final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
+        varHandle = entityLookup
+                .findVarHandle(entityClass, FIELD_NAME, Integer.class);
+        // 句柄接收者适配为 Object，与基准 state 中保存的实体类型解耦
+        getterHandle = entityLookup.findVirtual(entityClass, "getField5",
+                MethodType.methodType(Integer.class))
+                .asType(MethodType.methodType(Integer.class, Object.class));
+        setterHandle = entityLookup.findVirtual(entityClass, "setField5",
+                MethodType.methodType(void.class, Integer.class))
+                .asType(MethodType.methodType(void.class, Object.class, Integer.class));
         setterArgs = new Object[]{WRITE_VALUE};
 
-        fieldAccessors = FieldAccessors.of(Field10Entity.class);
+        fieldAccessors = FieldAccessors.of(entityClass);
         fieldIndex = fieldAccessors.getFieldGetterIndex(FIELD_NAME);
         // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
         if (fieldIndex < 0) {
@@ -106,7 +120,7 @@ public class FieldInvoker10Benchmark {
      */
     @Benchmark
     public Object directGet() {
-        return entity.getField5();
+        return directGetter.get(entity);
     }
 
     /**
@@ -116,8 +130,8 @@ public class FieldInvoker10Benchmark {
      */
     @Benchmark
     public void directSet(Blackhole blackhole) {
-        entity.setField5(WRITE_VALUE);
-        blackhole.consume(entity.field5);
+        directSetter.set(entity, WRITE_VALUE);
+        blackhole.consume(directGetter.get(entity));
     }
 
     /**
@@ -140,7 +154,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void reflectSet(Blackhole blackhole) throws IllegalAccessException {
         reflectField.set(entity, WRITE_VALUE);
-        blackhole.consume(entity.field5);
+        blackhole.consume(directGetter.get(entity));
     }
 
     /**
@@ -161,7 +175,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void hutoolSet(Blackhole blackhole) {
         ReflectUtil.setFieldValue(entity, FIELD_NAME, WRITE_VALUE);
-        blackhole.consume(entity.field5);
+        blackhole.consume(directGetter.get(entity));
     }
 
     /**
@@ -182,7 +196,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void varHandleSet(Blackhole blackhole) {
         varHandle.set(entity, WRITE_VALUE);
-        blackhole.consume(entity.field5);
+        blackhole.consume(directGetter.get(entity));
     }
 
     /**
@@ -205,7 +219,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void methodHandleSet(Blackhole blackhole) throws Throwable {
         setterHandle.invokeExact(entity, WRITE_VALUE);
-        blackhole.consume(entity.field5);
+        blackhole.consume(directGetter.get(entity));
     }
 
     /**
@@ -226,7 +240,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void byteBeanSet(Blackhole blackhole) {
         fieldAccessors.set(fieldIndex, entity, WRITE_VALUE);
-        blackhole.consume(entity.field5);
+        blackhole.consume(directGetter.get(entity));
     }
 
     /**
