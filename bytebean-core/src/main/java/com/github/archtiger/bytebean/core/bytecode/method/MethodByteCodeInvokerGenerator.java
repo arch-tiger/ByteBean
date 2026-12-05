@@ -4,6 +4,7 @@ import com.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
+import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
@@ -80,12 +81,13 @@ public final class MethodByteCodeInvokerGenerator {
         }
 
         // 通过体积预算评分判断是否适合走 ByteCode 路径：
-        // 估算方法访问器最宽分派方法体的字节码体积，与 JVM 65535×0.9 预算对比；
-        // score ≤ 1.0 表示生成必然成功，score > 1.0 表示分支 × 参数乘积已触 JVM 单方法字节码上限，
-        // 主动降级 MethodHandle 策略（避免 ASM 收尾阶段被动失败的生成成本）。
+        // 估算方法访问器最宽分派方法体的字节码体积，与 JVM 65535×0.9 预算对比得到 score；
+        // score 超过性能交叉点阈值即主动降级 MethodHandle，避免「分支 × 参数」推高体积后
+        // 大方法体无法被 JIT 编译而退化为解释执行（阈值来源见 ByteBeanConstant）。
         final List<MethodIdentify> allMethods = methodGroup.methodAllList();
         if (ByteCodeBudgetScore.methodByteCodeBudgetScore(
-                allMethods.size(), totalParamCount(allMethods)) > 1.0) {
+                allMethods.size(), totalParamCount(allMethods))
+                > ByteBeanConstant.BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
             return ByteCodeGenerateResult.FAIL;
         }
 

@@ -23,10 +23,12 @@
 
 ### 判定契约
 
-- `score ≤ 1.0`：估算体积 ≤ 预算，适合走 ByteCode 路径
-- `score > 1.0`：估算体积 > 预算（预算 = JVM 上限 × 安全系数），应主动降级 MethodHandle 路径
+- `score ≤ 1.0`：估算体积 ≤ 预算（预算 = JVM 上限 × 安全系数），生成可行性安全区
+- `score > 1.0`：估算体积 > 预算，生成存在超限风险
 
 > 注意：`score` 是**估算值**，不是体积百分比。它是相对「58981 字节预算」的倍数，而非相对 65535 硬上限的倍数。`score` 略超 1.0 时真实体积可能仍在 65535 之下（估算取上界，且安全系数吸收了已知低估）；`score` 远超 1.1 时生成必然失败。
+>
+> 实际降级阈值不取 1.0，而由 `ByteBeanConstant.BYTE_CODE_BUDGET_SCORE_THRESHOLD` 唯一设定（当前 0.13）：JMH 实测表明 score 超过该值后巨型分派方法体无法被 JIT 编译，回退到 Handle 反而快一个数量级。1.0 只保留为生成可行性兜底，见第 7 节实测报告。
 
 ---
 
@@ -117,8 +119,9 @@ estimateConstructor = CONSTRUCTOR_TAIL + (SWITCH_PER_MEMBER + CONSTRUCTOR_MEMBER
 score = estimate / CODE_SIZE_BUDGET_BYTES
 ```
 
-- `score ≤ 1.0` → 安全区，算法推荐走 ByteCode
-- `score > 1.0` → 降级区，算法主动降级 Handle 路径
+- `score ≤ 1.0` → 生成可行性安全区（估算体积未超预算）
+- `score > 1.0` → 估算体积超预算，生成必然失败
+- 实际降级线由 `ByteBeanConstant.BYTE_CODE_BUDGET_SCORE_THRESHOLD` 给出（性能交叉点，当前约 0.13），与本公式的预算边界是两个独立口径
 
 ---
 
@@ -136,9 +139,12 @@ score = estimate / CODE_SIZE_BUDGET_BYTES
 
 ## 7. 实测验证（benchmarks 模块）
 
-`bytebean-benchmarks` 模块的 `DegradeThresholdReport` 包含方法维度与构造器维度各 12 组实测矩阵，已验证：
+原先的单次快速验证脚本 `DegradeThresholdReport` 已替换为 `bytebean-benchmarks` 模块下的两个 JMH 基准：
+`MethodInvokerDegradeScoreBenchmark`（PF-004）与 `ConstructorInvokerDegradeScoreBenchmark`（PF-005），
+由 `DegradeScoreBenchmarkRunner` 统一启动。本类只提供 score 计算，实测数据与阈值校准结论
+分别记录在 `../性能基准/MethodInvokerDegradeScoreJMH性能报告.md` 与
+`../性能基准/ConstructorInvokerDegradeScoreJMH性能报告.md`，本文件不复述实测数值或新增判定规则。
 
-- 方法矩阵：安全区 4 组（score 0.62 ~ 0.96）全部生成成功 ✓，必失败区 4 组（估算扣除余量仍 > 65535）全部优雅降级 ✓，临界区 4 组真实体积未到硬限但算法保守降级 ✓
-- 构造器矩阵：在数量阈值 20 内即使 240 参数 / 构造器，score 最高仅 0.78，体积上限不可达
-
-结论：构造器降级纯由数量维度驱动，算法为其提供上限安全背书；方法降级需同时考虑数量与参数。
+两个报告的共同结论：score 超过约 0.13 后字节码分派方法体过大而无法被 JIT 编译，
+调用退化到解释执行，耗时比回退路径高一个数量级以上；`1.0` 仍是 JVM 65535 字节硬上限的可行性兜底。
+该结论来自性能基准，属于阈值校准建议，不改动本文件第 5 节定义的 score 判定契约。

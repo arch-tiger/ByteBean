@@ -4,8 +4,10 @@ package com.github.archtiger.bytebean.core.support.algo;
  * 字节码体积预算评分算法（ByteCode Budget Score）。
  * <p>
  * 以「成员数量」与「参数数量」两个维度为入参，得出一个无量纲评分 score，
- * 用于在生成字节码之前主动判定是否适合走 ByteCode 路径：
- * {@code score ≤ 1.0} 适合，{@code score > 1.0} 应主动降级 Handle 路径。
+ * 表示最宽分派方法体相对 JVM 预算（65535 × 0.9）的体积占比：{@code score = 1.0} 即预算边界。
+ * 实际降级阈值由
+ * {@link com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant#BYTE_CODE_BUDGET_SCORE_THRESHOLD}
+ * 给出，该值由 JMH 性能交叉点校准且低于 1.0；本类只负责评分，不持有判定阈值。
  * <p>
  * <b>物理模型</b>
  * 方法 / 构造器访问器中体积最大的分派方法体（invoke / newInstance 全量 tableswitch 分派）
@@ -132,12 +134,13 @@ public final class ByteCodeBudgetScore {
     /**
      * 计算方法维度的字节码体积预算评分。
      * <p>
-     * score = 估算体积 / 体积预算。判定规则：{@code score ≤ 1.0} 适合走 ByteCode 路径，
-     * {@code score > 1.0} 表示生成类的方法体必然超出 JVM 上限，应主动降级 MethodHandle 路径。
+     * score = 估算体积 / 体积预算，{@code score = 1.0} 对应 65535 × 0.9 预算边界。
+     * 是否降级由调用方按 {@code ByteBeanConstant.BYTE_CODE_BUDGET_SCORE_THRESHOLD} 判定，
+     * 本方法只返回评分，不承担策略选择。
      *
      * @param methodCount     方法数量
      * @param totalParamCount 所有方法的参数个数总和（Σ 每方法参数数）
-     * @return 体积预算评分；≤ 1.0 适合字节码，> 1.0 必须降级
+     * @return 体积预算评分；数值越大表示分派方法体越接近 JVM 硬上限
      */
     public static double methodByteCodeBudgetScore(int methodCount, int totalParamCount) {
         return (double) estimateMethodCodeBytes(methodCount, totalParamCount) / CODE_SIZE_BUDGET_BYTES;
@@ -146,11 +149,12 @@ public final class ByteCodeBudgetScore {
     /**
      * 计算构造器维度的字节码体积预算评分。
      * <p>
-     * 判定规则与方法维度一致：{@code score ≤ 1.0} 适合走 ByteCode 路径，{@code score > 1.0} 应主动降级。
+     * 评分口径与方法维度一致，{@code score = 1.0} 对应 65535 × 0.9 预算边界；
+     * 降级判定由调用方按 {@code ByteBeanConstant.BYTE_CODE_BUDGET_SCORE_THRESHOLD} 执行。
      *
      * @param constructorCount 构造器数量
      * @param totalParamCount  所有构造器的参数个数总和（Σ 每构造器参数数）
-     * @return 体积预算评分；≤ 1.0 适合字节码，> 1.0 必须降级
+     * @return 体积预算评分；数值越大表示分派方法体越接近 JVM 硬上限
      */
     public static double constructorByteCodeBudgetScore(int constructorCount, int totalParamCount) {
         return (double) estimateConstructorCodeBytes(constructorCount, totalParamCount) / CODE_SIZE_BUDGET_BYTES;

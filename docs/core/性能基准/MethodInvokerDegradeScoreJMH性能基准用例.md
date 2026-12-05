@@ -23,6 +23,8 @@
 | `METHODHANDLE` | `MethodHandleInvoker` | ✅ 降级基线 | `@Setup(Level.Trial)` 由同一生成类直接创建 |
 
 > **例外登记**：本基准只回答「字节码路径 vs 普通回退路径谁更快」，不纳入直接调用 / 传统反射 / Hutool 三类对照；它们已由 `PF-002`（`MethodInvokerJMH性能基准用例.md`）覆盖，且不影响策略选择结论。`【测试规范》4.4 例外机制】`
+>
+> **实现约束例外**：`K > 10` 的组合暂不参与测量。当前 `MethodHandleInvoker.call()` 在参数超过 10 个时用 `invokeWithArguments(instance, arguments)` 把整个数组当作单个实参传入，抛 `WrongMethodTypeException`，回退基线不可用；待 core 修复后再补测该区间。剔除组合已登记在 `MethodInvokerDegradeScoreJMH性能报告.md`。`【测试规范》4.4 例外机制】`
 
 ### 0.3 输入与规模
 

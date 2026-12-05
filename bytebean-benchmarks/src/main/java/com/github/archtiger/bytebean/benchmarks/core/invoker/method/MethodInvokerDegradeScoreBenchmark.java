@@ -39,6 +39,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@code 53 + 11N + 10NK ≤ 65535} 的组合，避免生成期的 MethodTooLargeException 污染测量；
  * 被剔除的组合在性能报告的「跳过组合」段落登记。
  * <p>
+ * 参数数 K 仅取 0~10：当前 {@link MethodHandleInvoker} 在参数超过 10 个时走
+ * {@code invokeWithArguments(instance, arguments)}，把整个数组当成单个实参传入，
+ * 抛 WrongMethodTypeException（core 既有缺陷）。该区间无法作为回退基线，
+ * 已从规模矩阵剔除并登记为用例例外，待 core 修复后再补测。
+ * <p>
  * 每个规模点的 {@link ByteCodeBudgetScore#methodByteCodeBudgetScore(int, int)} 评分与
  * 两条路径的耗时比值 {@code R = BYTECODE / METHODHANDLE} 共同构成降级阈值校准依据，
  * 判定标准见 {@code docs/core/性能基准/MethodInvokerDegradeScoreJMH性能基准用例.md}。
@@ -60,14 +65,15 @@ public class MethodInvokerDegradeScoreBenchmark {
 
     /**
      * 规模点，格式为 {@code NxK}。取值来自用例文档 PF-004 的规模矩阵，
-     * 已按 PF-004-04 剔除估算体积超过 JVM 单方法 64KB 上限的组合。
+     * 已按 PF-004-04 剔除估算体积超过 JVM 单方法 64KB 上限的组合；
+     * 同时剔除 K &gt; 10 的组合（回退路径当前实现不支持，见类注释）。
      */
     @Param({
-            "1x0", "1x1", "1x5", "1x10", "1x20", "1x50",
-            "10x0", "10x1", "10x5", "10x10", "10x20", "10x50",
-            "50x0", "50x1", "50x5", "50x10", "50x20", "50x50",
-            "100x0", "100x1", "100x5", "100x10", "100x20", "100x50",
-            "200x0", "200x1", "200x5", "200x10", "200x20",
+            "1x0", "1x1", "1x5", "1x10",
+            "10x0", "10x1", "10x5", "10x10",
+            "50x0", "50x1", "50x5", "50x10",
+            "100x0", "100x1", "100x5", "100x10",
+            "200x0", "200x1", "200x5", "200x10",
             "400x0", "400x1", "400x5", "400x10"
     })
     public String scale;

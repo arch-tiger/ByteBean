@@ -4,6 +4,7 @@ import com.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
+import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
@@ -67,10 +68,11 @@ public final class ConstructorByteCodeInvokerGenerator {
 
         // 通过体积预算评分判断是否适合走 ByteCode 路径：
         // 估算构造器访问器最宽分派方法体（newInstance 全量 tableswitch）的字节码体积，
-        // 与 JVM 65535×0.9 预算对比；score ≤ 1.0 表示生成必然成功，score > 1.0 主动降级
-        // MethodHandle 策略（避免 ASM 收尾阶段被动失败的生成成本）。
+        // 与 JVM 65535×0.9 预算对比得到 score；score 超过性能交叉点阈值即主动降级 MethodHandle，
+        // 避免大方法体无法被 JIT 编译而退化为解释执行（阈值来源见 ByteBeanConstant）。
         if (ByteCodeBudgetScore.constructorByteCodeBudgetScore(
-                constructors.size(), totalParamCount(constructors)) > 1.0) {
+                constructors.size(), totalParamCount(constructors))
+                > ByteBeanConstant.BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
             return ByteCodeGenerateResult.FAIL;
         }
 
