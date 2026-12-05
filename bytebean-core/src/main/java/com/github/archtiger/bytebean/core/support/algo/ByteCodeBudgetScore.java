@@ -1,4 +1,4 @@
-package com.github.archtiger.bytebean.benchmarks.core;
+package com.github.archtiger.bytebean.core.support.algo;
 
 /**
  * 字节码体积预算评分算法（ByteCode Budget Score）。
@@ -41,33 +41,27 @@ package com.github.archtiger.bytebean.benchmarks.core;
  */
 public final class ByteCodeBudgetScore {
 
-    private ByteCodeBudgetScore() {
-        // 纯工具类，禁止实例化
-    }
-
-    // =============================================================================================
-    // JVM 硬约束与预算
-    // =============================================================================================
-
-    /** JVM 单方法体字节码上限（ClassFile 规范 code_length 为 u2）。 */
-    public static final int JVM_METHOD_CODE_LIMIT = 65_535;
+    /**
+     * JVM 单方法体字节码上限（ClassFile 规范 code_length 为 u2）。
+     */
+    private static final int JVM_METHOD_CODE_LIMIT = 65_535;
 
     /**
      * 安全系数：吸收估算常量与真实指令序列的偏差
      * （如 primitive 返回值装箱 +3 字节/分支、接口方法 invokeinterface +2 字节/分支），
      * 避免 score ≈ 1.0 的组合在临界处失败。
      */
-    public static final double SAFETY_FACTOR = 0.9;
+    private static final double SAFETY_FACTOR = 0.9;
 
-    /** 字节码体积预算（字节）= JVM 上限 × 安全系数，score 的分母。 */
-    public static final int CODE_SIZE_BUDGET_BYTES = (int) (JVM_METHOD_CODE_LIMIT * SAFETY_FACTOR);
+    /**
+     * 字节码体积预算（字节）= JVM 上限 × 安全系数，score 的分母。
+     */
+    private static final int CODE_SIZE_BUDGET_BYTES = (int) (JVM_METHOD_CODE_LIMIT * SAFETY_FACTOR);
 
-    // =============================================================================================
-    // 指令序列常量
-    // =============================================================================================
-
-    /** tableswitch 每个分支的 offset 表项宽度（4 字节）。 */
-    public static final int SWITCH_PER_MEMBER_BYTES = 4;
+    /**
+     * tableswitch 每个分支的 offset 表项宽度（4 字节）。
+     */
+    private static final int SWITCH_PER_MEMBER_BYTES = 4;
 
     /**
      * 每个参数的取参指令成本，按 primitive 上界建模：aload_3(1) + pushInt(2) + aaload(1)
@@ -80,50 +74,43 @@ public final class ByteCodeBudgetScore {
      * 受 JVM 单方法 254 参数上限约束，低估总量 ≤ 约 2850 字节，
      * 被安全系数余量（65535 - 58981 = 6554 字节）完全覆盖，安全区判定仍然健全。
      */
-    public static final int PARAM_COST_BYTES = 10;
-
-    // =============================================================================================
-    // 方法侧指令序列常量（实测边界回归校准，偏差 < 1%）
-    // =============================================================================================
+    private static final int PARAM_COST_BYTES = 10;
 
     /**
      * 方法侧尾部开销：前置强转(7) + tableswitch 指令头(16) + default 分支异常兜底(≈30) = 53 字节。
+     * 由实测边界回归校准（估算体积 ≈ 真实体积，偏差 &lt; 1%）。
      */
-    public static final int METHOD_TAIL_BYTES = 53;
+    private static final int METHOD_TAIL_BYTES = 53;
 
     /**
      * 方法侧每分支基础指令：aload 实例(2) + invokevirtual(3) + void 返回压 null(1) + areturn(1) = 7 字节。
-     * primitive 返回值的装箱 +3 由安全系数吸收。
+     * primitive 返回值的装箱 +3 由安全系数吸收。由实测边界回归校准。
      */
-    public static final int METHOD_MEMBER_BASE_BYTES = 7;
-
-    // =============================================================================================
-    // 构造器侧指令序列常量
-    // =============================================================================================
+    private static final int METHOD_MEMBER_BASE_BYTES = 7;
 
     /**
      * 构造器侧尾部开销：iload 索引(1) + tableswitch 指令头(16) + default 分支异常兜底(≈30) = 47 字节。
      */
-    public static final int CONSTRUCTOR_TAIL_BYTES = 47;
+    private static final int CONSTRUCTOR_TAIL_BYTES = 47;
 
     /**
      * 构造器侧每分支基础指令：new(3) + dup(1) + 参数数量校验块(14) + invokespecial(3) + areturn(1) = 22 字节。
      * 无参构造器无校验块（真实 8 字节），本常量按有参上界取值，方向保守。
      */
-    public static final int CONSTRUCTOR_MEMBER_BASE_BYTES = 22;
+    private static final int CONSTRUCTOR_MEMBER_BASE_BYTES = 22;
+
+    private ByteCodeBudgetScore() {
+        // 纯工具类，禁止实例化
+    }
 
     // =============================================================================================
-    // 估算方法
+    // 估算方法（内部使用）
     // =============================================================================================
 
     /**
      * 估算方法访问器最宽分派方法体（{@code invoke(int, Object, Object...)} 全量分派）的字节码体积。
-     *
-     * @param methodCount     方法数量
-     * @param totalParamCount 所有方法的参数个数总和（Σ 每方法参数数）
-     * @return 估算的方法体字节数
      */
-    public static long estimateMethodCodeBytes(int methodCount, int totalParamCount) {
+    private static long estimateMethodCodeBytes(int methodCount, int totalParamCount) {
         return METHOD_TAIL_BYTES
                 + (SWITCH_PER_MEMBER_BYTES + METHOD_MEMBER_BASE_BYTES) * (long) methodCount
                 + PARAM_COST_BYTES * (long) totalParamCount;
@@ -131,19 +118,15 @@ public final class ByteCodeBudgetScore {
 
     /**
      * 估算构造器访问器最宽分派方法体（{@code newInstance(int, Object...)} 全量分派）的字节码体积。
-     *
-     * @param constructorCount 构造器数量
-     * @param totalParamCount  所有构造器的参数个数总和（Σ 每构造器参数数）
-     * @return 估算的方法体字节数
      */
-    public static long estimateConstructorCodeBytes(int constructorCount, int totalParamCount) {
+    private static long estimateConstructorCodeBytes(int constructorCount, int totalParamCount) {
         return CONSTRUCTOR_TAIL_BYTES
                 + (SWITCH_PER_MEMBER_BYTES + CONSTRUCTOR_MEMBER_BASE_BYTES) * (long) constructorCount
                 + PARAM_COST_BYTES * (long) totalParamCount;
     }
 
     // =============================================================================================
-    // 评分方法
+    // 对外契约：两个公开评分入口
     // =============================================================================================
 
     /**
@@ -153,10 +136,10 @@ public final class ByteCodeBudgetScore {
      * {@code score > 1.0} 表示生成类的方法体必然超出 JVM 上限，应主动降级 MethodHandle 路径。
      *
      * @param methodCount     方法数量
-     * @param totalParamCount 所有方法的参数个数总和
+     * @param totalParamCount 所有方法的参数个数总和（Σ 每方法参数数）
      * @return 体积预算评分；≤ 1.0 适合字节码，> 1.0 必须降级
      */
-    public static double methodBudgetScore(int methodCount, int totalParamCount) {
+    public static double methodByteCodeBudgetScore(int methodCount, int totalParamCount) {
         return (double) estimateMethodCodeBytes(methodCount, totalParamCount) / CODE_SIZE_BUDGET_BYTES;
     }
 
@@ -166,10 +149,10 @@ public final class ByteCodeBudgetScore {
      * 判定规则与方法维度一致：{@code score ≤ 1.0} 适合走 ByteCode 路径，{@code score > 1.0} 应主动降级。
      *
      * @param constructorCount 构造器数量
-     * @param totalParamCount  所有构造器的参数个数总和
+     * @param totalParamCount  所有构造器的参数个数总和（Σ 每构造器参数数）
      * @return 体积预算评分；≤ 1.0 适合字节码，> 1.0 必须降级
      */
-    public static double constructorBudgetScore(int constructorCount, int totalParamCount) {
+    public static double constructorByteCodeBudgetScore(int constructorCount, int totalParamCount) {
         return (double) estimateConstructorCodeBytes(constructorCount, totalParamCount) / CODE_SIZE_BUDGET_BYTES;
     }
 }

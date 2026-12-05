@@ -9,6 +9,7 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
+import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 
 import net.bytebuddy.ByteBuddy;
@@ -20,7 +21,6 @@ import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
 import net.bytebuddy.implementation.StubMethod;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,6 +48,47 @@ import java.util.List;
  * @author ByteBean Dev
  */
 public final class DegradeThresholdReport {
+
+    // =============================================================================================
+    // 诊断用估算常量（bench 本地，与 ByteCodeBudgetScore 内部模型一致但非其对外契约）
+    // =============================================================================================
+    //
+    // 这些值仅用于打印矩阵表的「估算体积」列与「必失败区」判定，
+    // 不是 ByteCodeBudgetScore 的公开 API——算法类只暴露两个 score 入口，
+    // bench 作为验证脚本自行复写估算公式以便与算法输出交叉对照。
+
+    /** JVM 单方法体硬上限（诊断用）。 */
+    private static final int D_JVM_LIMIT = 65_535;
+    /** 安全系数（诊断用）。 */
+    private static final double D_SAFETY = 0.9;
+    /** 体积预算（诊断用）= 65535 × 0.9。 */
+    private static final int D_BUDGET = (int) (D_JVM_LIMIT * D_SAFETY);
+    /** tableswitch 每分支 offset 表项宽度（诊断用）。 */
+    private static final int D_SWITCH_ITEM = 4;
+    /** 每参数取参指令成本（诊断用，primitive 上界）。 */
+    private static final int D_PARAM_COST = 10;
+    /** 方法侧尾部开销（诊断用）。 */
+    private static final int D_METHOD_TAIL = 53;
+    /** 方法侧每分支基础指令（诊断用）。 */
+    private static final int D_METHOD_BASE = 7;
+    /** 构造器侧尾部开销（诊断用）。 */
+    private static final int D_CTOR_TAIL = 47;
+    /** 构造器侧每分支基础指令（诊断用）。 */
+    private static final int D_CTOR_BASE = 22;
+
+    /** 诊断用本地估算：方法访问器最宽分派方法体字节数。 */
+    private static long localEstimateMethodBytes(int methodCount, int totalParamCount) {
+        return D_METHOD_TAIL
+                + (D_SWITCH_ITEM + D_METHOD_BASE) * (long) methodCount
+                + D_PARAM_COST * (long) totalParamCount;
+    }
+
+    /** 诊断用本地估算：构造器访问器最宽分派方法体字节数。 */
+    private static long localEstimateConstructorBytes(int ctorCount, int totalParamCount) {
+        return D_CTOR_TAIL
+                + (D_SWITCH_ITEM + D_CTOR_BASE) * (long) ctorCount
+                + D_PARAM_COST * (long) totalParamCount;
+    }
 
     /** 字段规模探测点：阈值 500 两侧密集打点。 */
     private static final int[] FIELD_SCALES = {100, 300, 400, 450, 480, 500, 510, 520, 550, 600, 800, 1000};
@@ -527,7 +568,7 @@ public final class DegradeThresholdReport {
     private void testMethodBudgetMatrix() throws Exception {
         System.out.println("═══ 方法体积预算评分矩阵 ═══");
         System.out.printf("预算 = 65535 × %.1f = %d 字节；score ≤ 1.0 → 适合字节码；score > 1.0 → 算法主动降级%n%n",
-                ByteCodeBudgetScore.SAFETY_FACTOR, ByteCodeBudgetScore.CODE_SIZE_BUDGET_BYTES);
+                D_SAFETY, D_BUDGET);
 
         System.out.printf("%-10s │ %-14s │ %-12s │ %-14s │ %-8s │ %-10s │ %-10s │ %-6s │ %s%n",
                 "方法数N", "每方法参数K", "总参数", "估算体积(B)", "score", "预测", "实测", "吻合", "ByteCode初始化(ms)");
@@ -550,13 +591,13 @@ public final class DegradeThresholdReport {
             int totalParams = methodCount * paramCount;
 
             // 算法侧：估算体积与评分
-            long estimated = ByteCodeBudgetScore.estimateMethodCodeBytes(methodCount, totalParams);
-            double score = ByteCodeBudgetScore.methodBudgetScore(methodCount, totalParams);
+            long estimated = localEstimateMethodBytes(methodCount, totalParams);
+            double score = ByteCodeBudgetScore.methodByteCodeBudgetScore(methodCount, totalParams);
             boolean safeZone = score <= 1.0;
             // 估算上界余量：下标 0~5 的参数用 ICONST（9 字节，比建模的 10 字节少 1 字节，每方法最多省 6 字节），
             // 加尾部对齐余量；必失败区 = 估算体积扣除余量后仍超过 65535 硬上限（此时实测必然失败）
             long maxOverestimate = 6L * methodCount + 15;
-            boolean hardFailZone = estimated - maxOverestimate > ByteCodeBudgetScore.JVM_METHOD_CODE_LIMIT;
+            boolean hardFailZone = estimated - maxOverestimate > D_JVM_LIMIT;
 
             // 实测侧：生成实体类并冷启动字节码路径
             Class<?> entityClass = generateMethodClass(methodCount, paramCount);
@@ -600,8 +641,8 @@ public final class DegradeThresholdReport {
      */
     private void testConstructorBudgetMatrix() throws Exception {
         System.out.println("═══ 构造器体积预算评分矩阵 ═══");
-        System.out.printf("预算 = 65535 × %.1f = %d 字节；score ≤ 1.0 → 预测适合字节码%n%n", ByteCodeBudgetScore.SAFETY_FACTOR,
-                ByteCodeBudgetScore.CODE_SIZE_BUDGET_BYTES);
+        System.out.printf("预算 = 65535 × %.1f = %d 字节；score ≤ 1.0 → 预测适合字节码%n%n", D_SAFETY,
+                D_BUDGET);
 
         System.out.printf("%-12s │ %-16s │ %-12s │ %-14s │ %-8s │ %-10s │ %-10s │ %-6s │ %s%n",
                 "构造器数N", "每构造器参数K", "总参数", "估算体积(B)", "score", "预测", "实测", "吻合", "ByteCode初始化(ms)");
@@ -622,8 +663,8 @@ public final class DegradeThresholdReport {
             int totalParams = ctorCount * paramCount;
 
             // 算法侧：估算体积与评分
-            long estimated = ByteCodeBudgetScore.estimateConstructorCodeBytes(ctorCount, totalParams);
-            double score = ByteCodeBudgetScore.constructorBudgetScore(ctorCount, totalParams);
+            long estimated = localEstimateConstructorBytes(ctorCount, totalParams);
+            double score = ByteCodeBudgetScore.constructorByteCodeBudgetScore(ctorCount, totalParams);
             boolean predictByteCode = score <= 1.0;
 
             // 实测侧：生成实体类并冷启动字节码路径
