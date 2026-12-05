@@ -2,7 +2,7 @@
 
 本文档定义 `ByteBeanMemberResolver` 的职责边界、过滤/排序契约与索引语义，是 `support/resolver` 镜像测试的设计依据。
 
-> 规则来源：`../../../README.md`「操作规则 · 字段/方法/构造器操作规则」。本文件只描述“解析器应如何产出成员列表”，不描述 invoker 运行时如何访问成员。
+> 规则来源：[`操作规则.md`](./操作规则.md)（字段 / 方法 / 构造器操作规则，唯一真实来源）。本文件只描述“解析器应如何产出成员列表”，不描述 invoker 运行时如何访问成员，也不复述规则正文。
 
 ---
 
@@ -11,7 +11,7 @@
 `ByteBeanMemberResolver` 是 `ReflectUtil` 原始反射视图与下游 invoker 之间的**规则收敛层**：
 
 - `ReflectUtil` 只提供“原始视图”：含全部修饰符、父类链、同签名原始声明，不做 ByteBean 规则判断。
-- `ByteBeanMemberResolver` 按 README 规则完成校验、过滤、去重、排序，并生成带元数据标记的稳定索引列表。
+- `ByteBeanMemberResolver` 按 [`操作规则.md`](./操作规则.md) 完成校验、过滤、去重、排序，并生成带元数据标记的稳定索引列表。
 - 下游 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 与基础 invoker 直接消费解析结果，不再重复判断成员准入规则。
 
 三个公开入口：
@@ -26,13 +26,11 @@
 
 ## 2. 字段规则
 
-依据 README「字段操作规则」：
+字段准入以 [`操作规则.md`](./操作规则.md#字段操作规则) 为准，本文件只说明解析器如何落实，不复述规则正文：
 
-- 收录当前类与全部父类的**实例字段**，包括 `public`、`protected`、包私有、`private`。
-- `static` 字段不参与实例索引。
-- `synthetic` 字段由编译器生成（如非静态内部类的 `this$0`、捕获局部变量的 `val$xxx`），不属于 Bean 的业务属性，不进入索引、不参与读写；过滤需在同名字段去重之前执行，避免合成字段名占用名字空间。
-- `final` 字段可读不可写，`writable=false`；其余字段 `writable=true`。
-- `transient` 按普通实例字段处理。
+- 从原始视图收集目标类与父类链上的候选实例字段，后续过滤与排序都以解析结果为准。
+- 过滤阶段跳过 `static` 字段与编译器生成的 `synthetic` 字段（如 `this$0`、`val$xxx`）；`synthetic` 过滤必须在同名字段去重之前执行，避免合成字段名占用名字空间。
+- 按准入结果写入元数据：`final` 字段标记 `writable=false`，其余字段标记 `writable=true`；`transient` 不做特殊处理。
 - 父子同名字段按**字段名**去重，原始视图中子类在前，保留子类声明。
 
 排序采用三级原则，保证同一声明类字段连续且索引跨调用稳定：
@@ -45,11 +43,10 @@
 
 ## 3. 方法规则
 
-依据 README「方法操作规则」：
+方法准入以 [`操作规则.md`](./操作规则.md#方法操作规则) 为准，本文件只说明解析器如何落实：
 
-- 收录当前类、继承链与接口默认方法中的**全部实例方法**，包括 `private`、`protected`、包私有。
-- 仅排除两类硬约束：`static` 方法、`Object` 类声明的方法。
-- `final` / `abstract` / `native` / `synthetic` / 桥接方法不做额外过滤。
+- 从原始视图收集当前类、继承链与接口默认方法的实例方法候选，过滤阶段按规则排除不参与索引的方法。
+- `final` / `abstract` / `native` / `synthetic` / 桥接方法不做额外过滤，全部交给后续去重与排序。
 - 同签名方法由 `ReflectUtil` 原始视图去重，保留子类声明。
 - 所有进入列表的方法均标记 `invokable=true`；运行时模块授权失败由 invoker 层处理，不在解析阶段预判。
 
@@ -59,11 +56,11 @@
 
 ## 4. 构造器规则
 
-依据 README「构造器操作规则」：
+构造器准入以 [`操作规则.md`](./操作规则.md#构造器操作规则) 为准，本文件只说明解析器如何落实：
 
-- 收录当前类声明的**全部构造器**：`public`、`protected`、包私有、`private`、varargs、synthetic 全部进索引。
-- 构造器不继承，父类构造器一律不参与。
-- 类级别硬约束：`abstract` 类与 enum 类直接抛 `IllegalArgumentException`。
+- 从原始视图收集当前类声明的构造器候选，按规则口径纳入索引；varargs 与 synthetic 构造器不做额外过滤。
+- 只处理目标类自身声明的构造器，不向父类链扩展。
+- 类级别硬约束由校验层处理：`abstract` 类与 enum 类直接抛 `IllegalArgumentException`。
 - 所有进入列表的构造器均标记 `invokable=true`；private/protected 构造器能否成功创建由运行时授权决定，不在解析阶段过滤。
 
 排序按“参数数量 → 构造器描述符”，无参构造器固定为索引 0。

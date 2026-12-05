@@ -2,9 +2,9 @@
 
 本文档定义 `ConstructorInvoker` 与 `ConstructorAccessors` 的职责边界、索引语义与实例化契约，是 `../测试用例/ConstructorInvoker测试用例.md` 与 `../测试用例/ConstructorAccessors测试用例.md` 的设计依据。
 
-> 规则来源：`../../../README.md`「操作规则 · 构造器操作规则」（6 条有效行）与「主要特性 · 自动回退」（构造器阈值 20）。
-> 本文件只解释**这些规则如何被 invoker 层与聚合层实现**，不重新定义规则本身；成员如何被筛选、排序、拒绝（abstract / enum / primitive / 数组）见 `ByteBeanMemberResolver设计规范.md`。
-> README 未规定的机制（异常类型与消息、索引排序、拆装箱口径、参数数量校验形式）沿用测试用例文档第 0.4 节的 `【本文档约定】`，本文档说明其实现落点，两者不得相互改写。
+> 规则来源：[`操作规则.md`](./操作规则.md#构造器操作规则)（6 条有效行，唯一真实来源）；构造器阈值 20 见 `README.md`「主要特性 · 自动回退」。
+> 本文件只解释**这些规则如何被 invoker 层与聚合层实现**，不重新定义或复述规则本身；成员如何被筛选、排序、拒绝（abstract / enum / primitive / 数组）见 `ByteBeanMemberResolver设计规范.md`。
+> 操作规则文档未规定的机制（异常类型与消息、索引排序、拆装箱口径、参数数量校验形式）沿用测试用例文档第 0.4 节的 `【本文档约定】`，本文档说明其实现落点，两者不得相互改写。
 
 ---
 
@@ -22,7 +22,7 @@
 | 索引空间 | 一层：目标类声明构造器的 0..N-1 | 两层：继承链统一索引 + 声明类局部索引 |
 | 底层 invoker | **单个**实例，整个目标类共用 | 按 `declaringClass` 持有多个基础 invoker |
 | 路由 | 无 | 按声明类路由 + 索引转换 |
-| 父类成员 | 一律不参与（README 父类行 `❌`） | 参与索引与路由 |
+| 父类成员 | 一律不参与（见 [`操作规则.md`](./操作规则.md#构造器操作规则)） | 参与索引与路由 |
 
 `ConstructorAccessors` 因此只持两份状态：`constructorInvoker`（选定的基础实现）与 `constructorParameterTypes[]`（与索引空间平行的参数类型表，供查询用）。
 
@@ -42,7 +42,7 @@
 
 `ConstructorAccessors.getConstructorIndex(Class...)` / `getConstructorIndex(Constructor)` 以 `Arrays.equals` **精确匹配**参数类型列表（含顺序），不做类型拓宽、不做装箱兼容（`int` 与 `Integer` 是两个独立索引）；查不到返回 `ExceptionCode.INVALID_INDEX`（`-1`），不提供抛异常的严格查询入口（公共约定 3、4）。
 
-匹配口径基于**声明类型**而非实参类型：varargs 构造器 `String...` 的声明类型是 `String[]`，查询也按 `String[]` 命中（README varargs 行）。
+匹配口径基于**声明类型**而非实参类型：varargs 构造器 `String...` 的声明类型是 `String[]`，查询也按 `String[]` 命中（口径见 [`操作规则.md`](./操作规则.md#构造器操作规则)）。
 
 ### 2.3 权限与可调用性
 
@@ -50,7 +50,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 
 - 字节码路径靠 nestmate 隐藏类天然获得 private 访问权；
 - MethodHandle 路径靠 `privateLookupIn(targetClass, ...)` 获得同等访问权；
-- 运行时模块未开放或无反射授权时，失败由 JVM 抛 `InaccessibleObjectException`，本层不提前拦截、不包装（README 备注行）。
+- 运行时模块未开放或无反射授权时，失败由 JVM 抛 `InaccessibleObjectException`，本层不提前拦截、不包装（备注见 [`操作规则.md`](./操作规则.md#构造器操作规则)）。
 
 匿名类的隐式构造器能否进入索引，以 resolver 对「同形态类」的统一策略为准（测试用例文档 EB-012），本层不单独判断匿名 / 局部类的字节码形态。
 
@@ -130,7 +130,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 | :--- | :--- | :--- |
 | INV-01 | 两条基础实现与聚合层共用 `resolveConstructors` 的同一索引空间，任何一方不得重排 | 同一索引在不同路径实例化出不同构造器 |
 | INV-02 | 存在无参构造器时它必定是索引 0，`newInstance()` 一律调用索引 0 构造器；无 0 参构造器时（如非静态内部类）索引 0 是参数最少者，P0 入口按 JDK 语义抛参数数量异常 | 无参入口与聚合层短路行为不一致；或 P0 生成期写死 `()V` 导致 `NoSuchMethodError` |
-| INV-03 | 父类构造器一律不进入索引（构造器不继承） | 出现跨类路由需求，破坏单层索引模型 |
+| INV-03 | 父类构造器不进入索引（构造器不继承，见 [`操作规则.md`](./操作规则.md#构造器操作规则)） | 出现跨类路由需求，破坏单层索引模型 |
 | INV-04 | 非法索引统一抛 `IllegalArgumentException`，消息取 `MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX`，且在路由 / 数组访问前校验 | 相同错误在两路径形态不同，上层难以统一处理 |
 | INV-05 | 参数数量不符必须拦截，不得静默忽略多余参数；字节码路径的消息与 JDK 原生反射同格式，字面量集中在 `MessagePrefixes`（Handle 路径的消息形态见 §4.3 已知差异） | 多传参数被静默忽略；或消息字面量散落各处 |
 | INV-06 | 索引对应的构造器参数为空时，任何入口都不得读取 `args` | `newInstance(0, null)` 抛 `NullPointerException` / `WrongMethodTypeException` |
@@ -152,6 +152,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 
 | 日期 | 变更 | 来源 |
 | :--- | :--- | :--- |
-| 2026-12-05 | 初版：补齐构造器领域的设计规范，覆盖 README 构造器操作规则 6 行与测试用例文档 11 条公共约定的实现落点 | 缺失文档补齐（AGENTS.md 1.3 文档摆放规则） |
+| 2026-12-05 | 初版：补齐构造器领域的设计规范，覆盖操作规则文档构造器条款 6 行与测试用例文档 11 条公共约定的实现落点 | 缺失文档补齐（AGENTS.md 1.3 文档摆放规则） |
+| 2026-12-05 | 规则来源迁移：操作规则正文只保留在 `docs/core/规范/操作规则.md`，本文件改为链接引用 | 用户要求消除重复规则描述，确立唯一真实来源 |
 | 2026-12-05 | 字节码路径脱离 ByteBuddy DSL：类骨架改由 `ByteCodeSkeleton` 展开，方法体经 `ByteCodeEmitter` 发出，`ConstructorByteCode` / `ConstructorP0ByteCode` 降为包私有；行为与指令序列不变（javap 逐条比对 + 构造器领域用例全绿，全量 reactor 构建通过） | README「主要特性 · 自动回退」未变；实现层重构，见 §4.1 ASM 隔离段 |
 | 2026-12-05 | `MessagePrefixes` 新增 `WRONG_ARGUMENT_COUNT_PREFIX` / `ARG_COUNT_EXPECTED_INFIX` 常量，`throwIAEForArgumentCount` 与本路径的 `AsmEmitter` 共用 | 沿用全局 `docs/设计规范.md` §1.3 确立的「异常消息字面量集中在 MessagePrefixes、禁止手写字符串」原则（该条原文面向字段域，构造器域按同一原则落地，见 §4.3 待决项） |

@@ -11,7 +11,7 @@
 
 ### 0.1 编写依据
 
-依据 `../../../README.md`「快速上手」字段访问示例、「操作规则 · 字段操作规则」12 条、以及
+依据 `../../../README.md`「快速上手」字段访问示例、[`../规范/操作规则.md`](../规范/操作规则.md)「字段操作规则」12 条、以及
 `../规范/FieldInvoker设计规范.md`「体系分层」章节。
 
 ### 0.2 聚合层职责
@@ -20,7 +20,7 @@
 
 | 职责 | 依据 |
 | :--- | :--- |
-| 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | 公共约定 3、README「继承链统一索引」 |
+| 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | 公共约定 3、`../规范/操作规则.md`「字段操作规则」 |
 | 按字段 `declaringClass` 路由到对应基础 `FieldInvoker` 执行读写，内部转换统一索引 → 声明类内局部索引 | 公共约定 4、README 「自动路由」 |
 | 字段数 ≤ 500 优先字节码策略，> 500 自动回退 VarHandle | README「自动回退」阈值 500 |
 | 提供 `getFieldGetterIndex` / `getFieldSetterIndex` 按字段名查询索引 | README「三步即可」示例 |
@@ -127,7 +127,7 @@
 | 前置条件 | 夹具 `FinalFieldEntity` 含 `finalValue` 字段（final 修饰） |
 | 操作步骤 | 分别调用 `getFieldGetterIndex("finalValue")` 与 `getFieldSetterIndex("finalValue")` |
 | 预期输出 | getter 索引 ≥ 0；setter 索引 = -1 |
-| 依据 | README「final 只读」行 |
+| 依据 | `../规范/操作规则.md`「final 条款」 |
 | 优先级 | P0 |
 
 ### FT-009：getFieldSetterIndex 对可写字段返回 ≥ 0
@@ -158,7 +158,7 @@
 | 前置条件 | 夹具 `ChildEntity extends ParentEntity`，父类声明 `parentPublic` / `parentProtected` / `parentPrivate` |
 | 操作步骤 | 经聚合层查出父类三个字段的统一索引，分别读取 |
 | 预期输出 | 三个字段都能正确读回；内部路由到父类的基础 invoker（统一索引 → 声明类 + 局部索引转换正确） |
-| 依据 | README「可访问父类 private」行 |
+| 依据 | `../规范/操作规则.md`「父类 private 条款」 |
 | 优先级 | P0 |
 
 ### FT-012：统一索引写入子类字段后读回正确

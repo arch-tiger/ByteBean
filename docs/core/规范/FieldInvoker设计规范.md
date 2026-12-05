@@ -194,14 +194,14 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 ### 3.4 字段操作规则
 
-Factory 严格对齐 README「操作规则 · 字段操作规则」的全部规则：
+Factory 严格对齐 [`操作规则.md`](./操作规则.md#字段操作规则) 的全部条款，规则正文不在本文件复述；下表只列 Factory 的落实点：
 
-| 规则 | Factory 如何保证 |
+| 规则条目（详见操作规则文档） | Factory 如何保证 |
 | :--- | :--- |
-| 所有实例字段可读可写（除 final） | `ByteBeanMemberResolver.resolveFields` 已做过滤，Factory 只消费结果 |
-| static 不参与 | resolver 层排除，Factory 的 fieldAccessMetaList 不含 static |
+| 实例字段可访问性 | `ByteBeanMemberResolver.resolveFields` 已做过滤，Factory 只消费结果 |
+| static 排除 | resolver 层排除，Factory 的 `fieldAccessMetaList` 不含 static |
 | final 只读 | `writable[i]` 标记 + getter/setter 索引分离查询 |
-| 父子同名字段子类优先 | resolver 层已替换，Factory 的 fieldAccessMetaList 不含被遮蔽的父类字段 |
+| 父子同名字段替换 | resolver 层已替换，Factory 的 `fieldAccessMetaList` 不含被遮蔽的父类字段 |
 | 父类 private 可访问 | 通过「路由到父类的基础 invoker」间接访问，父类的基础 invoker 因是 nestmate 而能访问 private |
 
 ### 3.5 字段名查询
@@ -267,7 +267,7 @@ String privateValue = (String) factory.get(privateIndex, child);
 | :--- | :--- | :--- |
 | 基础层（镜像测试） | FT-001 ~ FT-038、FT-045 ~ FT-048、EB-001 ~ EB-053 | `FieldByteCodeInvokerTest` / `FieldVarHandleInvokerTest` 及 Boundary |
 | 聚合层（工厂职责） | FT-039 ~ FT-043、FT-049、EB-054 | `FieldAccessorsTest` |
-| 规则覆盖矩阵 | 测试用例文档「README 字段操作规则 → 用例覆盖矩阵」 | 统一由基础层镜像测试 + 工厂职责测试共同覆盖 |
+| 规则覆盖矩阵 | 测试用例文档「操作规则 · 字段 → 用例覆盖矩阵」 | 统一由基础层镜像测试 + 工厂职责测试共同覆盖 |
 
 ---
 

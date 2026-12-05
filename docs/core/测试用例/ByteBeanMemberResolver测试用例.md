@@ -1,6 +1,6 @@
 # ByteBeanMemberResolver 测试用例
 
-本文档是 `ByteBeanMemberResolver` 字段/方法/构造器解析规则的**唯一用例来源**，依据 `../../../README.md`「操作规则」与 `../规范`。
+本文档是 `ByteBeanMemberResolver` 字段/方法/构造器解析规则的**唯一用例来源**，依据 [`../规范/操作规则.md`](../规范/操作规则.md) 与 `../规范`。
 
 测试代码组织遵循 `../../测试规范.md`：本模块为 `support/resolver` 镜像测试，完整功能测试落在 `ByteBeanMemberResolverTest`，极端边界测试落在 `ByteBeanMemberResolverBoundaryTest`（EB-001 ~ EB-005）。
 
@@ -10,12 +10,12 @@
 
 | 标注 | 含义 |
 | :--- | :--- |
-| `【README·字段规则】` | README「字段操作规则」表格行 |
-| `【README·方法规则】` | README「方法操作规则」表格行 |
-| `【README·构造器规则】` | README「构造器操作规则」表格行 |
-| `【本文档约定】` | README 未约束的排序、异常类型与元数据标记 |
+| `【操作规则·字段】` | [`../规范/操作规则.md`](../规范/操作规则.md#字段操作规则)「字段操作规则」表格行 |
+| `【操作规则·方法】` | [`../规范/操作规则.md`](../规范/操作规则.md#方法操作规则)「方法操作规则」表格行 |
+| `【操作规则·构造器】` | [`../规范/操作规则.md`](../规范/操作规则.md#构造器操作规则)「构造器操作规则」表格行 |
+| `【本文档约定】` | 操作规则文档未约束的排序、异常类型与元数据标记 |
 
-优先级：P0 表示 README 契约主路径，P1 表示硬约束与异常边界。  
+优先级：P0 表示操作规则契约主路径，P1 表示硬约束与异常边界。  
 每条用例均包含被测对象、前置条件、输入、预期输出、预期副作用、优先级与规则依据。
 
 ---
@@ -46,7 +46,7 @@
 - **预期输出**：字段名顺序为 `childField, publicField, finalField, protectedField, transientField, defaultField, privateField`；`staticField` 不出现；`privateField` / `transientField` 出现；`publicField` 的声明类为 `ResolverChildEntity`；`finalField.writable() == false`
 - **预期副作用**：无
 - **优先级**：P0
-- **规则依据**：`【README·字段规则】` + `【本文档约定】`三级排序
+- **规则依据**：`【操作规则·字段】` + `【本文档约定】`三级排序
 
 ### FT-002 方法规则解析
 
@@ -56,7 +56,7 @@
 - **预期输出**：方法名顺序为 `childPrivate, childPublic, defaultMethod, getValue, overloaded, overloaded, parentDefault, parentFinal, parentPrivate, parentProtected, parentPublic`；全部 `invokable() == true`；`parentStatic` / `childStatic` 不出现；`getValue` 只出现一次且声明类为 `ResolverChildEntity`
 - **预期副作用**：无
 - **优先级**：P0
-- **规则依据**：`【README·方法规则】`全部实例方法（含 private/protected/包私有）进索引 + `【本文档约定】`名称+描述符排序
+- **规则依据**：`【操作规则·方法】`实例方法条款 + `【本文档约定】`名称+描述符排序
 
 ### FT-003 接口目标类型的方法解析
 
@@ -66,7 +66,7 @@
 - **预期输出**：方法名顺序为 `abstractMethod, defaultMethod`
 - **预期副作用**：无
 - **优先级**：P0
-- **规则依据**：`【README·方法规则】`接口默认方法与实例方法收录
+- **规则依据**：`【操作规则·方法】`接口默认方法与实例方法条款
 
 ### FT-004 构造器规则解析
 
@@ -76,7 +76,7 @@
 - **预期输出**：共 5 个构造器；参数类型顺序为 `()`, `(double)`, `(int)`, `(long)`, `(String)`；全部 `invokable() == true`
 - **预期副作用**：无
 - **优先级**：P0
-- **规则依据**：`【README·构造器规则】`全部权限构造器进索引 + `【本文档约定】`参数数量+描述符排序
+- **规则依据**：`【操作规则·构造器】`当前类全部权限条款 + `【本文档约定】`参数数量+描述符排序
 
 ### FT-005 仅 private 构造器类解析
 
@@ -86,7 +86,7 @@
 - **预期输出**：返回 1 个无参构造器，且 `invokable() == true`
 - **预期副作用**：无
 - **优先级**：P0
-- **规则依据**：`【README·构造器规则】`private 构造器也进索引
+- **规则依据**：`【操作规则·构造器】`当前类 private 条款
 
 ---
 
@@ -122,7 +122,7 @@
 - **预期输出**：抛 `IllegalArgumentException`
 - **预期副作用**：无
 - **优先级**：P1
-- **规则依据**：`【README·构造器规则】`abstract 类构造器硬约束排除
+- **规则依据**：`【操作规则·构造器】`硬约束 · abstract 条款
 
 ### EB-004 enum 类构造器
 
@@ -132,7 +132,7 @@
 - **预期输出**：抛 `IllegalArgumentException`
 - **预期副作用**：无
 - **优先级**：P1
-- **规则依据**：`【README·构造器规则】`enum 构造器硬约束排除
+- **规则依据**：`【操作规则·构造器】`硬约束 · enum 条款
 
 ### EB-005 无实例成员类型返回空列表
 
@@ -142,7 +142,7 @@
 - **预期输出**：均返回空列表
 - **预期副作用**：无
 - **优先级**：P1
-- **规则依据**：`【README·字段规则】`static 不参与 + `【README·方法规则】`Object 声明方法排除
+- **规则依据**：`【操作规则·字段】`static 条款 + `【操作规则·方法】`Object 声明方法排除条款
 
 ---
 
@@ -150,5 +150,6 @@
 
 | 日期 | 变更 | 用例影响 |
 | :--- | :--- | :--- |
-| 2026-12-04 | 初版：依据 README 收敛字段/方法/构造器解析规则，修正旧测试把 private 方法与 private 构造器排除在索引外的错误预期 | 新增 FT-001 ~ FT-005、EB-001 ~ EB-005；`ByteBeanMemberResolverTest` 按本文件修正 |
+| 2026-12-04 | 初版：依据 `../规范/操作规则.md` 收敛字段/方法/构造器解析规则，修正旧测试把 private 方法与 private 构造器排除在索引外的错误预期 | 新增 FT-001 ~ FT-005、EB-001 ~ EB-005；`ByteBeanMemberResolverTest` 按本文件修正 |
+| 2026-12-05 | 规则来源迁移：操作规则正文只保留在 `../规范/操作规则.md`，本文件的标注与依据改为引用唯一规则文档 | 用例编号与预期不变 |
 | 2026-12-04 | EB-001 ~ EB-005 从“仅登记”转为落地测试代码 | 新增 `ByteBeanMemberResolverBoundaryTest`；新增 `ResolverAbstractEntity` / `ResolverEnumFixture` 夹具；用例预期不变 |

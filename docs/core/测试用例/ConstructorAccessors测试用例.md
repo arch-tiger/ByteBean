@@ -11,7 +11,7 @@
 
 ### 0.1 编写依据
 
-依据 `../../../README.md`「快速上手」构造器调用示例、「操作规则 · 构造器操作规则」、以及
+依据 `../../../README.md`「快速上手」构造器调用示例、[`../规范/操作规则.md`](../规范/操作规则.md)「构造器操作规则」、以及
 `../规范/ByteBeanMemberResolver设计规范.md`「构造器专属校验」章节。
 
 ### 0.2 聚合层职责
@@ -20,11 +20,11 @@
 
 | 职责 | 依据 |
 | :--- | :--- |
-| 解析目标类的全部可访问构造器，分配索引（构造器不继承，无父子路由） | README「构造器操作规则」 |
+| 解析目标类的全部可访问构造器，分配索引（构造器不继承，无父子路由） | `../规范/操作规则.md`「构造器操作规则」 |
 | 构造器数 ≤ 20 优先字节码策略，> 20 自动回退 MethodHandle | README「自动回退」阈值 20 |
 | 提供 `getConstructorIndex(Class...)` 与 `getConstructorIndex(Constructor)` 两种查询入口 | README「三步即可」示例 |
 | 按目标 Class 缓存实例（Caffeine 弱引用） | README「内置缓存」 |
-| 类级硬约束：abstract / enum 类在解析阶段抛 `IllegalArgumentException`，不返回访问器 | README「硬约束」 |
+| 类级硬约束：abstract / enum 类在解析阶段抛 `IllegalArgumentException`，不返回访问器 | `../规范/操作规则.md`「硬约束排除」 |
 
 ### 0.3 与 FieldAccessors / MethodAccessors 的结构差异
 
@@ -139,7 +139,7 @@
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` |
 | 操作步骤 | 调用 `ConstructorAccessors.of(ResolverAbstractEntity.class)` |
 | 预期输出 | 抛 `IllegalArgumentException`，消息与 ByteBeanMemberResolver 一致（`"ByteBean constructor resolver does not support target class..."`） |
-| 依据 | README「硬约束 · abstract」 |
+| 依据 | `../规范/操作规则.md`「硬约束 · abstract」 |
 | 优先级 | P0 |
 
 ### FT-010：enum 类在解析阶段抛 IllegalArgumentException
@@ -149,7 +149,7 @@
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` |
 | 操作步骤 | 调用 `ConstructorAccessors.of(ResolverEnumFixture.class)` |
 | 预期输出 | 抛 `IllegalArgumentException` |
-| 依据 | README「硬约束 · enum」 |
+| 依据 | `../规范/操作规则.md`「硬约束 · enum」 |
 | 优先级 | P0 |
 
 ---

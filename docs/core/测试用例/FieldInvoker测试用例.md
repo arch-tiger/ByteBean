@@ -11,60 +11,43 @@
 
 ### 0.1 编写依据
 
-本文档以 `../../../README.md`「操作规则 · 字段操作规则」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可读 / 可写」成立，标记 `❌` 的行由完整功能测试验证其「不参与 / 不访问 / 写被拒绝」的规则成立；带「替换 / 不进入索引」说明的行（如父类 `private` 同名字段）还需验证同名替换后的索引归属；非法索引、`null`、类型不符、极端取值等**表格之外**的冲击则由极端边界测试验证拦截行为。
+本文档以 [`../规范/操作规则.md`](../规范/操作规则.md#字段操作规则)「字段操作规则」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可读 / 可写」成立，标记 `❌` 的行由完整功能测试验证其「不参与 / 不访问 / 写被拒绝」的规则成立；带「替换 / 不进入索引」说明的行（如父类 `private` 同名字段）还需验证同名替换后的索引归属；非法索引、`null`、类型不符、极端取值等**表格之外**的冲击则由极端边界测试验证拦截行为。
 
-README 未规定的机制（异常类型、索引查询返回值、写入拦截层级、同名异类型去重等）一律在本文档中显式约定，并标注为 `【本文档约定】`，不冒充 README 契约。
+操作规则文档未规定的机制（异常类型、索引查询返回值、写入拦截层级、同名异类型去重等）一律在本文档中显式约定，并标注为 `【本文档约定】`，不冒充操作规则契约。
 
 ### 0.2 依据分层与标注
 
 | 标注 | 含义 | 范围 |
 | :--- | :--- | :--- |
-| `【README·字段规则】` | README「操作规则 · 字段操作规则」表格中的行 | 共 12 行，分「当前类 / 父类 / 修饰符」三组；属访问契约，实现不得偏离 |
+| `【操作规则·字段】` | [`操作规则.md`](../规范/操作规则.md#字段操作规则)「字段操作规则」表格中的行 | 共 12 行，分「当前类 / 父类 / 修饰符」三组；属访问契约，实现不得偏离 |
 | `【README·架构】` | README 其他章节 | 核心特性、项目架构、索引机制、策略选择、缓存机制、快速上手示例 |
-| `【本文档约定】` | 本文档定义的测试契约 | README 未约束的具体行为，测试以实现符合本文档为准 |
+| `【本文档约定】` | 本文档定义的测试契约 | 操作规则文档与 README 均未约束的具体行为，测试以实现符合本文档为准 |
 
-**README 字段操作规则总纲**：可访问当前类和父类的全部实例字段（`public`、`protected`、包私有、`private`，包括父类 `private`）；`static`、`synthetic` 不参与；`final` 只读；父子同名字段由当前类优先并替换父类定义。下面 12 行是该总纲的逐项展开。
-
-**README 字段操作规则的 12 条有效行（逐行对齐，省略分组标题行）**：
-
-| 归属 | 权限 | 可读 | 可写 | 说明 |
-| :--- | :--- | :--- | :--- | :--- |
-| 当前类 | `public` | ✅ | ✅ | 直接可访问 |
-| 当前类 | `protected` | ✅ | ✅ | 直接可访问 |
-| 当前类 | 包私有（`default`） | ✅ | ✅ | 直接可访问 |
-| 当前类 | `private` | ✅ | ✅ | 无需公开即可访问 |
-| 父类 | `public` | ✅ | ✅ | 随继承获得，可访问 |
-| 父类 | `protected` | ✅ | ✅ | 随继承获得，可访问 |
-| 父类 | 包私有（`default`） | ✅ | ✅ | 随继承获得，可访问 |
-| 父类 | `private` | ✅ | ✅ | 随继承获得，可访问；若子类有同名字段，父类定义被替换、不进入索引 |
-| 修饰符 | `final` | ✅ | ❌ | 只读不可改，读有效、写被拒绝 |
-| 修饰符 | `static` | ❌ | ❌ | 属于类而非实例，不参与 |
-| 修饰符 | `transient` | ✅ | ✅ | 不做限制，按普通字段处理 |
-| 修饰符 | `synthetic` | ❌ | ❌ | 编译器生成的合成字段，不进入索引，不参与读写 |
+> 字段操作规则正文只保留在 [`操作规则.md`](../规范/操作规则.md#字段操作规则)，本文件不复述规则，只按条款映射到用例。
 
 ### 0.3 完整功能测试 vs 极端边界测试
 
 | 维度 | 完整功能测试 `FT-xxx` | 极端边界测试 `EB-xxx` |
 | :--- | :--- | :--- |
-| 回答的问题 | README 规则是否成立 | 非法 / 极端输入是否被正确拦截 |
+| 回答的问题 | 操作规则是否成立 | 非法 / 极端输入是否被正确拦截 |
 | 输入 | 合法字段名、合法索引、正常取值 | 非法索引、不存在的字段、类型不符、`null`、极值、阈值两侧 |
 | 预期 | 索引 / 值 / 策略 / 缓存符合规则 | 抛约定异常或安全处理，且状态不被污染 |
-| 主要依据 | `【README·字段规则】` + `【README·架构】`（含表格中 `❌` 行的「不参与 / 不访问 / 写被拒绝」结论） | `【本文档约定】`（README 表格之外的非法输入；表格本身未规定拦截形式） |
+| 主要依据 | `【操作规则·字段】` + `【README·架构】`（含表格中 `❌` 行的「不参与 / 不访问 / 写被拒绝」结论） | `【本文档约定】`（规则表格之外的非法输入；表格本身未规定拦截形式） |
 | 承载文件 | `XxxTest` | `XxxBoundaryTest` |
 
 **拆分铁律**：同一行为不在两类中重复断言。`FT` 断言「规则是否成立」（例如 `final` 字段 setter 索引为 `-1` 只在 FT-025 断言），`EB` 断言「边界是否被拦截」（例如非法索引抛异常只在 `EB-001 ~ EB-006` 断言）。
 
 ### 0.4 公共约定
 
-1. 字段索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法写入统一抛 `IllegalArgumentException`，**不使用** `IndexOutOfBoundsException`。`【本文档约定】`（README 未规定异常类型；与字节码路径 `MessagePrefixes.throwIAEForField` 保持一致）
-2. 字段查询不到（字段名不存在，或字段因 `static`、`synthetic`、被子类同名字段替换而未进入索引）时，`getFieldGetterIndex` / `getFieldSetterIndex` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。查询失败只返回 `-1`，不提供抛异常的「严格查询」入口，调用方自行决定如何处理。`【本文档约定】`（README 只规定「不访问 / 不参与」，未规定返回形式）
-3. **索引空间分两层**（详见 0.4.1）：`FieldAccessors` 持有「目标类 + 全部父类」的**统一索引**，基础 `FieldInvoker` 持有「当前类声明字段」的**局部索引**。getter / setter 共用同一份索引空间指同一层内部：「可读」由字段是否进入该层索引空间决定，「可写」单独判定；字段是否进入统一索引按 README 12 条规则计算，不再按 `private` 可见性排除父类字段。`final` 字段可读不可写。`【README·字段规则】`（`final` 行）+ `【本文档约定】`（索引实现）
+1. 字段索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法写入统一抛 `IllegalArgumentException`，**不使用** `IndexOutOfBoundsException`。`【本文档约定】`（操作规则文档未规定异常类型；与字节码路径 `MessagePrefixes.throwIAEForField` 保持一致）
+2. 字段查询不到（字段名不存在，或字段因 `static`、`synthetic`、被子类同名字段替换而未进入索引）时，`getFieldGetterIndex` / `getFieldSetterIndex` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。查询失败只返回 `-1`，不提供抛异常的「严格查询」入口，调用方自行决定如何处理。`【本文档约定】`（操作规则文档只规定「不访问 / 不参与」，未规定返回形式）
+3. **索引空间分两层**（详见 0.4.1）：`FieldAccessors` 持有「目标类 + 全部父类」的**统一索引**，基础 `FieldInvoker` 持有「当前类声明字段」的**局部索引**。getter / setter 共用同一份索引空间指同一层内部：「可读」由字段是否进入该层索引空间决定，「可写」单独判定；字段是否进入统一索引按 操作规则文档 12 条规则计算，不再按 `private` 可见性排除父类字段。`final` 字段可读不可写。`【操作规则·字段】`（`final` 行）+ `【本文档约定】`（索引实现）
 4. 索引分配三级原则：**第一**按声明类层级（子类字段永远在父类字段之前，父类按继承链由上到下）；**第二**按字段类型描述符；**第三**按字段名。从 `0` 开始连续分配，无跳号、无重复。该规则对统一索引与基础局部索引均成立，但两者的 `0..N-1` 只在各自层内有效；同一声明类的字段因此连续排列。`【README·架构】`索引机制 + `【本文档约定】`（三级排序）
 5. 两条实现路径：字节码路径（字段数 ≤ 500）与 Handle 路径（字段数 > 500）。 **镜像测试直接调用基础实现类，不受工厂阈值限制**；基础实现只负责当前类声明字段，工厂的策略选择与回退由 `FieldAccessorsTest` 单独覆盖（FT-039 ~ FT-043）。`【README·架构】`策略选择
 6. 特化入口（`getX` / `setX`）与通用入口（`get` / `set`）的类型处理契约不同：特化入口以「索引对应字段的类型」为前提，类型不符属非法索引类错误 → `IllegalArgumentException`；通用入口不约束字段类型，仅当**值**在运行时强转失败时由 JVM 抛 `ClassCastException`。`【本文档约定】`
 7. 本文档所有用例默认**单线程**执行；并发场景归领域功能测试。
-8. 字段的读写权限在**字段收集阶段一次性计算**为 `FieldAccess(field, writable)`，所有 invoker 与字节码生成器统一消费；同一字段在两条路径上的可读 / 可写判定必须一致。`【本文档约定】`（README 只给出规则结论表，不规定实现机制）
-9. 写入拦截分两层：第 1 层在索引查询阶段返回 `-1`；第 2 层在运行时由 setter 对不可写索引抛 `IllegalArgumentException`（字节码路径跳 `default`，VarHandle 路径同样拒绝）。`【README·字段规则】`（`final` 行「写被拒绝」）+ `【本文档约定】`（分层机制）
+8. 字段的读写权限在**字段收集阶段一次性计算**为 `FieldAccess(field, writable)`，所有 invoker 与字节码生成器统一消费；同一字段在两条路径上的可读 / 可写判定必须一致。`【本文档约定】`（操作规则文档只给出规则结论表，不规定实现机制）
+9. 写入拦截分两层：第 1 层在索引查询阶段返回 `-1`；第 2 层在运行时由 setter 对不可写索引抛 `IllegalArgumentException`（字节码路径跳 `default`，VarHandle 路径同样拒绝）。`【操作规则·字段】`（`final` 行「写被拒绝」）+ `【本文档约定】`（分层机制）
 
 ### 0.4.1 基础 FieldInvoker 与 FieldAccessors 的分层契约
 
@@ -73,7 +56,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | 维度 | 基础 `FieldInvoker`（`FieldByteCodeInvoker` / `FieldVarHandleInvoker`） | 聚合 `FieldAccessors` |
 | :--- | :--- | :--- |
 | 职责 | 单个目标类**自身声明**实例的字段读写；提供 `get` / `set` 与 8 组特化 API | 解析目标类 + 全部父类字段，按 `declaringClass` 路由到基础 invoker；提供字段名查询、策略选择、回退与缓存 |
-| 索引空间 | 类内**局部索引** `0..N-1`，仅含当前类声明字段，与其他类无关 | 继承链**统一索引** `0..M-1`，含全部父类字段（按 README 12 条过滤） |
+| 索引空间 | 类内**局部索引** `0..N-1`，仅含当前类声明字段，与其他类无关 | 继承链**统一索引** `0..M-1`，含全部父类字段（按 操作规则文档 12 条过滤） |
 | 按名查询 | **不提供** | `getFieldGetterIndex` / `getFieldSetterIndex`，查询不到返回 `-1` |
 | 父类字段 | **不在职责内**；传入统一索引会越界或被误判 | 唯一能通过统一索引访问父类字段的入口 |
 | 边界校验 | 越界 / 特化类型不匹配 / 不可写，运行时统一抛 `IllegalArgumentException` | 字段名查不到返回 `-1`，不抛异常 |
@@ -106,11 +89,11 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 ---
 
-## 一、README 字段操作规则 → 用例覆盖矩阵
+## 一、操作规则文档「字段操作规则」 → 用例覆盖矩阵
 
-每一行 README 规则都能在本文档中找到对应的 `FT` 用例；`EB` 用例负责验证规则边界之外的非法输入拦截。
+每一行操作规则都能在本文档中找到对应的 `FT` 用例；规则正文见 [`../规范/操作规则.md`](../规范/操作规则.md#字段操作规则)，`EB` 用例负责验证规则边界之外的非法输入拦截。
 
-| README 规则 | 期望 | 完整功能测试（规则成立） | 极端边界测试（关联） |
+| 操作规则 | 期望 | 完整功能测试（规则成立） | 极端边界测试（关联） |
 | :--- | :--- | :--- | :--- |
 | 当前类 `public` | 可读可写 | FT-008 | EB-052 / EB-053（可写字段的非法值拦截） |
 | 当前类 `protected` | 可读可写 | FT-009 | EB-052 / EB-053 |
@@ -125,7 +108,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | `transient` | 可读可写 | FT-021、FT-044 | —（规则成立由 FT 的正向读写断言覆盖） |
 | `synthetic` | 不参与 | FT-022、EB-055 | EB-055（排除后索引空间连续、无空洞） |
 
-> `—` 表示该 README 行没有独立的极端边界用例：表格只给出「不参与 / 不访问 / 写被拒绝」的规则结论，其边界由 FT 中的 `-1` 或异常断言验证；`EB` 只覆盖表格之外的非法输入（非法索引、类型不符、`null`、极值、阈值等）。
+> `—` 表示该规则行没有独立的极端边界用例：表格只给出「不参与 / 不访问 / 写被拒绝」的规则结论，其边界由 FT 中的 `-1` 或异常断言验证；`EB` 只覆盖表格之外的非法输入（非法索引、类型不符、`null`、极值、阈值等）。
 
 ---
 
@@ -141,7 +124,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | D `PrivateFieldEntity` | 当前类 `private String name` + `private int age` |
 | E `FinalFieldEntity` | 当前类 `final int finalField`（100）+ 普通 `int normalField` |
 | F `ModifierFieldEntity` | 当前类 `static int staticField` + `transient int transientField` + 普通 `int normalField` |
-| G `OuterEntity.InnerEntity` | 非静态内部类：编译器生成 synthetic final 字段 `this$0`（反射可见但按 README 规则不进入索引）与唯一普通实例字段 `int x`；FT-022 验证 `this$0` 按名查询返回 `-1`，EB-055 验证排除后索引空间恰为 `{0}`（对应 `x`）、无空洞 |
+| G `OuterEntity.InnerEntity` | 非静态内部类：编译器生成 synthetic final 字段 `this$0`（反射可见但按 操作规则不进入索引）与唯一普通实例字段 `int x`；FT-022 验证 `this$0` 按名查询返回 `-1`，EB-055 验证排除后索引空间恰为 `{0}`（对应 `x`）、无空洞 |
 | H `EmptyFieldEntity` | 不含任何实例字段（仅 `static int onlyStatic`） |
 | I `LargeFieldsEntity` | 1000 个 `Integer` 字段 `field1`…`field1000`，超过阈值 |
 | J `ThresholdFieldsEntity` | 500 个 `Integer` 字段 `field1`…`field500`，恰好等于阈值 |
@@ -173,7 +156,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 # 第一部分 · 完整功能测试（`FT-xxx`）
 
-覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配、策略、缓存与统一索引读写父类字段。用例编号 `FT-xxx`；`FT-001 ~ FT-038`、`FT-045 ~ FT-048` 写入两条路径的镜像文件，`FT-039 ~ FT-043`、`FT-049` 写入 `FieldAccessorsTest`；`FT-005 ~ FT-007`、`FT-015 ~ FT-017`、`FT-047` 已废弃、仅保留占位。
+覆盖 操作规则文档「字段操作规则」的全部 12 行，以及正常 API 路径、索引分配、策略、缓存与统一索引读写父类字段。用例编号 `FT-xxx`；`FT-001 ~ FT-038`、`FT-045 ~ FT-048` 写入两条路径的镜像文件，`FT-039 ~ FT-043`、`FT-049` 写入 `FieldAccessorsTest`；`FT-005 ~ FT-007`、`FT-015 ~ FT-017`、`FT-047` 已废弃、仅保留占位。
 
 ## 3.1 统一索引空间与查询契约（FT-001 ~ FT-007；FT-005 ~ FT-007 已废弃）
 
@@ -191,50 +174,50 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 ## 3.2 当前类字段权限规则（FT-008 ~ FT-011）
 
-对应 README「当前类」4 行，全部「可读可写」。
+对应 [`../规范/操作规则.md`](../规范/操作规则.md#字段操作规则)「当前类」4 行，规则正文见规则文档。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-008 | 当前类 `public` 可读可写 | 夹具 C，读 `publicField` 后写入新值 | 读得 `"child-public"`；写入后 `C.publicField` 变为新值 | `【README·字段规则】`当前类 public |
-| FT-009 | 当前类 `protected` 可读可写 | 夹具 B，读写 `protectedField` | 读得 10，写入 20 后读得 20 | `【README·字段规则】`当前类 protected |
-| FT-010 | 当前类包私有可读可写 | 夹具 A，读写 `intField` | 读写成功，底层字段值同步变化 | `【README·字段规则】`当前类包私有（前提：夹具 A 字段必须为包私有；若改为 `public`，本用例不再覆盖该行） |
-| FT-011 | 当前类 `private` 可读可写 | 夹具 D，`set` / `get` `name`，`setInt` / `getInt` `age` | 读写成功 | `【README·字段规则】`当前类 private |
+| FT-008 | 当前类 `public` 可读可写 | 夹具 C，读 `publicField` 后写入新值 | 读得 `"child-public"`；写入后 `C.publicField` 变为新值 | `【操作规则·字段】`当前类 public |
+| FT-009 | 当前类 `protected` 可读可写 | 夹具 B，读写 `protectedField` | 读得 10，写入 20 后读得 20 | `【操作规则·字段】`当前类 protected |
+| FT-010 | 当前类包私有可读可写 | 夹具 A，读写 `intField` | 读写成功，底层字段值同步变化 | `【操作规则·字段】`当前类包私有（前提：夹具 A 字段必须为包私有；若改为 `public`，本用例不再覆盖该行） |
+| FT-011 | 当前类 `private` 可读可写 | 夹具 D，`set` / `get` `name`，`setInt` / `getInt` `age` | 读写成功 | `【操作规则·字段】`当前类 private |
 
 ## 3.3 父类字段权限规则（FT-012 ~ FT-014、FT-023、FT-045、FT-046、FT-048；FT-015 ~ FT-017、FT-047 已废弃）
 
-对应 README「父类」4 行：public / protected / 包私有 / private 均可读可写；其中 private 字段随继承获得可访问，但若子类存在同名字段，父类定义被替换、不进入索引。
+对应 [`../规范/操作规则.md`](../规范/操作规则.md#字段操作规则)「父类」4 行，规则正文见规则文档。
 
 > **分层执行约定**：`FT-023` 的查询段经 `FieldAccessors`；`FT-012` ~ `FT-014` / `FT-045` / `FT-046` 的读写段，以及 `FT-048` 的同名字段读写，基础 invoker 只负责其声明类字段——镜像文件须先定位字段 `declaringClass`，再创建对应声明类的基础 invoker 并使用该类内局部索引，**不得**把 `FieldAccessors` 返回的统一索引直接传给基础 invoker（见 0.4.1）。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-012 | 父类 `public` 可读可写 | 夹具 C，读写 `publicOnly` | 读得 `"parent-public-only"`，写入后 `child.publicOnly` 变化 | `【README·字段规则】`父类 public |
-| FT-013 | 父类 `protected` 可读可写 | 夹具 C，读写 `protectedField` | 读得 10，写入 11 后读得 11 | `【README·字段规则】`父类 protected |
-| FT-014 | 父类包私有可读可写 | 夹具 C，读写 `defaultField` | 读得 `"parent-default"`，写入后 `child.defaultField` 变化 | `【README·字段规则】`父类包私有 |
-| FT-015 | （已废弃）父类 `private` 不可读 | — | — | README 规则变更：父类 `private` 现为可读可写，由 FT-045 取代 |
-| FT-016 | （已废弃）父类 `private` 不可写 | — | — | README 规则变更：父类 `private` 现为可读可写，由 FT-046 取代 |
-| FT-017 | （已废弃）父类 `private` 严格查询抛异常 | — | — | README 规则变更：父类 `private` 现可查询，由 FT-045 / FT-046 取代；严格查询入口亦已移除 |
-| FT-023 | 父类链字段整体可访问 | 夹具 C，查询 `childField` / `protectedField` / `defaultField` / `publicOnly` | 均返回 ≥ 0 的有效索引 | `【README·字段规则】`父类 public / protected / 包私有 |
-| FT-045 | 父类 `private` 可读 | 夹具 C，取 `privateField` 的 getter 索引并读取 | getter 索引 ≥ 0，读得 `"parent-private"` | `【README·字段规则】`父类 private 可读可写 |
-| FT-046 | 父类 `private` 可写 | 夹具 C，取 `privateField` 的 setter 索引并写入新值后读回 | setter 索引 ≥ 0，写入后读回新值，底层 `B.privateField` 同步变化 | `【README·字段规则】`父类 private 可读可写 |
+| FT-012 | 父类 `public` 可读可写 | 夹具 C，读写 `publicOnly` | 读得 `"parent-public-only"`，写入后 `child.publicOnly` 变化 | `【操作规则·字段】`父类 public |
+| FT-013 | 父类 `protected` 可读可写 | 夹具 C，读写 `protectedField` | 读得 10，写入 11 后读得 11 | `【操作规则·字段】`父类 protected |
+| FT-014 | 父类包私有可读可写 | 夹具 C，读写 `defaultField` | 读得 `"parent-default"`，写入后 `child.defaultField` 变化 | `【操作规则·字段】`父类包私有 |
+| FT-015 | （已废弃）父类 `private` 不可读 | — | — | 操作规则变更：父类 `private` 现为可读可写，由 FT-045 取代 |
+| FT-016 | （已废弃）父类 `private` 不可写 | — | — | 操作规则变更：父类 `private` 现为可读可写，由 FT-046 取代 |
+| FT-017 | （已废弃）父类 `private` 严格查询抛异常 | — | — | 操作规则变更：父类 `private` 现可查询，由 FT-045 / FT-046 取代；严格查询入口亦已移除 |
+| FT-023 | 父类链字段整体可访问 | 夹具 C，查询 `childField` / `protectedField` / `defaultField` / `publicOnly` | 均返回 ≥ 0 的有效索引 | `【操作规则·字段】`父类 public / protected / 包私有 |
+| FT-045 | 父类 `private` 可读 | 夹具 C，取 `privateField` 的 getter 索引并读取 | getter 索引 ≥ 0，读得 `"parent-private"` | `【操作规则·字段】`父类 private 可读可写 |
+| FT-046 | 父类 `private` 可写 | 夹具 C，取 `privateField` 的 setter 索引并写入新值后读回 | setter 索引 ≥ 0，写入后读回新值，底层 `B.privateField` 同步变化 | `【操作规则·字段】`父类 private 可读可写 |
 | FT-047 | （已废弃）父类 `private` 严格查询命中 | — | — | 严格查询入口已移除；父类 `private` 的 getter / setter 索引由 FT-045 / FT-046 覆盖 |
-| FT-048 | 父类 `private` 同名字段被替换 | 夹具 L，查询 `dupPrivate` 的 getter / setter 索引，读取后写入新值并再次读取 | getter / setter 索引均有效且一致；索引空间中 `dupPrivate` 只出现 1 次，读到子类值 7，写入后仅子类值变化；父类 `private String dupPrivate` 不进入索引 | `【README·字段规则】`父类 private 行「若子类有同名字段，父类定义被替换、不进入索引」 |
+| FT-048 | 父类 `private` 同名字段被替换 | 夹具 L，查询 `dupPrivate` 的 getter / setter 索引，读取后写入新值并再次读取 | getter / setter 索引均有效且一致；索引空间中 `dupPrivate` 只出现 1 次，读到子类值 7，写入后仅子类值变化；父类 `private String dupPrivate` 不进入索引 | `【操作规则·字段】`父类 private 行「若子类有同名字段，父类定义被替换、不进入索引」 |
 
 ## 3.4 修饰符规则（FT-020 ~ FT-022、FT-044、FT-024 ~ FT-028）
 
-对应 README「修饰符」4 行：`final` 可读不可写，`static` / `synthetic` 不参与，`transient` 按普通字段处理。synthetic 字段不再叠加 final 规则讨论读写——它在索引构建阶段已被排除，无论是否同时为 `final` 都查不到索引。
+对应 [`../规范/操作规则.md`](../规范/操作规则.md#字段操作规则)「修饰符」4 行，规则正文见规则文档。synthetic 字段不再叠加 final 规则讨论读写——它在索引构建阶段已被排除，无论是否同时为 `final` 都查不到索引。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-020 | `static` 字段不进索引 | 夹具 F，查询 `staticField` | getter / setter 索引均 `-1` | `【README·字段规则】`static 不参与 |
-| FT-021 | `transient` 字段可读可写 | 夹具 F，取 `transientField` 的 getter / setter 索引并写入新值后读回 | getter / setter 索引均 ≥ 0；写入后读回新值，底层字段同步变化 | `【README·字段规则】`transient 按普通字段处理 |
-| FT-022 | `synthetic` 字段不进索引 | 夹具 G，经 `FieldAccessors.of(InnerEntity.class)` 查询 `this$0` 的 getter / setter 索引 | getter / setter 索引均为 `-1` | `【README·字段规则】`synthetic 不进入索引，不参与读写 |
-| FT-044 | 父类 `static` 不参与、`transient` 可读可写 | 夹具 C，查询 `parentStaticField` / `parentTransientField` 的 getter 与 setter 索引，并读写 `parentTransientField` | `parentStaticField` 的 getter / setter 索引均 `-1`；`parentTransientField` 的 getter / setter 索引均 ≥ 0，写入后读回新值 | `【README·字段规则】`（static / transient 行不区分声明类） |
-| FT-024 | `final` 字段可读 | 夹具 E，用 `finalField` 的 getter 索引调用 `getInt` | 返回初值 100 | `【README·字段规则】`final 可读 |
-| FT-025 | `final` 字段 setter 索引为 -1 | 夹具 E，`getFieldSetterIndex("finalField")` | 返回 `-1`（写入拦截第 1 层） | `【README·字段规则】`final 不可写 |
-| FT-026 | `final` 字段运行时写被拦截（字节码路径） | 夹具 E，用 **getter 索引**调用 `setInt` | 抛 `IllegalArgumentException`（写入拦截第 2 层） | `【README·字段规则】`final 写被拒绝 + `【本文档约定】`分层 |
+| FT-020 | `static` 字段不进索引 | 夹具 F，查询 `staticField` | getter / setter 索引均 `-1` | `【操作规则·字段】`static 不参与 |
+| FT-021 | `transient` 字段可读可写 | 夹具 F，取 `transientField` 的 getter / setter 索引并写入新值后读回 | getter / setter 索引均 ≥ 0；写入后读回新值，底层字段同步变化 | `【操作规则·字段】`transient 按普通字段处理 |
+| FT-022 | `synthetic` 字段不进索引 | 夹具 G，经 `FieldAccessors.of(InnerEntity.class)` 查询 `this$0` 的 getter / setter 索引 | getter / setter 索引均为 `-1` | `【操作规则·字段】`synthetic 不进入索引，不参与读写 |
+| FT-044 | 父类 `static` 不参与、`transient` 可读可写 | 夹具 C，查询 `parentStaticField` / `parentTransientField` 的 getter 与 setter 索引，并读写 `parentTransientField` | `parentStaticField` 的 getter / setter 索引均 `-1`；`parentTransientField` 的 getter / setter 索引均 ≥ 0，写入后读回新值 | `【操作规则·字段】`（static / transient 行不区分声明类） |
+| FT-024 | `final` 字段可读 | 夹具 E，用 `finalField` 的 getter 索引调用 `getInt` | 返回初值 100 | `【操作规则·字段】`final 可读 |
+| FT-025 | `final` 字段 setter 索引为 -1 | 夹具 E，`getFieldSetterIndex("finalField")` | 返回 `-1`（写入拦截第 1 层） | `【操作规则·字段】`final 不可写 |
+| FT-026 | `final` 字段运行时写被拦截（字节码路径） | 夹具 E，用 **getter 索引**调用 `setInt` | 抛 `IllegalArgumentException`（写入拦截第 2 层） | `【操作规则·字段】`final 写被拒绝 + `【本文档约定】`分层 |
 | FT-027 | `final` 字段运行时写被拦截（Handle 路径） | 夹具 E，用 `FieldVarHandleInvoker` 对该索引调用 `setInt` | 抛 `IllegalArgumentException` | 同上 |
-| FT-028 | 父类 `final` 字段可读不可写 | 夹具 C，读 `finalField` 后尝试写 | 读得 42；setter 索引 `-1`；用 getter 索引写入抛 `IllegalArgumentException` | `【README·字段规则】`final 行（含父类声明字段） |
+| FT-028 | 父类 `final` 字段可读不可写 | 夹具 C，读 `finalField` 后尝试写 | 读得 42；setter 索引 `-1`；用 getter 索引写入抛 `IllegalArgumentException` | `【操作规则·字段】`final 行（含父类声明字段） |
 
 ## 3.5 同名字段与索引分配（FT-018、FT-019、FT-036 ~ FT-038）
 
@@ -282,7 +265,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-049 | 统一索引读写父类字段命中正确字段 | 夹具 C；取 `protectedField` / `privateField` 的 getter / setter 索引（期望 3 / 6）；用 `getInt(3, child)` / `get(6, child)` 读取；用 `setInt(3, child, 11)` / `set(6, child, "modified")` 写入后再次读取 | 索引分别为 3 / 6；读得 `10` / `"parent-private"`；写入后读得 `11` / `"modified"`，不抛异常，不命中 `parentTransientField` 等相邻父类字段 | `【README·字段规则】`父类 protected / private 可读可写 + `【本文档约定】`索引层转换 |
+| FT-049 | 统一索引读写父类字段命中正确字段 | 夹具 C；取 `protectedField` / `privateField` 的 getter / setter 索引（期望 3 / 6）；用 `getInt(3, child)` / `get(6, child)` 读取；用 `setInt(3, child, 11)` / `set(6, child, "modified")` 写入后再次读取 | 索引分别为 3 / 6；读得 `10` / `"parent-private"`；写入后读得 `11` / `"modified"`，不抛异常，不命中 `parentTransientField` 等相邻父类字段 | `【操作规则·字段】`父类 protected / private 可读可写 + `【本文档约定】`索引层转换 |
 
 **用例要素**：被测对象为 `FieldAccessors` 的 `getInt` / `get` / `setInt` / `set` 与按名查索引入口；前置条件为夹具 C 的 8 字段索引空间（子类 2 个、父类 6 个，`protectedField` 父类局部索引 1，`privateField` 父类局部索引 4）；输入为字段名与统一索引 3 / 6；预期输出如上表；预期副作用为仅目标实例的这两个父类字段发生变化，子类字段及其他父类字段不变；优先级 P0。
 
@@ -290,13 +273,13 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 # 第二部分 · 极端边界情况测试（`EB-xxx`）
 
-覆盖 README 字段操作规则**之外**的非法输入与极端条件，验证「被正确拦截 / 处理后状态不被污染」。用例编号 `EB-xxx`，写入两条路径的镜像边界文件。
+覆盖 操作规则文档「字段操作规则」**之外**的非法输入与极端条件，验证「被正确拦截 / 处理后状态不被污染」。用例编号 `EB-xxx`，写入两条路径的镜像边界文件。
 
 **分层**：EB-001 ~ EB-047 与 EB-051 ~ EB-053 验证基础 `FieldInvoker` 的运行时拦截（越界、类型不符、`null`、极值、访问序列、空访问器、通用入口值类型不兼容）；EB-048 ~ EB-050、EB-054、EB-055 验证 `FieldAccessors` 的聚合层边界（阈值、同名去重、字段名查询、非法统一索引、synthetic 排除后的索引空间）。两层的索引与执行入口不得混用（见 0.4.1）。
 
 ## 4.1 非法索引（EB-001 ~ EB-006，两路径一致）
 
-对应 README「`static` 不参与」「`final` 不可写」等 `❌` 行的越权访问拦截；父类 `private` 已按 README 调整为可读可写，不再属于此处的越权场景；异常类型由本文档约定。
+对应 [`../规范/操作规则.md`](../规范/操作规则.md#字段操作规则)中 `❌` 行的越权访问拦截；父类 `private` 已按规则文档调整为可访问，不再属于此处的越权场景；异常类型由本文档约定。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -309,7 +292,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 ## 4.2 特化入口的字段类型不匹配（EB-007 ~ EB-018）
 
-> **契约**：特化入口（`getInt` / `setInt` / `getBoolean`…）以「索引对应字段的类型」为前提；字段类型与特化类型不一致时属**非法索引类错误**，统一抛 `IllegalArgumentException`，字节码路径的 `default` 分支即此语义（消息为 `Invalid field index: <index>`）。`【本文档约定】`（README 未规定）
+> **契约**：特化入口（`getInt` / `setInt` / `getBoolean`…）以「索引对应字段的类型」为前提；字段类型与特化类型不一致时属**非法索引类错误**，统一抛 `IllegalArgumentException`，字节码路径的 `default` 分支即此语义（消息为 `Invalid field index: <index>`）。`【本文档约定】`（操作规则文档未规定）
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -394,7 +377,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 | EB-050 | 字段名为 `null` / 空串 | 夹具 A，`getFieldGetterIndex(null)`、`getFieldGetterIndex("")` | 均返回 `-1`（不抛 `NullPointerException`）；空串不会匹配任何真实字段名 | `【本文档约定】` |
 | EB-051 | 无字段类的 Handle 访问器 | 夹具 H，`FieldVarHandleInvoker.of(H)` 后以索引 0 读取 | 访问器可创建但字段数为 0，任意索引（含 0）抛 `IllegalArgumentException` | `【本文档约定】`返回空访问器与非法索引异常 |
 | EB-054 | 聚合层非法统一索引先于路由被拦截 | 夹具 C，`FieldAccessors.of(C)`；分别以 `-1`、`8`（字段总数）执行 `get` / `setInt` | 均抛 `IllegalArgumentException`，消息含 `Invalid field index: -1` / `Invalid field index: 8`；不得抛 `ArrayIndexOutOfBoundsException`；实例字段无变化 | `【本文档约定】`公共约定 1（非法索引统一 IAE） |
-| EB-055 | synthetic 排除后索引空间连续无空洞 | 夹具 G，`ByteBeanMemberResolver.resolveFields(InnerEntity.class)` 取字段列表；再经 `FieldAccessors.of(InnerEntity.class)` 以索引 `1` 执行读取 | 字段列表大小为 `1`、唯一字段名为 `x`；索引 `1` 抛 `IllegalArgumentException`（越界），不抛 `ArrayIndexOutOfBoundsException`；`this$0` 不占索引位 | `【README·字段规则】`synthetic 不进入索引 + `【本文档约定】`索引连续分配 |
+| EB-055 | synthetic 排除后索引空间连续无空洞 | 夹具 G，`ByteBeanMemberResolver.resolveFields(InnerEntity.class)` 取字段列表；再经 `FieldAccessors.of(InnerEntity.class)` 以索引 `1` 执行读取 | 字段列表大小为 `1`、唯一字段名为 `x`；索引 `1` 抛 `IllegalArgumentException`（越界），不抛 `ArrayIndexOutOfBoundsException`；`this$0` 不占索引位 | `【操作规则·字段】`synthetic 不进入索引 + `【本文档约定】`索引连续分配 |
 
 **EB-054 用例要素**：被测对象为 `FieldAccessors` 的读写入口；前置条件为夹具 C 的 8 字段索引空间；输入为统一索引 `-1` 与 `8`；预期输出为 `IllegalArgumentException` 且消息含 `Invalid field index: <index>`；预期副作用为无任何字段被写入；优先级 P1。
 
@@ -402,17 +385,17 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 ---
 
-## 附录 A · README 字段操作规则覆盖对照
+## 附录 A · 操作规则文档「字段操作规则」覆盖对照
 
-| README 条款 | 对应用例 | 覆盖 |
+| 规则条款（详见 `../规范/操作规则.md` 与 README 架构章节） | 对应用例 | 覆盖 |
 | :--- | :--- | :--- |
-| 当前类 public / protected / 包私有 / private 可读可写 | FT-008 ~ FT-011 | ✅ |
-| 父类 public / protected / 包私有 可读可写 | FT-012 ~ FT-014、FT-023 | ✅ |
-| 父类 private 可读可写；同名时父类被替换、不进入索引 | FT-045、FT-046、FT-048（FT-015 ~ FT-017、FT-047 已废弃） | ✅ |
-| final 可读不可写 | FT-024 ~ FT-028 | ✅ |
-| static 不参与 | FT-020、FT-044 | ✅ |
-| transient 可读可写 | FT-021、FT-044 | ✅ |
-| synthetic 不进入索引，不参与读写 | FT-022、EB-055 | ✅ |
+| 字段 · 当前类（public / protected / 包私有 / private） | FT-008 ~ FT-011 | ✅ |
+| 字段 · 父类（public / protected / 包私有） | FT-012 ~ FT-014、FT-023 | ✅ |
+| 字段 · 父类 private 与同名替换 | FT-045、FT-046、FT-048（FT-015 ~ FT-017、FT-047 已废弃） | ✅ |
+| 字段 · final | FT-024 ~ FT-028 | ✅ |
+| 字段 · static | FT-020、FT-044 | ✅ |
+| 字段 · transient | FT-021、FT-044 | ✅ |
+| 字段 · synthetic | FT-022、EB-055 | ✅ |
 | README·架构：统一索引空间 | FT-001、FT-036 ~ FT-038、FT-041 | ✅ |
 | README·架构：字段按类层级 → 类型描述符 → 字段名排序、连续索引 | FT-036、FT-037、EB-048 | ✅ |
 | README·架构：字段数 ≤ 500 字节码、> 500 回退 | FT-039、FT-040、EB-048 | ✅ |
@@ -421,7 +404,7 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 ## 附录 B · 本文档约定的行为清单
 
-以下行为**不在 README「字段操作规则」范围内**，由本文档定义，测试以实现符合本文档为准：
+以下行为**不在操作规则文档「字段操作规则」范围内**，由本文档定义，测试以实现符合本文档为准：
 
 | 行为 | 对应用例 | 约定要点 |
 | :--- | :--- | :--- |
@@ -442,8 +425,9 @@ README 未规定的机制（异常类型、索引查询返回值、写入拦截�
 
 | 日期 | 规则变更 | 用例影响 |
 | :--- | :--- | :--- |
-| 2026-12-05 | README「字段操作规则」取消 synthetic 字段访问：synthetic 不进入索引、不参与读写；`shouldSkipField` 在 `seenNames.add` 之前按 `Field.isSynthetic()` 排除 | `FT-022` 编号保留、预期由「可读且 final 不可写」反转为「getter / setter 索引均 `-1`」；新增 `EB-055` 验证排除后索引空间连续、越界索引被拦截；夹具 G 用途从「验证 synthetic 可读」改为「验证 synthetic 排除」；0.2 / 0.4 / 0.4.1 / 0.5 / 3.4 / 4.7 / 附录 A 同步；`ByteBeanMemberResolver` 与设计规范同步 |
-| 2026-12-04 | README「字段操作规则」明确：父类 `private` 实例字段随继承获得、可读可写；仅当子类存在同名字段时，父类定义被替换、不进入索引 | `FT-015` ~ `FT-017` 废弃并保留占位；新增 `FT-045` ~ `FT-048`，分别覆盖父类 `private` 读、写、严格查询与同名替换；`FT-048` 同时覆盖 getter / setter 与写入归属 |
+| 2026-12-05 | `../规范/操作规则.md`「字段操作规则」取消 synthetic 字段访问（规则正文见规则文档）；`shouldSkipField` 在 `seenNames.add` 之前按 `Field.isSynthetic()` 排除 | `FT-022` 编号保留、预期由「可读且 final 不可写」反转为「getter / setter 索引均 `-1`」；新增 `EB-055` 验证排除后索引空间连续、越界索引被拦截；夹具 G 用途从「验证 synthetic 可读」改为「验证 synthetic 排除」；0.2 / 0.4 / 0.4.1 / 0.5 / 3.4 / 4.7 / 附录 A 同步；`ByteBeanMemberResolver` 与设计规范同步 |
+| 2026-12-04 | `../规范/操作规则.md`「字段操作规则」明确父类 `private` 与同名替换口径（规则正文见规则文档） | `FT-015` ~ `FT-017` 废弃并保留占位；新增 `FT-045` ~ `FT-048`，分别覆盖父类 `private` 读、写、严格查询与同名替换；`FT-048` 同时覆盖 getter / setter 与写入归属 |
+| 2026-12-05 | 规则来源迁移：字段规则正文只保留在 `../规范/操作规则.md`，本文件删除重复规则表与总纲，改为条款引用 | 用例编号与预期不变；0.1 / 0.2 / 一 / 3.2 ~ 3.4 / 附录 A / 附录 B 的标注与措辞同步调整 |
 | 2026-12-04 | 父类 `private` 不再属于越权 / 不可访问场景 | `4.1` 非法索引说明同步调整，不再把父类 `private` 列为越权访问 |
 | 2026-12-04 | 明确区分基础 `FieldInvoker` 与 `FieldAccessors`：基础层只访问当前类声明字段并使用类内局部索引，聚合层持有统一索引并按 `declaringClass` 路由 | 新增 `0.4.1` 分层契约；`0.5` 映射表增加「被测层 / 执行入口」列；`3.1` / `3.3` / `3.6` / `3.7` / `4` / `4.7` 增加执行入口说明；`FT-039` ~ `FT-043` 中的过时工厂名 `FieldInvokerFactory` 更正为 `FieldAccessors`；索引不可混用约定登记进附录 B |
 | 2026-12-04 | `resolveFields` 排序改为三级原则：类层级（子类字段永远在前）→ 类型描述符 → 字段名 | `0.4.4` 索引分配约定重写；夹具 A / C 索引分配表按新规则重算；`FT-036` 预期索引顺序更新；`ByteBeanMemberResolverTest.resolveFieldsAppliesByteBeanRules` 期望顺序同步更新，并修正父类 `private` / `transient` 的过时断言 |
