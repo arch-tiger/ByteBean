@@ -273,9 +273,10 @@
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
-| 前置条件 | 若有字段数恰好为 500 的夹具验证走字节码；恰好 501 验证回退 VarHandle |
-| 预期输出 | 阈值两侧策略正确选择 |
-| 备注 | 此用例依赖阈值边界夹具，当前项目无 500/501 字段夹具，待补齐后落地 |
+| 前置条件 | 动态夹具 `DynamicFieldFixtureFactory.fieldEntity(500)` / `fieldEntity(501)` 分别生成含 500 / 501 个 public int 实例字段的实体类，字段名依次为 `field0` ~ `field(N-1)` |
+| 操作步骤 | 分别调用 `FieldByteCodeInvoker.of(clazz)` 与 `FieldAccessors.of(clazz)`；对聚合层实例按 `field0` / `field(N-1)` 的统一索引写入并读回 |
+| 预期输出 | 500 字段类 `FieldByteCodeInvoker.of` 非 null；501 字段类返回 null。两侧 `FieldAccessors.of` 均非 null，且首 / 末字段写入后读回值一致 |
+| 备注 | 夹具由 `fixtures/field/DynamicFieldFixtureFactory` 运行时按数量生成，字段清单由数量参数唯一确定，不新增静态夹具文件 |
 | 优先级 | P2 |
 
 ---
@@ -287,7 +288,7 @@
 | `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-014 |
 | `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-008 |
 
-夹具归属：全部复用 `bytebean-core/src/test/java/.../fixtures/field/` 现有实体，**不新建夹具**。
+夹具归属：除 EB-008 使用 `fixtures/field/DynamicFieldFixtureFactory` 运行时生成的阈值夹具外，其余复用 `bytebean-core/src/test/java/.../fixtures/field/` 现有实体，**不新建静态夹具文件**。
 
 ---
 

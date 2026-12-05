@@ -141,10 +141,10 @@
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.of(Class<?>)` |
-| 前置条件 | 若有方法数 ≤ 400 与 > 400 的夹具 |
-| 操作步骤 | 分别经聚合层调用，验证策略选择正确 |
-| 预期输出 | ≤ 400 字节码优先；> 400 回退 MethodHandle |
-| 备注 | 当前无 > 400 方法夹具，待补齐后落地 |
+| 前置条件 | 动态夹具 `DynamicMethodFixtureFactory.methodEntity(400)` / `methodEntity(401)` 分别生成含 400 / 401 个 public 无参实例方法的实体类，方法名 `method0` ~ `method(N-1)`，每个方法返回 `"v" + 序号` |
+| 操作步骤 | 分别调用 `MethodByteCodeInvoker.of(clazz)` 与 `MethodAccessors.of(clazz)`；按 `method0` / `method(N-1)` 的统一索引调用并读回返回值 |
+| 预期输出 | 400 方法类 `MethodByteCodeInvoker.of` 非 null；401 方法类返回 null。两侧 `MethodAccessors.of` 均非 null，首 / 末方法分别返回 `"v0"` / `"v" + (N-1)` |
+| 备注 | 夹具由 `fixtures/method/DynamicMethodFixtureFactory` 运行时按数量生成，方法清单由数量参数唯一确定，不新增静态夹具文件 |
 | 优先级 | P2 |
 
 ### FT-011：同签名方法当前类优先替换父类定义
@@ -227,7 +227,7 @@
 | `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-011 |
 | `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-006 |
 
-夹具归属：全部复用 `bytebean-core/src/test/java/.../fixtures/method/` 现有实体，**不新建夹具**。
+夹具归属：除 FT-010 使用 `fixtures/method/DynamicMethodFixtureFactory` 运行时生成的阈值夹具外，其余复用 `bytebean-core/src/test/java/.../fixtures/method/` 现有实体，**不新建静态夹具文件**。
 
 ---
 

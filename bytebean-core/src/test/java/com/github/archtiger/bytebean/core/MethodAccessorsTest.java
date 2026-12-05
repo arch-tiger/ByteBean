@@ -1,16 +1,19 @@
 package com.github.archtiger.bytebean.core;
 
 import com.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity;
+import com.github.archtiger.bytebean.core.fixtures.method.DynamicMethodFixtureFactory;
 import com.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.method.RouteParentEntity;
 import com.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
+import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -162,6 +165,44 @@ class MethodAccessorsTest {
         TestMethodEntity entity = new TestMethodEntity();
         accessors.invoke1(setIndex, entity, 456);
         assertEquals(456, accessors.invoke(getIndex, entity));
+    }
+
+    // ==================== FT-010：方法数阈值两侧 ====================
+
+    /**
+     * FT-010：方法数恰好 400 / 401 时的策略选择与调用结果。
+     * <p>
+     * 夹具由动态工厂按数量生成；方法返回值固定为 vN，可直接断言统一索引路由是否正确。
+     */
+    @Test
+    void ft010_methodCountThresholdSelectsStrategyOnBothSides() throws Exception {
+        final Class<?> atThreshold = DynamicMethodFixtureFactory.methodEntity(400);
+        final Class<?> overThreshold = DynamicMethodFixtureFactory.methodEntity(401);
+
+        // 阈值上界走字节码，越界一个方法即回退 MethodHandle
+        assertNotNull(MethodByteCodeInvoker.of(atThreshold), "400 方法应生成字节码调用器");
+        assertNull(MethodByteCodeInvoker.of(overThreshold), "401 方法应回退到 MethodHandle");
+
+        final MethodAccessors atAccessors = MethodAccessors.of(atThreshold);
+        final MethodAccessors overAccessors = MethodAccessors.of(overThreshold);
+        assertNotNull(atAccessors, "阈值上界聚合层应可用");
+        assertNotNull(overAccessors, "阈值下界聚合层应可用");
+
+        verifyFirstAndLastMethod(atAccessors, atThreshold, 400);
+        verifyFirstAndLastMethod(overAccessors, overThreshold, 401);
+    }
+
+    /**
+     * 对动态夹具的首方法与末方法各调用一次，确认统一索引覆盖完整方法区间。
+     */
+    private static void verifyFirstAndLastMethod(MethodAccessors accessors, Class<?> entityClass,
+                                                 int methodCount) throws Exception {
+        final Object entity = entityClass.getDeclaredConstructor().newInstance();
+        assertEquals("v0", accessors.invoke(accessors.getMethodIndex("method0"), entity),
+                "首方法应经统一索引返回固定值");
+        assertEquals("v" + (methodCount - 1),
+                accessors.invoke(accessors.getMethodIndex("method" + (methodCount - 1)), entity),
+                "末方法应经统一索引返回固定值");
     }
 
     // ==================== FT-011：同签名方法当前类优先 ====================
