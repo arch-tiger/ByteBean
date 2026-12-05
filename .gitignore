@@ -29,6 +29,9 @@ replay_pid*
 # 忽略所有target目录
 target/
 
+# macOS 访达元数据（各目录都会生成，不入库）
+.DS_Store
+
 # VS Code 设置文件
 .vscode/
 
