@@ -81,7 +81,8 @@
 | `static` 排除 | 查询返回 -1 | FT-012 | —（由 FT 的 -1 断言覆盖） |
 | `Object` 声明方法排除 | 查询返回 -1 | FT-013、FT-014 | —（由 FT 的 -1 断言覆盖） |
 | 子类覆写的 Object 方法 | 按普通方法处理 | FT-015 | — |
-| 修饰符（final / abstract / native / synthetic / 桥接） | 正常收录 | FT-017 ~ FT-020 | — |
+| `synthetic` / 桥接方法排除 | 查询返回 -1 | FT-020 | —（由 FT 的 -1 断言覆盖） |
+| 修饰符（final / abstract / native） | 正常收录 | FT-017 ~ FT-019 | — |
 
 > `—` 表示该规则行没有独立的极端边界用例：表格只给出「不参与 / 可索引」的规则结论，其边界由 FT 中的 `-1` 或调用成功断言验证；`EB` 只覆盖表格之外的非法输入（非法索引、参数类型不符、`null`、极值、阈值等）。
 
@@ -162,7 +163,6 @@
 | FT-017 | `final` 方法可索引可调用 | 夹具 B，查询 `parentFinal()` 并调用 | 返回有效索引；调用成功（`final` 不影响调用，只影响 override） | `【操作规则·方法】`修饰符 final |
 | FT-018 | `abstract` 方法可索引、可分派调用 | 构造夹具 E 的非抽象子类实例，查询 `abstractMethod()` 并调用（实际类型的实现体） | 返回有效索引；调用分派到子类实现 | `【操作规则·方法】`修饰符 abstract |
 | FT-019 | `native` 方法可索引 | 夹具 E，查询 `nativeMethod()` | 返回有效索引（不要求实际可调用成功；native 调用由 JVM 处理，规则只说收录） | `【操作规则·方法】`修饰符 native |
-| FT-020 | 桥接方法 / `synthetic` 方法可索引 | 构造带泛型桥接方法的实体类（如 `public class BridgeEntity implements Function<String, Integer>`），查询其桥接方法 | 返回有效索引 | `【操作规则·方法】`修饰符桥接 / synthetic |
 
 ## 3.6 重载精确匹配（FT-021 ~ FT-023）
 
@@ -338,7 +338,7 @@
 | 方法 · final | FT-017 | ✅ |
 | 方法 · abstract | FT-018 | ✅ |
 | 方法 · native | FT-019 | ✅ |
-| 方法 · 桥接 / synthetic | FT-020 | ✅ |
+| 方法 · synthetic / 桥接排除 | FT-020 | ✅ |
 | README·架构：统一索引空间 | FT-001、FT-039 | ✅ |
 | README·架构：按目标类缓存 | FT-038 | ✅ |
 | README·架构：基本类型专用 API | FT-024 ~ FT-034 | ✅ |
@@ -374,3 +374,4 @@
 | 2026-12-04 | 索引契约调整为两层：`MethodAccessors` 统一索引 + 基础 invoker 声明类局部索引；新增按声明类路由调度 | 修订公共约定 4/9；新增 FT-043 / FT-044、EB-051；配套新增 `MethodInvoker` 设计规范 |
 | 2026-12-04 | `invoker/method` 测试按本用例文档重做镜像拆分 | 删除职责重复的 `MethodInvokerTest`；新增 FT/EB 抽象共用基类与两条路径的具体测试类；新增 B~G/K 夹具及夹具 A 极值方法；聚合层边界 EB-048~EB-051 归 `MethodAccessorsTest` |
 | 2026-12-04 | 移除 `MethodAccessors` 的 `getMethodIndexOrThrow`（按名 / 按 `Method` 两个重载），查询失败统一返回 `-1` | `EB-049` 废弃并保留占位（`null` / 空方法名由 `EB-048` 覆盖）；`FT-003` 去除严格查询断言；`0.4` 约定 2、`4.7` 与附录 B 同步调整 |
+| 2026-12-05 | 规则变更：编译器合成的成员（`synthetic` / 桥接方法 / `synthetic` 构造器）一律排除在索引之外。`操作规则.md` 方法规则的「修饰符」行拆分为「final/abstract/native 收录」和「synthetic/桥接 排除」；`ByteBeanMemberResolver.shouldSkipMethod` 新增 synthetic 与 bridge 过滤；`resolveConstructors` 新增 synthetic 构造器过滤 | FT-020 预期从"返回有效索引"改为"全局列表中不含 `apply(Object)` 桥接方法"；覆盖矩阵、附录 A、本变更记录同步更新；测试代码 `ft020BridgeMethodIndexable` 断言翻转 |

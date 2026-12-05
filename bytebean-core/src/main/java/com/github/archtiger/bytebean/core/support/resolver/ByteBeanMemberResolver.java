@@ -36,10 +36,12 @@ import java.util.*;
  *
  *  resolveMethods       validateCommon            shouldSkipMethod:
  *                      (primitive/void/数组)      ├─ static 方法
- *                                                 └─ Object 类声明的方法
+ *                                                 ├─ Object 类声明的方法
+ *                                                 ├─ synthetic 方法（编译器合成）
+ *                                                 └─ 桥接方法（泛型擦除生成）
  *
- *  resolveConstructors  validateCommon            （无成员级过滤）
- *                      + validateConstructable
+ *  resolveConstructors  validateCommon            shouldSkipConstructor:
+ *                      + validateConstructable     └─ synthetic 构造器（编译器合成）
  *                      (abstract/enum)
  * </pre>
  *
@@ -126,8 +128,9 @@ public final class ByteBeanMemberResolver {
      * 规则：
      * <ul>
      *   <li>校验：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
-     *   <li>过滤：{@link #shouldSkipMethod(Method)} 排除 static 方法 + Object 类声明的方法；</li>
-     *   <li>所有权限（含 private）、final、abstract、native、synthetic、桥接方法均收录，标记为可调用；</li>
+     *   <li>过滤：{@link #shouldSkipMethod(Method)} 排除 static 方法、Object 类声明的方法、synthetic 方法和桥接方法；</li>
+     *   <li>所有权限（含 private）、final、abstract、native 方法均收录，标记为可调用；</li>
+     *   <li>synthetic 方法和桥接方法由编译器生成（泛型擦除、lambda 等场景），不属于业务代码，排除在索引之外；</li>
      *   <li>同签名方法去重由 ReflectUtil 原始视图自动完成。</li>
      * </ul>
      * 排序：按方法名 → 方法描述符。返回列表顺序是下游 MethodGroup 分桶和索引分配的基础，不可调整。
@@ -174,7 +177,8 @@ public final class ByteBeanMemberResolver {
      * <ul>
      *   <li>校验 1：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
      *   <li>校验 2：{@link #validateConstructable(Class)} 拦截 abstract 类和 enum 类；</li>
-     *   <li>无成员级过滤——public/protected/包私有/private/varargs/synthetic 构造器全部收录；</li>
+     *   <li>过滤：{@link #shouldSkipConstructor(Constructor)} 排除 synthetic 构造器（编译器生成，源码无对应声明）；</li>
+     *   <li>所有权限（public/protected/包私有/private）和 varargs 构造器全部收录；</li>
      *   <li>private/protected 构造器能否成功创建取决于运行时模块开放与反射授权，失败由调用方处理。</li>
      * </ul>
      * 排序：先按参数数量，再按构造器描述符；无参构造器排在最前，索引为 0。
@@ -192,6 +196,9 @@ public final class ByteBeanMemberResolver {
         final List<ConstructorAccessMeta> result = new ArrayList<>();
 
         for (Constructor<?> ctor : rawConstructors) {
+            if (shouldSkipConstructor(ctor)) {
+                continue;
+            }
             result.add(new ConstructorAccessMeta(ctor, true));
         }
 
@@ -282,9 +289,11 @@ public final class ByteBeanMemberResolver {
     /**
      * 方法成员过滤：判断单个方法是否应跳过。
      * <p>
-     * 两条规则：
+     * 四条规则（按判断顺序）：
      * <ul>
      *   <li>static 方法不属于实例成员，直接跳过；</li>
+     *   <li>synthetic 方法是编译器合成的实现细节，源码中无对应声明，跳过；</li>
+     *   <li>桥接方法是泛型擦除生成的适配层，签名和返回类型被擦除，调用行为不符合用户预期，跳过；</li>
      *   <li>Object 类声明的方法因 JVM 字节码/MethodHandle 校验限制无法有效处理，跳过；
      *       子类自行覆写的 toString()/hashCode() 等 declaringClass 是子类，仍按普通实例方法收录。</li>
      * </ul>
@@ -296,6 +305,27 @@ public final class ByteBeanMemberResolver {
         if (Modifier.isStatic(method.getModifiers())) {
             return true;
         }
+        // synthetic 方法由编译器生成（如 lambda 的 invoke 方法、switch 表达式合成的辅助方法等）
+        if (method.isSynthetic()) {
+            return true;
+        }
+        // 桥接方法一定带 synthetic 标志，这里显式单独判断，语义更清晰
+        if (method.isBridge()) {
+            return true;
+        }
         return method.getDeclaringClass() == Object.class;
+    }
+
+    /**
+     * 构造器成员过滤：判断单个构造器是否应跳过。
+     * <p>
+     * 仅一条规则：synthetic 构造器是编译器合成的实现细节（如非静态内部类的外部实例首参构造器），
+     * 源码中无对应声明，跳过。
+     *
+     * @param ctor 当前遍历到的构造器
+     * @return {@code true} 表示跳过当前构造器，{@code false} 表示应收录
+     */
+    private static boolean shouldSkipConstructor(Constructor<?> ctor) {
+        return ctor.isSynthetic();
     }
 }

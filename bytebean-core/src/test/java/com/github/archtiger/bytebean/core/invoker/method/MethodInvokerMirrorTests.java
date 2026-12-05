@@ -209,11 +209,13 @@ abstract class MethodInvokerMirrorTests {
         assertTrue(unifiedIndex(ModifierMethodEntity.class, "nativeMethod") >= 0);
     }
 
-    /** FT-020：桥接 / synthetic 方法可索引。 */
+    /** FT-020：桥接 / synthetic 方法不进索引（编译器合成成员一律排除）。 */
     @Test
     void ft020BridgeMethodIndexable() {
+        // BridgeEntity 实现 Function<String, Integer>，编译器生成 apply(Object) 桥接方法
+        // 规则变更：编译器合成成员一律排除，桥接方法不应出现在索引列表中
         MethodGroup local = MethodGroup.of(BridgeEntity.class).filterDeclared(BridgeEntity.class);
-        assertTrue(local.methodAllList().stream().anyMatch(identify ->
+        assertFalse(local.methodAllList().stream().anyMatch(identify ->
                 identify.access().method().getName().equals("apply")
                         && Arrays.equals(identify.access().method().getParameterTypes(), new Class<?>[]{Object.class})));
     }
