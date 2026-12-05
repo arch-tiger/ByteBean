@@ -2,27 +2,8 @@ package com.github.archtiger.bytebean.core.invoker.method;
 
 /**
  * 方法访问器接口，提供高性能的方法调用能力。
- * <p>
- * 该接口定义了对类方法的通用访问方法，支持多参数、基本类型参数和返回值的调用。
- * 提供了多个特化方法（如 invoke1、invoke2 等）以减少参数数组创建开销，
- * 以及基本类型特化方法（如 intInvoke、longInvoke 等）避免装箱拆箱。
- * </p>
- * <p><b>使用示例：</b></p>
- * <pre>{@code
- * MethodInvokerFactory factory = MethodInvokerFactory.of(MyClass.class);
- * int addIndex = factory.getMethodIndex("add", int.class, int.class); // 查询不到返回 -1
- *
- * // 使用可变参数方法
- * int result = (int) factory.invoke(addIndex, instance, 10, 20);
- *
- * // 使用特化方法（性能更优）
- * int result = (int) factory.invoke2(addIndex, instance, 10, 20);
- *
- * // 使用基本类型返回值方法
- * int sum = factory.intInvoke(addIndex, instance, 10, 20);
- * }</pre>
- *
- * @author ZIJIDELU
+ * 提供多参数特化方法（invoke1~invoke5）减少数组开销，
+ * 以及基本类型返回值特化方法避免装箱拆箱。
  */
 public interface MethodInvoker {
     /**

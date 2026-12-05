@@ -9,47 +9,20 @@ import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 
 /**
- * 基于MethodHandle的方法调用器，为大量方法场景提供高性能调用能力。
- * <p>
- * 当类的方法数量超过阈值（默认400）时，使用MethodHandle实现而非字节码生成，
- * 避免了生成过大字节码导致的类加载性能问题。
- * <p>
- * <b>数据结构：</b>
- * <ul>
- *   <li>methodHandles - 调用句柄数组，按声明类局部索引排列</li>
- * </ul>
- *
- * @author ArchTiger
+ * 基于 MethodHandle 的方法调用器。
+ * 当方法数量过多导致字节码生成不可行时，作为回退策略使用。
+ * 所有句柄适配为通用 (Object, Object...)Object 签名，便于 invokeExact 在固定参数分支上直接调用。
  */
 public final class MethodHandleInvoker implements MethodInvoker {
 
-    /**
-     * MethodHandles.Lookup实例，用于创建MethodHandle。
-     */
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
-    /**
-     * 调用句柄数组，按声明类局部索引排列。
-     * 每个句柄均已适配为通用的 (Object, Object...)Object 签名，
-     * 便于 call() 使用 invokeExact 在固定参数个数分支上直接调用。
-     */
     private final MethodHandle[] methodHandles;
 
-    /**
-     * 私有构造器：仅由 {@link #of(Class)} 组装调用句柄后创建实例。
-     *
-     * @param methodHandles 按声明类局部索引排列的调用句柄数组
-     */
     private MethodHandleInvoker(MethodHandle[] methodHandles) {
         this.methodHandles = methodHandles;
     }
 
-    /**
-     * 校验局部索引，统一与字节码路径的非法索引异常契约。
-     *
-     * @param index 声明类局部索引
-     * @throws IllegalArgumentException 索引越界时抛出
-     */
     private void checkIndex(int index) {
         if (index < 0 || index >= methodHandles.length) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
@@ -57,29 +30,20 @@ public final class MethodHandleInvoker implements MethodInvoker {
     }
 
     /**
-     * 创建基于 MethodHandle 的方法调用器，只处理声明类自身声明的方法。
-     *
      * @param targetClass 声明类
      * @return MethodHandleInvoker 实例
      */
     public static MethodHandleInvoker of(Class<?> targetClass) {
         try {
-            // 基础 invoker 只处理 targetClass 自己声明的方法：先取目标类全局视图，再丢弃非当前类方法。
             MethodGroup methodGroup = MethodGroup.of(targetClass).filterDeclared(targetClass);
-            // 获取带私有访问权限的 Lookup，以便解析 private 等非公开方法。
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             int size = methodGroup.methodAllList().size();
-
-            // 调用句柄数组，下标即声明类局部索引，与 methodAllList 的顺序一一对应。
             MethodHandle[] methodHandles = new MethodHandle[size];
 
             for (int i = 0; i < size; i++) {
-                // 统一从 access() 取得 MethodAccess，再获取底层反射方法。
                 Method method = methodGroup.methodAllList().get(i).access().method();
                 try {
                     MethodHandle methodHandle = privateLookup.unreflect(method);
-                    // 核心优化：将MethodHandle适配为通用的 (Object, Object...)Object 类型，
-                    // 避免调用时产生装箱/拆箱以外的额外适配；receiver 计入参数，故参数个数为 method 参数数 + 1。
                     MethodType genericType = MethodType.genericMethodType(method.getParameterCount() + 1);
                     methodHandles[i] = methodHandle.asType(genericType);
                 } catch (IllegalAccessException e) {
@@ -88,20 +52,11 @@ public final class MethodHandleInvoker implements MethodInvoker {
             }
 
             return new MethodHandleInvoker(methodHandles);
-
         } catch (IllegalAccessException e) {
             throw new RuntimeException(e);
         }
     }
 
-    /**
-     * 通过通用 MethodHandle 执行调用，统一所有特化 API 的索引与参数语义。
-     *
-     * @param index     声明类局部索引
-     * @param instance  目标实例
-     * @param arguments 调用参数
-     * @return 方法返回值
-     */
     private Object call(int index, Object instance, Object... arguments) {
         checkIndex(index);
         try {

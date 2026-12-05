@@ -8,12 +8,8 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
 
 /**
- * 基于字节码生成的构造器访问器。
- * <p>
- * 通过 {@link ConstructorByteCodeInvokerGenerator} 获取目标类对应的访问器类并创建实例，
- * 所有调用直接委托给生成的实例。生成失败时 {@link #of(Class)} 返回 null。
- *
- * @author archtiger
+ * 基于字节码生成实现的构造器访问器，通过 {@link ConstructorByteCodeInvokerGenerator} 获取生成类并委托。
+ * 生成失败时 {@link #of(Class)} 返回 null，上层应回退到 MethodHandle 路径。
  */
 public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
     private final ConstructorInvoker constructorInvoker;

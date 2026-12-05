@@ -1,25 +1,10 @@
 package com.github.archtiger.bytebean.core.bytecode;
 
 /**
- * 字节码指令写入器抽象。
- * <p>
- * 设计目的：把 ASM 类型（{@code MethodVisitor} / {@code Opcodes} / {@code Type}）完全封在
- * {@code core.bytecode} 包内，让各组件子包（{@code bytecode.field} 等）的方法体写入器
- * 只依赖本接口即可发出指令，实现「ASM 类型零外露」而不必把三个组件合并成一个包。
- * <p>
- * 本接口的方法集按「组件生成器实际需要」收敛，不做前瞻性扩展；后续迁移的组件若缺少指令，
- * 再在本接口与 {@link AsmEmitter} 中补充（构造器路径已补入 NEW / DUP / 数组与 INVOKESPECIAL 原语，
- * 方法路径已补入 INVOKEVIRTUAL / INVOKEINTERFACE 与 ACONST_NULL 原语）。
- * <p>
- * 约束：
- * <ul>
- *   <li>类型参数一律用 {@link Class} 表达，内部自行换算 ASM 内部名与描述符，调用方不要拼字符串；</li>
- *   <li>指令按调用顺序原样发出，接口不自动插入 {@code visitMaxs} / {@code visitEnd}，
- *       这些收尾由 {@link ByteCodeSkeleton} 统一处理；</li>
- *   <li>长整型与 double 的局部变量占两个 slot，需通过 {@link #slotSize(Class)} 计算下一个可用槽位。</li>
- * </ul>
- *
- * @author archtiger
+ * 字节码指令写入器抽象，把 ASM 类型完全封在 core.bytecode 包内。
+ * 组件子包的方法体写入器只依赖本接口发出指令，不接触 ASM 类型。
+ * 类型参数统一用 {@link Class} 表达，内部自行换算 ASM 内部名与描述符。
+ * 指令按调用顺序原样发出，收尾由 {@link ByteCodeSkeleton} 统一处理。
  */
 public interface ByteCodeEmitter {
 

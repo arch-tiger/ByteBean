@@ -1,13 +1,10 @@
 package com.github.archtiger.bytebean.core.support.constant;
 
 /**
- * 异常码
+ * 异常相关常量。
  *
  * @author ArchTiger
  */
 public interface ExceptionCode {
-    /**
-     * 无效索引常量，表示索引不存在或无效。
-     */
     int INVALID_INDEX = -1;
 }

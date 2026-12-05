@@ -14,28 +14,24 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 方法分组模型：把可访问方法按参数数量拆分，并为每个方法分配稳定的连续索引。
  * <p>
  * {@link #of(Class)} 返回目标类继承链的全局视图，供 {@link MethodAccessors} 建表；
- * 基础 invoker 在该视图上调用 {@link #filterDeclared(Class)} 过滤出单个声明类自身方法的局部视图。
- * 两种视图的列表顺序和 {@link MethodIdentify#index()} 一旦确定，就不能在不同消费方之间发生变化。
+ * 基础 invoker 调用 {@link #filterDeclared(Class)} 过滤出单声明类自身方法的局部视图。
+ * 两种视图的列表顺序和 {@link MethodIdentify#index()} 必须在所有消费方之间保持一致。
  * <p>
  * 分组约定：
  * <ul>
- *   <li>{@code method0List} 到 {@code method5List} 分别保存 0~5 个参数的方法，供特化 invoke 方法使用；</li>
- *   <li>{@code methodAllList} 保存全部可访问方法，包括参数数量大于 5 的方法；</li>
- *   <li>参数数量大于 5 的方法只进入总表，不进入特化表，但仍参与全局索引分配；</li>
- *   <li>{@code methodAllList} 按索引递增顺序排列，即位置 i 上元素的索引恒为 i。</li>
+ *   <li>{@code method0List} ~ {@code method5List} 分别保存 0~5 个参数的方法，供特化 invoke 使用；</li>
+ *   <li>{@code methodAllList} 保存全部可访问方法（含参数数 >5），按索引递增排列；</li>
+ *   <li>调用方应先检查 {@link #ok()}，返回列表作为只读数据使用。</li>
  * </ul>
- * <p>
- * 使用约定：调用方应先检查 {@link #ok()}，只有成功分组时列表才有业务意义；
- * 返回列表应作为只读数据使用，不应修改其内容，否则会破坏索引与列表顺序的一致性。
  *
- * @param ok            分组是否成功；目标类没有可访问方法时为 {@code false}
- * @param methodAllList 全部可访问方法，按全局索引递增排列；失败时为空列表
- * @param method0List   无参方法列表；失败时为空列表
- * @param method1List   单参方法列表；失败时为空列表
- * @param method2List   双参方法列表；失败时为空列表
- * @param method3List   三参方法列表；失败时为空列表
- * @param method4List   四参方法列表；失败时为空列表
- * @param method5List   五参方法列表；失败时为空列表
+ * @param ok            分组是否成功；目标类无可访问方法时为 {@code false}
+ * @param methodAllList 全部可访问方法，按全局索引递增排列
+ * @param method0List   无参方法列表
+ * @param method1List   单参方法列表
+ * @param method2List   双参方法列表
+ * @param method3List   三参方法列表
+ * @param method4List   四参方法列表
+ * @param method5List   五参方法列表
  * @author ZIJIDELU
  */
 public record MethodGroup(
@@ -48,13 +44,7 @@ public record MethodGroup(
         List<MethodIdentify> method4List,
         List<MethodIdentify> method5List
 ) {
-    /**
-     * 分组失败的共享哨兵对象。
-     * <p>
-     * 当目标类没有可访问方法时返回该实例，避免为大量空类重复创建相同对象。
-     * 该实例不持有目标类信息，因此可以被所有失败场景共享；其所有列表均为空，
-     * 调用方必须先读取 {@link #ok()} 判断结果是否有效。
-     */
+    /** 分组失败的共享哨兵对象，所有列表均为空。 */
     private static final MethodGroup FAIL_METHOD_GROUP = new MethodGroup(
             false,
             Collections.emptyList(),
@@ -68,10 +58,7 @@ public record MethodGroup(
 
     /**
      * 带类型排序权重的方法条目，仅用于 0 参和 1 参桶。
-     * <p>
-     * 权重在分桶时一次性计算并保存，避免排序比较器在 {@code O(n log n)} 次比较中
-     * 反复调用 {@link Method#getReturnType()}、{@link Method#getParameterTypes()} 和权重换算。
-     * 2~5 参及其他参数桶不需要特殊权重，直接保存 {@link MethodAccessMeta} 即可。
+     * 权重在分桶时预计算，避免排序阶段反复调用反射。
      *
      * @param access    原始方法访问元数据
      * @param typeOrder 预计算的类型排序权重，数值越小排序越靠前
@@ -79,20 +66,13 @@ public record MethodGroup(
     private record MethodSortItem(MethodAccessMeta access, int typeOrder) {
     }
 
-    /**
-     * 为指定目标类创建全局方法分组，由 {@link #of(Class)} 调用。
-     *
-     * @param targetClass 目标类，非 {@code null}
-     * @return 目标类继承链的全局分组模型；无可访问方法时返回 {@link #FAIL_METHOD_GROUP}
-     */
     private static MethodGroup doCreate(Class<?> targetClass) {
         return createGroup(ByteBeanMemberResolver.resolveMethods(targetClass));
     }
 
     /**
-     * 从当前分组中过滤出指定声明类自身声明的方法，并重新分配连续局部索引。
-     * <p>
-     * 由基础 invoker 调用，用于丢弃所有非当前类方法；过滤后仅保留可在本类局部索引空间执行的方法。
+     * 从当前分组中过滤出指定声明类自身声明的方法，并重新分配局部索引。
+     * 由基础 invoker 调用，丢弃所有非当前类方法。
      *
      * @param declaringClass 声明类，不能为 {@code null}
      * @return 只包含该类自身声明方法的分组模型；无匹配方法时返回 {@link #FAIL_METHOD_GROUP}
@@ -105,43 +85,26 @@ public record MethodGroup(
         return createGroup(declaredMethods);
     }
 
-    /**
-     * 按给定方法列表分桶并分配连续索引。
-     * <p>
-     * 分桶顺序为 0 参、1 参、2 参、3 参、4 参、5 参、其他参数数量；
-     * 0/1 参桶按预计算类型权重稳定排序，其余桶沿用上游“方法名 + 描述符”顺序。
-     *
-     * @param methods 已经应用 ByteBean 访问规则的方法列表
-     * @return 带完整索引的分组模型；列表为空时返回 {@link #FAIL_METHOD_GROUP}
-     */
+    // 按给定方法列表分桶并分配连续索引
     private static MethodGroup createGroup(List<MethodAccessMeta> methods) {
-        // 没有可访问方法时，后续分组、索引和字节码生成都没有意义，直接返回共享失败结果。
         if (methods.isEmpty()) {
             return FAIL_METHOD_GROUP;
         }
 
-        // 按参数数量分桶：0~5 参方法进入对应特化表，超过 5 参的方法进入 otherMethodList。
-        // if/else 链保证每个方法只会进入一个桶，避免同一方法被重复分配索引。
-        // 0 参桶保存返回类型权重，1 参桶保存参数类型权重；其余桶不需要权重。
         List<MethodSortItem> method0List = new ArrayList<>();
         List<MethodSortItem> method1List = new ArrayList<>();
         List<MethodAccessMeta> method2List = new ArrayList<>();
         List<MethodAccessMeta> method3List = new ArrayList<>();
         List<MethodAccessMeta> method4List = new ArrayList<>();
         List<MethodAccessMeta> method5List = new ArrayList<>();
-        // 超过 5 个参数的方法：不参与特化调用，但仍需进入总表并占用全局索引。
         List<MethodAccessMeta> otherMethodList = new ArrayList<>();
 
         for (MethodAccessMeta access : methods) {
-            // MethodAccess.method() 返回底层反射方法，这里读取其参数数量作为分桶依据。
             Method method = access.method();
             int paramCount = method.getParameterCount();
-            // 参数数量已在同一个方法上确定，因此以下分支互斥，且一定命中其中一个分支。
             if (paramCount == 0) {
-                // 无参方法按返回值类型组织特化表，权重在入桶时计算一次，避免排序阶段反复调用反射。
                 method0List.add(new MethodSortItem(access, getReturnTypeOrder(method.getReturnType())));
             } else if (paramCount == 1) {
-                // 单参方法按参数类型组织特化表；paramCount 为 1 保证参数数组下标 0 一定存在。
                 method1List.add(new MethodSortItem(access, getParamTypeOrder(method.getParameterTypes()[0])));
             } else if (paramCount == 2) {
                 method2List.add(access);
@@ -156,25 +119,14 @@ public record MethodGroup(
             }
         }
 
-        // resolveMethods 已按“方法名 + 描述符”排序，分桶只是按原顺序追加，
-        // 因此 2~5 参和其他参数桶已经有序，无需再次排序，也不需要在这里计算描述符。
-        // 0/1 参桶只需按预计算的类型权重重排；List.sort 是稳定排序，
-        // 所以相同权重内会保留上游的“方法名 + 描述符”顺序，与旧的复合比较器语义一致。
+        // 0/1 参桶按预计算类型权重重排，其余桶沿用上游顺序
         final Comparator<MethodSortItem> typeOrderComparator = Comparator.comparingInt(MethodSortItem::typeOrder);
         method0List.sort(typeOrderComparator);
         method1List.sort(typeOrderComparator);
 
-        // 用 AtomicInteger 作为 stream lambda 外的可变索引游标：
-        // Java lambda 只能捕获 final 或事实上不可变的局部变量，因此不能直接捕获 int 计数器；
-        // 这里各 stream 默认顺序执行，getAndIncrement 只是按固定顺序分配 0 到 N-1 的索引。
         final AtomicInteger globalIndex = new AtomicInteger(0);
-
-        // 总表容器：最后按与索引分配完全相同的顺序填充。
         List<MethodIdentify> identifyMethodAllList = new ArrayList<>();
 
-        // 以下每个 stream 都按桶内最终顺序处理，把方法包装成带全局索引的 MethodIdentify。
-        // 0/1 参桶从 MethodSortItem 中取出原始方法；其余桶直接处理 MethodAccess。
-        // 桶之间按 0 参 -> 5 参 -> 其他参数数量的顺序依次消耗索引，保证索引不重复、不跳号。
         List<MethodIdentify> identifyMethod0List = method0List.stream()
                 .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                 .toList();
@@ -197,8 +149,7 @@ public record MethodGroup(
                 .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
                 .toList();
 
-        // 按索引分配顺序拼接总表，使 identifyMethodAllList.get(i).index() 恒等于 i。
-        // 超过 5 参的方法虽然不进入特化表，但必须包含在总表中，否则总表索引会出现空洞。
+        // 按索引分配顺序拼接总表
         identifyMethodAllList.addAll(identifyMethod0List);
         identifyMethodAllList.addAll(identifyMethod1List);
         identifyMethodAllList.addAll(identifyMethod2List);
@@ -207,8 +158,6 @@ public record MethodGroup(
         identifyMethodAllList.addAll(identifyMethod5List);
         identifyMethodAllList.addAll(identifyOtherMethodList);
 
-        // 空特化表统一替换为共享的 emptyList，减少无意义对象分配并明确“无此方法类别”的语义。
-        // 进入此处说明 methods 非空，因此 methodAllList 一定非空；只有特化表可能为空。
         return new MethodGroup(
                 true,
                 identifyMethodAllList,
@@ -221,38 +170,16 @@ public record MethodGroup(
         );
     }
 
-    /**
-     * 获取单参数方法排序时使用的参数类型权重。
-     *
-     * @param type 方法的唯一参数类型，非 {@code null}
-     * @return 类型权重，数值越小排序越靠前；所有类型共用 {@link #getTypeOrder(Class)} 的规则
-     */
     private static int getParamTypeOrder(Class<?> type) {
         return getTypeOrder(type);
     }
 
-    /**
-     * 获取无参方法排序时使用的返回值类型权重。
-     *
-     * @param type 方法返回值类型，可能为 {@code void.class}；非 {@code null}
-     * @return 类型权重，数值越小排序越靠前；所有类型共用 {@link #getTypeOrder(Class)} 的规则
-     */
     private static int getReturnTypeOrder(Class<?> type) {
         return getTypeOrder(type);
     }
 
-    /**
-     * 计算类型排序权重，用于把基本类型聚集在引用类型之前。
-     * <p>
-     * 权重不是业务优先级，而是为了让特化表的分支顺序稳定、可预测：
-     * {@code int} 到 {@code char} 依次占用 1~8，其他所有类型（包括包装类、数组和自定义对象）
-     * 统一占用 9。返回值类型为 {@code void.class} 时也落入默认值 9。
-     *
-     * @param type 待计算权重的类型，非 {@code null}
-     * @return 1~9 的权重值，数值越小排序越靠前
-     */
+    // 计算类型排序权重，让基本类型聚集在引用类型之前
     private static int getTypeOrder(Class<?> type) {
-        // 基本类型按固定顺序排列，保证同类方法的相对顺序不受反射返回顺序影响。
         if (type == int.class) return 1;
         if (type == long.class) return 2;
         if (type == float.class) return 3;
@@ -261,21 +188,15 @@ public record MethodGroup(
         if (type == byte.class) return 6;
         if (type == short.class) return 7;
         if (type == char.class) return 8;
-        // 引用类型、void 以及其他未显式列出的类型统一排在基本类型之后。
         return 9;
     }
 
     /**
      * 返回目标类的方法分组结果。
-     * <p>
-     * 这里每次调用都重新分组：原始反射视图已由 {@link com.github.archtiger.bytebean.core.support.utils.ReflectUtil}
-     * 缓存，分组只发生在工厂 / invoker 创建路径，不在每次方法调用的热路径中，
-     * 因此不再额外持有派生缓存，避免多维护一份易过期的索引模型。
-     * 调用方应先通过 {@link #ok()} 判断结果是否有效，再读取各方法列表。
+     * 调用方应先通过 {@link #ok()} 判断结果是否有效。
      *
      * @param targetClass 目标类，非 {@code null}
-     * @return 目标类的方法分组；目标类无可访问方法时返回 {@code ok=false} 的结果
-     * @throws NullPointerException {@code targetClass} 为 {@code null} 时由解析器抛出
+     * @return 目标类的方法分组；无可访问方法时返回 {@code ok=false} 的结果
      */
     public static MethodGroup of(Class<?> targetClass) {
         return doCreate(targetClass);

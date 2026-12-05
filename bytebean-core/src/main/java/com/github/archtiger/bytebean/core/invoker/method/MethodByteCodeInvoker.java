@@ -8,12 +8,8 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
 
 /**
- * 基于字节码生成实现的方法访问器。
- * <p>
- * 通过 {@link MethodByteCodeInvokerGenerator} 获取声明类对应的访问器类并创建实例，
- * 只处理该类自身声明的方法。生成失败时 {@link #of(Class)} 返回 null。
- *
- * @author archtiger
+ * 基于字节码生成实现的方法访问器，通过 {@link MethodByteCodeInvokerGenerator} 获取生成类并委托。
+ * 只处理目标类自身声明的方法。生成失败时 {@link #of(Class)} 返回 null，上层应回退到 MethodHandle 路径。
  */
 public final class MethodByteCodeInvoker implements MethodInvoker {
 
@@ -24,8 +20,6 @@ public final class MethodByteCodeInvoker implements MethodInvoker {
     }
 
     /**
-     * 创建声明类对应的字节码方法访问器。
-     *
      * @param targetClass 声明类，仅处理其自身声明的方法
      * @return 方法访问器；无法生成时为 null
      */

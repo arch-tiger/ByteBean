@@ -20,34 +20,24 @@ import java.util.List;
  * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 字段。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
  * <p>
- * 字节码管线分层：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，方法体指令由各
- * {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出。本类与同包写入器都不出现
- * ASM 类型（ASM 只存在于 {@code core.bytecode} 包内），因此 shaded（relocation 后）的
- * ASM 类型既不进运行时对外 API，也不进源码 API。类加载仍走 JDK 的
- * defineHiddenClass(NESTMATE)。
+ * 字节码管线分层与 method / constructor 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
+ * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
+ * 本类与同包写入器都不出现 ASM 类型（ASM 只存在于 {@code core.bytecode} 包内）。
  *
- * @author archtiger
+ * @author ZIJIDELU
  */
 public final class FieldByteCodeInvokerGenerator {
-    /**
-     * 用于为目标类创建 private lookup，生成目标类的 nestmate 隐藏类。
-     */
+    /** 为目标类创建 private lookup，生成 nestmate 隐藏类 */
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
-    /**
-     * 用于记录降级原因，默认 DEBUG 级别不输出。
-     */
+    /** 降级日志（DEBUG 级别） */
     private static final System.Logger LOG = System.getLogger(FieldByteCodeInvokerGenerator.class.getName());
 
-    /**
-     * 按目标类缓存生成结果，保证同一 Class 只计算一次。
-     */
+    /** 按目标类缓存生成结果，同一 Class 只计算一次 */
     private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
             new SimpleClassValue<>(FieldByteCodeInvokerGenerator::doGenerate);
 
-    /**
-     * 八种基本类型，用于展开 getXxx/setXxx 特化方法的签名。
-     */
+    /** 八种基本类型，用于展开特化方法签名 */
     private static final Class<?>[] PRIMITIVE_TYPES = {
             byte.class, short.class, int.class, long.class,
             float.class, double.class, boolean.class, char.class
@@ -108,23 +98,23 @@ public final class FieldByteCodeInvokerGenerator {
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, FieldInvoker.class);
 
-            // 默认构造器：生成类需可实例化
             skeleton.defineDefaultConstructor();
 
-            // 通用读写入口：Object get(int, Object) / void set(int, Object, Object)
+            // Object get(int, Object)
             skeleton.defineMethod("get", Object.class, new Class<?>[]{int.class, Object.class},
                     new FieldGetterByteCode(targetClass, fields));
+            // void set(int, Object, Object)
             skeleton.defineMethod("set", void.class, new Class<?>[]{int.class, Object.class, Object.class},
                     new FieldSetterByteCode(targetClass, fields));
 
-            // 八种基本类型的无装箱 getter：xxx getXxx(int, Object)
+            // <primitive> getXxx(int, Object)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 skeleton.defineMethod("get" + capitalizedName(primitiveType), primitiveType,
                         new Class<?>[]{int.class, Object.class},
                         new PrimitiveFieldGetterByteCode(targetClass, fields, primitiveType));
             }
 
-            // 八种基本类型的无装箱 setter：void setXxx(int, Object, xxx)
+            // void setXxx(int, Object, <primitive>)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 skeleton.defineMethod("set" + capitalizedName(primitiveType), void.class,
                         new Class<?>[]{int.class, Object.class, primitiveType},

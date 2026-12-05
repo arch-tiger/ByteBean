@@ -28,19 +28,13 @@ import java.util.List;
  * @author ZIJIDELU
  */
 public final class ConstructorByteCodeInvokerGenerator {
-    /**
-     * 用于为目标类创建 private lookup，生成目标类的 nestmate 隐藏类。
-     */
+    /** 为目标类创建 private lookup，生成 nestmate 隐藏类 */
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
-    /**
-     * 用于记录降级原因，默认 DEBUG 级别不输出。
-     */
+    /** 降级日志（DEBUG 级别） */
     private static final System.Logger LOG = System.getLogger(ConstructorByteCodeInvokerGenerator.class.getName());
 
-    /**
-     * 按目标类缓存生成结果，保证同一 Class 只计算一次。
-     */
+    /** 按目标类缓存生成结果，同一 Class 只计算一次 */
     private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
             new SimpleClassValue<>(ConstructorByteCodeInvokerGenerator::doGenerate);
 
@@ -94,14 +88,12 @@ public final class ConstructorByteCodeInvokerGenerator {
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, ConstructorInvoker.class);
 
-            // 默认构造器：生成类需可实例化（ConstructorByteCodeInvoker 通过 newInstance 创建访问器）
             skeleton.defineDefaultConstructor();
 
-            // Object newInstance(int index, Object... args)
+            // Object newInstance(int, Object...)
             skeleton.defineMethod("newInstance", Object.class, new Class<?>[]{int.class, Object[].class},
                     new ConstructorByteCode(targetClass, constructors));
-            // Object newInstance()：传入构造器列表，使无无参构造器时生成抛 IAE 的字节码
-            // （对齐 JDK 原生反射，替代原 NoSuchMethodError）
+            // Object newInstance()
             skeleton.defineMethod("newInstance", Object.class, new Class<?>[]{},
                     new ConstructorP0ByteCode(targetClass, constructors));
 

@@ -8,12 +8,8 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
 
 /**
- * 基于字节码生成实现的字段访问器。
- * <p>
- * 通过 {@link FieldByteCodeInvokerGenerator} 获取目标类对应的访问器类并创建实例，
- * 所有字段读写直接委托给生成的实例。生成失败时 {@link #of(Class)} 返回 null。
- *
- * @author archtiger
+ * 基于字节码生成实现的字段访问器，通过 {@link FieldByteCodeInvokerGenerator} 获取生成类并委托。
+ * 生成失败时 {@link #of(Class)} 返回 null，上层应回退到 VarHandle 路径。
  */
 public final class FieldByteCodeInvoker implements FieldInvoker {
 
@@ -24,8 +20,6 @@ public final class FieldByteCodeInvoker implements FieldInvoker {
     }
 
     /**
-     * 创建目标类对应的字节码字段访问器。
-     *
      * @param targetClass 目标类
      * @return 字段访问器；无法生成时为 null
      */

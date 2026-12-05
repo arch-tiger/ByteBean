@@ -4,24 +4,8 @@ import com.github.archtiger.bytebean.core.FieldAccessors;
 
 /**
  * 字段访问器接口，提供高性能的字段读写能力。
- * <p>
- * 该接口定义了对类字段的通用访问方法，支持引用类型和所有基本类型的读写操作。
- * 实现类通常通过字节码生成或 VarHandle 技术来优化字段访问性能，
- * 比传统反射方式快数倍。字段索引由 {@link FieldAccessors} 提供。
- * </p>
- * <p><b>使用示例：</b></p>
- * <pre>{@code
- * FieldInvokerFactory factory = FieldInvokerFactory.of(MyClass.class);
- * int ageIndex = factory.getFieldSetterIndex("age"); // 查询不到返回 -1
- *
- * // 写入字段
- * factory.setInt(ageIndex, instance, 25);
- *
- * // 读取字段
- * int age = factory.getInt(ageIndex, instance);
- * }</pre>
- *
- * @author ZIJIDELU
+ * 实现类通过字节码生成或 VarHandle 技术优化访问性能。
+ * 字段索引由 {@link FieldAccessors} 提供。
  */
 public interface FieldInvoker {
 

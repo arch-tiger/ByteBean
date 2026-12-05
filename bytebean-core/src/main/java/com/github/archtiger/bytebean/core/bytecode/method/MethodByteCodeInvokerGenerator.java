@@ -26,23 +26,23 @@ import java.lang.invoke.MethodHandles;
  */
 public final class MethodByteCodeInvokerGenerator {
     /**
-     * 用于为目标类创建 private lookup，生成目标类的 nestmate 隐藏类。
+     * 为目标类创建 private lookup，生成 nestmate 隐藏类
      */
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     /**
-     * 用于记录降级原因，默认 DEBUG 级别不输出。
+     * 降级日志（DEBUG 级别）
      */
     private static final System.Logger LOG = System.getLogger(MethodByteCodeInvokerGenerator.class.getName());
 
     /**
-     * 按目标类缓存生成结果，保证同一 Class 只计算一次。
+     * 按目标类缓存生成结果，同一 Class 只计算一次
      */
     private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
             new SimpleClassValue<>(MethodByteCodeInvokerGenerator::doGenerate);
 
     /**
-     * 八种基本类型，用于展开 {@code <primitive>Invoke} 与 {@code invoke<Primitive>1} 特化方法的签名。
+     * 八种基本类型，用于展开特化方法签名
      */
     private static final Class<?>[] PRIMITIVE_TYPES = {
             int.class, long.class, float.class, double.class,
@@ -98,43 +98,42 @@ public final class MethodByteCodeInvokerGenerator {
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, MethodInvoker.class);
 
-            // 默认构造器：生成类需可实例化（MethodByteCodeInvoker 通过 newInstance 创建访问器）
             skeleton.defineDefaultConstructor();
 
-            // Object invoke(int index, Object instance, Object... arguments)
+            // Object invoke(int, Object, Object...)
             skeleton.defineMethod("invoke", Object.class, new Class<?>[]{int.class, Object.class, Object[].class},
                     new MethodByteCode(targetClass, methodGroup.methodAllList()));
-            // Object invoke(int index, Object instance)
+            // Object invoke(int, Object)
             skeleton.defineMethod("invoke", Object.class, new Class<?>[]{int.class, Object.class},
                     new MethodP0ByteCode(targetClass, methodGroup.method0List()));
-            // Object invoke1(int index, Object instance, Object arg1)
+            // Object invoke1(int, Object, Object)
             skeleton.defineMethod("invoke1", Object.class, new Class<?>[]{int.class, Object.class, Object.class},
                     new MethodP1ByteCode(targetClass, methodGroup.method1List()));
-            // Object invoke2(int index, Object instance, Object arg1, Object arg2)
+            // Object invoke2(int, Object, Object, Object)
             skeleton.defineMethod("invoke2", Object.class,
                     new Class<?>[]{int.class, Object.class, Object.class, Object.class},
                     new MethodP2ByteCode(targetClass, methodGroup.method2List()));
-            // Object invoke3(int index, Object instance, Object arg1, Object arg2, Object arg3)
+            // Object invoke3(int, Object, Object, Object, Object)
             skeleton.defineMethod("invoke3", Object.class,
                     new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class},
                     new MethodP3ByteCode(targetClass, methodGroup.method3List()));
-            // Object invoke4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4)
+            // Object invoke4(int, Object, Object, Object, Object, Object)
             skeleton.defineMethod("invoke4", Object.class,
                     new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class, Object.class},
                     new MethodP4ByteCode(targetClass, methodGroup.method4List()));
-            // Object invoke5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5)
+            // Object invoke5(int, Object, Object, Object, Object, Object, Object)
             skeleton.defineMethod("invoke5", Object.class,
                     new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class, Object.class, Object.class},
                     new MethodP5ByteCode(targetClass, methodGroup.method5List()));
 
-            // 八种基本类型返回值的特化入口：<primitive> <primitive>Invoke(int, Object, Object...)
+            // 八种基本类型返回值特化：<primitive> <primitive>Invoke(int, Object, Object...)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 skeleton.defineMethod(primitiveType.getName() + "Invoke", primitiveType,
                         new Class<?>[]{int.class, Object.class, Object[].class},
                         new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), primitiveType));
             }
 
-            // 八种基本类型单参数的特化入口：Object invoke<Primitive>1(int, Object, <primitive>)
+            // 八种基本类型单参数特化：Object invoke<Primitive>1(int, Object, <primitive>)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 skeleton.defineMethod("invoke" + capitalizedName(primitiveType) + "1", Object.class,
                         new Class<?>[]{int.class, Object.class, primitiveType},
