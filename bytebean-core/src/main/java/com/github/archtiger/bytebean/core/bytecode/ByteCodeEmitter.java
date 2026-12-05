@@ -7,8 +7,8 @@ package com.github.archtiger.bytebean.core.bytecode;
  * {@code core.bytecode} 包内，让各组件子包（{@code bytecode.field} 等）的方法体写入器
  * 只依赖本接口即可发出指令，实现「ASM 类型零外露」而不必把三个组件合并成一个包。
  * <p>
- * 本接口的方法集按「组件生成器实际需要」收敛，不做前瞻性扩展；
- * method / constructor 迁移时若缺少指令，再在本接口与 {@link AsmEmitter} 中补充。
+ * 本接口的方法集按「组件生成器实际需要」收敛，不做前瞻性扩展；后续迁移的组件若缺少指令，
+ * 再在本接口与 {@link AsmEmitter} 中补充（构造器路径已补入 NEW / DUP / 数组与 INVOKESPECIAL 原语）。
  * <p>
  * 约束：
  * <ul>
@@ -145,4 +145,72 @@ public interface ByteCodeEmitter {
      * @param messagePrefix 错误消息前缀，取自 {@code AsmUtil} 常量以保证两条实现路径消息一致
      */
     void throwInvalidIndex(String messagePrefix);
+
+    /**
+     * 发出 {@code NEW}：在堆上分配一个未初始化的 {@code type} 实例，引用压入栈顶。
+     * <p>
+     * 后续必须紧跟 {@link #dup()} 与 {@link #invokeConstructor(Class, Class[])}，
+     * 否则 ASM 对未初始化对象的校验会失败。
+     *
+     * @param type 要实例化的类（生成类需与其为 nestmate，才能调用其 private 构造器）
+     */
+    void newObject(Class<?> type);
+
+    /**
+     * 发出 {@code DUP}：复制栈顶值，一份用于消费、一份留在栈上。
+     */
+    void dup();
+
+    /**
+     * 压入 int 常量，按值大小选最省字节的指令：0..5 用 ICONST_n，
+     * {@code <= Byte.MAX_VALUE} 用 BIPUSH，其余用 SIPUSH。
+     *
+     * @param value 常量值
+     */
+    void pushInt(int value);
+
+    /**
+     * 发出 {@code ARRAYLENGTH}：栈顶为数组引用，压出其长度（int）。
+     */
+    void arrayLength();
+
+    /**
+     * 发出数组元素加载指令，按元素类型选择：引用 → AALOAD，
+     * boolean/byte → BALOAD，char → CALOAD，short → SALOAD，int → IALOAD，
+     * long → LALOAD，float → FALOAD，double → DALOAD。
+     * <p>
+     * 调用前栈序需为 {@code [..., arrayref, index]}。
+     *
+     * @param elementType 数组元素类型
+     */
+    void arrayLoad(Class<?> elementType);
+
+    /**
+     * 发出 {@code IF_ICMPEQ}：弹出栈顶两个 int，相等时跳转到目标标记。
+     *
+     * @param target 跳转目标（须已在本方法内打点或稍后打点）
+     */
+    void ifIntEqual(ByteCodeLabel target);
+
+    /**
+     * 发出 {@code INVOKESPECIAL <init>}：按参数类型拼出构造器描述符并调用目标类构造器。
+     * <p>
+     * 调用前栈序需为 {@code [..., objectref, arg1, arg2...]}（长型参数占两格）。
+     *
+     * @param owner          构造器声明类
+     * @param parameterTypes 构造器形参类型，按声明顺序
+     */
+    void invokeConstructor(Class<?> owner, Class<?>... parameterTypes);
+
+    /**
+     * 构造并抛出「参数数量不符」的 {@code IllegalArgumentException}，
+     * 消息格式与 JDK {@code Constructor.newInstance} 对齐：
+     * {@code wrong number of arguments: <实际个数> expected: <期望个数>}。
+     * <p>
+     * 调用前栈顶需为实际参数个数（int），由 {@link #arrayLength()} 或 {@link #pushInt(int)} 压入；
+     * 本方法以 {@code ATHROW} 结尾。消息字面量取自 {@code AsmUtil} 常量，与 MethodHandle 路径同源。
+     *
+     * @param expected 生成期已知的期望参数个数
+     */
+    void throwArgumentCountMismatch(int expected);
 }

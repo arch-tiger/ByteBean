@@ -1,5 +1,7 @@
 package com.github.archtiger.bytebean.core.bytecode.constructor;
 
+import com.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
+import com.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import com.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
@@ -7,12 +9,6 @@ import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.SimpleClassValue;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
-import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.asm.AsmVisitorWrapper;
-import net.bytebuddy.description.modifier.TypeManifestation;
-import net.bytebuddy.description.modifier.Visibility;
-import net.bytebuddy.dynamic.DynamicType;
-import net.bytebuddy.jar.asm.ClassWriter;
 
 import java.lang.invoke.MethodHandles;
 import java.util.List;
@@ -24,6 +20,10 @@ import java.util.List;
  * 避免反射开销，并支持参数自动拆装箱。
  * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 构造器。
  * 每个目标类只生成一次，缓存随目标类卸载而回收。
+ * <p>
+ * 字节码管线分层与 field 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
+ * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
+ * 本类与同包写入器都不出现 ASM 类型（ASM 只存在于 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */
@@ -80,7 +80,7 @@ public final class ConstructorByteCodeInvokerGenerator {
     }
 
     /**
-     * 使用 ByteBuddy 生成 ConstructorInvoker 实现类，并定义为目标类的 nestmate 隐藏类。
+     * 生成 ConstructorInvoker 实现类的字节码，并定义为目标类的 nestmate 隐藏类。
      *
      * @param targetClass  目标类
      * @param invokerName  生成类的全限定名
@@ -91,30 +91,27 @@ public final class ConstructorByteCodeInvokerGenerator {
                                                          String invokerName,
                                                          List<ConstructorAccessMeta> constructors) {
         byte[] bytecode;
-        try (DynamicType.Unloaded<?> unloaded = new ByteBuddy()
-                .subclass(Object.class)
-                .implement(ConstructorInvoker.class)
-                .modifiers(Visibility.PUBLIC, TypeManifestation.FINAL)
-                // 设置生成类的名称
-                .name(invokerName)
-                // 定义 newInstance 方法: Object newInstance(int index, Object... args)
-                .defineMethod("newInstance", Object.class, Visibility.PUBLIC)
-                .withParameters(int.class, Object[].class)
-                // 使用 ConstructorByteCode 作为方法实现的字节码生成器
-                .intercept(new ConstructorByteCode(targetClass, constructors))
-                // 定义 newInstance 方法: Object newInstance()
-                .defineMethod("newInstance", Object.class, Visibility.PUBLIC)
-                // 使用 ConstructorP0ByteCode 作为方法实现的字节码生成器；传入构造器列表，
-                // 使其在无无参构造器时生成抛 IAE 的字节码（对齐 JDK 原生反射，替代原 NoSuchMethodError）
-                .intercept(new ConstructorP0ByteCode(targetClass, constructors))
-                // 自动计算
-                .visit(new AsmVisitorWrapper.ForDeclaredMethods()
-                        .writerFlags(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS)
-                )
-                // 生成字节码
-                .make()
-        ) {
-            bytecode = unloaded.getBytes();
+        try {
+            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, ConstructorInvoker.class);
+
+            // 默认构造器：生成类需可实例化（ConstructorByteCodeInvoker 通过 newInstance 创建访问器）
+            skeleton.defineDefaultConstructor();
+
+            // Object newInstance(int index, Object... args)
+            skeleton.defineMethod("newInstance", Object.class, new Class<?>[]{int.class, Object[].class},
+                    new ConstructorByteCode(targetClass, constructors));
+            // Object newInstance()：传入构造器列表，使无无参构造器时生成抛 IAE 的字节码
+            // （对齐 JDK 原生反射，替代原 NoSuchMethodError）
+            skeleton.defineMethod("newInstance", Object.class, new Class<?>[]{},
+                    new ConstructorP0ByteCode(targetClass, constructors));
+
+            bytecode = skeleton.toBytes();
+        } catch (RuntimeException e) {
+            // 生成期异常（如 ASM 指令校验失败）视为字节码路径失败，交由上层回退 MethodHandle 策略
+            LOG.log(System.Logger.Level.DEBUG,
+                    "Cannot generate ConstructorInvoker bytecode for " + targetClass.getName()
+                            + ", falling back to MethodHandle strategy", e);
+            return ByteCodeGenerateResult.FAIL;
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);

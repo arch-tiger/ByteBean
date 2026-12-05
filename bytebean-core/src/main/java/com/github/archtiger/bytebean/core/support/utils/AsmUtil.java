@@ -26,6 +26,18 @@ public class AsmUtil {
     public static final String CANNOT_WRITE_FIELD_PREFIX = "Cannot write field at index: ";
 
     /**
+     * 「参数数量不符」异常消息前缀：与 JDK {@code Constructor.newInstance} 的消息格式对齐，
+     * 完整消息为 {@code WRONG_ARGUMENT_COUNT_PREFIX + 实际个数 + ARG_COUNT_EXPECTED_INFIX + 期望个数}。
+     * <p>
+     * 改动来源：构造器路径迁移到官方 ASM 管线后，{@code AsmUtil} 与 {@code AsmEmitter} 两处都要发出
+     * 同一条消息，按全局设计规范 1.3「消息字面量集中定义在 AsmUtil，禁止手写字符串」抽出常量。
+     */
+    public static final String WRONG_ARGUMENT_COUNT_PREFIX = "wrong number of arguments: ";
+
+    /** 「参数数量不符」异常消息的中段连接词，后接期望参数个数，见 {@link #WRONG_ARGUMENT_COUNT_PREFIX} */
+    public static final String ARG_COUNT_EXPECTED_INFIX = " expected: ";
+
+    /**
      * 私有构造函数，防止实例化。
      */
     private AsmUtil() {
@@ -225,14 +237,14 @@ public class AsmUtil {
         mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
         mv.visitInsn(Opcodes.DUP);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
-        mv.visitLdcInsn("wrong number of arguments: ");
+        mv.visitLdcInsn(WRONG_ARGUMENT_COUNT_PREFIX);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                 "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
         // 栈此时为 [actual, sb]，交换后 append(I) 接收 sb 与实际个数
         mv.visitInsn(Opcodes.SWAP);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                 "(I)Ljava/lang/StringBuilder;", false);
-        mv.visitLdcInsn(" expected: " + expected);
+        mv.visitLdcInsn(ARG_COUNT_EXPECTED_INFIX + expected);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                 "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",

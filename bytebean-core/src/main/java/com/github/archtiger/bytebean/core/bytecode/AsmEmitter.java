@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.bytecode;
 
+import com.github.archtiger.bytebean.core.support.utils.AsmUtil;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -141,6 +142,79 @@ final class AsmEmitter implements ByteCodeEmitter {
         mv.visitInsn(Opcodes.ATHROW);
     }
 
+    @Override
+    public void newObject(Class<?> type) {
+        mv.visitTypeInsn(Opcodes.NEW, Type.getInternalName(type));
+    }
+
+    @Override
+    public void dup() {
+        mv.visitInsn(Opcodes.DUP);
+    }
+
+    @Override
+    public void pushInt(int value) {
+        if (value >= 0 && value <= 5) {
+            mv.visitInsn(Opcodes.ICONST_0 + value);
+        } else if (value <= Byte.MAX_VALUE) {
+            mv.visitIntInsn(Opcodes.BIPUSH, value);
+        } else {
+            mv.visitIntInsn(Opcodes.SIPUSH, value);
+        }
+    }
+
+    @Override
+    public void arrayLength() {
+        mv.visitInsn(Opcodes.ARRAYLENGTH);
+    }
+
+    @Override
+    public void arrayLoad(Class<?> elementType) {
+        mv.visitInsn(arrayLoadOpcode(elementType));
+    }
+
+    @Override
+    public void ifIntEqual(ByteCodeLabel target) {
+        mv.visitJumpInsn(Opcodes.IF_ICMPEQ, target.label);
+    }
+
+    @Override
+    public void invokeConstructor(Class<?> owner, Class<?>... parameterTypes) {
+        StringBuilder desc = new StringBuilder("(");
+        for (Class<?> parameterType : parameterTypes) {
+            desc.append(Type.getDescriptor(parameterType));
+        }
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, Type.getInternalName(owner), "<init>",
+                desc.append(")V").toString(), false);
+    }
+
+    @Override
+    public void throwArgumentCountMismatch(int expected) {
+        // 入口栈：[actual:int]，构建 "wrong number of arguments: " + actual + " expected: N"；
+        // 消息字面量取 AsmUtil 常量，与 MethodHandle 路径同源（全局设计规范 1.3）
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
+        mv.visitLdcInsn(AsmUtil.WRONG_ARGUMENT_COUNT_PREFIX);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
+        // 栈此时为 [actual, sb]，交换后 append(I) 接收 sb 与实际个数
+        mv.visitInsn(Opcodes.SWAP);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                "(I)Ljava/lang/StringBuilder;", false);
+        mv.visitLdcInsn(AsmUtil.ARG_COUNT_EXPECTED_INFIX + expected);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",
+                "()Ljava/lang/String;", false);
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
+        mv.visitInsn(Opcodes.DUP_X1);
+        mv.visitInsn(Opcodes.SWAP);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>",
+                "(Ljava/lang/String;)V", false);
+        mv.visitInsn(Opcodes.ATHROW);
+    }
+
     /**
      * 按类型返回加载 opcode：long→LLOAD，float→FLOAD，double→DLOAD，
      * 其余基本类型（byte/short/int/char/boolean）→ILOAD，引用类型→ALOAD。
@@ -201,6 +275,33 @@ final class AsmEmitter implements ByteCodeEmitter {
             return Opcodes.IRETURN;
         } else {
             return Opcodes.ARETURN;
+        }
+    }
+
+    /**
+     * 按数组元素类型返回加载 opcode，long/double 分别用 LALOAD/DALOAD，
+     * 引用类型用 AALOAD，其余基本类型按 JVM 规范各自对应 BALOAD/CALOAD/SALOAD/IALOAD/FALOAD。
+     *
+     * @param elementType 数组元素类型
+     * @return 数组加载指令 opcode
+     */
+    private static int arrayLoadOpcode(Class<?> elementType) {
+        if (elementType == long.class) {
+            return Opcodes.LALOAD;
+        } else if (elementType == double.class) {
+            return Opcodes.DALOAD;
+        } else if (elementType == float.class) {
+            return Opcodes.FALOAD;
+        } else if (elementType == char.class) {
+            return Opcodes.CALOAD;
+        } else if (elementType == short.class) {
+            return Opcodes.SALOAD;
+        } else if (elementType == boolean.class || elementType == byte.class) {
+            return Opcodes.BALOAD;
+        } else if (elementType.isPrimitive()) {
+            return Opcodes.IALOAD;
+        } else {
+            return Opcodes.AALOAD;
         }
     }
 
