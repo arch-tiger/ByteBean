@@ -18,7 +18,7 @@
 
 | 入口 | 输入 | 输出 | 主要职责 |
 | :--- | :--- | :--- | :--- |
-| `resolveFields(Class<?>)` | 目标类 | `List<FieldAccessMeta>` | 过滤 static、同名字段去重、标记 writable、三级排序 |
+| `resolveFields(Class<?>)` | 目标类 | `List<FieldAccessMeta>` | 过滤 static 与 synthetic、同名字段去重、标记 writable、三级排序 |
 | `resolveMethods(Class<?>)` | 目标类 | `List<MethodAccessMeta>` | 过滤 static 与 Object 方法、同签名去重、标记 invokable、按名称+描述符排序 |
 | `resolveConstructors(Class<?>)` | 目标类 | `List<ConstructorAccessMeta>` | 校验类可构造、收录全部声明构造器、标记 invokable、按参数数量+描述符排序 |
 
@@ -30,8 +30,9 @@
 
 - 收录当前类与全部父类的**实例字段**，包括 `public`、`protected`、包私有、`private`。
 - `static` 字段不参与实例索引。
+- `synthetic` 字段由编译器生成（如非静态内部类的 `this$0`、捕获局部变量的 `val$xxx`），不属于 Bean 的业务属性，不进入索引、不参与读写；过滤需在同名字段去重之前执行，避免合成字段名占用名字空间。
 - `final` 字段可读不可写，`writable=false`；其余字段 `writable=true`。
-- `transient` / `synthetic` 按普通实例字段处理。
+- `transient` 按普通实例字段处理。
 - 父子同名字段按**字段名**去重，原始视图中子类在前，保留子类声明。
 
 排序采用三级原则，保证同一声明类字段连续且索引跨调用稳定：
@@ -76,7 +77,7 @@
 | 校验层 | 三个入口 | `targetClass` 为 null | `NullPointerException` |
 | 校验层 | 三个入口 | primitive / void / 数组 | `IllegalArgumentException` |
 | 校验层 | `resolveConstructors` | abstract 类 / enum 类 | `IllegalArgumentException` |
-| 过滤层 | `resolveFields` | static 字段、同名字段的父类声明 | 跳过当前成员 |
+| 过滤层 | `resolveFields` | static 字段、synthetic 字段、同名字段的父类声明 | 跳过当前成员 |
 | 过滤层 | `resolveMethods` | static 方法、Object 声明方法 | 跳过当前成员 |
 | 过滤层 | `resolveConstructors` | 无成员级过滤 | — |
 

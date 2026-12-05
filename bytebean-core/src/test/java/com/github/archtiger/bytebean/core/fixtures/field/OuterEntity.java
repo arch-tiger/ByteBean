@@ -4,10 +4,10 @@ package com.github.archtiger.bytebean.core.fixtures.field;
  * 夹具 G：外部类，含非静态内部类 {@link InnerEntity}。
  * <p>
  * 非静态内部类的实例隐含编译器生成的 synthetic final 字段 {@code this$0}；
- * 用例 FT-022 以该字段验证「synthetic 按普通字段处理、final 只读」：
- * getter 索引有效且能读到外层实例，setter 索引为 -1。
- * {@link InnerEntity} 另含普通实例字段 {@code x}，保证内部类有可访问字段、
- * 工厂可创建访问器（否则 FT-022 无法执行，见 FT-043）。
+ * 用例 FT-022 以该字段验证「synthetic 不进入索引、不参与读写」：getter / setter 索引均为 -1。
+ * {@link InnerEntity} 另含唯一普通实例字段 {@code x}，保证内部类有可访问字段、
+ * 工厂可创建访问器（否则 FT-022 无法执行，见 FT-043）；EB-055 据此验证排除 synthetic 后
+ * 索引空间恰为 {@code {0}}、无空洞。
  * 本类自身声明 {@code outerField}，并需可跨包实例化以创建内部类实例。
  */
 public class OuterEntity {
@@ -23,8 +23,8 @@ public class OuterEntity {
     }
 
     /**
-     * 非静态内部类：实例隐含 synthetic final 字段 {@code this$0}（进入索引、可读不可写），
-     * 另含普通实例字段 {@code x}（进入索引空间，保证工厂可创建访问器）。
+     * 非静态内部类：实例隐含 synthetic final 字段 {@code this$0}（不进入索引），
+     * 另含唯一普通实例字段 {@code x}（进入索引空间，保证工厂可创建访问器）。
      */
     public class InnerEntity {
 

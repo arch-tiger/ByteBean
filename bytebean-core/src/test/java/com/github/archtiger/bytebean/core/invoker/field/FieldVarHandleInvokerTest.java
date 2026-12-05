@@ -21,7 +21,6 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -462,21 +461,17 @@ class FieldVarHandleInvokerTest {
     }
 
     /**
-     * FT-022：synthetic 字段可读；final synthetic 字段不可写（夹具 G 内部类隐含的 {@code this$0}）。
-     * {@code this$0} 是 synthetic 且同时为 final，因此 getter 索引 ≥ 0 且可读，setter 索引为 -1。
+     * FT-022：synthetic 字段不进入索引（夹具 G 内部类隐含的 {@code this$0}）。
+     * <p>
+     * {@code this$0} 虽反射可见，但属于编译器合成字段，按 README 规则既不索引也不可读写；
+     * 查询入口为 FieldAccessors，索引空间连续性由 EB-055 覆盖，此处不重复断言。
      */
     @Test
-    void ft022_syntheticFieldReadableFinalNotWritable() {
-        FieldVarHandleInvoker invoker = FieldVarHandleInvoker.of(OuterEntity.InnerEntity.class);
-        OuterEntity outer = new OuterEntity();
-        OuterEntity.InnerEntity inner = outer.new InnerEntity();
+    void ft022_syntheticFieldExcludedFromIndex() {
         int getterIdx = indexOf(OuterEntity.InnerEntity.class, "this$0");
         int setterIdx = setterIndexOf(OuterEntity.InnerEntity.class, "this$0");
-        assertTrue(getterIdx >= 0, "synthetic 字段 getter 索引应 ≥ 0");
-        // this$0 同时为 final，叠加 final 规则 → setter 索引为 -1
-        assertEquals(-1, setterIdx, "final synthetic 字段 setter 索引应为 -1");
-        // getter 能读到外层实例
-        assertSame(outer, invoker.get(getterIdx, inner));
+        assertEquals(-1, getterIdx, "synthetic 字段 getter 索引应为 -1");
+        assertEquals(-1, setterIdx, "synthetic 字段 setter 索引应为 -1");
     }
 
     /**

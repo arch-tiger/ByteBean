@@ -31,6 +31,7 @@ import java.util.*;
  *  ─────────────    ─────────────────────    ───────────────────────────────
  *  resolveFields    validateCommon            shouldSkipField:
  *                  (primitive/void/数组)        ├─ static 字段
+ *                                               ├─ synthetic 字段（编译器合成，非业务属性）
  *                                               └─ 同名字段（父类被遮蔽）
  *
  *  resolveMethods   validateCommon            shouldSkipMethod:
@@ -64,9 +65,9 @@ public final class ByteBeanMemberResolver {
      * 规则：
      * <ul>
      *   <li>校验：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
-     *   <li>过滤：{@link #shouldSkipField(Field, Set)} 排除 static 字段 + 同名字段（当前类优先、替换父类）；</li>
+     *   <li>过滤：{@link #shouldSkipField(Field, Set)} 排除 static 字段、synthetic 字段 + 同名字段（当前类优先、替换父类）；</li>
      *   <li>属性：final 字段 {@link FieldAccessMeta#writable()} 为 false，其余均为 true；</li>
-     *   <li>所有权限（含父类 private）、transient、synthetic 字段全部收录，不做额外过滤。</li>
+     *   <li>所有权限（含父类 private）、transient 字段全部收录；synthetic 字段是编译器实现细节（如内部类的 this$0），不属于 Bean 的业务属性，排除在索引之外。</li>
      * </ul>
      * 排序三级原则（索引分配与下游路由均依赖此顺序）：
      * <ol>
@@ -99,7 +100,8 @@ public final class ByteBeanMemberResolver {
             if (shouldSkipField(field, seenNames)) {
                 continue;
             }
-            // final 字段可读不可写，其余修饰符（含 transient、synthetic、所有访问权限）不影响 writable
+            // final 字段可读不可写，其余修饰符（含 transient、所有访问权限）不影响 writable；
+            // synthetic 字段已在 shouldSkipField 中排除，不会走到这里
             boolean writable = !Modifier.isFinal(field.getModifiers());
             result.add(new FieldAccessMeta(field, writable));
         }
@@ -293,12 +295,17 @@ public final class ByteBeanMemberResolver {
     /**
      * 字段成员过滤：判断单个字段是否应跳过。
      * <p>
-     * 两条规则：
+     * 三条规则（按判断顺序）：
      * <ul>
      *   <li>static 字段不属于实例成员，直接跳过；</li>
+     *   <li>synthetic 字段是编译器合成的实现细节（如非静态内部类的 {@code this$0}、捕获局部变量的
+     *       {@code val$xxx}），不属于 Bean 的业务属性，直接跳过；若序列化 / 拷贝把外部实例引用当成属性处理，
+     *       会产生语义错误甚至引用泄漏，因此必须在索引构建阶段拦截；</li>
      *   <li>同名字段（父类被遮蔽的）跳过：原始视图按继承链排列（子类在前），{@code seenNames} 记录
      *       已收录的字段名，首次出现的就是子类声明；后续同名字段（父类的）被跳过。</li>
      * </ul>
+     * synthetic 判断必须在 {@code seenNames.add} 之前执行，否则被排除的合成字段会先占用名字，
+     * 导致后续可能存在的同名业务字段被误判为重复而跳过。
      *
      * @param field     当前遍历到的字段
      * @param seenNames 已收录的字段名集合（外部初始化，方法内部执行 add）
@@ -307,6 +314,11 @@ public final class ByteBeanMemberResolver {
     private static boolean shouldSkipField(Field field, Set<String> seenNames) {
         // static 字段属于类而非实例，不参与实例字段索引
         if (Modifier.isStatic(field.getModifiers())) {
+            return true;
+        }
+        // synthetic 字段由编译器生成，并非用户声明的业务属性，不进入索引；
+        // 放在 seenNames.add 之前，避免合成字段名占用名字空间影响同名的普通字段
+        if (field.isSynthetic()) {
             return true;
         }
         // seenNames.add 返回 true 表示首次出现 → 收录；返回 false 表示已见过 → 跳过（父类同名字段）

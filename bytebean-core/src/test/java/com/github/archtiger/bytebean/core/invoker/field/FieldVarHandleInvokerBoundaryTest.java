@@ -3,6 +3,7 @@ package com.github.archtiger.bytebean.core.invoker.field;
 import com.github.archtiger.bytebean.core.FieldAccessors;
 import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.EmptyFieldEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.OuterEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.ThresholdFieldsEntity;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
@@ -27,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
  * 覆盖非法索引、特化入口字段类型不匹配、通用入口值类型不兼容、数值与字符极值、
  * null 实例 / null 值、极端访问序列、阈值与索引空间边界、无字段类的 Handle 访问器。
- * 本文件承载 EB-001 ~ EB-053 全部边界用例（EB-051 为本路径专属）。
+ * 本文件承载 EB-001 ~ EB-053、EB-055 全部边界用例（EB-051 为本路径专属）。
  * <p>
  * <b>已知实现差异（第 4.2 节）：</b>文档契约要求特化入口类型不匹配时统一抛出
  * {@link IllegalArgumentException}。当前 {@link FieldVarHandleInvoker} 的
@@ -773,5 +774,27 @@ class FieldVarHandleInvokerBoundaryTest {
         assertThrows(IllegalArgumentException.class,
                 () -> emptyInvoker.get(0, new EmptyFieldEntity()),
                 "字段数为 0 时任意索引（含 0）应抛 IllegalArgumentException");
+    }
+
+    /**
+     * EB-055：synthetic 字段排除后索引空间连续无空洞（夹具 G）。
+     * <p>
+     * InnerEntity 反射可见字段含 synthetic final this$0 与普通 int x；
+     * 解析结果只应保留 x（索引 0），以索引 1 读取应在路由前抛 IllegalArgumentException。
+     */
+    @Test
+    void eb055_syntheticExcludedKeepsIndexSpaceContiguous() {
+        List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(OuterEntity.InnerEntity.class);
+        assertEquals(1, fields.size(), "synthetic 字段排除后应只剩普通字段 x");
+        assertEquals("x", fields.get(0).field().getName(), "唯一字段应为 x");
+        assertFalse(fields.get(0).field().isSynthetic(), "保留字段不应是 synthetic");
+
+        FieldAccessors factory = FieldAccessors.of(OuterEntity.InnerEntity.class);
+        assertNotNull(factory, "InnerEntity 应存在可访问字段");
+        assertEquals(0, factory.getFieldGetterIndex("x"), "x 应为唯一索引 0");
+
+        OuterEntity.InnerEntity inner = new OuterEntity().new InnerEntity();
+        assertThrows(IllegalArgumentException.class, () -> factory.get(1, inner),
+                "synthetic 不占索引位，索引 1 应越界");
     }
 }
