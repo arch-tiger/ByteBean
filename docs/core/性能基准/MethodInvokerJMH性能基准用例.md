@@ -29,7 +29,7 @@
 
 > **例外登记**：`VARHANDLE` 只能读写字段，不能调用方法；本域的 `VARHANDLE` 行是「字段直读」基线，用于说明方法调用与字段访问的开销差异，不参与方法调用方式的比值判定。`【测试规范】`允许的间接覆盖方式。
 >
-> **覆盖说明**：`REFLECTASM` 对照由多参数代表点 `MethodInvoker100ManyParameterBenchmark` / `MethodInvoker1000ManyParameterBenchmark` 及单方法基准 `MethodInvoker1000SingleMethodBenchmark` 提供，主规模分区基准不重复实现。`【测试规范》4.4】`
+> **覆盖说明**：`REFLECTASM` 对照由多参数代表点 `MethodInvoker100ManyParameterBenchmark` 提供，主规模分区基准不重复实现。`【测试规范》4.4】`
 
 ### 0.3 规模维度
 

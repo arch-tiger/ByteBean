@@ -27,7 +27,7 @@
 | `BYTEBEAN` | ByteBean `FieldAccessors` | `@Setup` 由 `of(Class)` 创建并缓存索引 |
 | `REFLECTASM` | ReflectASM `FieldAccess` 字段读写 | 本域暂未接入，见下方例外登记 |
 
-> **例外登记**：规范要求 ByteBean 性能对比基准覆盖六类对照，其中 ReflectASM 字段访问（`FieldAccess`）本域暂未接入；PF-001 规模分区基准仍按前六类对比，ReflectASM 对照由方法域多参数代表点 `MethodInvoker100ManyParameterBenchmark` / `MethodInvoker1000ManyParameterBenchmark` 覆盖。待字段域接入 `FieldAccess` 后补测并移除本例外。`【测试规范》4.4】`
+> **例外登记**：规范要求 ByteBean 性能对比基准覆盖六类对照，其中 ReflectASM 字段访问（`FieldAccess`）本域暂未接入；PF-001 规模分区基准仍按前六类对比，ReflectASM 对照由方法域多参数代表点 `MethodInvoker100ManyParameterBenchmark` 覆盖。待字段域接入 `FieldAccess` 后补测并移除本例外。`【测试规范》4.4】`
 
 ### 0.3 规模维度
 
