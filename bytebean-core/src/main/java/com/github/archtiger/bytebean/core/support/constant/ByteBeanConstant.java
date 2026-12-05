@@ -12,11 +12,13 @@ public interface ByteBeanConstant {
     /**
      * 字段分片阈值：字段数超过此值时使用 VarHandle 而非字节码。
      * <p>
-     * 字段访问器的 tableswitch 分支不含参数取参序列，暂无体积预算评分算法覆盖，
-     * 阈值仍为固定数量上限。方法与构造器的降级判定已迁移至
+     * 按木桶理论取读 / 写两条路径中先触性能拐点者：JMH 用例 PF-006 实测读路径在 N ≤ 500 内无拐点，
+     * 写路径在 N ∈ (465, 470) 越过 JIT 编译上限后退化为解释执行，故阈值取下界 465。
+     * 字段访问器没有可变的每成员参数维度，仍以固定数量上限表达；
+     * 方法与构造器的降级判定已迁移至
      * {@link com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore}。
      */
-    int FIELD_SHARDING_THRESHOLD_VALUE = 500;
+    int FIELD_SHARDING_THRESHOLD_VALUE = 465;
 
     /**
      * 字节码降级评分阈值：方法 / 构造器体积预算评分超过此值时主动回退到 Handle 路径。

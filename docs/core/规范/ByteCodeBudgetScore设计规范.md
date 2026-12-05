@@ -172,12 +172,17 @@ score = 0.13 是性能交叉点下沿，对应估算体积 ≈ 7667 字节（预
 
 ## 7. 实测验证（benchmarks 模块）
 
-原先的单次快速验证脚本 `DegradeThresholdReport` 已替换为 `bytebean-benchmarks` 模块下的两个 JMH 基准：
-`MethodInvokerDegradeScoreBenchmark`（PF-004）与 `ConstructorInvokerDegradeScoreBenchmark`（PF-005），
-由 `DegradeScoreBenchmarkRunner` 统一启动。本类只提供 score 计算，实测数据与阈值校准结论
-分别记录在 `../性能基准/MethodInvokerDegradeScoreJMH性能报告.md` 与
-`../性能基准/ConstructorInvokerDegradeScoreJMH性能报告.md`，本文件不复述实测数值或新增判定规则。
+原先的单次快速验证脚本 `DegradeThresholdReport` 已替换为 `bytebean-benchmarks` 模块下的三个 JMH 基准：
+`MethodInvokerDegradeScoreBenchmark`（PF-004）、`ConstructorInvokerDegradeScoreBenchmark`（PF-005）
+与 `FieldInvokerDegradeScoreBenchmark`（PF-006，字段数量拐点），由 `DegradeScoreBenchmarkRunner` 统一启动。
+本类只提供 score 计算，实测数据与阈值校准结论分别记录在
+`../性能基准/MethodInvokerDegradeScoreJMH性能报告.md`、
+`../性能基准/ConstructorInvokerDegradeScoreJMH性能报告.md` 与
+`../性能基准/FieldInvokerDegradeScoreJMH性能报告.md`，本文件不复述实测数值或新增判定规则。
 
-两个报告的共同结论：score 超过约 0.13 后字节码分派方法体过大而无法被 JIT 编译，
+三个报告的共同结论：score 超过约 0.13 后字节码分派方法体过大而无法被 JIT 编译，
 调用退化到解释执行，耗时比回退路径高一个数量级以上；`1.0` 仍是 JVM 65535 字节硬上限的可行性兜底。
+字段域写路径实测拐点约 470 字段，对应 score ≈ 0.136，与另两个域的 0.13 降级线一致；
+按木桶理论取写路径，`FIELD_SHARDING_THRESHOLD_VALUE` 已下调到 465；字段读路径在 N ≤ 500 内无拐点。
+`1.0` 兜底与性能阈值是两个独立口径。
 该结论来自性能基准，属于阈值校准建议，不改动本文件第 5 节定义的 score 判定契约。

@@ -68,14 +68,14 @@ class FieldAccessorsTest {
     // ==================== FT-004 ~ FT-005：策略选择与回退 ====================
 
     /**
-     * FT-004：字段数 ≤ 500 优先字节码策略。
+     * FT-004：字段数 ≤ 465 优先字节码策略。
      * <p>
-     * 夹具 A 字段数 10 ≤ 500，验证字节码 invoker 生成成功、经聚合层读写正常。
+     * 夹具 A 字段数 10 ≤ 465，验证字节码 invoker 生成成功、经聚合层读写正常。
      */
     @Test
-    void ft004_le500FieldsPrefersByteCodeStrategy() {
+    void ft004_le465FieldsPrefersByteCodeStrategy() {
         FieldByteCodeInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
-        assertNotNull(byteCodeInvoker, "字段数 ≤ 500 时字节码 invoker 应可用");
+        assertNotNull(byteCodeInvoker, "字段数 ≤ 465 时字节码 invoker 应可用");
 
         FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
@@ -85,14 +85,14 @@ class FieldAccessorsTest {
     }
 
     /**
-     * FT-005：字段数 > 500 自动回退 VarHandle。
+     * FT-005：字段数 > 465 自动回退 VarHandle。
      * <p>
-     * 夹具 LargeFieldsEntity 字段数 1000 > 500，验证字节码策略返回 null、聚合层自动回退且读写正常。
+     * 夹具 LargeFieldsEntity 字段数 1000 > 465，验证字节码策略返回 null、聚合层自动回退且读写正常。
      */
     @Test
-    void ft005_gt500FieldsFallsBackToVarHandleStrategy() {
+    void ft005_gt465FieldsFallsBackToVarHandleStrategy() {
         assertNull(FieldByteCodeInvoker.of(LargeFieldsEntity.class),
-                "字段数 > 500 时字节码 invoker 应返回 null");
+                "字段数 > 465 时字节码 invoker 应返回 null");
 
         FieldAccessors accessors = FieldAccessors.of(LargeFieldsEntity.class);
         assertNotNull(accessors, "聚合层应自动回退 VarHandle 且返回有效实例");

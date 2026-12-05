@@ -61,7 +61,7 @@ final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClas
 - 栈映射帧与 maxStack/maxLocals 由 `ByteCodeSkeleton` 内的 `COMPUTE_FRAMES | COMPUTE_MAXS` 自动计算
 - 生成类经 JDK `MethodHandles.Lookup#defineHiddenClass(NESTMATE)` 定义为目标类的 **nestmate 隐藏类**，天然可访问 private 字段
 - 索引 0..N-1 对应当前类的 N 个字段
-- 生成失败（字段数 > 阈值 500、或 nestmate 定义失败）返回 `null`
+- 生成失败（字段数 > 阈值 465、或 nestmate 定义失败）返回 `null`；阈值按木桶理论取读写中最先触性能拐点的写路径，实测依据见 `../性能基准/FieldInvokerDegradeScoreJMH性能报告.md`
 
 #### FieldVarHandleInvoker
 

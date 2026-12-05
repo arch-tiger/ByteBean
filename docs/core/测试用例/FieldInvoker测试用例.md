@@ -43,7 +43,7 @@
 2. 字段查询不到（字段名不存在，或字段因 `static`、`synthetic`、被子类同名字段替换而未进入索引）时，`getFieldGetterIndex` / `getFieldSetterIndex` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；`final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。查询失败只返回 `-1`，不提供抛异常的「严格查询」入口，调用方自行决定如何处理。`【本文档约定】`（操作规则文档只规定「不访问 / 不参与」，未规定返回形式）
 3. **索引空间分两层**（详见 0.4.1）：`FieldAccessors` 持有「目标类 + 全部父类」的**统一索引**，基础 `FieldInvoker` 持有「当前类声明字段」的**局部索引**。getter / setter 共用同一份索引空间指同一层内部：「可读」由字段是否进入该层索引空间决定，「可写」单独判定；字段是否进入统一索引按 操作规则文档 12 条规则计算，不再按 `private` 可见性排除父类字段。`final` 字段可读不可写。`【操作规则·字段】`（`final` 行）+ `【本文档约定】`（索引实现）
 4. 索引分配三级原则：**第一**按声明类层级（子类字段永远在父类字段之前，父类按继承链由上到下）；**第二**按字段类型描述符；**第三**按字段名。从 `0` 开始连续分配，无跳号、无重复。该规则对统一索引与基础局部索引均成立，但两者的 `0..N-1` 只在各自层内有效；同一声明类的字段因此连续排列。`【README·架构】`索引机制 + `【本文档约定】`（三级排序）
-5. 两条实现路径：字节码路径（字段数 ≤ 500）与 Handle 路径（字段数 > 500）。 **镜像测试直接调用基础实现类，不受工厂阈值限制**；基础实现只负责当前类声明字段，工厂的策略选择与回退由 `FieldAccessorsTest` 单独覆盖（FT-039 ~ FT-043）。`【README·架构】`策略选择
+5. 两条实现路径：字节码路径（字段数 ≤ 465）与 Handle 路径（字段数 > 465）。 **镜像测试直接调用基础实现类，不受工厂阈值限制**；基础实现只负责当前类声明字段，工厂的策略选择与回退由 `FieldAccessorsTest` 单独覆盖（FT-039 ~ FT-043）。`【README·架构】`策略选择
 6. 特化入口（`getX` / `setX`）与通用入口（`get` / `set`）的类型处理契约不同：特化入口以「索引对应字段的类型」为前提，类型不符属非法索引类错误 → `IllegalArgumentException`；通用入口不约束字段类型，仅当**值**在运行时强转失败时由 JVM 抛 `ClassCastException`。`【本文档约定】`
 7. 本文档所有用例默认**单线程**执行；并发场景归领域功能测试。
 8. 字段的读写权限在**字段收集阶段一次性计算**为 `FieldAccess(field, writable)`，所有 invoker 与字节码生成器统一消费；同一字段在两条路径上的可读 / 可写判定必须一致。`【本文档约定】`（操作规则文档只给出规则结论表，不规定实现机制）
@@ -127,7 +127,7 @@
 | G `OuterEntity.InnerEntity` | 非静态内部类：编译器生成 synthetic final 字段 `this$0`（反射可见但按 操作规则不进入索引）与唯一普通实例字段 `int x`；FT-022 验证 `this$0` 按名查询返回 `-1`，EB-055 验证排除后索引空间恰为 `{0}`（对应 `x`）、无空洞 |
 | H `EmptyFieldEntity` | 不含任何实例字段（仅 `static int onlyStatic`） |
 | I `LargeFieldsEntity` | 1000 个 `Integer` 字段 `field1`…`field1000`，超过阈值 |
-| J `ThresholdFieldsEntity` | 500 个 `Integer` 字段 `field1`…`field500`，恰好等于阈值 |
+| J `ThresholdFieldsEntity` | 465 个 `Integer` 字段 `field1`…`field465`，恰好等于阈值 |
 | K `SameNameDiffTypeChildEntity extends SameNameDiffTypeParentEntity` | 父类 `public String dup`（`"parent-dup"`）、子类 `public int dup`（7），同名异类型 |
 | L `ShadowPrivateChildEntity extends ShadowPrivateParentEntity` | 父类 `private String dupPrivate`（`"parent-private-dup"`）、子类 `public int dupPrivate`（7），用于验证父类 private 同名字段被替换、不进入索引 |
 
@@ -253,8 +253,8 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-039 | 字段数 ≤ 500 走字节码策略 | 夹具 A，`FieldByteCodeInvoker.of(A)` 非 `null`，并经 `FieldAccessors.of(A)` 读写 `intField` | 字节码调用器可用，工厂读写正常 | `【README·架构】`策略选择 |
-| FT-040 | 字段数 > 500 回退 Handle 策略 | 夹具 I（1000 字段），`FieldByteCodeInvoker.of(I)`；再经 `FieldAccessors.of(I)` 读写 `field1` | 字节码调用器返回 `null`；工厂自动回退到 Handle 路径且读写正常 | `【README·架构】`超过阈值回退 |
+| FT-039 | 字段数 ≤ 465 走字节码策略 | 夹具 A，`FieldByteCodeInvoker.of(A)` 非 `null`，并经 `FieldAccessors.of(A)` 读写 `intField` | 字节码调用器可用，工厂读写正常 | `【README·架构】`策略选择 |
+| FT-040 | 字段数 > 465 回退 Handle 策略 | 夹具 I（1000 字段），`FieldByteCodeInvoker.of(I)`；再经 `FieldAccessors.of(I)` 读写 `field1` | 字节码调用器返回 `null`；工厂自动回退到 Handle 路径且读写正常 | `【README·架构】`超过阈值回退 |
 | FT-041 | 两条策略路径结果一致 | 夹具 A，分别用 `FieldByteCodeInvoker` 与 `FieldVarHandleInvoker` 读写同一批字段 | 读回值完全一致（夹具 A 无父类，两条路径各自的类内局部索引与统一索引一致，且权限计算时机相同） | `【README·架构】`统一索引空间 + `【本文档约定】`权限计算时机 |
 | FT-042 | 工厂按目标类缓存 | 夹具 A，连续两次 `FieldAccessors.of(A)` | 返回同一实例 | `【README·架构】`缓存机制 |
 | FT-043 | 无可访问字段时工厂返回 null | 夹具 H，`FieldAccessors.of(H)` 与 `FieldByteCodeInvoker.of(H)` | 均返回 `null` | `【本文档约定】`（`FieldVarHandleInvoker.of(H)` 的对应断言见 EB-051） |
@@ -372,7 +372,7 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| EB-048 | 字段数恰好等于阈值 500 | 夹具 J，`FieldByteCodeInvoker.of(J)`；再经工厂读写 `field1` / `field250` / `field500` | 字节码调用器生成成功（不触发回退）；首、中、末字段读写正确；索引集合恰为 {0..499} | `【README·架构】`阈值上界 + 连续索引 |
+| EB-048 | 字段数恰好等于阈值 465 | 夹具 J，`FieldByteCodeInvoker.of(J)`；再经工厂读写 `field1` / `field232` / `field465` | 字节码调用器生成成功（不触发回退）；首、中、末字段读写正确；索引集合恰为 {0..464} | `【README·架构】`阈值上界 + 连续索引 |
 | EB-049 | 同名但类型不同的字段 | 夹具 K，`getFieldGetterIndex("dup")` 并读取 | 索引空间中 `dup` 只出现 1 次（保留子类 int 字段），读取得 7；父类 String `dup` 不入索引 | `【本文档约定】`同名去重按字段名（README 只说「名称 + 类型描述符」排序，未规定去重口径） |
 | EB-050 | 字段名为 `null` / 空串 | 夹具 A，`getFieldGetterIndex(null)`、`getFieldGetterIndex("")` | 均返回 `-1`（不抛 `NullPointerException`）；空串不会匹配任何真实字段名 | `【本文档约定】` |
 | EB-051 | 无字段类的 Handle 访问器 | 夹具 H，`FieldVarHandleInvoker.of(H)` 后以索引 0 读取 | 访问器可创建但字段数为 0，任意索引（含 0）抛 `IllegalArgumentException` | `【本文档约定】`返回空访问器与非法索引异常 |
@@ -398,7 +398,7 @@
 | 字段 · synthetic | FT-022、EB-055 | ✅ |
 | README·架构：统一索引空间 | FT-001、FT-036 ~ FT-038、FT-041 | ✅ |
 | README·架构：字段按类层级 → 类型描述符 → 字段名排序、连续索引 | FT-036、FT-037、EB-048 | ✅ |
-| README·架构：字段数 ≤ 500 字节码、> 500 回退 | FT-039、FT-040、EB-048 | ✅ |
+| README·架构：字段数 ≤ 465 字节码、> 465 回退 | FT-039、FT-040、EB-048 | ✅ |
 | README·架构：按目标类缓存 | FT-042 | ✅ |
 | README·架构：基本类型专用 API / 快速上手 | FT-029 ~ FT-031、FT-033 | ✅ |
 

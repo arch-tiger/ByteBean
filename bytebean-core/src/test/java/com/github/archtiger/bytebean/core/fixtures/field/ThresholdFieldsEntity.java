@@ -1,11 +1,11 @@
 package com.github.archtiger.bytebean.core.fixtures.field;
 
 /**
- * 夹具 J：阈值字段实体（500 个 Integer 字段，恰好等于字节码策略阈值）。<p>
+ * 夹具 J：阈值字段实体（465 个 Integer 字段，恰好等于字节码策略阈值）。<p>
  * 用例 EB-048 依赖：FieldByteCodeInvoker.of 对本类生成成功（不触发回退），
- * 索引集合恰为 {0..499}。
+ * 索引集合恰为 {0..464}。
  * <p>
- * 共 500 个 public Integer 字段 field1 … field500，构造器声明为 public，供跨包测试实例化。
+ * 共 465 个 public Integer 字段 field1 … field465，构造器声明为 public，供跨包测试实例化。
  */
 public class ThresholdFieldsEntity {
 
@@ -109,7 +109,6 @@ public class ThresholdFieldsEntity {
     public Integer field49;
     /** 普通可读写 Integer 字段（第 50 个） */
     public Integer field50;
-
     /** 普通可读写 Integer 字段（第 51 个） */
     public Integer field51;
     /** 普通可读写 Integer 字段（第 52 个） */
@@ -210,7 +209,6 @@ public class ThresholdFieldsEntity {
     public Integer field99;
     /** 普通可读写 Integer 字段（第 100 个） */
     public Integer field100;
-
     /** 普通可读写 Integer 字段（第 101 个） */
     public Integer field101;
     /** 普通可读写 Integer 字段（第 102 个） */
@@ -311,7 +309,6 @@ public class ThresholdFieldsEntity {
     public Integer field149;
     /** 普通可读写 Integer 字段（第 150 个） */
     public Integer field150;
-
     /** 普通可读写 Integer 字段（第 151 个） */
     public Integer field151;
     /** 普通可读写 Integer 字段（第 152 个） */
@@ -412,7 +409,6 @@ public class ThresholdFieldsEntity {
     public Integer field199;
     /** 普通可读写 Integer 字段（第 200 个） */
     public Integer field200;
-
     /** 普通可读写 Integer 字段（第 201 个） */
     public Integer field201;
     /** 普通可读写 Integer 字段（第 202 个） */
@@ -513,7 +509,6 @@ public class ThresholdFieldsEntity {
     public Integer field249;
     /** 普通可读写 Integer 字段（第 250 个） */
     public Integer field250;
-
     /** 普通可读写 Integer 字段（第 251 个） */
     public Integer field251;
     /** 普通可读写 Integer 字段（第 252 个） */
@@ -614,7 +609,6 @@ public class ThresholdFieldsEntity {
     public Integer field299;
     /** 普通可读写 Integer 字段（第 300 个） */
     public Integer field300;
-
     /** 普通可读写 Integer 字段（第 301 个） */
     public Integer field301;
     /** 普通可读写 Integer 字段（第 302 个） */
@@ -715,7 +709,6 @@ public class ThresholdFieldsEntity {
     public Integer field349;
     /** 普通可读写 Integer 字段（第 350 个） */
     public Integer field350;
-
     /** 普通可读写 Integer 字段（第 351 个） */
     public Integer field351;
     /** 普通可读写 Integer 字段（第 352 个） */
@@ -816,7 +809,6 @@ public class ThresholdFieldsEntity {
     public Integer field399;
     /** 普通可读写 Integer 字段（第 400 个） */
     public Integer field400;
-
     /** 普通可读写 Integer 字段（第 401 个） */
     public Integer field401;
     /** 普通可读写 Integer 字段（第 402 个） */
@@ -917,7 +909,6 @@ public class ThresholdFieldsEntity {
     public Integer field449;
     /** 普通可读写 Integer 字段（第 450 个） */
     public Integer field450;
-
     /** 普通可读写 Integer 字段（第 451 个） */
     public Integer field451;
     /** 普通可读写 Integer 字段（第 452 个） */
@@ -948,76 +939,6 @@ public class ThresholdFieldsEntity {
     public Integer field464;
     /** 普通可读写 Integer 字段（第 465 个） */
     public Integer field465;
-    /** 普通可读写 Integer 字段（第 466 个） */
-    public Integer field466;
-    /** 普通可读写 Integer 字段（第 467 个） */
-    public Integer field467;
-    /** 普通可读写 Integer 字段（第 468 个） */
-    public Integer field468;
-    /** 普通可读写 Integer 字段（第 469 个） */
-    public Integer field469;
-    /** 普通可读写 Integer 字段（第 470 个） */
-    public Integer field470;
-    /** 普通可读写 Integer 字段（第 471 个） */
-    public Integer field471;
-    /** 普通可读写 Integer 字段（第 472 个） */
-    public Integer field472;
-    /** 普通可读写 Integer 字段（第 473 个） */
-    public Integer field473;
-    /** 普通可读写 Integer 字段（第 474 个） */
-    public Integer field474;
-    /** 普通可读写 Integer 字段（第 475 个） */
-    public Integer field475;
-    /** 普通可读写 Integer 字段（第 476 个） */
-    public Integer field476;
-    /** 普通可读写 Integer 字段（第 477 个） */
-    public Integer field477;
-    /** 普通可读写 Integer 字段（第 478 个） */
-    public Integer field478;
-    /** 普通可读写 Integer 字段（第 479 个） */
-    public Integer field479;
-    /** 普通可读写 Integer 字段（第 480 个） */
-    public Integer field480;
-    /** 普通可读写 Integer 字段（第 481 个） */
-    public Integer field481;
-    /** 普通可读写 Integer 字段（第 482 个） */
-    public Integer field482;
-    /** 普通可读写 Integer 字段（第 483 个） */
-    public Integer field483;
-    /** 普通可读写 Integer 字段（第 484 个） */
-    public Integer field484;
-    /** 普通可读写 Integer 字段（第 485 个） */
-    public Integer field485;
-    /** 普通可读写 Integer 字段（第 486 个） */
-    public Integer field486;
-    /** 普通可读写 Integer 字段（第 487 个） */
-    public Integer field487;
-    /** 普通可读写 Integer 字段（第 488 个） */
-    public Integer field488;
-    /** 普通可读写 Integer 字段（第 489 个） */
-    public Integer field489;
-    /** 普通可读写 Integer 字段（第 490 个） */
-    public Integer field490;
-    /** 普通可读写 Integer 字段（第 491 个） */
-    public Integer field491;
-    /** 普通可读写 Integer 字段（第 492 个） */
-    public Integer field492;
-    /** 普通可读写 Integer 字段（第 493 个） */
-    public Integer field493;
-    /** 普通可读写 Integer 字段（第 494 个） */
-    public Integer field494;
-    /** 普通可读写 Integer 字段（第 495 个） */
-    public Integer field495;
-    /** 普通可读写 Integer 字段（第 496 个） */
-    public Integer field496;
-    /** 普通可读写 Integer 字段（第 497 个） */
-    public Integer field497;
-    /** 普通可读写 Integer 字段（第 498 个） */
-    public Integer field498;
-    /** 普通可读写 Integer 字段（第 499 个） */
-    public Integer field499;
-    /** 普通可读写 Integer 字段（第 500 个） */
-    public Integer field500;
 
     /**
      * 构造器：夹具位于独立 fixtures 包，需为 public 供跨包测试实例化。

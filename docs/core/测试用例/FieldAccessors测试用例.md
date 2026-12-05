@@ -22,7 +22,7 @@
 | :--- | :--- |
 | 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | 公共约定 3、`../规范/操作规则.md`「字段操作规则」 |
 | 按字段 `declaringClass` 路由到对应基础 `FieldInvoker` 执行读写，内部转换统一索引 → 声明类内局部索引 | 公共约定 4、README 「自动路由」 |
-| 字段数 ≤ 500 优先字节码策略，> 500 自动回退 VarHandle | README「自动回退」阈值 500 |
+| 字段数 ≤ 465 优先字节码策略，> 465 自动回退 VarHandle | README「自动回退」阈值 465 |
 | 提供 `getFieldGetterIndex` / `getFieldSetterIndex` 按字段名查询索引 | README「三步即可」示例 |
 | 按目标 Class 缓存实例（Caffeine 弱引用） | README「内置缓存」 |
 | 无可访问字段时 `of()` 返回 `null` | 公共约定 5 |
@@ -37,8 +37,8 @@
 3. 统一索引非法（负数或越界）时，聚合层所有读写入口统一抛 `IllegalArgumentException`，
    消息前缀 `MessagePrefixes.INVALID_FIELD_INDEX_PREFIX`，**不使用** `IndexOutOfBoundsException` 或 `ArrayIndexOutOfBoundsException`。
 4. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`（primitive / 数组不支持）。
-5. 字段数 ≤ 500 时字节码策略生成成功（`FieldByteCodeInvoker.of(targetClass)` 非 null）；
-   > 500 时字节码策略返回 null，聚合层自动回退 VarHandle 策略，对外行为等价。
+5. 字段数 ≤ 465 时字节码策略生成成功（`FieldByteCodeInvoker.of(targetClass)` 非 null）；
+   > 465 时字节码策略返回 null，聚合层自动回退 VarHandle 策略，对外行为等价。
 6. 两条策略路径（ByteCode / VarHandle）在同一统一索引上的读回值必须一致（同一份 resolver 计算出的字段清单）。
 7. 本文档所有用例默认**单线程**执行；并发归领域功能测试。
 
@@ -77,26 +77,26 @@
 | 依据 | README「内置缓存」 |
 | 优先级 | P0 |
 
-### FT-004：字段数 ≤ 500 优先字节码策略
+### FT-004：字段数 ≤ 465 优先字节码策略
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
-| 前置条件 | 夹具 `AllTypesFieldTestEntity` 字段数 10 ≤ 500 |
+| 前置条件 | 夹具 `AllTypesFieldTestEntity` 字段数 10 ≤ 465 |
 | 操作步骤 | 先验证 `FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class)` 非 null，再经聚合层 `setInt/getInt` 读写 intField |
 | 预期输出 | 字节码 invoker 可用；聚合层读写正常 |
-| 依据 | README「自动回退」阈值 500 |
+| 依据 | README「自动回退」阈值 465 |
 | 优先级 | P0 |
 
-### FT-005：字段数 > 500 自动回退 VarHandle
+### FT-005：字段数 > 465 自动回退 VarHandle
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
-| 前置条件 | 夹具 `LargeFieldsEntity` 字段数 1000 > 500 |
+| 前置条件 | 夹具 `LargeFieldsEntity` 字段数 1000 > 465 |
 | 操作步骤 | 先验证 `FieldByteCodeInvoker.of(LargeFieldsEntity.class)` 返回 null，再经聚合层 `set/get` 读写 field1 |
 | 预期输出 | 字节码 invoker null；聚合层自动回退 VarHandle 且读写正常 |
-| 依据 | README「自动回退」阈值 500 |
+| 依据 | README「自动回退」阈值 465 |
 | 优先级 | P0 |
 
 ### FT-006：getFieldGetterIndex 按字段名精确匹配
@@ -268,14 +268,14 @@
 | 预期输出 | 路由正确时正常；超范围值统一按 EB-001/002 拦截 |
 | 优先级 | P1 |
 
-### EB-008：两条策略路径阈值边界字段数 500 / 501
+### EB-008：两条策略路径阈值边界字段数 465 / 466
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
-| 前置条件 | 动态夹具 `DynamicFieldFixtureFactory.fieldEntity(500)` / `fieldEntity(501)` 分别生成含 500 / 501 个 public int 实例字段的实体类，字段名依次为 `field0` ~ `field(N-1)` |
+| 前置条件 | 动态夹具 `DynamicFieldFixtureFactory.fieldEntity(465)` / `fieldEntity(466)` 分别生成含 465 / 466 个 public int 实例字段的实体类，字段名依次为 `field0` ~ `field(N-1)` |
 | 操作步骤 | 分别调用 `FieldByteCodeInvoker.of(clazz)` 与 `FieldAccessors.of(clazz)`；对聚合层实例按 `field0` / `field(N-1)` 的统一索引写入并读回 |
-| 预期输出 | 500 字段类 `FieldByteCodeInvoker.of` 非 null；501 字段类返回 null。两侧 `FieldAccessors.of` 均非 null，且首 / 末字段写入后读回值一致 |
+| 预期输出 | 465 字段类 `FieldByteCodeInvoker.of` 非 null；466 字段类返回 null。两侧 `FieldAccessors.of` 均非 null，且首 / 末字段写入后读回值一致 |
 | 备注 | 夹具由 `fixtures/field/DynamicFieldFixtureFactory` 运行时按数量生成，字段清单由数量参数唯一确定，不新增静态夹具文件 |
 | 优先级 | P2 |
 

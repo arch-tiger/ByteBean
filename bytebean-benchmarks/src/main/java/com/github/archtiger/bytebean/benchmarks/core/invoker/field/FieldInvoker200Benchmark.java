@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * HUTOOL（ReflectUtil）、VARHANDLE（JDK 原生 VarHandle）、METHODHANDLE（invokeExact）、
  * BYTEBEAN（FieldAccessors）。被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
  * <p>
- * 规模按测试规范 §4.2 以类名后缀区分；阈值 500 两侧由 N=500 与 N=1000 两个类覆盖（PF-001-08）。
+ * 规模按测试规范 §4.2 以类名后缀区分；阈值 465 两侧由 N=300 与 N=500 两个类覆盖（PF-001-08）。
  * 写入路径统一消费实体状态字段，避免 JIT 将写操作消除；用例定义与判定标准见
  * {@code docs/性能基准/FieldInvokerJMH性能基准用例.md}。
  *

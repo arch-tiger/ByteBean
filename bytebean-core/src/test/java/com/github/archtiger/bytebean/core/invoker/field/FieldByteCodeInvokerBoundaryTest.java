@@ -686,38 +686,38 @@ class FieldByteCodeInvokerBoundaryTest {
     // ==================== 4.7 阈值与索引空间边界（EB-048 ~ EB-050；EB-051 见 VarHandle 边界文件） ====================
 
     /**
-     * EB-048：字段数恰好等于阈值 500（夹具 J）。
+     * EB-048：字段数恰好等于阈值 465（夹具 J）。
      * <p>
-     * 字节码调用器生成成功（不触发回退）；经工厂读写首（field1）、中（field250）、
-     * 末（field500）字段正确；索引集合恰为 {0..499}。
+     * 字节码调用器生成成功（不触发回退）；经工厂读写首（field1）、中（field232）、
+     * 末（field465）字段正确；索引集合恰为 {0..464}。
      */
     @Test
     void eb048_thresholdFieldsStayOnByteCodeStrategy() {
         // 阈值上界仍走字节码策略，生成成功、不触发回退
         FieldByteCodeInvoker thresholdInvoker = FieldByteCodeInvoker.of(ThresholdFieldsEntity.class);
-        assertNotNull(thresholdInvoker, "字段数等于阈值 500 时字节码调用器应生成成功");
+        assertNotNull(thresholdInvoker, "字段数等于阈值 465 时字节码调用器应生成成功");
 
         // 经工厂读写首、中、末字段
         FieldAccessors factory = FieldAccessors.of(ThresholdFieldsEntity.class);
         assertNotNull(factory, "工厂应对阈值类返回访问器");
         ThresholdFieldsEntity thresholdEntity = new ThresholdFieldsEntity();
-        String[] probeNames = {"field1", "field250", "field500"};
+        String[] probeNames = {"field1", "field232", "field465"};
         for (String name : probeNames) {
             int index = factory.getFieldGetterIndex(name);
             factory.set(index, thresholdEntity, 123);
             assertEquals(123, factory.get(index, thresholdEntity), "字段 " + name + " 读写应正确");
         }
 
-        // 索引集合恰为 {0..499}，无重复、无跳号
+        // 索引集合恰为 {0..464}，无重复、无跳号
         Set<Integer> indices = new HashSet<>();
-        for (int i = 1; i <= 500; i++) {
+        for (int i = 1; i <= 465; i++) {
             indices.add(factory.getFieldGetterIndex("field" + i));
         }
         Set<Integer> expected = new HashSet<>();
-        for (int i = 0; i < 500; i++) {
+        for (int i = 0; i < 465; i++) {
             expected.add(i);
         }
-        assertEquals(expected, indices, "索引集合应恰为 {0..499}");
+        assertEquals(expected, indices, "索引集合应恰为 {0..464}");
     }
 
     /**
