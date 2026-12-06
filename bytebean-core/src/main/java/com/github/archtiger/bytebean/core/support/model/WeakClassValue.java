@@ -1,5 +1,7 @@
 package com.github.archtiger.bytebean.core.support.model;
 
+import org.jspecify.annotations.NonNull;
+
 import java.lang.ref.WeakReference;
 import java.util.Objects;
 import java.util.function.Function;
@@ -25,7 +27,7 @@ public final class WeakClassValue<T> {
         Objects.requireNonNull(loader, "loader");
         this.values = new ClassValue<>() {
             @Override
-            protected WeakReference<T> computeValue(Class<?> type) {
+            protected WeakReference<T> computeValue(@NonNull Class<?> type) {
                 T value = Objects.requireNonNull(loader.apply(type), "loader returned null");
                 return new WeakReference<>(value);
             }

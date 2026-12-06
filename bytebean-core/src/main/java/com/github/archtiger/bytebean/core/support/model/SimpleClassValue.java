@@ -1,5 +1,7 @@
 package com.github.archtiger.bytebean.core.support.model;
 
+import org.jspecify.annotations.NonNull;
+
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -33,7 +35,7 @@ public final class SimpleClassValue<T> extends ClassValue<T> {
     }
 
     @Override
-    protected T computeValue(Class<?> type) {
+    protected T computeValue(@NonNull Class<?> type) {
         return Objects.requireNonNull(function.apply(type), "function returned null");
     }
 }
