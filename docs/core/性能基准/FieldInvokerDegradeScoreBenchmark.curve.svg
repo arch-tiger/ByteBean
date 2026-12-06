@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="792" viewBox="0 0 900 792" font-family="Menlo, Consolas, monospace">
+<rect x="0" y="0" width="900" height="792" fill="#ffffff"/>
+<text x="78" y="28" font-size="16">FieldInvokerDegradeScoreBenchmark 单次调用耗时曲线</text>
+<text x="78" y="48" font-size="11" fill="#666666">纵轴对数刻度（ns/op），横轴按规模点等距；折线断开的规模点表示不可测或缺测</text>
+<line x1="78" y1="72" x2="104" y2="72" stroke="#1f77b4" stroke-width="3"/>
+<text x="110" y="76" font-size="12" fill="#333333">byteCodeGet</text>
+<line x1="212" y1="72" x2="238" y2="72" stroke="#d62728" stroke-width="3"/>
+<text x="244" y="76" font-size="12" fill="#333333">byteCodeSet</text>
+<line x1="346" y1="72" x2="372" y2="72" stroke="#2ca02c" stroke-width="3"/>
+<text x="378" y="76" font-size="12" fill="#333333">varHandleGet</text>
+<line x1="488" y1="72" x2="514" y2="72" stroke="#9467bd" stroke-width="3"/>
+<text x="520" y="76" font-size="12" fill="#333333">varHandleSet</text>
+<line x1="78" y1="108" x2="78" y2="320" stroke="#999999"/>
+<line x1="78" y1="320" x2="878" y2="320" stroke="#999999"/>
+<line x1="78" y1="247" x2="878" y2="247" stroke="#eeeeee"/>
+<text x="68" y="251" font-size="11" fill="#666666" text-anchor="end">10</text>
+<line x1="78" y1="141" x2="878" y2="141" stroke="#eeeeee"/>
+<text x="68" y="145" font-size="11" fill="#666666" text-anchor="end">100</text>
+<line x1="78" y1="320" x2="78" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(78,338) rotate(-40)">10</text>
+<line x1="111" y1="320" x2="111" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(111,338) rotate(-40)">20</text>
+<line x1="145" y1="320" x2="145" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(145,338) rotate(-40)">30</text>
+<line x1="178" y1="320" x2="178" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(178,338) rotate(-40)">40</text>
+<line x1="211" y1="320" x2="211" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(211,338) rotate(-40)">50</text>
+<line x1="245" y1="320" x2="245" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(245,338) rotate(-40)">100</text>
+<line x1="278" y1="320" x2="278" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(278,338) rotate(-40)">150</text>
+<line x1="311" y1="320" x2="311" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(311,338) rotate(-40)">200</text>
+<line x1="345" y1="320" x2="345" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(345,338) rotate(-40)">250</text>
+<line x1="378" y1="320" x2="378" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(378,338) rotate(-40)">300</text>
+<line x1="411" y1="320" x2="411" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(411,338) rotate(-40)">350</text>
+<line x1="445" y1="320" x2="445" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(445,338) rotate(-40)">400</text>
+<line x1="478" y1="320" x2="478" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(478,338) rotate(-40)">450</text>
+<line x1="511" y1="320" x2="511" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(511,338) rotate(-40)">460</text>
+<line x1="545" y1="320" x2="545" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(545,338) rotate(-40)">470</text>
+<line x1="578" y1="320" x2="578" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(578,338) rotate(-40)">480</text>
+<line x1="611" y1="320" x2="611" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(611,338) rotate(-40)">490</text>
+<line x1="645" y1="320" x2="645" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(645,338) rotate(-40)">500</text>
+<line x1="678" y1="320" x2="678" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(678,338) rotate(-40)">550</text>
+<line x1="711" y1="320" x2="711" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(711,338) rotate(-40)">600</text>
+<line x1="745" y1="320" x2="745" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(745,338) rotate(-40)">650</text>
+<line x1="778" y1="320" x2="778" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(778,338) rotate(-40)">700</text>
+<line x1="811" y1="320" x2="811" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(811,338) rotate(-40)">750</text>
+<line x1="845" y1="320" x2="845" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(845,338) rotate(-40)">800</text>
+<line x1="878" y1="320" x2="878" y2="325" stroke="#999999"/>
+<text x="0" y="0" font-size="11" fill="#444444" text-anchor="end" transform="translate(878,338) rotate(-40)">1000</text>
+<circle cx="78" cy="299" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>10 · byteCodeGet 3.238 ± 1.224 ns/op</title></circle>
+<circle cx="111" cy="297" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>20 · byteCodeGet 3.392 ± 0.764 ns/op</title></circle>
+<circle cx="145" cy="278" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>30 · byteCodeGet 5.199 ± 1.404 ns/op</title></circle>
+<circle cx="178" cy="279" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>40 · byteCodeGet 5.028 ± 2.227 ns/op</title></circle>
+<circle cx="211" cy="280" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>50 · byteCodeGet 4.948 ± 0.729 ns/op</title></circle>
+<circle cx="245" cy="275" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>100 · byteCodeGet 5.444 ± 1.310 ns/op</title></circle>
+<circle cx="278" cy="280" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>150 · byteCodeGet 4.944 ± 1.819 ns/op</title></circle>
+<circle cx="311" cy="277" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>200 · byteCodeGet 5.210 ± 1.392 ns/op</title></circle>
+<circle cx="345" cy="275" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>250 · byteCodeGet 5.507 ± 0.954 ns/op</title></circle>
+<circle cx="378" cy="271" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>300 · byteCodeGet 5.988 ± 0.784 ns/op</title></circle>
+<circle cx="411" cy="274" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>350 · byteCodeGet 5.594 ± 0.901 ns/op</title></circle>
+<circle cx="445" cy="276" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>400 · byteCodeGet 5.344 ± 1.825 ns/op</title></circle>
+<circle cx="478" cy="277" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>450 · byteCodeGet 5.292 ± 1.167 ns/op</title></circle>
+<circle cx="511" cy="279" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>460 · byteCodeGet 5.083 ± 1.995 ns/op</title></circle>
+<circle cx="545" cy="275" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>470 · byteCodeGet 5.519 ± 0.580 ns/op</title></circle>
+<circle cx="578" cy="278" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>480 · byteCodeGet 5.174 ± 1.797 ns/op</title></circle>
+<circle cx="611" cy="273" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>490 · byteCodeGet 5.780 ± 1.089 ns/op</title></circle>
+<circle cx="645" cy="275" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>500 · byteCodeGet 5.454 ± 0.955 ns/op</title></circle>
+<circle cx="678" cy="274" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>550 · byteCodeGet 5.650 ± 1.701 ns/op</title></circle>
+<circle cx="711" cy="274" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>600 · byteCodeGet 5.654 ± 1.817 ns/op</title></circle>
+<circle cx="745" cy="283" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>650 · byteCodeGet 4.632 ± 1.371 ns/op</title></circle>
+<circle cx="778" cy="166" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>700 · byteCodeGet 58.191 ± 15.247 ns/op</title></circle>
+<circle cx="811" cy="168" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>750 · byteCodeGet 55.061 ± 14.773 ns/op</title></circle>
+<circle cx="845" cy="163" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>800 · byteCodeGet 61.936 ± 8.585 ns/op</title></circle>
+<circle cx="878" cy="168" r="2.5" fill="#1f77b4" stroke="transparent" stroke-width="6"><title>1000 · byteCodeGet 55.808 ± 13.799 ns/op</title></circle>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="78,299 111,297 145,278 178,279 211,280 245,275 278,280 311,277 345,275 378,271 411,274 445,276 478,277 511,279 545,275 578,278 611,273 645,275 678,274 711,274 745,283 778,166 811,168 845,163 878,168"/>
+<circle cx="78" cy="173" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>10 · byteCodeSet 50.157 ± 23.258 ns/op</title></circle>
+<circle cx="111" cy="177" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>20 · byteCodeSet 45.927 ± 10.671 ns/op</title></circle>
+<circle cx="145" cy="175" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>30 · byteCodeSet 47.409 ± 7.071 ns/op</title></circle>
+<circle cx="178" cy="182" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>40 · byteCodeSet 41.157 ± 5.778 ns/op</title></circle>
+<circle cx="211" cy="169" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>50 · byteCodeSet 54.227 ± 22.753 ns/op</title></circle>
+<circle cx="245" cy="180" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>100 · byteCodeSet 43.186 ± 5.126 ns/op</title></circle>
+<circle cx="278" cy="176" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>150 · byteCodeSet 46.506 ± 12.255 ns/op</title></circle>
+<circle cx="311" cy="175" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>200 · byteCodeSet 47.905 ± 11.861 ns/op</title></circle>
+<circle cx="345" cy="174" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>250 · byteCodeSet 48.700 ± 8.283 ns/op</title></circle>
+<circle cx="378" cy="170" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>300 · byteCodeSet 53.306 ± 36.717 ns/op</title></circle>
+<circle cx="411" cy="173" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>350 · byteCodeSet 50.125 ± 13.922 ns/op</title></circle>
+<circle cx="445" cy="179" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>400 · byteCodeSet 43.947 ± 5.533 ns/op</title></circle>
+<circle cx="478" cy="175" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>450 · byteCodeSet 48.093 ± 16.083 ns/op</title></circle>
+<circle cx="511" cy="173" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>460 · byteCodeSet 49.957 ± 9.952 ns/op</title></circle>
+<circle cx="545" cy="129" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>470 · byteCodeSet 129.170 ± 68.694 ns/op</title></circle>
+<circle cx="578" cy="129" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>480 · byteCodeSet 130.468 ± 39.801 ns/op</title></circle>
+<circle cx="611" cy="132" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>490 · byteCodeSet 121.480 ± 54.900 ns/op</title></circle>
+<circle cx="645" cy="131" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>500 · byteCodeSet 123.956 ± 35.533 ns/op</title></circle>
+<circle cx="678" cy="130" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>550 · byteCodeSet 125.864 ± 15.177 ns/op</title></circle>
+<circle cx="711" cy="132" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>600 · byteCodeSet 121.435 ± 22.362 ns/op</title></circle>
+<circle cx="745" cy="133" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>650 · byteCodeSet 118.851 ± 26.113 ns/op</title></circle>
+<circle cx="778" cy="133" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>700 · byteCodeSet 118.135 ± 23.107 ns/op</title></circle>
+<circle cx="811" cy="135" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>750 · byteCodeSet 114.350 ± 7.881 ns/op</title></circle>
+<circle cx="845" cy="130" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>800 · byteCodeSet 126.869 ± 38.069 ns/op</title></circle>
+<circle cx="878" cy="133" r="2.5" fill="#d62728" stroke="transparent" stroke-width="6"><title>1000 · byteCodeSet 118.697 ± 18.869 ns/op</title></circle>
+<polyline fill="none" stroke="#d62728" stroke-width="2" points="78,173 111,177 145,175 178,182 211,169 245,180 278,176 311,175 345,174 378,170 411,173 445,179 478,175 511,173 545,129 578,129 611,132 645,131 678,130 711,132 745,133 778,133 811,135 845,130 878,133"/>
+<circle cx="78" cy="177" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>10 · varHandleGet 46.200 ± 12.833 ns/op</title></circle>
+<circle cx="111" cy="179" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>20 · varHandleGet 43.898 ± 9.381 ns/op</title></circle>
+<circle cx="145" cy="181" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>30 · varHandleGet 41.842 ± 7.276 ns/op</title></circle>
+<circle cx="178" cy="177" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>40 · varHandleGet 45.880 ± 5.743 ns/op</title></circle>
+<circle cx="211" cy="180" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>50 · varHandleGet 42.762 ± 10.678 ns/op</title></circle>
+<circle cx="245" cy="179" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>100 · varHandleGet 43.766 ± 7.074 ns/op</title></circle>
+<circle cx="278" cy="178" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>150 · varHandleGet 45.166 ± 11.000 ns/op</title></circle>
+<circle cx="311" cy="178" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>200 · varHandleGet 44.454 ± 13.933 ns/op</title></circle>
+<circle cx="345" cy="175" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>250 · varHandleGet 47.327 ± 21.366 ns/op</title></circle>
+<circle cx="378" cy="178" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>300 · varHandleGet 45.172 ± 8.492 ns/op</title></circle>
+<circle cx="411" cy="181" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>350 · varHandleGet 42.084 ± 12.686 ns/op</title></circle>
+<circle cx="445" cy="175" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>400 · varHandleGet 47.582 ± 11.448 ns/op</title></circle>
+<circle cx="478" cy="176" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>450 · varHandleGet 46.553 ± 8.954 ns/op</title></circle>
+<circle cx="511" cy="177" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>460 · varHandleGet 45.453 ± 12.707 ns/op</title></circle>
+<circle cx="545" cy="178" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>470 · varHandleGet 44.916 ± 10.123 ns/op</title></circle>
+<circle cx="578" cy="176" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>480 · varHandleGet 46.478 ± 3.055 ns/op</title></circle>
+<circle cx="611" cy="180" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>490 · varHandleGet 43.103 ± 7.485 ns/op</title></circle>
+<circle cx="645" cy="178" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>500 · varHandleGet 44.694 ± 13.938 ns/op</title></circle>
+<circle cx="678" cy="181" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>550 · varHandleGet 41.917 ± 13.046 ns/op</title></circle>
+<circle cx="711" cy="179" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>600 · varHandleGet 43.823 ± 6.370 ns/op</title></circle>
+<circle cx="745" cy="179" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>650 · varHandleGet 44.059 ± 14.627 ns/op</title></circle>
+<circle cx="778" cy="182" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>700 · varHandleGet 41.255 ± 14.843 ns/op</title></circle>
+<circle cx="811" cy="176" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>750 · varHandleGet 46.633 ± 13.581 ns/op</title></circle>
+<circle cx="845" cy="181" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>800 · varHandleGet 42.125 ± 18.768 ns/op</title></circle>
+<circle cx="878" cy="177" r="2.5" fill="#2ca02c" stroke="transparent" stroke-width="6"><title>1000 · varHandleGet 45.892 ± 14.186 ns/op</title></circle>
+<polyline fill="none" stroke="#2ca02c" stroke-width="2" points="78,177 111,179 145,181 178,177 211,180 245,179 278,178 311,178 345,175 378,178 411,181 445,175 478,176 511,177 545,178 578,176 611,180 645,178 678,181 711,179 745,179 778,182 811,176 845,181 878,177"/>
+<circle cx="78" cy="151" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>10 · varHandleSet 80.170 ± 25.249 ns/op</title></circle>
+<circle cx="111" cy="150" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>20 · varHandleSet 81.561 ± 40.089 ns/op</title></circle>
+<circle cx="145" cy="146" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>30 · varHandleSet 89.363 ± 29.302 ns/op</title></circle>
+<circle cx="178" cy="148" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>40 · varHandleSet 85.484 ± 32.459 ns/op</title></circle>
+<circle cx="211" cy="144" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>50 · varHandleSet 93.564 ± 35.705 ns/op</title></circle>
+<circle cx="245" cy="146" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>100 · varHandleSet 89.337 ± 12.433 ns/op</title></circle>
+<circle cx="278" cy="147" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>150 · varHandleSet 88.140 ± 21.825 ns/op</title></circle>
+<circle cx="311" cy="148" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>200 · varHandleSet 85.372 ± 20.647 ns/op</title></circle>
+<circle cx="345" cy="146" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>250 · varHandleSet 88.853 ± 18.088 ns/op</title></circle>
+<circle cx="378" cy="146" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>300 · varHandleSet 90.371 ± 23.756 ns/op</title></circle>
+<circle cx="411" cy="144" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>350 · varHandleSet 93.819 ± 18.299 ns/op</title></circle>
+<circle cx="445" cy="145" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>400 · varHandleSet 91.994 ± 45.539 ns/op</title></circle>
+<circle cx="478" cy="145" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>450 · varHandleSet 92.254 ± 19.378 ns/op</title></circle>
+<circle cx="511" cy="143" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>460 · varHandleSet 94.625 ± 15.428 ns/op</title></circle>
+<circle cx="545" cy="142" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>470 · varHandleSet 97.785 ± 17.234 ns/op</title></circle>
+<circle cx="578" cy="144" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>480 · varHandleSet 93.501 ± 26.555 ns/op</title></circle>
+<circle cx="611" cy="138" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>490 · varHandleSet 107.295 ± 16.303 ns/op</title></circle>
+<circle cx="645" cy="141" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>500 · varHandleSet 99.946 ± 10.618 ns/op</title></circle>
+<circle cx="678" cy="140" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>550 · varHandleSet 102.646 ± 24.574 ns/op</title></circle>
+<circle cx="711" cy="141" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>600 · varHandleSet 100.588 ± 25.477 ns/op</title></circle>
+<circle cx="745" cy="143" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>650 · varHandleSet 96.069 ± 29.933 ns/op</title></circle>
+<circle cx="778" cy="141" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>700 · varHandleSet 99.492 ± 19.222 ns/op</title></circle>
+<circle cx="811" cy="142" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>750 · varHandleSet 97.446 ± 28.519 ns/op</title></circle>
+<circle cx="845" cy="142" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>800 · varHandleSet 97.717 ± 21.225 ns/op</title></circle>
+<circle cx="878" cy="143" r="2.5" fill="#9467bd" stroke="transparent" stroke-width="6"><title>1000 · varHandleSet 96.368 ± 19.846 ns/op</title></circle>
+<polyline fill="none" stroke="#9467bd" stroke-width="2" points="78,151 111,150 145,146 178,148 211,144 245,146 278,147 311,148 345,146 378,146 411,144 445,145 478,145 511,143 545,142 578,144 611,138 645,141 678,140 711,141 745,143 778,141 811,142 845,142 878,143"/>
+<text x="78" y="388" font-size="11" fill="#666666">规模点</text>
+<text x="148" y="388" font-size="11" fill="#666666">分值</text>
+<text x="218" y="388" font-size="11" fill="#1f77b4">byteCodeGet</text>
+<text x="383" y="388" font-size="11" fill="#d62728">byteCodeSet</text>
+<text x="548" y="388" font-size="11" fill="#2ca02c">varHandleGet</text>
+<text x="713" y="388" font-size="11" fill="#9467bd">varHandleSet</text>
+<text x="78" y="403" font-size="11" fill="#444444">10</text>
+<text x="148" y="403" font-size="11" fill="#444444">-</text>
+<text x="218" y="403" font-size="11" fill="#333333">3.238 ± 1.224</text>
+<text x="383" y="403" font-size="11" fill="#333333">50.157 ± 23.258</text>
+<text x="548" y="403" font-size="11" fill="#333333">46.200 ± 12.833</text>
+<text x="713" y="403" font-size="11" fill="#333333">80.170 ± 25.249</text>
+<text x="78" y="418" font-size="11" fill="#444444">20</text>
+<text x="148" y="418" font-size="11" fill="#444444">-</text>
+<text x="218" y="418" font-size="11" fill="#333333">3.392 ± 0.764</text>
+<text x="383" y="418" font-size="11" fill="#333333">45.927 ± 10.671</text>
+<text x="548" y="418" font-size="11" fill="#333333">43.898 ± 9.381</text>
+<text x="713" y="418" font-size="11" fill="#333333">81.561 ± 40.089</text>
+<text x="78" y="433" font-size="11" fill="#444444">30</text>
+<text x="148" y="433" font-size="11" fill="#444444">-</text>
+<text x="218" y="433" font-size="11" fill="#333333">5.199 ± 1.404</text>
+<text x="383" y="433" font-size="11" fill="#333333">47.409 ± 7.071</text>
+<text x="548" y="433" font-size="11" fill="#333333">41.842 ± 7.276</text>
+<text x="713" y="433" font-size="11" fill="#333333">89.363 ± 29.302</text>
+<text x="78" y="448" font-size="11" fill="#444444">40</text>
+<text x="148" y="448" font-size="11" fill="#444444">-</text>
+<text x="218" y="448" font-size="11" fill="#333333">5.028 ± 2.227</text>
+<text x="383" y="448" font-size="11" fill="#333333">41.157 ± 5.778</text>
+<text x="548" y="448" font-size="11" fill="#333333">45.880 ± 5.743</text>
+<text x="713" y="448" font-size="11" fill="#333333">85.484 ± 32.459</text>
+<text x="78" y="463" font-size="11" fill="#444444">50</text>
+<text x="148" y="463" font-size="11" fill="#444444">-</text>
+<text x="218" y="463" font-size="11" fill="#333333">4.948 ± 0.729</text>
+<text x="383" y="463" font-size="11" fill="#333333">54.227 ± 22.753</text>
+<text x="548" y="463" font-size="11" fill="#333333">42.762 ± 10.678</text>
+<text x="713" y="463" font-size="11" fill="#333333">93.564 ± 35.705</text>
+<text x="78" y="478" font-size="11" fill="#444444">100</text>
+<text x="148" y="478" font-size="11" fill="#444444">-</text>
+<text x="218" y="478" font-size="11" fill="#333333">5.444 ± 1.310</text>
+<text x="383" y="478" font-size="11" fill="#333333">43.186 ± 5.126</text>
+<text x="548" y="478" font-size="11" fill="#333333">43.766 ± 7.074</text>
+<text x="713" y="478" font-size="11" fill="#333333">89.337 ± 12.433</text>
+<text x="78" y="493" font-size="11" fill="#444444">150</text>
+<text x="148" y="493" font-size="11" fill="#444444">-</text>
+<text x="218" y="493" font-size="11" fill="#333333">4.944 ± 1.819</text>
+<text x="383" y="493" font-size="11" fill="#333333">46.506 ± 12.255</text>
+<text x="548" y="493" font-size="11" fill="#333333">45.166 ± 11.000</text>
+<text x="713" y="493" font-size="11" fill="#333333">88.140 ± 21.825</text>
+<text x="78" y="508" font-size="11" fill="#444444">200</text>
+<text x="148" y="508" font-size="11" fill="#444444">-</text>
+<text x="218" y="508" font-size="11" fill="#333333">5.210 ± 1.392</text>
+<text x="383" y="508" font-size="11" fill="#333333">47.905 ± 11.861</text>
+<text x="548" y="508" font-size="11" fill="#333333">44.454 ± 13.933</text>
+<text x="713" y="508" font-size="11" fill="#333333">85.372 ± 20.647</text>
+<text x="78" y="523" font-size="11" fill="#444444">250</text>
+<text x="148" y="523" font-size="11" fill="#444444">-</text>
+<text x="218" y="523" font-size="11" fill="#333333">5.507 ± 0.954</text>
+<text x="383" y="523" font-size="11" fill="#333333">48.700 ± 8.283</text>
+<text x="548" y="523" font-size="11" fill="#333333">47.327 ± 21.366</text>
+<text x="713" y="523" font-size="11" fill="#333333">88.853 ± 18.088</text>
+<text x="78" y="538" font-size="11" fill="#444444">300</text>
+<text x="148" y="538" font-size="11" fill="#444444">-</text>
+<text x="218" y="538" font-size="11" fill="#333333">5.988 ± 0.784</text>
+<text x="383" y="538" font-size="11" fill="#333333">53.306 ± 36.717</text>
+<text x="548" y="538" font-size="11" fill="#333333">45.172 ± 8.492</text>
+<text x="713" y="538" font-size="11" fill="#333333">90.371 ± 23.756</text>
+<text x="78" y="553" font-size="11" fill="#444444">350</text>
+<text x="148" y="553" font-size="11" fill="#444444">-</text>
+<text x="218" y="553" font-size="11" fill="#333333">5.594 ± 0.901</text>
+<text x="383" y="553" font-size="11" fill="#333333">50.125 ± 13.922</text>
+<text x="548" y="553" font-size="11" fill="#333333">42.084 ± 12.686</text>
+<text x="713" y="553" font-size="11" fill="#333333">93.819 ± 18.299</text>
+<text x="78" y="568" font-size="11" fill="#444444">400</text>
+<text x="148" y="568" font-size="11" fill="#444444">-</text>
+<text x="218" y="568" font-size="11" fill="#333333">5.344 ± 1.825</text>
+<text x="383" y="568" font-size="11" fill="#333333">43.947 ± 5.533</text>
+<text x="548" y="568" font-size="11" fill="#333333">47.582 ± 11.448</text>
+<text x="713" y="568" font-size="11" fill="#333333">91.994 ± 45.539</text>
+<text x="78" y="583" font-size="11" fill="#444444">450</text>
+<text x="148" y="583" font-size="11" fill="#444444">-</text>
+<text x="218" y="583" font-size="11" fill="#333333">5.292 ± 1.167</text>
+<text x="383" y="583" font-size="11" fill="#333333">48.093 ± 16.083</text>
+<text x="548" y="583" font-size="11" fill="#333333">46.553 ± 8.954</text>
+<text x="713" y="583" font-size="11" fill="#333333">92.254 ± 19.378</text>
+<text x="78" y="598" font-size="11" fill="#444444">460</text>
+<text x="148" y="598" font-size="11" fill="#444444">-</text>
+<text x="218" y="598" font-size="11" fill="#333333">5.083 ± 1.995</text>
+<text x="383" y="598" font-size="11" fill="#333333">49.957 ± 9.952</text>
+<text x="548" y="598" font-size="11" fill="#333333">45.453 ± 12.707</text>
+<text x="713" y="598" font-size="11" fill="#333333">94.625 ± 15.428</text>
+<text x="78" y="613" font-size="11" fill="#444444">470</text>
+<text x="148" y="613" font-size="11" fill="#444444">-</text>
+<text x="218" y="613" font-size="11" fill="#333333">5.519 ± 0.580</text>
+<text x="383" y="613" font-size="11" fill="#333333">129.170 ± 68.694</text>
+<text x="548" y="613" font-size="11" fill="#333333">44.916 ± 10.123</text>
+<text x="713" y="613" font-size="11" fill="#333333">97.785 ± 17.234</text>
+<text x="78" y="628" font-size="11" fill="#444444">480</text>
+<text x="148" y="628" font-size="11" fill="#444444">-</text>
+<text x="218" y="628" font-size="11" fill="#333333">5.174 ± 1.797</text>
+<text x="383" y="628" font-size="11" fill="#333333">130.468 ± 39.801</text>
+<text x="548" y="628" font-size="11" fill="#333333">46.478 ± 3.055</text>
+<text x="713" y="628" font-size="11" fill="#333333">93.501 ± 26.555</text>
+<text x="78" y="643" font-size="11" fill="#444444">490</text>
+<text x="148" y="643" font-size="11" fill="#444444">-</text>
+<text x="218" y="643" font-size="11" fill="#333333">5.780 ± 1.089</text>
+<text x="383" y="643" font-size="11" fill="#333333">121.480 ± 54.900</text>
+<text x="548" y="643" font-size="11" fill="#333333">43.103 ± 7.485</text>
+<text x="713" y="643" font-size="11" fill="#333333">107.295 ± 16.303</text>
+<text x="78" y="658" font-size="11" fill="#444444">500</text>
+<text x="148" y="658" font-size="11" fill="#444444">-</text>
+<text x="218" y="658" font-size="11" fill="#333333">5.454 ± 0.955</text>
+<text x="383" y="658" font-size="11" fill="#333333">123.956 ± 35.533</text>
+<text x="548" y="658" font-size="11" fill="#333333">44.694 ± 13.938</text>
+<text x="713" y="658" font-size="11" fill="#333333">99.946 ± 10.618</text>
+<text x="78" y="673" font-size="11" fill="#444444">550</text>
+<text x="148" y="673" font-size="11" fill="#444444">-</text>
+<text x="218" y="673" font-size="11" fill="#333333">5.650 ± 1.701</text>
+<text x="383" y="673" font-size="11" fill="#333333">125.864 ± 15.177</text>
+<text x="548" y="673" font-size="11" fill="#333333">41.917 ± 13.046</text>
+<text x="713" y="673" font-size="11" fill="#333333">102.646 ± 24.574</text>
+<text x="78" y="688" font-size="11" fill="#444444">600</text>
+<text x="148" y="688" font-size="11" fill="#444444">-</text>
+<text x="218" y="688" font-size="11" fill="#333333">5.654 ± 1.817</text>
+<text x="383" y="688" font-size="11" fill="#333333">121.435 ± 22.362</text>
+<text x="548" y="688" font-size="11" fill="#333333">43.823 ± 6.370</text>
+<text x="713" y="688" font-size="11" fill="#333333">100.588 ± 25.477</text>
+<text x="78" y="703" font-size="11" fill="#444444">650</text>
+<text x="148" y="703" font-size="11" fill="#444444">-</text>
+<text x="218" y="703" font-size="11" fill="#333333">4.632 ± 1.371</text>
+<text x="383" y="703" font-size="11" fill="#333333">118.851 ± 26.113</text>
+<text x="548" y="703" font-size="11" fill="#333333">44.059 ± 14.627</text>
+<text x="713" y="703" font-size="11" fill="#333333">96.069 ± 29.933</text>
+<text x="78" y="718" font-size="11" fill="#444444">700</text>
+<text x="148" y="718" font-size="11" fill="#444444">-</text>
+<text x="218" y="718" font-size="11" fill="#333333">58.191 ± 15.247</text>
+<text x="383" y="718" font-size="11" fill="#333333">118.135 ± 23.107</text>
+<text x="548" y="718" font-size="11" fill="#333333">41.255 ± 14.843</text>
+<text x="713" y="718" font-size="11" fill="#333333">99.492 ± 19.222</text>
+<text x="78" y="733" font-size="11" fill="#444444">750</text>
+<text x="148" y="733" font-size="11" fill="#444444">-</text>
+<text x="218" y="733" font-size="11" fill="#333333">55.061 ± 14.773</text>
+<text x="383" y="733" font-size="11" fill="#333333">114.350 ± 7.881</text>
+<text x="548" y="733" font-size="11" fill="#333333">46.633 ± 13.581</text>
+<text x="713" y="733" font-size="11" fill="#333333">97.446 ± 28.519</text>
+<text x="78" y="748" font-size="11" fill="#444444">800</text>
+<text x="148" y="748" font-size="11" fill="#444444">-</text>
+<text x="218" y="748" font-size="11" fill="#333333">61.936 ± 8.585</text>
+<text x="383" y="748" font-size="11" fill="#333333">126.869 ± 38.069</text>
+<text x="548" y="748" font-size="11" fill="#333333">42.125 ± 18.768</text>
+<text x="713" y="748" font-size="11" fill="#333333">97.717 ± 21.225</text>
+<text x="78" y="763" font-size="11" fill="#444444">1000</text>
+<text x="148" y="763" font-size="11" fill="#444444">-</text>
+<text x="218" y="763" font-size="11" fill="#333333">55.808 ± 13.799</text>
+<text x="383" y="763" font-size="11" fill="#333333">118.697 ± 18.869</text>
+<text x="548" y="763" font-size="11" fill="#333333">45.892 ± 14.186</text>
+<text x="713" y="763" font-size="11" fill="#333333">96.368 ± 19.846</text>
+<text x="78" y="778" font-size="11" fill="#888888">跑分环境：AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD · 16 逻辑 CPU · 分片并发 14 · 全量档</text>
+</svg>
