@@ -2,8 +2,8 @@ package com.github.archtiger.bytebean.extensions.copier;
 
 import com.github.archtiger.bytebean.extensions.copier.internal.BeanCopierIdentifier;
 import com.github.archtiger.bytebean.extensions.copier.internal.CopierResolver;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.util.Objects;
 import java.util.function.BiFunction;

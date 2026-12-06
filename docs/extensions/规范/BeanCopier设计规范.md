@@ -128,7 +128,7 @@ com.github.archtiger.bytebean.extensions
 | `bytebean-core` | 保留（compile） | 唯一的机制层来源 |
 | `net.bytebuddy:byte-buddy` | **移除** | 源码零使用；core 已有 ASM 字节码路径，extensions 不得自带第二套生成器 |
 | `cn.hutool:hutool-core` | **降级为 test scope** | 主代码仅用到 `ReflectUtil.getMethods`、`StrUtil.upperFirst/genGetter`；方法枚举改用 core `support.utils.ReflectUtil`，首字母大小写拆出 `support/StrUtil`。库模块 compile 依赖不得携带 hutool，测试代码可按需使用 |
-| `caffeine` | 保留（随 core 传递） | 缓存依赖 core 已引入的事实，版本由根 pom 统一管理 |
+| `bytebean-shaded` | 保留（随 core 传递） | Caffeine 已重定位到私有命名空间，原始依赖不进入调用方 classpath |
 | `junit-jupiter` | 保留（test） | 测试 |
 
 ---

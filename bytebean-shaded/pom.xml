@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.github.archtiger</groupId>
+        <artifactId>bytebean</artifactId>
+        <version>0.2.0</version>
+    </parent>
+    <artifactId>bytebean-shaded</artifactId>
+    <name>bytebean-shaded</name>
+    <url>https://github.com/arch-tiger/ByteBean</url>
+
+    <!-- 全局共享的 shaded 依赖宿主：承载需要跨模块复用、且不能传递给调用方的第三方依赖，
+         重定位到 ByteBean 私有命名空间后发布。当前承载 Caffeine；ASM 仅 core 使用，仍在 core 内 shade。 -->
+    <dependencies>
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+            <!-- Caffeine 的两个依赖仅为编译期注解，运行期不需要；排除后本模块不传递第三方依赖 -->
+            <exclusions>
+                <exclusion>
+                    <groupId>org.jspecify</groupId>
+                    <artifactId>jspecify</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.google.errorprone</groupId>
+                    <artifactId>error_prone_annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <!-- 禁用 package 阶段的默认 jar，避免覆盖 compile 阶段已生成的 shaded jar -->
+                    <execution>
+                        <id>default-jar</id>
+                        <phase>none</phase>
+                    </execution>
+                    <!-- 本模块没有源码，先在 compile 阶段建立空的主 artifact，供 shade 提前执行 -->
+                    <execution>
+                        <id>jar-before-shade</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>shade-caffeine</id>
+                        <!-- 与 jar 同在 compile 阶段，声明顺序保证先建主 artifact 再 shade；
+                             reactor 中 core/extensions 编译时就需要私有命名空间的类 -->
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <!-- 只嵌入 Caffeine 本体，注解类已被排除 -->
+                            <artifactSet>
+                                <includes>
+                                    <include>com.github.ben-manes.caffeine:caffeine</include>
+                                </includes>
+                            </artifactSet>
+                            <relocations>
+                                <relocation>
+                                    <pattern>com.github.benmanes.caffeine</pattern>
+                                    <shadedPattern>com.github.archtiger.bytebean.shaded.caffeine</shadedPattern>
+                                </relocation>
+                            </relocations>
+                            <filters>
+                                <filter>
+                                    <artifact>com.github.ben-manes.caffeine:caffeine</artifact>
+                                    <excludes>
+                                        <!-- 重定位后模块描述符会与本 jar 的自动模块名冲突，必须剔除 -->
+                                        <exclude>module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <!-- 类已按私有命名空间内嵌，发布 pom 不再声明原始 Caffeine 依赖 -->
+                            <createDependencyReducedPom>true</createDependencyReducedPom>
+                            <!-- 默认写在 ${basedir} 会污染工作区；改到 target/ 下随清理一并移除，
+                                 install / deploy 仍会使用这份 reduced pom 作为发布 pom -->
+                            <dependencyReducedPomLocation>${project.build.directory}/dependency-reduced-pom.xml</dependencyReducedPomLocation>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

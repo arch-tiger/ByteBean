@@ -217,7 +217,7 @@ Factory 额外提供按字段名查索引的能力：
 
 ### 3.6 缓存
 
-Factory 按目标 Class 缓存，使用 Caffeine 弱引用：
+Factory 按目标 Class 缓存，使用 Caffeine 弱引用（由 `bytebean-shaded` 提供私有命名空间，不向调用方传递原始依赖）：
 
 ```java
 private static final Cache<Class<?>, FieldInvokerFactory> FIELD_INVOKER_FACTORY_CACHE =

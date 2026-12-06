@@ -11,6 +11,7 @@
     <url>https://github.com/arch-tiger/ByteBean</url>
 
     <modules>
+        <module>bytebean-shaded</module>
         <module>bytebean-core</module>
         <module>bytebean-extensions</module>
         <module>bytebean-benchmarks</module>
@@ -43,6 +44,11 @@
             <!-- ========== 内部子模块 ========== -->
             <dependency>
                 <groupId>com.github.archtiger</groupId>
+                <artifactId>bytebean-shaded</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.archtiger</groupId>
                 <artifactId>bytebean-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -63,6 +69,7 @@
                 <artifactId>hutool-core</artifactId>
                 <version>${hutool.version}</version>
             </dependency>
+            <!-- 仅供 bytebean-shaded 构建期使用，不作为任何模块的传递依赖发布 -->
             <dependency>
                 <groupId>com.github.ben-manes.caffeine</groupId>
                 <artifactId>caffeine</artifactId>

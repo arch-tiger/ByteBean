@@ -16,6 +16,11 @@
             <groupId>com.github.archtiger</groupId>
             <artifactId>bytebean-core</artifactId>
         </dependency>
+        <!-- 缓存实现使用 core 私有命名空间的 Caffeine，原始 Caffeine 不进入调用方 classpath -->
+        <dependency>
+            <groupId>com.github.archtiger</groupId>
+            <artifactId>bytebean-shaded</artifactId>
+        </dependency>
 
         <!-- 测试依赖 -->
         <dependency>

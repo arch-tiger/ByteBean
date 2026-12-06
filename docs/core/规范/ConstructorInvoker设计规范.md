@@ -60,7 +60,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 
 | 入口 | 行为 |
 | :--- | :--- |
-| `of(Class)` | 解析 → 构造参数类型表 → 优先 `ConstructorByteCodeInvoker.of(targetClass)`，返回 `null` 时回退 `ConstructorHandleInvoker.of(targetClass)`；结果按目标类进 Caffeine 弱引用缓存（键、值均 weak，类卸载即回收） |
+| `of(Class)` | 解析 → 构造参数类型表 → 优先 `ConstructorByteCodeInvoker.of(targetClass)`，返回 `null` 时回退 `ConstructorHandleInvoker.of(targetClass)`；结果按目标类进 Caffeine 弱引用缓存（键、值均 weak，类卸载即回收；Caffeine 由 `bytebean-shaded` 私有命名空间提供） |
 | `of(Class)` 空列表 | `resolveConstructors` 返回空列表时返回 `null`（防御分支：受支持的目标类至少含 1 个构造器） |
 | `newInstance(int, Object...)` | 先校验索引边界，越界抛 `IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index)`；再取 `constructorParameterTypes[index]`，**参数列表为空时短路调用 `newInstance()`**，不向基础层透传 `args`（公共约定与 EB-014：无参构造器不读取 args，`args` 为 `null` 亦须成功） |
 | `newInstance()` | 直接转发基础层的无参入口（调索引 0 构造器） |
