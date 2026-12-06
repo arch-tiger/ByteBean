@@ -1,8 +1,8 @@
 package com.github.archtiger.bytebean.benchmarks.core;
 
-import com.github.archtiger.bytebean.benchmarks.core.invoker.constructor.compare.ConstructorInvokerRunner;
+import com.github.archtiger.bytebean.benchmarks.core.invoker.constructor.compare.ConstructorInvokerBenchmarkRunner;
 import com.github.archtiger.bytebean.benchmarks.core.invoker.field.compare.FieldInvokerBenchmarkRunner;
-import com.github.archtiger.bytebean.benchmarks.core.invoker.method.compare.MethodInvokerRunner;
+import com.github.archtiger.bytebean.benchmarks.core.invoker.method.compare.MethodInvokerBenchmarkRunner;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,9 +31,8 @@ public final class CoreBenchmarkRunner {
         // 聚合各领域 compare runner 与 degrade runner，基准类名只在其所属功能子包 runner 中维护
         final List<String> classes = new ArrayList<>();
         classes.addAll(Arrays.asList(FieldInvokerBenchmarkRunner.benchmarkClasses()));
-        classes.addAll(Arrays.asList(MethodInvokerRunner.benchmarkClasses()));
-        classes.addAll(Arrays.asList(ConstructorInvokerRunner.benchmarkClasses()));
-        classes.addAll(Arrays.asList(DegradeScoreBenchmarkRunner.benchmarkClasses()));
+        classes.addAll(Arrays.asList(MethodInvokerBenchmarkRunner.benchmarkClasses()));
+        classes.addAll(Arrays.asList(ConstructorInvokerBenchmarkRunner.benchmarkClasses()));
         return classes.toArray(new String[0]);
     }
 
