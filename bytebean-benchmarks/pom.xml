@@ -60,14 +60,6 @@
         <finalName>${project.artifactId}</finalName>
 
         <plugins>
-            <!-- 默认跳过 benchmarks 编译，需要构建 JMH 基准包时使用 -DskipBenchmarks=false -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <skip>${skipBenchmarks}</skip>
-                </configuration>
-            </plugin>
             <!-- Shade：把全部依赖打入单一 fat jar，MANIFEST 指定 AllBenchmarksRunner 为 Main-Class，
                  使 java -jar bytebean-benchmarks.jar 能直接启动 JMH 基准总入口 -->
             <plugin>
