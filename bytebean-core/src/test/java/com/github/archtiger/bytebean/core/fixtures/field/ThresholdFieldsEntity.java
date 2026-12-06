@@ -1,11 +1,11 @@
 package com.github.archtiger.bytebean.core.fixtures.field;
 
 /**
- * 夹具 J：阈值字段实体（465 个 Integer 字段，恰好等于字节码策略阈值）。<p>
+ * 夹具 J：阈值字段实体（450 个 Integer 字段，恰好等于字节码策略阈值）。<p>
  * 用例 EB-048 依赖：FieldByteCodeInvoker.of 对本类生成成功（不触发回退），
- * 索引集合恰为 {0..464}。
+ * 索引集合恰为 {0..449}。
  * <p>
- * 共 465 个 public Integer 字段 field1 … field465，构造器声明为 public，供跨包测试实例化。
+ * 共 450 个 public Integer 字段 field1 … field450，构造器声明为 public，供跨包测试实例化。
  */
 public class ThresholdFieldsEntity {
 
@@ -909,36 +909,6 @@ public class ThresholdFieldsEntity {
     public Integer field449;
     /** 普通可读写 Integer 字段（第 450 个） */
     public Integer field450;
-    /** 普通可读写 Integer 字段（第 451 个） */
-    public Integer field451;
-    /** 普通可读写 Integer 字段（第 452 个） */
-    public Integer field452;
-    /** 普通可读写 Integer 字段（第 453 个） */
-    public Integer field453;
-    /** 普通可读写 Integer 字段（第 454 个） */
-    public Integer field454;
-    /** 普通可读写 Integer 字段（第 455 个） */
-    public Integer field455;
-    /** 普通可读写 Integer 字段（第 456 个） */
-    public Integer field456;
-    /** 普通可读写 Integer 字段（第 457 个） */
-    public Integer field457;
-    /** 普通可读写 Integer 字段（第 458 个） */
-    public Integer field458;
-    /** 普通可读写 Integer 字段（第 459 个） */
-    public Integer field459;
-    /** 普通可读写 Integer 字段（第 460 个） */
-    public Integer field460;
-    /** 普通可读写 Integer 字段（第 461 个） */
-    public Integer field461;
-    /** 普通可读写 Integer 字段（第 462 个） */
-    public Integer field462;
-    /** 普通可读写 Integer 字段（第 463 个） */
-    public Integer field463;
-    /** 普通可读写 Integer 字段（第 464 个） */
-    public Integer field464;
-    /** 普通可读写 Integer 字段（第 465 个） */
-    public Integer field465;
 
     /**
      * 构造器：夹具位于独立 fixtures 包，需为 public 供跨包测试实例化。

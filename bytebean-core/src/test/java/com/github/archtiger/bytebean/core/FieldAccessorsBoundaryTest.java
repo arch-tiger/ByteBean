@@ -119,26 +119,26 @@ class FieldAccessorsBoundaryTest {
     // ==================== EB-008：策略阈值两侧 ====================
 
     /**
-     * EB-008：字段数恰好 465 / 466 时的策略选择与读写等价性。
+     * EB-008：字段数恰好 450 / 451 时的策略选择与读写等价性。
      * <p>
      * 夹具由动态工厂按数量生成，不新增静态实体文件；两侧均需验证聚合层可用且首末字段可读写。
      */
     @Test
     void eb008_thresholdBoundaryFieldsSelectStrategyCorrectly() throws Exception {
-        final Class<?> atThreshold = DynamicFieldFixtureFactory.fieldEntity(465);
-        final Class<?> overThreshold = DynamicFieldFixtureFactory.fieldEntity(466);
+        final Class<?> atThreshold = DynamicFieldFixtureFactory.fieldEntity(450);
+        final Class<?> overThreshold = DynamicFieldFixtureFactory.fieldEntity(451);
 
         // 阈值上界走字节码，越界一个字段即回退 VarHandle
-        assertNotNull(FieldByteCodeInvoker.of(atThreshold), "465 字段应生成字节码调用器");
-        assertNull(FieldByteCodeInvoker.of(overThreshold), "466 字段应回退到 VarHandle");
+        assertNotNull(FieldByteCodeInvoker.of(atThreshold), "450 字段应生成字节码调用器");
+        assertNull(FieldByteCodeInvoker.of(overThreshold), "451 字段应回退到 VarHandle");
 
         final FieldAccessors atAccessors = FieldAccessors.of(atThreshold);
         final FieldAccessors overAccessors = FieldAccessors.of(overThreshold);
         assertNotNull(atAccessors, "阈值上界聚合层应可用");
         assertNotNull(overAccessors, "阈值下界聚合层应可用");
 
-        verifyFirstAndLastField(atAccessors, atThreshold, 465);
-        verifyFirstAndLastField(overAccessors, overThreshold, 466);
+        verifyFirstAndLastField(atAccessors, atThreshold, 450);
+        verifyFirstAndLastField(overAccessors, overThreshold, 451);
     }
 
     /**
