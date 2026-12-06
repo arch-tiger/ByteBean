@@ -72,7 +72,7 @@ public final class ConstructorByteCodeInvokerGenerator {
         // 避免大方法体无法被 JIT 编译而退化为解释执行（阈值来源见 ByteBeanConstant）。
         if (ByteCodeBudgetScore.constructorByteCodeBudgetScore(
                 constructors.size(), totalParamCount(constructors))
-                > ByteBeanConstant.BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
+                > ByteBeanConstant.CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
             return ByteCodeGenerateResult.FAIL;
         }
 

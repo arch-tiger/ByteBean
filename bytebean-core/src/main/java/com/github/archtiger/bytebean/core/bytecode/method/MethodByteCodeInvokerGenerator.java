@@ -87,7 +87,7 @@ public final class MethodByteCodeInvokerGenerator {
         final List<MethodIdentify> allMethods = methodGroup.methodAllList();
         if (ByteCodeBudgetScore.methodByteCodeBudgetScore(
                 allMethods.size(), totalParamCount(allMethods))
-                > ByteBeanConstant.BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
+                > ByteBeanConstant.METHOD_BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
             return ByteCodeGenerateResult.FAIL;
         }
 
