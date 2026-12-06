@@ -12,7 +12,7 @@ import java.io.IOException;
  * @author ArchTiger
  * @date 2026/1/21 21:23
  */
-public class MethodInvokerRunner {
+public class MethodInvokerBenchmarkRunner {
 
     /**
      * 返回方法包全部性能对比基准的类名列表，供上层 runner 聚合。

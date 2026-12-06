@@ -12,9 +12,9 @@ import java.io.IOException;
  *
  * @author ByteBean Dev
  */
-public final class ConstructorInvokerRunner {
+public final class ConstructorInvokerBenchmarkRunner {
 
-    private ConstructorInvokerRunner() {
+    private ConstructorInvokerBenchmarkRunner() {
     }
 
     /**

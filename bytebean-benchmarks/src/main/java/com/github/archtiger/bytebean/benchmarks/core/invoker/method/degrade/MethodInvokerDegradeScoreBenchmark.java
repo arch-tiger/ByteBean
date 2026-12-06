@@ -2,7 +2,6 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.method.degrade;
 
 import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.MethodManifestation;
 import net.bytebuddy.description.modifier.Visibility;
@@ -98,10 +97,7 @@ public class MethodInvokerDegradeScoreBenchmark {
     /** 当前规模点每个方法的参数数量。 */
     private int paramCount;
 
-    /** 当前规模点的体积预算评分，供报告交叉对照。 */
-    private double budgetScore;
-
-    /** 字节码路径访问器；generator 降级（score > 0.13）时为 null，BYTECODE 基准自动跳过。 */
+    /** 字节码路径访问器；generator 降级时为 null，BYTECODE 基准自动跳过。 */
     private MethodByteCodeInvoker byteCodeInvoker;
 
     /** MethodHandle 回退路径访问器，所有规模点都可建立。 */
@@ -129,7 +125,6 @@ public class MethodInvokerDegradeScoreBenchmark {
         final String[] parts = scale.split("x");
         methodCount = Integer.parseInt(parts[0]);
         paramCount = Integer.parseInt(parts[1]);
-        budgetScore = ByteCodeBudgetScore.methodByteCodeBudgetScore(methodCount, methodCount * paramCount);
 
         final Class<?> entityClass = generateMethodClass(methodCount, paramCount);
         byteCodeInvoker = MethodByteCodeInvoker.of(entityClass);

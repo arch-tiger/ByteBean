@@ -79,9 +79,6 @@ public class FieldInvokerDegradeScoreBenchmark {
     /** 读回末端字段值的公共 VarHandle，两条写入路径共用，保证消费口径一致。 */
     private VarHandle readBackHandle;
 
-    /** 字段域体积预算评分；用 ByteCodeBudgetScore 公式计算，供报告交叉对照。 */
-    private double budgetScore;
-
     /**
      * 按字段数生成动态类并初始化两条访问路径。
      * <p>
