@@ -14,7 +14,8 @@ import com.github.archtiger.bytebean.benchmarks.core.invoker.method.degrade.Meth
  * <p>
  * 三组基准的规模点合计上百个，串行跑要几小时，工程迭代等不起，因此启动走
  * {@link BenchmarkShardParallelRunner} 的分片并行：规模点之间无先后依赖，各占一个核同时测，
- * 结束后合并成横向对比表。并发度、快速档与产物目录由系统属性控制，见该类的说明。
+ * 结束后合并成横向对比表，并按基准类各输出一张耗时曲线图到模块的 {@code target/degrade-score}。
+ * 并发度、快速档与产物目录由系统属性控制，见该类的说明。
  *
  * @author ByteBean Dev
  */

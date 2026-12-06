@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -30,8 +31,13 @@ import java.util.regex.Pattern;
  * <p>
  * 规模点（{@code @Param} 的每个取值）之间没有先后依赖，只需要最终横向对比，因此每个规模点
  * 都可以独占一个核并行测量。本执行器为每个 (基准类 × 规模点) 组合拉起一个独立的 JMH 子 JVM，
- * 按固定并发度调度，子进程输出各自落到独立日志，结束后从日志解析结果行，合并成
- * 「规模点为行、基准方法为列」的横向对比表。
+ * 按固定并发度调度，结束后从各分片日志解析结果行，合并成「规模点为行、基准方法为列」的横向对比表，
+ * 并按基准类各输出一张耗时曲线 SVG。结论看曲线图与 {@code curve.csv}，分片日志与单分片 JSON
+ * 只是回查某个规模点时的原始记录。
+ * <p>
+ * 子 JVM 统一带 {@code -Djmh.ignoreLock=true}：JMH 默认抢占 {@code java.io.tmpdir/jmh.lock} 这个
+ * 全局文件锁，只允许一个实例运行，不加该属性时并发分片会全部秒退。JMH 自身的临时产物都走
+ * {@code File.createTempFile("jmh", ...)} 随机命名，互不覆盖，绕锁不会串数据。
  * <p>
  * 不用 {@code @Threads} 提速：JMH 的参数值是串行 trial，同一时刻只有一个规模点在跑，加线程不会
  * 缩短墙钟（iteration 是时间盒）；而同一规模点内的线程争抢幅度取决于该规模点自身的 cache 占用，
@@ -44,8 +50,9 @@ import java.util.regex.Pattern;
  *       需要可对外引用的绝对数值时用 1 重跑。</li>
  *   <li>{@code bench.fast}：置 {@code 1} / {@code true} 时子进程追加 {@code -f 1 -wi 2 -w 1 -i 2 -r 1}，
  *       每 trial 约 4 秒，够看清曲线形状与拐点；写性能报告时不带该属性跑全量档。</li>
- *   <li>{@code bench.out}：分片日志与结果文件目录，默认 {@code <当前工作目录>/target/degrade-score}；
- *       合并后的曲线数据写到该目录下的 {@code curve.csv}，一行一个 (基准方法 × 规模点)。</li>
+ *   <li>{@code bench.out}：分片日志、曲线图与结果文件的目录，默认取本模块构建产物所在的
+ *       {@code bytebean-benchmarks/target/degrade-score}；该目录下每个跑得出数值点的基准类各一张
+ *       {@code <基准类>.curve.svg}，合并后的曲线数据写在 {@code curve.csv}，一行一个 (基准方法 × 规模点)。</li>
  * </ul>
  * 子 JVM 的 classpath 取自本进程的 {@code java.class.path}。IDEA 若把「缩短命令行」设成使该属性
  * 不可用的形式，本执行器在启动分片前直接报错并提示改法。
@@ -63,8 +70,33 @@ public final class BenchmarkShardParallelRunner {
     /** 分片产物目录的系统属性名。 */
     private static final String OUT_DIR_PROPERTY = "bench.out";
 
-    /** 合并后导出的曲线数据文件名，放在产物目录下，可直接贴进绘图工具。 */
+    /** 合并后导出的曲线数据文件名，放在产物目录下，一行一个 (基准方法 × 规模点)，供外部工具二次绘图。 */
     private static final String CSV_FILE_NAME = "curve.csv";
+
+    /** 曲线图文件名后缀，每个基准类一份 SVG，浏览器与 IDEA 内置预览都能直接打开。 */
+    private static final String CHART_SUFFIX = ".curve.svg";
+
+    /** 失败归并摘要里最多列举的分片标签数，超过则省略，避免上百条同因失败淹没结论。 */
+    private static final int FAILURE_LABEL_LIMIT = 10;
+
+    /** 曲线图配色，按方法顺序循环取用。 */
+    private static final List<String> CHART_COLORS =
+            List.of("#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf");
+
+    /** 曲线图整体宽度（像素）。 */
+    private static final int CHART_WIDTH = 900;
+
+    /** 曲线图整体高度（像素），底部留出规模点标签的旋转空间。 */
+    private static final int CHART_HEIGHT = 420;
+
+    /** 曲线图绘图区边界（像素）：左右留刻度与标签，上下留标题、图例与规模点标签。 */
+    private static final int CHART_LEFT = 78;
+    private static final int CHART_RIGHT = 878;
+    private static final int CHART_TOP = 108;
+    private static final int CHART_BOTTOM = 320;
+
+    /** 失败摘要中保留的子进程报错最大长度，超出截断，完整内容看分片日志。 */
+    private static final int ERROR_SUMMARY_LIMIT = 160;
 
     /** 快速档追加的 JMH 参数：1 次 fork、2 轮 1 秒预热、2 轮 1 秒测量。 */
     private static final List<String> FAST_ARGS = List.of("-f", "1", "-wi", "2", "-w", "1", "-i", "2", "-r", "1");
@@ -78,6 +110,10 @@ public final class BenchmarkShardParallelRunner {
 
     /** 样本数只有一轮时 JMH 把 Cnt 列输出为空白，按整数识别时跳过。 */
     private static final Pattern INTEGER_TOKEN = Pattern.compile("-?\\d+");
+
+    /** 报错行开头的异常类名（可带包名），摘要中剥掉后只剩可读原因。 */
+    private static final Pattern EXCEPTION_PREFIX =
+            Pattern.compile("^(?:[A-Za-z_$][A-Za-z0-9_$]*\\.)+[A-Za-z_$][A-Za-z0-9_$]*(?:Exception|Error):\\s*");
 
     /** 耗时低于显示精度时 JMH 用「≈ 10ⁿ」代替数值，该标记独立成列。 */
     private static final String APPROXIMATE_TOKEN = "≈";
@@ -122,11 +158,14 @@ public final class BenchmarkShardParallelRunner {
         final Path outDir = resolveOutputDir();
         final String classpath = resolveClasspath();
         final String javaExecutable = resolveJavaExecutable();
+        final String cpu = describeCpu(parallel, fast);
         Files.createDirectories(outDir);
 
+        System.out.println("跑分环境：" + cpu);
         System.out.printf("分片并行：%d 个规模点作业，并发度 %d，%s，产物目录 %s%n",
                 shards.size(), parallel, fast ? "快速档" : "全量档", outDir);
         System.out.println("提示：并行期间各规模点互相争抢 CPU，Score 绝对值高于串行跑法，只用于规模点之间的横向对比与拐点定位。");
+        System.out.println("提示：目录下的 .log / -jmh.json 是分片原始记录，只在某个规模点缺数据时回查，正常收尾只看曲线图。");
         System.out.flush();
 
         final ExecutorService pool = Executors.newFixedThreadPool(parallel);
@@ -156,7 +195,7 @@ public final class BenchmarkShardParallelRunner {
         } finally {
             pool.shutdownNow();
         }
-        report(results, fast, outDir);
+        report(results, fast, cpu, outDir);
     }
 
     /**
@@ -261,15 +300,18 @@ public final class BenchmarkShardParallelRunner {
         liveProcesses.add(process);
         try {
             final int exitCode = process.waitFor();
-            final List<Row> rows = parseRows(readLines(logFile), shard);
+            final List<String> lines = readLines(logFile);
+            final List<Row> rows = parseRows(lines, shard);
             final long millis = (long) ((System.nanoTime() - startedAt) / 1_000_000.0);
             if (rows.isEmpty()) {
+                // 没有结果行时把日志里的首条报错直接带进摘要，日志本身只是排查材料，不再逐条贴路径
+                final String error = firstErrorLine(lines);
                 return new ShardResult(shard, List.of(), millis,
-                        "退出码 " + exitCode + "，日志未解析到结果行，详见 " + logFile);
+                        "退出码 " + exitCode + (error == null ? "，日志未解析到结果行" : "，" + error));
             }
             if (exitCode != 0) {
                 return new ShardResult(shard, rows, millis,
-                        "退出码 " + exitCode + "，结果已解析但需核对日志 " + logFile);
+                        "退出码 " + exitCode + "，结果已解析但需核对该分片日志");
             }
             return new ShardResult(shard, rows, millis, null);
         } catch (InterruptedException e) {
@@ -295,6 +337,10 @@ public final class BenchmarkShardParallelRunner {
                                              Path resultFile, boolean fast) {
         final List<String> command = new ArrayList<>();
         command.add(javaExecutable);
+        // JMH 的 Runner 默认抢占 java.io.tmpdir/jmh.lock 这个全局文件锁，只允许一个实例运行，
+        // 并发分片会因此全部秒退。JMH 的其余临时产物都走 File.createTempFile("jmh", ...) 随机命名，
+        // 互不覆盖，所以绕开该锁是安全的；属性由 Boolean.getBoolean 在 Runner 类初始化时读取，必须放在 JVM 参数区。
+        command.add("-Djmh.ignoreLock=true");
         command.add("-cp");
         command.add(classpath);
         command.add("org.openjdk.jmh.Main");
@@ -327,6 +373,43 @@ public final class BenchmarkShardParallelRunner {
         } catch (IOException e) {
             return List.of();
         }
+    }
+
+    /**
+     * 从子进程日志里挑出第一条报错说明，用作分片失败摘要。
+     * <p>
+     * JMH 的启动期失败以 {@code ERROR:} 开头（基准未注册、抢锁失败等都在这里），运行期异常通常落在
+     * {@code Exception in thread ...} 或异常类名行；堆栈帧行只含类名不含原因，跳过不取。
+     *
+     * @param lines 子进程日志行
+     * @return 单行报错摘要，未发现报错行时返回 {@code null}
+     */
+    private static String firstErrorLine(List<String> lines) {
+        for (String line : lines) {
+            final String trimmed = line.trim();
+            if (trimmed.startsWith("at ") || trimmed.startsWith("Caused by:")) {
+                continue;
+            }
+            final int marker = trimmed.indexOf("ERROR:");
+            if (marker >= 0) {
+                return summarizeError(trimmed.substring(marker + "ERROR:".length()));
+            }
+            if (trimmed.contains("Exception") || trimmed.contains("Error:")) {
+                return summarizeError(trimmed);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 整理报错原文：剥掉异常类名前缀，只留可读原因并按长度截断。
+     *
+     * @param raw 命中的报错文本
+     * @return 可直接打印的单行摘要
+     */
+    private static String summarizeError(String raw) {
+        final String body = EXCEPTION_PREFIX.matcher(raw.trim()).replaceFirst("");
+        return body.length() <= ERROR_SUMMARY_LIMIT ? body : body.substring(0, ERROR_SUMMARY_LIMIT) + "…";
     }
 
     /**
@@ -414,20 +497,23 @@ public final class BenchmarkShardParallelRunner {
     }
 
     /**
-     * 输出按基准类分组的横向对比表，并把曲线数据导出成 CSV。
+     * 输出按基准类分组的横向对比表，并把曲线画成 SVG、把曲线数据导出成 CSV。
+     * <p>
+     * 表格与图表是这次跑分的结论，分片日志只是原始记录：失败摘要按原因归并，不再逐条重复日志路径。
      *
      * @param results 全部分片结果
      * @param fast    是否快速档，影响表格附注措辞
-     * @param outDir  产物目录，CSV 写到这里
-     * @throws IOException CSV 写入失败
+     * @param cpu     跑分环境说明（CPU 型号、核数、并发度、档位），标注在曲线图底部
+     * @param outDir  产物目录，曲线图与 CSV 写到这里
+     * @throws IOException 图表或 CSV 写入失败
      */
-    private static void report(List<ShardResult> results, boolean fast, Path outDir) throws IOException {
+    private static void report(List<ShardResult> results, boolean fast, String cpu, Path outDir) throws IOException {
         final Map<String, Map<String, Map<String, Row>>> grouped = new TreeMap<>();
-        final List<String> failures = new ArrayList<>();
+        final Map<String, List<String>> failures = new LinkedHashMap<>();
         final List<String> unparsed = new ArrayList<>();
         for (ShardResult result : results) {
             if (result.failure() != null) {
-                failures.add(result.shard().label() + " -> " + result.failure());
+                failures.computeIfAbsent(result.failure(), key -> new ArrayList<>()).add(result.shard().label());
             }
             for (Row row : result.rows()) {
                 grouped.computeIfAbsent(row.benchmarkClass(), key -> new TreeMap<>())
@@ -442,13 +528,23 @@ public final class BenchmarkShardParallelRunner {
         for (Map.Entry<String, Map<String, Map<String, Row>>> entry : grouped.entrySet()) {
             printClassTable(entry.getKey(), entry.getValue());
         }
+        final List<Path> charts = new ArrayList<>();
+        for (Map.Entry<String, Map<String, Map<String, Row>>> entry : grouped.entrySet()) {
+            final Path chart = writeClassChart(entry.getKey(), entry.getValue(), cpu, outDir);
+            if (chart != null) {
+                charts.add(chart);
+            }
+        }
         final Path csv = outDir.resolve(CSV_FILE_NAME);
         Files.write(csv, csvLines(grouped), StandardCharsets.UTF_8);
 
         if (!failures.isEmpty()) {
             System.out.println();
-            System.out.println("以下分片未正常结束，对应规模点可能缺行：");
-            failures.forEach(failure -> System.out.println("  " + failure));
+            System.out.println("以下分片未正常结束，对应规模点在曲线图上断线：");
+            // 上百个分片容易因同一个前置条件集体失败（classpath 不可用、基准未注册等），按原因归并才看得出是批量问题而不是零散缺数据
+            failures.forEach((reason, labels) -> System.out.println("  " + reason + "（" + labels.size() + " 个分片）："
+                    + String.join(", ", labels.subList(0, Math.min(labels.size(), FAILURE_LABEL_LIMIT)))
+                    + (labels.size() > FAILURE_LABEL_LIMIT ? " …" : "")));
         }
         if (!unparsed.isEmpty()) {
             System.out.println();
@@ -456,9 +552,16 @@ public final class BenchmarkShardParallelRunner {
             unparsed.forEach(line -> System.out.println("  " + line));
         }
         System.out.println();
-        System.out.println("说明：BYTECODE 列在 generator 降级后只测到 null 判断，接近 0 的数值表示该规模点不可测，并非更快。");
+        System.out.println("曲线图：");
+        if (charts.isEmpty()) {
+            System.out.println("  无有效数值点，未生成");
+        } else {
+            charts.forEach(chart -> System.out.println("  " + chart));
+        }
+        System.out.println("曲线数据：" + csv);
+        System.out.println("分片日志：" + outDir + " 下的 *.log 与 *-jmh.json，仅在回查单个规模点时打开");
+        System.out.println("说明：BYTECODE 曲线在 generator 降级后只测到 null 判断，接近 0 或断线的规模点表示不可测，并非更快。");
         System.out.println("说明：加速比 = 回退路径耗时 / 字节码路径耗时，倍数掉向 1 或标「降级」的那一档就是拐点起点。");
-        System.out.println("曲线数据已导出：" + csv);
         if (fast) {
             System.out.println("说明：本次为快速档，样本量小、误差偏大，只用于观察曲线形状与拐点位置；"
                     + "出报告请去掉 -Dbench.fast 跑全量档。");
@@ -481,6 +584,216 @@ public final class BenchmarkShardParallelRunner {
                 byScale.forEach((scale, row) -> lines.add(String.join(",", benchmark, method, scale,
                         row.scoreText(), row.errorText() == null ? "" : row.errorText(), row.units())))));
         return lines;
+    }
+
+    /**
+     * 把单个基准类各方法的单次调用耗时画成一张 SVG 折线图，写进产物目录。
+     * <p>
+     * 纵轴取对数刻度：字节码路径在 generator 降级前后与回退路径能差几个数量级，线性轴会把较小的那条压成
+     * 贴底直线，拐点看不出来。横轴按规模点在升序序列里的下标等距排布，密集采样段得以展开，而不是被数值间距挤成一团。
+     * Score 解析不出数值的点（降级后的 {@code ≈ 10ⁿ}、缺测）断开折线，避免连出「不可测等于更快」的假趋势。
+     *
+     * @param className 基准类简名，用作文件名与标题
+     * @param byMethod  方法名 → （规模点 → 结果行）
+     * @param cpu       跑分环境说明，标注在图形底部，供跨次跑分对比时核对
+     * @param outDir    产物目录
+     * @return 图表路径；该类没有任何可绘制数值点时返回 {@code null}，不出图
+     * @throws IOException 图表写入失败
+     */
+    private static Path writeClassChart(String className, Map<String, Map<String, Row>> byMethod, String cpu,
+                                        Path outDir) throws IOException {
+        final List<String> methods = new ArrayList<>(byMethod.keySet());
+        final Set<String> scaleSet = new TreeSet<>(BenchmarkShardParallelRunner::compareScale);
+        byMethod.values().forEach(rowsByScale -> scaleSet.addAll(rowsByScale.keySet()));
+        final List<String> scales = new ArrayList<>(scaleSet);
+
+        // 每个方法一列 log10(Score)，与 scales 对齐；NaN 表示该规模点画不出点
+        final List<double[]> logScores = new ArrayList<>();
+        double minLog = Double.POSITIVE_INFINITY;
+        double maxLog = Double.NEGATIVE_INFINITY;
+        for (String method : methods) {
+            final Map<String, Row> rowsByScale = byMethod.get(method);
+            final double[] column = new double[scales.size()];
+            for (int index = 0; index < scales.size(); index++) {
+                final Row row = rowsByScale.get(scales.get(index));
+                final double score = row == null ? Double.NaN : parseScore(row.scoreText());
+                column[index] = Double.isNaN(score) || score <= 0D ? Double.NaN : Math.log10(score);
+                if (!Double.isNaN(column[index])) {
+                    minLog = Math.min(minLog, column[index]);
+                    maxLog = Math.max(maxLog, column[index]);
+                }
+            }
+            logScores.add(column);
+        }
+        if (Double.isInfinite(maxLog)) {
+            return null;
+        }
+
+        // 上下留白按整段跨度的比例，保证最值点不贴边、断线处也看得出是断而不是零
+        final double span = Math.max(maxLog - minLog, 0.2D);
+        final double lo = minLog - span * 0.12D;
+        final double hi = maxLog + span * 0.12D;
+
+        final StringBuilder svg = new StringBuilder();
+        svg.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+                .append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"").append(CHART_WIDTH)
+                .append("\" height=\"").append(CHART_HEIGHT).append("\" viewBox=\"0 0 ")
+                .append(CHART_WIDTH).append(' ').append(CHART_HEIGHT)
+                .append("\" font-family=\"Menlo, Consolas, monospace\">\n")
+                .append("<rect x=\"0\" y=\"0\" width=\"").append(CHART_WIDTH).append("\" height=\"")
+                .append(CHART_HEIGHT).append("\" fill=\"#ffffff\"/>\n");
+        svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"28\" font-size=\"16\">")
+                .append(escapeXml(className)).append(" 单次调用耗时曲线</text>\n");
+        svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"48\" font-size=\"11\" fill=\"#666666\">纵轴对数刻度（")
+                .append(escapeXml(resolveUnits(byMethod))).append("），横轴按规模点等距；折线断开的规模点表示不可测或缺测</text>\n");
+
+        // 图例：配色与基准方法名一一对应，一行放不下自动换行
+        int legendX = CHART_LEFT;
+        int legendY = 76;
+        for (int index = 0; index < methods.size(); index++) {
+            final String method = methods.get(index);
+            final String color = CHART_COLORS.get(index % CHART_COLORS.size());
+            final int entryWidth = method.length() * 8 + 46;
+            if (legendX > CHART_LEFT && legendX + entryWidth > CHART_RIGHT) {
+                legendX = CHART_LEFT;
+                legendY += 18;
+            }
+            svg.append("<line x1=\"").append(legendX).append("\" y1=\"").append(legendY - 4)
+                    .append("\" x2=\"").append(legendX + 26).append("\" y2=\"").append(legendY - 4)
+                    .append("\" stroke=\"").append(color).append("\" stroke-width=\"3\"/>\n");
+            svg.append("<text x=\"").append(legendX + 32).append("\" y=\"").append(legendY)
+                    .append("\" font-size=\"12\" fill=\"#333333\">").append(escapeXml(method)).append("</text>\n");
+            legendX += entryWidth;
+        }
+
+        // 坐标轴与整十倍刻度
+        svg.append("<line x1=\"").append(CHART_LEFT).append("\" y1=\"").append(CHART_TOP)
+                .append("\" x2=\"").append(CHART_LEFT).append("\" y2=\"").append(CHART_BOTTOM)
+                .append("\" stroke=\"#999999\"/>\n");
+        svg.append("<line x1=\"").append(CHART_LEFT).append("\" y1=\"").append(CHART_BOTTOM)
+                .append("\" x2=\"").append(CHART_RIGHT).append("\" y2=\"").append(CHART_BOTTOM)
+                .append("\" stroke=\"#999999\"/>\n");
+        for (int decade = (int) Math.ceil(lo); decade <= Math.floor(hi); decade++) {
+            final int y = chartY(decade, lo, hi);
+            svg.append("<line x1=\"").append(CHART_LEFT).append("\" y1=\"").append(y)
+                    .append("\" x2=\"").append(CHART_RIGHT).append("\" y2=\"").append(y)
+                    .append("\" stroke=\"#eeeeee\"/>\n");
+            svg.append("<text x=\"").append(CHART_LEFT - 10).append("\" y=\"").append(y + 4)
+                    .append("\" font-size=\"11\" fill=\"#666666\" text-anchor=\"end\">")
+                    .append(decadeLabel(decade)).append("</text>\n");
+        }
+        for (int index = 0; index < scales.size(); index++) {
+            final int x = chartX(index, scales.size());
+            svg.append("<line x1=\"").append(x).append("\" y1=\"").append(CHART_BOTTOM)
+                    .append("\" x2=\"").append(x).append("\" y2=\"").append(CHART_BOTTOM + 5)
+                    .append("\" stroke=\"#999999\"/>\n");
+            // 规模点密集，横标签旋转避免互相压字
+            svg.append("<text x=\"0\" y=\"0\" font-size=\"11\" fill=\"#444444\" text-anchor=\"end\" transform=\"translate(")
+                    .append(x).append(',').append(CHART_BOTTOM + 18).append(") rotate(-40)\">")
+                    .append(escapeXml(scales.get(index))).append("</text>\n");
+        }
+
+        for (int methodIndex = 0; methodIndex < methods.size(); methodIndex++) {
+            final String color = CHART_COLORS.get(methodIndex % CHART_COLORS.size());
+            final double[] column = logScores.get(methodIndex);
+            final List<String> segment = new ArrayList<>();
+            for (int index = 0; index < column.length; index++) {
+                if (Double.isNaN(column[index])) {
+                    appendPolyline(svg, segment, color);
+                    segment.clear();
+                    continue;
+                }
+                final int x = chartX(index, column.length);
+                final int y = chartY(column[index], lo, hi);
+                segment.add(x + "," + y);
+                svg.append("<circle cx=\"").append(x).append("\" cy=\"").append(y)
+                        .append("\" r=\"2.5\" fill=\"").append(color).append("\"/>\n");
+            }
+            appendPolyline(svg, segment, color);
+        }
+        // 底部注脚：绝对耗时随机器与并发度变化，图表离开跑分环境就没有可比性
+        svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"").append(CHART_HEIGHT - 14)
+                .append("\" font-size=\"11\" fill=\"#888888\">跑分环境：").append(escapeXml(cpu)).append("</text>\n");
+        svg.append("</svg>\n");
+
+        final Path chart = outDir.resolve(className + CHART_SUFFIX);
+        Files.writeString(chart, svg.toString(), StandardCharsets.UTF_8);
+        return chart;
+    }
+
+    /**
+     * 取一组结果行的耗时单位，用于表头与图表副标题。
+     *
+     * @param byMethod 方法名 → （规模点 → 结果行）
+     * @return 首个非占位符的单位，全为占位符时退回 {@code ns/op}
+     */
+    private static String resolveUnits(Map<String, Map<String, Row>> byMethod) {
+        return byMethod.values().stream().flatMap(rowsByScale -> rowsByScale.values().stream())
+                .map(Row::units).filter(value -> !NOT_AVAILABLE.equals(value)).findFirst().orElse("ns/op");
+    }
+
+    /**
+     * 规模点下标换算成绘图区横坐标。
+     *
+     * @param index 规模点下标
+     * @param count 规模点总数
+     * @return 横坐标（像素）
+     */
+    private static int chartX(int index, int count) {
+        return count <= 1 ? (CHART_LEFT + CHART_RIGHT) / 2
+                : (int) Math.round(CHART_LEFT + (double) index * (CHART_RIGHT - CHART_LEFT) / (count - 1));
+    }
+
+    /**
+     * 对数刻度值换算成绘图区纵坐标。
+     *
+     * @param value log10 后的数值
+     * @param lo    纵轴下界（log10）
+     * @param hi    纵轴上界（log10）
+     * @return 纵坐标（像素）
+     */
+    private static int chartY(double value, double lo, double hi) {
+        return (int) Math.round(CHART_BOTTOM - (value - lo) / (hi - lo) * (CHART_BOTTOM - CHART_TOP));
+    }
+
+    /**
+     * 整十倍刻度写成可读文本，避免科学计数法在小数刻度上误导。
+     *
+     * @param decade 十的幂次
+     * @return 该幂次的十进制写法
+     */
+    private static String decadeLabel(int decade) {
+        if (decade == 0) {
+            return "1";
+        }
+        return decade > 0
+                ? "1" + "0".repeat(decade)
+                : "0." + "0".repeat(-decade - 1) + "1";
+    }
+
+    /**
+     * 输出一段连续折线，单点不成线。
+     *
+     * @param svg     图形内容缓冲
+     * @param points  该段的坐标序列
+     * @param color   方法配色
+     */
+    private static void appendPolyline(StringBuilder svg, List<String> points, String color) {
+        if (points.size() < 2) {
+            return;
+        }
+        svg.append("<polyline fill=\"none\" stroke=\"").append(color)
+                .append("\" stroke-width=\"2\" points=\"").append(String.join(" ", points)).append("\"/>\n");
+    }
+
+    /**
+     * 转义 SVG 文本里的特殊字符，防止规模点或方法名中的符号破坏图形结构。
+     *
+     * @param text 待写入的文本
+     * @return 转义后的文本
+     */
+    private static String escapeXml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /**
@@ -524,8 +837,7 @@ public final class BenchmarkShardParallelRunner {
             }
             columnWidth.put(entry.getKey(), width + 3);
         }
-        final String units = byMethod.values().stream().flatMap(rowsByScale -> rowsByScale.values().stream())
-                .map(Row::units).filter(value -> !NOT_AVAILABLE.equals(value)).findFirst().orElse("ns/op");
+        final String units = resolveUnits(byMethod);
 
         // Units 列与 JMH 一致：表头写列名，每行写该结果的单位
         final int unitsWidth = Math.max("Units".length(), units.length()) + 2;
@@ -721,14 +1033,44 @@ public final class BenchmarkShardParallelRunner {
 
     /**
      * 解析分片产物目录。
+     * <p>
+     * 优先取本类编译产物（或 shaded jar）所在的 {@code <模块>/target/degrade-score}，而不是当前工作目录：
+     * IDEA 里工作目录可能是仓库根，产物会被甩到仓库根的 {@code target/} 与模块构建结果分家。
+     * 定位不到 {@code target} 祖先目录时退回 {@code <user.dir>/target/degrade-score}。
      *
      * @return 产物目录路径，不存在时由调用方创建
      */
     private static Path resolveOutputDir() {
         final String configured = System.getProperty(OUT_DIR_PROPERTY);
-        return configured == null || configured.isBlank()
-                ? Path.of(System.getProperty("user.dir"), "target", "degrade-score")
-                : Path.of(configured);
+        if (configured != null && !configured.isBlank()) {
+            return Path.of(configured);
+        }
+        final Path moduleTarget = locateModuleTarget();
+        final Path base = moduleTarget != null ? moduleTarget : Path.of(System.getProperty("user.dir"), "target");
+        return base.resolve("degrade-score");
+    }
+
+    /**
+     * 从本类的加载位置回溯，找出 Maven 模块的 {@code target} 目录。
+     *
+     * @return {@code <模块>/target}；类从非常规位置加载时返回 {@code null}
+     */
+    private static Path locateModuleTarget() {
+        try {
+            final var location = BenchmarkShardParallelRunner.class.getProtectionDomain().getCodeSource().getLocation();
+            if (location == null) {
+                return null;
+            }
+            Path current = Path.of(location.toURI()).toAbsolutePath();
+            // 产物形如 <模块>/target/classes/... 或 <模块>/target/xxx.jar，target 即模块构建目录
+            while (current != null && !"target".equals(current.getFileName().toString())) {
+                current = current.getParent();
+            }
+            return current;
+        } catch (Exception e) {
+            // 定位失败只影响默认目录选择，退回工作目录推导即可，不必中断跑分
+            return null;
+        }
     }
 
     /**
@@ -760,6 +1102,75 @@ public final class BenchmarkShardParallelRunner {
             throw new IOException("找不到 java 可执行文件: " + executable);
         }
         return executable.toString();
+    }
+
+    /**
+     * 汇总本次跑分实际占用的 CPU：型号、逻辑 CPU 数、分片并发度与档位。
+     * <p>
+     * 并行分片对绝对耗时的扰动幅度取决于机器核数与同时开跑的分片数，曲线图必须能被追溯到具体跑分环境，
+     * 否则两张图的差异分不清来自被测逻辑还是并发压力。JDK 没有跨平台的物理核数 API（17 的
+     * {@code OperatingSystemMXBean} 只给 {@code availableProcessors}），因此只报逻辑 CPU 数。
+     *
+     * @param parallel 实际生效的分片并发度
+     * @param fast     是否快速档
+     * @return 单行环境说明
+     */
+    private static String describeCpu(int parallel, boolean fast) {
+        final String brand = cpuBrand();
+        return (brand == null ? System.getProperty("os.arch", "unknown") : brand)
+                + " · " + Runtime.getRuntime().availableProcessors() + " 逻辑 CPU"
+                + " · 分片并发 " + parallel
+                + (fast ? " · 快速档" : " · 全量档");
+    }
+
+    /**
+     * 读取 CPU 型号。JDK 没有跨平台的品牌字符串，按平台取最近的数据源，取不到不视为错误。
+     *
+     * @return CPU 型号；平台无对应来源或读取失败时返回 {@code null}
+     */
+    private static String cpuBrand() {
+        final String osName = System.getProperty("os.name", "").toLowerCase();
+        try {
+            if (osName.contains("mac")) {
+                return runCommand("sysctl", "-n", "machdep.cpu.brand_string");
+            }
+            if (osName.contains("linux")) {
+                // Linux 的型号在 /proc/cpuinfo 的 model name 行，无需起子进程
+                return Files.readAllLines(Path.of("/proc/cpuinfo"), StandardCharsets.UTF_8).stream()
+                        .map(line -> line.split(":", 2))
+                        .filter(parts -> parts.length == 2 && "model name".equals(parts[0].trim()))
+                        .map(parts -> parts[1].trim())
+                        .findFirst().orElse(null);
+            }
+            final String identifier = System.getenv("PROCESSOR_IDENTIFIER");
+            return identifier == null || identifier.isBlank() ? null : identifier.trim();
+        } catch (Exception e) {
+            // 型号只是图表注脚，读不到不影响跑分本身
+            return null;
+        }
+    }
+
+    /**
+     * 执行一条只读系统命令并取首行输出。
+     *
+     * @param command 命令与参数
+     * @return 首行输出；命令失败、超时或无输出时返回 {@code null}
+     * @throws IOException         进程启动失败
+     * @throws InterruptedException 等待命令结束被中断
+     */
+    private static String runCommand(String... command) throws IOException, InterruptedException {
+        final Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        // 先读完输出再等退出，避免子进程写满管道缓冲区后卡住
+        final String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+        if (!process.waitFor(5, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            return null;
+        }
+        if (process.exitValue() != 0 || output.isEmpty()) {
+            return null;
+        }
+        final int newline = output.indexOf('\n');
+        return newline < 0 ? output : output.substring(0, newline).trim();
     }
 
     /**
