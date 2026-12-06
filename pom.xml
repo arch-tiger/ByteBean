@@ -14,8 +14,17 @@
         <module>bytebean-shaded</module>
         <module>bytebean-core</module>
         <module>bytebean-extensions</module>
-        <module>bytebean-benchmarks</module>
     </modules>
+
+    <profiles>
+        <!-- benchmarks 编译较慢，仅在需要构建 JMH 基准包时通过 -Pbenchmark 启用 -->
+        <profile>
+            <id>benchmark</id>
+            <modules>
+                <module>bytebean-benchmarks</module>
+            </modules>
+        </profile>
+    </profiles>
 
     <properties>
         <java.version>17</java.version>
