@@ -12,7 +12,7 @@ import java.util.function.Function;
  * 缓存随 Class 生命周期存在，Class 被卸载时对应值自动回收。
  * <p>
  * 注意：缓存值为强引用，只要 Class 不被卸载，值就不会被 GC，适合生成开销大、对象较小的场景。
- * 若值可能很大或需要在内存紧张时回收，改用 {@link WeakClassValue}。
+ * 若值可能很大或需要在内存紧张时回收，参见 {@code ReflectUtil} 使用的 Caffeine 弱值缓存。
  * <p>
  * 计算函数必须是无副作用的纯函数，且不得返回 null。
  *
@@ -21,7 +21,9 @@ import java.util.function.Function;
  */
 public final class SimpleClassValue<T> extends ClassValue<T> {
 
-    /** 计算缓存值的函数；必须是无副作用的纯函数，且不得返回 null。 */
+    /**
+     * 计算缓存值的函数；必须是无副作用的纯函数，且不得返回 null。
+     */
     private final Function<Class<?>, T> function;
 
     /**

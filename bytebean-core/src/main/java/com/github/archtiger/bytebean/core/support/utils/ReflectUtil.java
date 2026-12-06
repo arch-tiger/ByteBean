@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.core.support.utils;
 
-import com.github.archtiger.bytebean.core.support.model.WeakClassValue;
+import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import com.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -17,23 +18,29 @@ import java.util.function.Function;
  *   <li>字段、方法、构造器各自只缓存一份原始反射视图，不为不同可见性或继承组合重复建缓存；</li>
  *   <li>对外方法从原始视图按自身行为语义过滤返回，过滤结果不缓存；</li>
  *   <li>所有返回的列表都是不可变列表；</li>
- *   <li>缓存条目随目标 Class 生命周期回收，值为弱引用、GC 后按需重建，不长时间占用反射元数据。</li>
+ *   <li>缓存使用 Caffeine 弱键弱值：条目随目标 Class 生命周期回收，值为弱引用、GC 后按需重建，不长时间占用反射元数据。</li>
  * </ul>
  *
  * @author archtiger
  */
 public final class ReflectUtil {
 
-    /** 字段原始视图缓存：目标类及父类链全部字段，子类在前、父类在后，包含 private/static/transient/synthetic。 */
-    private static final WeakClassValue<List<Field>> FIELDS_CACHE =
+    /**
+     * 字段原始视图缓存：目标类及父类链全部字段，子类在前、父类在后，包含 private/static/transient/synthetic。
+     */
+    private static final LoadingCache<Class<?>, List<Field>> FIELDS_CACHE =
             newCache(ReflectUtil::collectFields);
 
-    /** 方法原始视图缓存：目标类及父类链声明的方法、接口默认方法，按 methodUniqueKey 去重，子类优先。 */
-    private static final WeakClassValue<List<Method>> METHODS_CACHE =
+    /**
+     * 方法原始视图缓存：目标类及父类链声明的方法、接口默认方法，按 methodUniqueKey 去重，子类优先。
+     */
+    private static final LoadingCache<Class<?>, List<Method>> METHODS_CACHE =
             newCache(ReflectUtil::collectMethods);
 
-    /** 构造器原始视图缓存：目标类自身声明的全部构造器，包含 private。构造器不继承，不涉及父类链。 */
-    private static final WeakClassValue<List<Constructor<?>>> CONSTRUCTORS_CACHE =
+    /**
+     * 构造器原始视图缓存：目标类自身声明的全部构造器，包含 private。构造器不继承，不涉及父类链。
+     */
+    private static final LoadingCache<Class<?>, List<Constructor<?>>> CONSTRUCTORS_CACHE =
             newCache(ReflectUtil::collectConstructors);
 
     private ReflectUtil() {
@@ -244,9 +251,12 @@ public final class ReflectUtil {
         return key.toString();
     }
 
-    // 反射列表不常驻：改用 WeakClassValue，值被 GC 后下次访问重算，条目随 Class 卸载清理
-    private static <T> WeakClassValue<List<T>> newCache(Function<Class<?>, List<T>> loader) {
-        return new WeakClassValue<>(loader);
+    // 反射列表不常驻：弱键弱值让值被 GC 后下次访问重算，条目随 Class 卸载清理
+    private static <T> LoadingCache<Class<?>, List<T>> newCache(Function<Class<?>, List<T>> loader) {
+        return Caffeine.newBuilder()
+                .weakKeys()
+                .weakValues()
+                .build(loader::apply);
     }
 
     private static <T> List<T> toList(T[] values) {
