@@ -4,7 +4,7 @@
 
     <groupId>com.github.archtiger</groupId>
     <artifactId>bytebean</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
     <packaging>pom</packaging>
     <name>ByteBean</name>
     <description>High-performance Java Bean access library.</description>

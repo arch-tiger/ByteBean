@@ -4,7 +4,7 @@
     <parent>
         <groupId>com.github.archtiger</groupId>
         <artifactId>bytebean</artifactId>
-        <version>0.2.0</version>
+        <version>0.3.0</version>
     </parent>
     <artifactId>bytebean-core</artifactId>
     <name>bytebean-core</name>
