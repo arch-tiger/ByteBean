@@ -11,7 +11,9 @@ package com.github.archtiger.bytebean.core.support.model;
  */
 public record Holder<T>(T value) {
 
-    /** 共享的空实例。 */
+    /**
+     * 共享的空实例。
+     */
     public static final Holder<?> EMPTY = new Holder<>(null);
 
     /**
@@ -22,6 +24,10 @@ public record Holder<T>(T value) {
      * @return 非空的 Holder
      */
     public static <T> Holder<T> of(T value) {
+        if (value == null) {
+            return empty();
+        }
+
         return new Holder<>(value);
     }
 
