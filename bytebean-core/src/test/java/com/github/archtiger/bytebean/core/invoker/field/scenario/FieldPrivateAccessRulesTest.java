@@ -5,6 +5,8 @@ import com.github.archtiger.bytebean.core.fixtures.field.PrivateFieldEntity;
 import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import org.junit.jupiter.api.Test;
 
+import java.util.Objects;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -25,7 +27,7 @@ class FieldPrivateAccessRulesTest {
      */
     @Test
     void canReadAndWritePrivateFields() {
-        final FieldAccessors factory = FieldAccessors.of(PrivateFieldEntity.class);
+        final FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(PrivateFieldEntity.class)).value();
         assertNotNull(factory, "夹具 D 应存在可访问字段");
         final FieldByteCodeInvoker invoker = FieldByteCodeInvoker.of(PrivateFieldEntity.class);
         assertNotNull(invoker, "夹具 D 应能生成字节码访问器");
@@ -54,7 +56,7 @@ class FieldPrivateAccessRulesTest {
         assertNotNull(first, "第一次创建应成功");
         assertNotNull(second, "第二次创建应成功");
 
-        final FieldAccessors factory = FieldAccessors.of(PrivateFieldEntity.class);
+        final FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(PrivateFieldEntity.class)).value();
         assertNotNull(factory, "夹具 D 应存在可访问字段");
         final int nameIndex = factory.getFieldGetterIndex("name");
         final int ageIndex = factory.getFieldGetterIndex("age");

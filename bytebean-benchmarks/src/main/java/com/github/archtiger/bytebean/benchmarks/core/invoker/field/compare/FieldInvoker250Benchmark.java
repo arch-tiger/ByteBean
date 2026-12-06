@@ -21,6 +21,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -105,7 +106,7 @@ public class FieldInvoker250Benchmark {
                 .asType(MethodType.methodType(void.class, Object.class, Integer.class));
         setterArgs = new Object[]{WRITE_VALUE};
 
-        fieldAccessors = FieldAccessors.of(entityClass);
+        fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
         fieldIndex = fieldAccessors.getFieldGetterIndex(FIELD_NAME);
         // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
         if (fieldIndex < 0) {

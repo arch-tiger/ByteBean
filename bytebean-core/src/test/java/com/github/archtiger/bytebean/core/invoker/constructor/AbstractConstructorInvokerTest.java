@@ -1,29 +1,15 @@
 package com.github.archtiger.bytebean.core.invoker.constructor;
 
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
-import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorChildEntity;
-import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
-import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOverThresholdEntity;
-import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
-import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
-import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
+import com.github.archtiger.bytebean.core.fixtures.constructor.*;
 import com.github.archtiger.bytebean.core.fixtures.entity.Constructor100Entity;
 import com.github.archtiger.bytebean.core.fixtures.resolver.ResolverPrivateConstructorOnlyEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 构造器访问器完整功能测试的抽象基类（镜像测试共用）。
@@ -43,7 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 abstract class AbstractConstructorInvokerTest {
 
-    /** 被测基础 invoker（夹具 A：TestConstructorEntity，两路径均可构建）。 */
+    /**
+     * 被测基础 invoker（夹具 A：TestConstructorEntity，两路径均可构建）。
+     */
     private ConstructorInvoker invoker;
 
     /**
@@ -83,7 +71,7 @@ abstract class AbstractConstructorInvokerTest {
      * @return 构造器索引；不存在精确匹配时为 -1
      */
     private static int constructorIndexOf(Class<?> targetClass, Class<?>... paramTypes) {
-        ConstructorAccessors accessors = ConstructorAccessors.of(targetClass);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(targetClass)).value();
         assertNotNull(accessors, "目标类应存在可访问构造器：" + targetClass);
         return accessors.getConstructorIndex(paramTypes);
     }
@@ -587,7 +575,7 @@ abstract class AbstractConstructorInvokerTest {
         ConstructorInvoker overThresholdInvoker = invokerFor(ConstructorOverThresholdEntity.class);
         if (overThresholdInvoker == null) {
             // 字节码路径超阈值被拒绝（阈值机制生效），聚合层回退 MethodHandle，对外行为一致
-            overThresholdInvoker = ConstructorAccessors.of(ConstructorOverThresholdEntity.class);
+            overThresholdInvoker = Objects.requireNonNull(ConstructorAccessors.of(ConstructorOverThresholdEntity.class)).value();
             assertNotNull(overThresholdInvoker, "超阈值目标类经聚合层应回退成功");
         }
 

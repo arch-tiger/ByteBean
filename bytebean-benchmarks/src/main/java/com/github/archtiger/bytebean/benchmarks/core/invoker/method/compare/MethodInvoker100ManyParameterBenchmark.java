@@ -11,6 +11,7 @@ import java.lang.reflect.Method;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -84,7 +85,7 @@ public class MethodInvoker100ManyParameterBenchmark {
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
         // 获取 MethodInvokerFactory 索引 - 参数类型为 5个 Integer.class
-        methodAccessors = MethodAccessors.of(entityClass);
+        methodAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
         methodInvokerHelperSetterIndex = methodAccessors.getMethodIndex(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 

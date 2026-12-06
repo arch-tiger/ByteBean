@@ -1,14 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
 import com.github.archtiger.bytebean.core.MethodAccessors;
-import com.github.archtiger.bytebean.core.fixtures.method.BridgeEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.ConcreteModifierEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.MethodChildEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.MethodParentEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.ModifierMethodEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.OverloadEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
+import com.github.archtiger.bytebean.core.fixtures.method.*;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import org.junit.jupiter.api.Test;
@@ -16,11 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-037）。
@@ -30,20 +19,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 abstract class MethodInvokerMirrorTests {
 
-    /** 返回指定声明类对应的基础 invoker。 */
+    /**
+     * 返回指定声明类对应的基础 invoker。
+     */
     protected abstract MethodInvoker invoker(Class<?> declaringClass);
 
-    /** 获取目标类的聚合访问器。 */
+    /**
+     * 获取目标类的聚合访问器。
+     */
     protected static MethodAccessors accessors(Class<?> targetClass) {
-        return Objects.requireNonNull(MethodAccessors.of(targetClass));
+        return Objects.requireNonNull(MethodAccessors.of(targetClass)).value();
     }
 
-    /** 查询目标类的统一索引。 */
+    /**
+     * 查询目标类的统一索引。
+     */
     protected static int unifiedIndex(Class<?> targetClass, String name, Class<?>... parameterTypes) {
         return accessors(targetClass).getMethodIndex(name, parameterTypes);
     }
 
-    /** 查询声明类局部索引，与基础 invoker 的索引空间保持一致。 */
+    /**
+     * 查询声明类局部索引，与基础 invoker 的索引空间保持一致。
+     */
     protected static int localIndex(Class<?> declaringClass, String name, Class<?>... parameterTypes) {
         return MethodGroup.of(declaringClass).filterDeclared(declaringClass).methodAllList().stream()
                 .filter(identify -> identify.access().method().getName().equals(name))
@@ -53,7 +50,9 @@ abstract class MethodInvokerMirrorTests {
                 .orElseThrow();
     }
 
-    /** FT-001：查询存在的无参方法返回有效索引，且返回 -1 代表不存在。 */
+    /**
+     * FT-001：查询存在的无参方法返回有效索引，且返回 -1 代表不存在。
+     */
     @Test
     void ft001QueryNoArgMethods() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
@@ -62,21 +61,27 @@ abstract class MethodInvokerMirrorTests {
         assertFalse(accessors.getMethodIndex("getInt") == accessors.getMethodIndex("voidMethod"));
     }
 
-    /** FT-002：查询存在的多参方法返回有效索引。 */
+    /**
+     * FT-002：查询存在的多参方法返回有效索引。
+     */
     @Test
     void ft002QueryMultiArgMethod() {
         assertTrue(accessors(TestMethodEntity.class)
                 .getMethodIndex("addTwoInts", int.class, int.class) >= 0);
     }
 
-    /** FT-003：查询不存在方法返回 -1，不抛异常。 */
+    /**
+     * FT-003：查询不存在方法返回 -1，不抛异常。
+     */
     @Test
     void ft003QueryMissingMethod() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
         assertEquals(-1, accessors.getMethodIndex("notExist"));
     }
 
-    /** FT-004：当前类 public 方法可调用。 */
+    /**
+     * FT-004：当前类 public 方法可调用。
+     */
     @Test
     void ft004CurrentClassPublicMethod() {
         MethodChildEntity entity = new MethodChildEntity();
@@ -84,7 +89,9 @@ abstract class MethodInvokerMirrorTests {
                 .invoke(localIndex(MethodChildEntity.class, "childPublic"), entity));
     }
 
-    /** FT-005：当前类 private 方法可索引可调用。 */
+    /**
+     * FT-005：当前类 private 方法可索引可调用。
+     */
     @Test
     void ft005CurrentClassPrivateMethod() {
         MethodChildEntity entity = new MethodChildEntity();
@@ -93,7 +100,9 @@ abstract class MethodInvokerMirrorTests {
                 .invoke(localIndex(MethodChildEntity.class, "childPrivate"), entity));
     }
 
-    /** FT-006：父类 protected / 包私有方法可索引可调用。 */
+    /**
+     * FT-006：父类 protected / 包私有方法可索引可调用。
+     */
     @Test
     void ft006ParentNonPublicMethods() {
         MethodChildEntity entity = new MethodChildEntity();
@@ -103,7 +112,9 @@ abstract class MethodInvokerMirrorTests {
                 .invoke(localIndex(MethodParentEntity.class, "parentDefault"), entity));
     }
 
-    /** FT-007：父类四种权限方法均可调用，覆写方法命中子类实现。 */
+    /**
+     * FT-007：父类四种权限方法均可调用，覆写方法命中子类实现。
+     */
     @Test
     void ft007ParentMethodsAllPermissions() {
         MethodChildEntity entity = new MethodChildEntity();
@@ -117,13 +128,17 @@ abstract class MethodInvokerMirrorTests {
                 .invoke(localIndex(MethodParentEntity.class, "parentPrivate"), entity));
     }
 
-    /** FT-008：父类 private 方法随继承可索引。 */
+    /**
+     * FT-008：父类 private 方法随继承可索引。
+     */
     @Test
     void ft008ParentPrivateMethodIndexable() {
         assertTrue(unifiedIndex(MethodChildEntity.class, "parentPrivate") >= 0);
     }
 
-    /** FT-009：父类链四种权限方法索引均可查询。 */
+    /**
+     * FT-009：父类链四种权限方法索引均可查询。
+     */
     @Test
     void ft009ParentMethodsAllIndexable() {
         MethodAccessors accessors = accessors(MethodChildEntity.class);
@@ -132,13 +147,17 @@ abstract class MethodInvokerMirrorTests {
         }
     }
 
-    /** FT-012：static 方法不进索引。 */
+    /**
+     * FT-012：static 方法不进索引。
+     */
     @Test
     void ft012StaticMethodExcluded() {
         assertEquals(-1, accessors(MethodParentEntity.class).getMethodIndex("parentStatic"));
     }
 
-    /** FT-013：Object 声明的方法不进索引。 */
+    /**
+     * FT-013：Object 声明的方法不进索引。
+     */
     @Test
     void ft013ObjectMethodsExcluded() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
@@ -147,7 +166,9 @@ abstract class MethodInvokerMirrorTests {
         }
     }
 
-    /** FT-014：Object.clone / Object.finalize 不进索引。 */
+    /**
+     * FT-014：Object.clone / Object.finalize 不进索引。
+     */
     @Test
     void ft014CloneFinalizeExcluded() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
@@ -155,7 +176,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(-1, accessors.getMethodIndex("finalize"));
     }
 
-    /** FT-015：子类覆写的 Object 方法按普通方法处理。 */
+    /**
+     * FT-015：子类覆写的 Object 方法按普通方法处理。
+     */
     @Test
     void ft015OverriddenObjectMethodsIncluded() {
         MethodAccessors accessors = accessors(SameSignatureChildEntity.class);
@@ -166,7 +189,9 @@ abstract class MethodInvokerMirrorTests {
                 .invoke(localIndex(SameSignatureChildEntity.class, "toString"), new SameSignatureChildEntity()));
     }
 
-    /** FT-016：同签名方法当前类优先，父类定义不入索引。 */
+    /**
+     * FT-016：同签名方法当前类优先，父类定义不入索引。
+     */
     @Test
     void ft016SameSignatureChildWins() {
         MethodGroup group = MethodGroup.of(SameSignatureChildEntity.class);
@@ -188,14 +213,18 @@ abstract class MethodInvokerMirrorTests {
                 .invoke(localIndex(SameSignatureChildEntity.class, "parentToString"), entity));
     }
 
-    /** FT-017：final 方法可索引可调用。 */
+    /**
+     * FT-017：final 方法可索引可调用。
+     */
     @Test
     void ft017FinalMethod() {
         assertEquals("parent-final", invoker(MethodParentEntity.class)
                 .invoke(localIndex(MethodParentEntity.class, "parentFinal"), new MethodParentEntity()));
     }
 
-    /** FT-018：abstract 方法进入索引并分派到具体子类实现。 */
+    /**
+     * FT-018：abstract 方法进入索引并分派到具体子类实现。
+     */
     @Test
     void ft018AbstractMethod() {
         assertTrue(unifiedIndex(ConcreteModifierEntity.class, "abstractMethod") >= 0);
@@ -203,13 +232,17 @@ abstract class MethodInvokerMirrorTests {
                 .invoke(localIndex(ModifierMethodEntity.class, "abstractMethod"), new ConcreteModifierEntity()));
     }
 
-    /** FT-019：native 方法可索引。 */
+    /**
+     * FT-019：native 方法可索引。
+     */
     @Test
     void ft019NativeMethodIndexable() {
         assertTrue(unifiedIndex(ModifierMethodEntity.class, "nativeMethod") >= 0);
     }
 
-    /** FT-020：桥接 / synthetic 方法不进索引（编译器合成成员一律排除）。 */
+    /**
+     * FT-020：桥接 / synthetic 方法不进索引（编译器合成成员一律排除）。
+     */
     @Test
     void ft020BridgeMethodIndexable() {
         // BridgeEntity 实现 Function<String, Integer>，编译器生成 apply(Object) 桥接方法
@@ -220,7 +253,9 @@ abstract class MethodInvokerMirrorTests {
                         && Arrays.equals(identify.access().method().getParameterTypes(), new Class<?>[]{Object.class})));
     }
 
-    /** FT-021：重载方法按参数类型精确匹配。 */
+    /**
+     * FT-021：重载方法按参数类型精确匹配。
+     */
     @Test
     void ft021OverloadExactMatch() {
         MethodAccessors accessors = accessors(OverloadEntity.class);
@@ -231,19 +266,25 @@ abstract class MethodInvokerMirrorTests {
         assertTrue(intIndex != stringIndex && intIndex != twoArgIndex && stringIndex != twoArgIndex);
     }
 
-    /** FT-022：只匹配方法名不匹配参数类型返回 -1。 */
+    /**
+     * FT-022：只匹配方法名不匹配参数类型返回 -1。
+     */
     @Test
     void ft022OverloadTypeNameMismatch() {
         assertEquals(-1, accessors(OverloadEntity.class).getMethodIndex("process", long.class));
     }
 
-    /** FT-023：参数数组顺序影响匹配结果。 */
+    /**
+     * FT-023：参数数组顺序影响匹配结果。
+     */
     @Test
     void ft023OverloadParameterOrderMismatch() {
         assertEquals(-1, accessors(OverloadEntity.class).getMethodIndex("process", String.class, int.class));
     }
 
-    /** FT-024：intInvoke 正确返回 int。 */
+    /**
+     * FT-024：intInvoke 正确返回 int。
+     */
     @Test
     void ft024IntInvoke() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -253,7 +294,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(150, invoker.intInvoke(localIndex(TestMethodEntity.class, "addInt", int.class), entity, 50));
     }
 
-    /** FT-025：longInvoke 正确返回 long。 */
+    /**
+     * FT-025：longInvoke 正确返回 long。
+     */
     @Test
     void ft025LongInvoke() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -263,7 +306,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(1500L, invoker.longInvoke(localIndex(TestMethodEntity.class, "addLong", long.class), entity, 500L));
     }
 
-    /** FT-026：floatInvoke / doubleInvoke 正确返回浮点值。 */
+    /**
+     * FT-026：floatInvoke / doubleInvoke 正确返回浮点值。
+     */
     @Test
     void ft026FloatDoubleInvoke() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -274,7 +319,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(2.71828, invoker.doubleInvoke(localIndex(TestMethodEntity.class, "getDouble"), entity), 0.000001);
     }
 
-    /** FT-027：booleanInvoke 正确返回 boolean。 */
+    /**
+     * FT-027：booleanInvoke 正确返回 boolean。
+     */
     @Test
     void ft027BooleanInvoke() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -285,7 +332,9 @@ abstract class MethodInvokerMirrorTests {
         assertFalse(invoker.booleanInvoke(localIndex(TestMethodEntity.class, "isEven", int.class), entity, 5));
     }
 
-    /** FT-028：byteInvoke / shortInvoke / charInvoke 返回对应类型。 */
+    /**
+     * FT-028：byteInvoke / shortInvoke / charInvoke 返回对应类型。
+     */
     @Test
     void ft028ByteShortCharInvoke() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -295,7 +344,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals('B', invoker.charInvoke(localIndex(TestMethodEntity.class, "nextChar", char.class), entity, 'A'));
     }
 
-    /** FT-029：基本类型返回值 API 与通用 invoke 结果一致。 */
+    /**
+     * FT-029：基本类型返回值 API 与通用 invoke 结果一致。
+     */
     @Test
     void ft029IntInvokeMatchesInvoke() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -305,14 +356,18 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(invoker.invoke(index, entity), invoker.intInvoke(index, entity));
     }
 
-    /** FT-030：通用 invoke 调用 void 方法返回 null。 */
+    /**
+     * FT-030：通用 invoke 调用 void 方法返回 null。
+     */
     @Test
     void ft030VoidInvokeReturnsNull() {
         assertNull(invoker(TestMethodEntity.class)
                 .invoke(localIndex(TestMethodEntity.class, "voidMethod"), new TestMethodEntity()));
     }
 
-    /** FT-031：通用 invoke 调用引用类型返回值方法。 */
+    /**
+     * FT-031：通用 invoke 调用引用类型返回值方法。
+     */
     @Test
     void ft031ReferenceInvoke() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -323,7 +378,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(7, invoker.invoke(localIndex(TestMethodEntity.class, "getInteger"), entity));
     }
 
-    /** FT-032：基本类型参数单参特化 API 正确传参。 */
+    /**
+     * FT-032：基本类型参数单参特化 API 正确传参。
+     */
     @Test
     void ft032PrimitiveArgInvokes() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -335,7 +392,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(150, invoker.invokeInt1(localIndex(TestMethodEntity.class, "addInt", int.class), entity, 50));
     }
 
-    /** FT-033：boolean / byte / short / char 单参特化 API 正确传参。 */
+    /**
+     * FT-033：boolean / byte / short / char 单参特化 API 正确传参。
+     */
     @Test
     void ft033MorePrimitiveArgInvokes() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -347,7 +406,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals((byte) 11, invoker.invokeByte1(localIndex(TestMethodEntity.class, "incrementByte", byte.class), entity, (byte) 10));
     }
 
-    /** FT-034：基本类型参数 API 与通用 invoke1 结果一致。 */
+    /**
+     * FT-034：基本类型参数 API 与通用 invoke1 结果一致。
+     */
     @Test
     void ft034IntArgInvokeMatchesInvoke1() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -356,7 +417,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(invoker.invoke1(index, entity, 50), invoker.invokeInt1(index, entity, 50));
     }
 
-    /** FT-035：0~5 参方法使用对应特化 invoke。 */
+    /**
+     * FT-035：0~5 参方法使用对应特化 invoke。
+     */
     @Test
     void ft035SpecializedInvokes() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -369,7 +432,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(15, invoker.invoke5(localIndex(TestMethodEntity.class, "addFiveInts", int.class, int.class, int.class, int.class, int.class), entity, 1, 2, 3, 4, 5));
     }
 
-    /** FT-036：超过 5 参的方法使用通用 invoke。 */
+    /**
+     * FT-036：超过 5 参的方法使用通用 invoke。
+     */
     @Test
     void ft036MoreThanFiveArguments() {
         TestMethodEntity entity = new TestMethodEntity();
@@ -381,7 +446,9 @@ abstract class MethodInvokerMirrorTests {
         assertEquals('A', invoker.charInvoke(localIndex(TestMethodEntity.class, "getChar"), entity));
     }
 
-    /** FT-037：0 参方法在两种 invoke 签名下等价。 */
+    /**
+     * FT-037：0 参方法在两种 invoke 签名下等价。
+     */
     @Test
     void ft037ZeroArgInvokeSignatures() {
         TestMethodEntity entity = new TestMethodEntity();

@@ -4,10 +4,9 @@ import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link MethodAccessors} 聚合层极端边界测试（EB-001 ~ EB-006）。
@@ -24,7 +23,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb001_negativeUnifiedIndexThrowsIllegalArgument() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> accessors.invoke(-1, new TestMethodEntity()));
@@ -37,7 +36,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb002_tooLargeUnifiedIndexThrowsIllegalArgument() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> accessors.invoke(9999, new TestMethodEntity()));
@@ -54,7 +53,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb003_nullParamTypeArrayReturnsMinusOne() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
         assertEquals(-1, accessors.getMethodIndex("getInt", (Class<?>[]) null));
     }
 
@@ -63,7 +62,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb004_nullOrEmptyMethodNameReturnsMinusOne() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
         assertEquals(-1, accessors.getMethodIndex((String) null));
         assertEquals(-1, accessors.getMethodIndex(""));
     }
@@ -91,7 +90,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb006_nullReflectMethodThrowsNpe() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
         assertThrows(NullPointerException.class,
                 () -> accessors.getMethodIndex((Method) null));
     }

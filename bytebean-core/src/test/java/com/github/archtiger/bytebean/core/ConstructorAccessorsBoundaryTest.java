@@ -5,12 +5,9 @@ import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEn
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link ConstructorAccessors} 聚合层极端边界测试（EB-001 ~ EB-007）。
@@ -27,7 +24,7 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb001_negativeUnifiedIndexThrowsIllegalArgument() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> accessors.newInstance(-1));
@@ -40,7 +37,7 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb002_tooLargeUnifiedIndexThrowsIllegalArgument() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> accessors.newInstance(9999, new Object[0]));
@@ -55,7 +52,7 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb003_nullParamTypesArrayReturnsMinusOne() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
 
         int index = assertDoesNotThrow(() -> accessors.getConstructorIndex((Class<?>[]) null),
                 "null 参数数组不得抛 NPE");
@@ -67,7 +64,7 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb004_nullConstructorThrowsNpe() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
         assertThrows(NullPointerException.class,
                 () -> accessors.getConstructorIndex((Constructor<?>) null),
                 "Constructor 入参为 null 时应抛 NPE");
@@ -78,7 +75,7 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb005_emptyParamTypesArrayMatchesNoArgsConstructor() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
         assertEquals(0, accessors.getConstructorIndex(new Class<?>[0]),
                 "空参数数组应等价于无参构造器查询（索引 0）");
     }
@@ -95,14 +92,14 @@ class ConstructorAccessorsBoundaryTest {
     @Test
     void eb006_primitiveAndWrapperNotEquivalent() {
         // 夹具 A 同时声明 (int) 和 (Integer)，两者索引不同
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
         int intIdx = accessors.getConstructorIndex(int.class);
         int integerIdx = accessors.getConstructorIndex(Integer.class);
         assertNotEquals(intIdx, integerIdx, "int 与 Integer 索引不得相同");
         assertTrue(intIdx >= 0 && integerIdx >= 0);
 
         // 夹具 B 无 (Integer) 构造器 → Integer.class 查询返回 -1
-        ConstructorAccessors visibilityAccessors = ConstructorAccessors.of(ConstructorVisibilityEntity.class);
+        ConstructorAccessors visibilityAccessors = Objects.requireNonNull(ConstructorAccessors.of(ConstructorVisibilityEntity.class)).value();
         assertEquals(-1, visibilityAccessors.getConstructorIndex(Integer.class),
                 "不含 (Integer) 构造器的类上 Integer.class 查询应返回 -1");
     }

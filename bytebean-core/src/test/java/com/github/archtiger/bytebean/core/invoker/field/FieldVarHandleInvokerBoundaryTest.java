@@ -1,11 +1,7 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.FieldAccessors;
-import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.EmptyFieldEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.OuterEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.ThresholdFieldsEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.*;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,14 +9,10 @@ import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link FieldVarHandleInvoker} 极端边界情况测试（Handle 路径镜像文件）。
@@ -39,13 +31,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class FieldVarHandleInvokerBoundaryTest {
 
-    /** 目标类型字段总数（夹具 A 共 10 个字段）。 */
+    /**
+     * 目标类型字段总数（夹具 A 共 10 个字段）。
+     */
     private static final int FIELD_COUNT = 10;
 
-    /** 夹具 A 实例。 */
+    /**
+     * 夹具 A 实例。
+     */
     private AllTypesFieldTestEntity entity;
 
-    /** 被测 VarHandle 访问器。 */
+    /**
+     * 被测 VarHandle 访问器。
+     */
     private FieldVarHandleInvoker invoker;
 
     // 夹具 A 各字段索引
@@ -69,7 +67,7 @@ class FieldVarHandleInvokerBoundaryTest {
     void setUp() {
         entity = new AllTypesFieldTestEntity();
         invoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
-        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
 
         booleanFieldIndex = factory.getFieldGetterIndex("booleanField");
         byteFieldIndex = factory.getFieldGetterIndex("byteField");
@@ -704,7 +702,7 @@ class FieldVarHandleInvokerBoundaryTest {
         assertNotNull(thresholdInvoker, "字段数等于阈值 450 时字节码调用器应生成成功");
 
         // 经工厂读写首、中、末字段
-        FieldAccessors factory = FieldAccessors.of(ThresholdFieldsEntity.class);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(ThresholdFieldsEntity.class)).value();
         assertNotNull(factory, "工厂应对阈值类返回访问器");
         ThresholdFieldsEntity thresholdEntity = new ThresholdFieldsEntity();
         String[] probeNames = {"field1", "field225", "field450"};
@@ -744,7 +742,7 @@ class FieldVarHandleInvokerBoundaryTest {
         assertEquals(int.class, fields.get(0).field().getType(), "保留的应为子类 int 字段");
 
         // 经索引读取子类 int 字段，值为 7
-        FieldAccessors factory = FieldAccessors.of(SameNameDiffTypeChildEntity.class);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(SameNameDiffTypeChildEntity.class)).value();
         int dupIndex = factory.getFieldGetterIndex("dup");
         assertTrue(dupIndex >= 0, "dup 应有有效索引");
         assertEquals(7, sameNameInvoker.getInt(dupIndex, child), "应读得子类 int 字段值 7");
@@ -755,7 +753,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb050_nullAndEmptyFieldNameQueries() {
-        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
 
         assertEquals(-1, factory.getFieldGetterIndex(null), "null 字段名查询应返回 -1");
         assertEquals(-1, factory.getFieldGetterIndex(""), "空串字段名查询应返回 -1");
@@ -789,7 +787,7 @@ class FieldVarHandleInvokerBoundaryTest {
         assertEquals("x", fields.get(0).field().getName(), "唯一字段应为 x");
         assertFalse(fields.get(0).field().isSynthetic(), "保留字段不应是 synthetic");
 
-        FieldAccessors factory = FieldAccessors.of(OuterEntity.InnerEntity.class);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(OuterEntity.InnerEntity.class)).value();
         assertNotNull(factory, "InnerEntity 应存在可访问字段");
         assertEquals(0, factory.getFieldGetterIndex("x"), "x 应为唯一索引 0");
 

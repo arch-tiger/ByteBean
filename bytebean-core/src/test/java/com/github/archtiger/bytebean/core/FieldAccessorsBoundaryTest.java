@@ -5,11 +5,9 @@ import com.github.archtiger.bytebean.core.fixtures.field.DynamicFieldFixtureFact
 import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link FieldAccessors} 聚合层极端边界测试（EB-001 ~ EB-008）。
@@ -29,7 +27,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb001_negativeUnifiedIndexThrowsIllegalArgument() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
@@ -43,7 +41,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb002_tooLargeUnifiedIndexThrowsIllegalArgument() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
@@ -60,7 +58,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb003_specializedApisAlsoRejectIllegalUnifiedIndex() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
         assertThrows(IllegalArgumentException.class,
@@ -84,7 +82,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb004_nullFieldNameQueryReturnsMinusOne() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         assertEquals(-1, accessors.getFieldGetterIndex((String) null),
                 "null 字段名查询应返回 -1（equals(null) 返回 false）");
         assertEquals(-1, accessors.getFieldSetterIndex((String) null),
@@ -132,8 +130,8 @@ class FieldAccessorsBoundaryTest {
         assertNotNull(FieldByteCodeInvoker.of(atThreshold), "450 字段应生成字节码调用器");
         assertNull(FieldByteCodeInvoker.of(overThreshold), "451 字段应回退到 VarHandle");
 
-        final FieldAccessors atAccessors = FieldAccessors.of(atThreshold);
-        final FieldAccessors overAccessors = FieldAccessors.of(overThreshold);
+        final FieldAccessors atAccessors = Objects.requireNonNull(FieldAccessors.of(atThreshold)).value();
+        final FieldAccessors overAccessors = Objects.requireNonNull(FieldAccessors.of(overThreshold)).value();
         assertNotNull(atAccessors, "阈值上界聚合层应可用");
         assertNotNull(overAccessors, "阈值下界聚合层应可用");
 

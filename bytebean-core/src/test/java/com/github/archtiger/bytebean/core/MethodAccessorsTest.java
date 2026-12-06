@@ -1,22 +1,14 @@
 package com.github.archtiger.bytebean.core;
 
-import com.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.DynamicMethodFixtureFactory;
-import com.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.RouteParentEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
-import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
+import com.github.archtiger.bytebean.core.fixtures.method.*;
 import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link MethodAccessors} 聚合层完整功能测试（FT-001 ~ FT-011）。
@@ -38,7 +30,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft001_ofReturnsNonNullForEntityWithMethods() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
         assertNotNull(accessors, "含可调用方法的类应返回非 null 访问器");
     }
 
@@ -47,8 +39,8 @@ class MethodAccessorsTest {
      */
     @Test
     void ft002_ofCachesByTargetClass() {
-        MethodAccessors first = MethodAccessors.of(TestMethodEntity.class);
-        MethodAccessors second = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors first = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
+        MethodAccessors second = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
         assertNotNull(first);
         assertSame(first, second, "同一目标类应命中缓存返回同一实例");
     }
@@ -60,7 +52,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft003_getMethodIndexByNameAndParamTypesMatches() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
 
         // 精确匹配 int.class, int.class
         int addIndex = accessors.getMethodIndex("getInt");
@@ -76,7 +68,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft004_getMethodIndexReturnsMinusOneForMissing() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
         assertEquals(-1, accessors.getMethodIndex("definitelyNotExistMethodXYZ"),
                 "不存在的方法名应返回 -1");
     }
@@ -86,7 +78,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft005_getMethodIndexByReflectMethodWorks() throws Exception {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
 
         Method method = TestMethodEntity.class.getMethod("getInt");
         int byMethod = accessors.getMethodIndex(method);
@@ -103,7 +95,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft006_invokeChildPublicMethodViaUnifiedIndex() {
-        MethodAccessors accessors = MethodAccessors.of(RouteChildEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(RouteChildEntity.class)).value();
         int childIndex = accessors.getMethodIndex("childPublic");
 
         assertEquals("child-public",
@@ -119,7 +111,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft007_invokeParentPrivateAndProtectedMethodsViaDeclarationClassRouting() {
-        MethodAccessors accessors = MethodAccessors.of(RouteChildEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(RouteChildEntity.class)).value();
         RouteChildEntity entity = new RouteChildEntity();
 
         // 父类 private 方法 —— 核心验证点：路由到父类基础 invoker
@@ -136,7 +128,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft008_invokeInterfaceDefaultMethodViaUnifiedIndex() {
-        MethodAccessors accessors = MethodAccessors.of(DefaultMethodImplEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(DefaultMethodImplEntity.class)).value();
         int index = accessors.getMethodIndex("defaultMethod");
         assertTrue(index >= 0, "接口 default 方法应进入索引");
 
@@ -151,7 +143,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft009_invoke1SpecializedApiRoutesCorrectly() {
-        MethodAccessors accessors = MethodAccessors.of(TestMethodEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class)).value();
 
         // 先通过 invoke1 调 setInt(int)，再通过 invoke 调 getInt() 读出结果
         int setIndex = accessors.getMethodIndex("setInt", int.class);
@@ -194,8 +186,8 @@ class MethodAccessorsTest {
         assertNotNull(MethodByteCodeInvoker.of(atCount), "400 方法应生成字节码调用器");
         assertNotNull(MethodByteCodeInvoker.of(overCount), "401 方法（无参）也应生成字节码调用器");
 
-        final MethodAccessors atAccessors = MethodAccessors.of(atCount);
-        final MethodAccessors overAccessors = MethodAccessors.of(overCount);
+        final MethodAccessors atAccessors = Objects.requireNonNull(MethodAccessors.of(atCount)).value();
+        final MethodAccessors overAccessors = Objects.requireNonNull(MethodAccessors.of(overCount)).value();
         assertNotNull(atAccessors, "400 方法聚合层应可用");
         assertNotNull(overAccessors, "401 方法聚合层应可用");
 
@@ -227,7 +219,7 @@ class MethodAccessorsTest {
      */
     @Test
     void ft011_sameSignatureMethodChildClassTakesPriority() {
-        MethodAccessors accessors = MethodAccessors.of(SameSignatureChildEntity.class);
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(SameSignatureChildEntity.class)).value();
         SameSignatureChildEntity entity = new SameSignatureChildEntity();
 
         int publicIndex = accessors.getMethodIndex("parentPublic");

@@ -23,6 +23,7 @@ import java.lang.invoke.VarHandle;
 import java.lang.reflect.Constructor;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -117,7 +118,7 @@ public class ConstructorInvoker100Benchmark {
         constructorSpreader = constructorHandle.asType(boxedParameterTypes)
                 .asSpreader(Object[].class, PARAMETER_COUNT);
 
-        byteBeanAccessors = ConstructorAccessors.of(entityClass);
+        byteBeanAccessors = Objects.requireNonNull(ConstructorAccessors.of(entityClass)).value();
         byteBeanConstructorIndex = byteBeanAccessors.getConstructorIndex(PARAMETER_TYPES);
         // 查询入口只返回 -1；初始化阶段显式快速失败，避免基准使用无效索引
         if (byteBeanConstructorIndex < 0) {

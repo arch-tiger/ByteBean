@@ -23,6 +23,7 @@ import java.lang.invoke.VarHandle;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -116,7 +117,7 @@ public class MethodInvoker100Benchmark {
 
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
-        methodAccessors = MethodAccessors.of(entityClass);
+        methodAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
 
         for (int i = 1; i <= FIELD_COUNT; i++) {
             final String fieldName = "field" + i;

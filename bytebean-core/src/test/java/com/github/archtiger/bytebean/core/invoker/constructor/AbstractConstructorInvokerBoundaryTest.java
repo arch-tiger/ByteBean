@@ -2,21 +2,15 @@ package com.github.archtiger.bytebean.core.invoker.constructor;
 
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
 import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
-import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
 import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
 import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 构造器访问器极端边界测试的抽象基类（镜像测试共用）。
@@ -43,10 +37,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 abstract class AbstractConstructorInvokerBoundaryTest {
 
-    /** 被测基础 invoker（夹具 A：TestConstructorEntity，两路径均可构建）。 */
+    /**
+     * 被测基础 invoker（夹具 A：TestConstructorEntity，两路径均可构建）。
+     */
     private ConstructorInvoker invoker;
 
-    /** 夹具 A 无参构造器索引（公共约定 1：无参构造器固定索引 0）。 */
+    /**
+     * 夹具 A 无参构造器索引（公共约定 1：无参构造器固定索引 0）。
+     */
     private static final int NO_ARG_INDEX = 0;
 
     /**
@@ -76,7 +74,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * {@code Invalid constructor index: <index>}；两条路径均已对齐该形态，
      * 由两个镜像文件分别实现（历史差异修复记录见用例文档附录 B）。
      *
-     * @param index     被传入的非法索引
+     * @param index      被传入的非法索引
      * @param invocation 触发非法调用的动作（JUnit Executable，允许抛出任意异常）
      */
     protected abstract void assertInvalidIndexRejected(int index, Executable invocation);
@@ -87,7 +85,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * 字节码路径的拦截异常顶层即根因；MethodHandle 路径为 {@code RuntimeException} 包装，
      * 根因位于 cause 链尽头，沿 cause 链追溯到根因后校验类型。
      *
-     * @param causeType 期望的根因异常类型
+     * @param causeType  期望的根因异常类型
      * @param invocation 触发调用的动作（JUnit Executable，允许抛出任意异常）
      */
     private static void assertRejectedWithCause(Class<? extends Throwable> causeType, Executable invocation) {
@@ -107,7 +105,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * @return 构造器索引
      */
     private static int testEntityIndexOf(Class<?>... paramTypes) {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
         return accessors.getConstructorIndex(paramTypes);
     }
 
@@ -289,7 +287,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
         assertNotEquals(intIndex, integerIndex, "int 与 Integer 视为不同类型，各占独立索引");
 
         // 夹具 B 无 (Integer) 构造器：Integer.class 查询不得误匹配任何基本类型构造器
-        ConstructorAccessors visibilityAccessors = ConstructorAccessors.of(ConstructorVisibilityEntity.class);
+        ConstructorAccessors visibilityAccessors = Objects.requireNonNull(ConstructorAccessors.of(ConstructorVisibilityEntity.class)).value();
         assertEquals(-1, visibilityAccessors.getConstructorIndex(Integer.class),
                 "无 (Integer) 构造器的目标类上 Integer.class 查询应返回 -1");
     }
@@ -368,7 +366,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     @Test
     void eb018_innerClassConstructorWithoutOuterInstanceRejected() {
         Class<?> innerClass = ConstructorOuterEntity.ConstructorInnerEntity.class;
-        int index = ConstructorAccessors.of(innerClass)
+        int index = Objects.requireNonNull(ConstructorAccessors.of(innerClass)).value()
                 .getConstructorIndex(ConstructorOuterEntity.class, int.class);
         assertTrue(index >= 0, "内部类 synthetic 构造器应可索引");
 

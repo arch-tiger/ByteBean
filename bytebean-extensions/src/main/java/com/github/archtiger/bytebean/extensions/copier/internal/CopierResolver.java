@@ -10,6 +10,7 @@ import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiFunction;
 
 /**
@@ -63,8 +64,8 @@ public final class CopierResolver {
     private static <O, T> BiFunction<O, T, T> resolveInPlace(BeanCopierIdentifier identifier) {
         final Class<?> originClass = identifier.originClass();
         final Class<?> targetClass = identifier.targetClass();
-        final MethodAccessors originMethodAccessors = MethodAccessors.of(originClass);
-        final MethodAccessors targetMethodAccessors = MethodAccessors.of(targetClass);
+        final MethodAccessors originMethodAccessors = Objects.requireNonNull(MethodAccessors.of(originClass)).value();
+        final MethodAccessors targetMethodAccessors = Objects.requireNonNull(MethodAccessors.of(targetClass)).value();
 
         // 来源是 Record 时分量访问器与分量同名（无 get/is 前缀），否则按 JavaBean getter 视图配对。
         final boolean originIsRecord = originClass.isRecord();
@@ -134,7 +135,7 @@ public final class CopierResolver {
     private static <O, T> BiFunction<O, T, T> resolveRecordRebuild(BeanCopierIdentifier identifier) {
         final Class<?> originClass = identifier.originClass();
         final Class<?> targetClass = identifier.targetClass();
-        final MethodAccessors originMethodAccessors = MethodAccessors.of(originClass);
+        final MethodAccessors originMethodAccessors = Objects.requireNonNull(MethodAccessors.of(originClass)).value();
 
         // 来源侧视图选择与就地写一致：record 走同名分量访问器，bean 走 get/is。
         final boolean originIsRecord = originClass.isRecord();
@@ -163,7 +164,7 @@ public final class CopierResolver {
         }
 
         // 规范构造器 = 组件类型序列的构造器；索引缺失属异常状态，直接抛出（设计规范 6）。
-        final ConstructorAccessors constructorAccessors = ConstructorAccessors.of(targetClass);
+        final ConstructorAccessors constructorAccessors = Objects.requireNonNull(ConstructorAccessors.of(targetClass)).value();
         final int canonicalConstructorIndex = constructorAccessors.getConstructorIndex(componentTypes);
         if (canonicalConstructorIndex == ExceptionCode.INVALID_INDEX) {
             throw new IllegalStateException("Canonical constructor not found for record: " + targetClass.getName());

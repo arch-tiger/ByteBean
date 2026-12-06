@@ -1,10 +1,12 @@
 package com.github.archtiger.bytebean.core.invoker.constructor.scenario;
-import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
-import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
 
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
+import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
+import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,7 +26,7 @@ class ConstructorInvokerScenarioTest {
 
     @BeforeEach
     void setUp() {
-        constructorAccessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        constructorAccessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
         constructorInvoker = constructorAccessors;
     }
 

@@ -9,6 +9,8 @@ import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.junit.jupiter.api.Test;
 
+import java.util.Objects;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -37,7 +39,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft001_ofReturnsNonNullForEntityWithFields() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         assertNotNull(accessors, "含可访问字段的类应返回非 null 访问器");
     }
 
@@ -59,8 +61,8 @@ class FieldAccessorsTest {
      */
     @Test
     void ft003_ofCachesByTargetClass() {
-        FieldAccessors first = FieldAccessors.of(AllTypesFieldTestEntity.class);
-        FieldAccessors second = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors first = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
+        FieldAccessors second = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         assertNotNull(first);
         assertSame(first, second, "同一目标类应命中缓存返回同一实例");
     }
@@ -77,7 +79,7 @@ class FieldAccessorsTest {
         FieldByteCodeInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         assertNotNull(byteCodeInvoker, "字段数 ≤ 465 时字节码 invoker 应可用");
 
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
         int intFieldIndex = accessors.getFieldGetterIndex("intField");
         accessors.setInt(intFieldIndex, entity, 42);
@@ -94,7 +96,7 @@ class FieldAccessorsTest {
         assertNull(FieldByteCodeInvoker.of(LargeFieldsEntity.class),
                 "字段数 > 465 时字节码 invoker 应返回 null");
 
-        FieldAccessors accessors = FieldAccessors.of(LargeFieldsEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(LargeFieldsEntity.class)).value();
         assertNotNull(accessors, "聚合层应自动回退 VarHandle 且返回有效实例");
         LargeFieldsEntity large = new LargeFieldsEntity();
         int index = accessors.getFieldGetterIndex("field1");
@@ -109,7 +111,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft006_getFieldGetterIndexMatchesExistingField() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         int intFieldIndex = accessors.getFieldGetterIndex("intField");
         assertTrue(intFieldIndex >= 0, "存在的字段应返回有效索引，实际 " + intFieldIndex);
 
@@ -123,7 +125,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft007_getFieldGetterIndexReturnsMinusOneForMissingField() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         assertEquals(-1, accessors.getFieldGetterIndex("nonExistentField"),
                 "不存在的字段应返回 -1");
     }
@@ -135,7 +137,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft008_getFieldSetterIndexReturnsMinusOneForFinalField() {
-        FieldAccessors accessors = FieldAccessors.of(FinalFieldEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(FinalFieldEntity.class)).value();
         int getterIndex = accessors.getFieldGetterIndex("finalField");
         int setterIndex = accessors.getFieldSetterIndex("finalField");
         assertTrue(getterIndex >= 0, "final 字段的 getter 索引应有效（可读）");
@@ -152,7 +154,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft009_getFieldSetterIndexReturnsValidForWritableField() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         int intFieldSetterIndex = accessors.getFieldSetterIndex("intField");
         assertTrue(intFieldSetterIndex >= 0, "可写字段应返回有效 setter 索引");
 
@@ -172,7 +174,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft010_readChildPrivateFieldViaUnifiedIndex() {
-        FieldAccessors accessors = FieldAccessors.of(ChildEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class)).value();
         int childFieldIndex = accessors.getFieldGetterIndex("childField");
         assertTrue(childFieldIndex >= 0, "子类 private 字段应进入索引");
 
@@ -195,7 +197,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft011_readParentFieldsViaUnifiedIndexWithDeclarationClassRouting() {
-        FieldAccessors accessors = FieldAccessors.of(ChildEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class)).value();
         ChildEntity entity = new ChildEntity();
 
         // 父类 protected 字段
@@ -229,7 +231,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft012_writeThenReadWritableFieldViaUnifiedIndex() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
         int setterIndex = accessors.getFieldSetterIndex("stringField");
@@ -247,7 +249,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft013_specializedApisRouteCorrectlyThroughUnifiedIndex() {
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
         // byte
@@ -308,7 +310,7 @@ class FieldAccessorsTest {
     void ft014_bothStrategyPathsProduceEquivalentResults() {
         FieldByteCodeInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         FieldVarHandleInvoker varHandleInvoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
-        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         assertNotNull(byteCodeInvoker);
         assertNotNull(varHandleInvoker);
 

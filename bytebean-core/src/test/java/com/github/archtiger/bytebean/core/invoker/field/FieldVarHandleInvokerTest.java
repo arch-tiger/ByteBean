@@ -1,28 +1,18 @@
 package com.github.archtiger.bytebean.core.invoker.field;
 
 import com.github.archtiger.bytebean.core.FieldAccessors;
+import com.github.archtiger.bytebean.core.fixtures.field.*;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.ModifierFieldEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.OuterEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.PrivateFieldEntity;
-import com.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateChildEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link FieldVarHandleInvoker} 完整功能测试（Handle 路径镜像文件）。
@@ -42,7 +32,9 @@ class FieldVarHandleInvokerTest {
 
     // ==================== 夹具 A：全类型字段实体（包私有字段） ====================
 
-    /** 夹具 A 实例，每个用例前重建，保证用例间互不影响。 */
+    /**
+     * 夹具 A 实例，每个用例前重建，保证用例间互不影响。
+     */
     private AllTypesFieldTestEntity entity;
 
     // 夹具 A 各字段索引（按字段名升序），由 setUp 统一定位后复用
@@ -91,7 +83,7 @@ class FieldVarHandleInvokerTest {
      * @return 字段索引，字段不存在时为 -1
      */
     private static int indexOf(Class<?> targetClass, String fieldName) {
-        FieldAccessors factory = FieldAccessors.of(targetClass);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(targetClass)).value();
         assertNotNull(factory, "目标类应存在可访问字段：" + targetClass);
         return factory.getFieldGetterIndex(fieldName);
     }
@@ -104,7 +96,7 @@ class FieldVarHandleInvokerTest {
      * @return 可写字段索引，字段不存在或不可写时为 -1
      */
     private static int setterIndexOf(Class<?> targetClass, String fieldName) {
-        FieldAccessors factory = FieldAccessors.of(targetClass);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(targetClass)).value();
         assertNotNull(factory, "目标类应存在可访问字段：" + targetClass);
         return factory.getFieldSetterIndex(fieldName);
     }
@@ -190,7 +182,7 @@ class FieldVarHandleInvokerTest {
      */
     @Test
     void ft004_missingFieldReturnsMinusOne() {
-        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         assertEquals(-1, factory.getFieldGetterIndex("notExist"), "不存在字段的 getter 索引应为 -1");
         assertEquals(-1, factory.getFieldSetterIndex("notExist"), "不存在字段的 setter 索引应为 -1");
     }
@@ -637,7 +629,7 @@ class FieldVarHandleInvokerTest {
      */
     @Test
     void ft038_indexLookupIsStable() {
-        FieldAccessors factory = FieldAccessors.of(AllTypesFieldTestEntity.class);
+        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
         int first = factory.getFieldGetterIndex("intField");
         for (int i = 0; i < 5; i++) {
             assertEquals(first, factory.getFieldGetterIndex("intField"), "多次查询应返回相同索引");

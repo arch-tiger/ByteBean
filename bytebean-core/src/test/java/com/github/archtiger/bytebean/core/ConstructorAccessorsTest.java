@@ -11,12 +11,9 @@ import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link ConstructorAccessors} 聚合层完整功能测试（FT-001 ~ FT-010）。
@@ -54,7 +51,7 @@ class ConstructorAccessorsTest {
      */
     @Test
     void ft001_ofReturnsNonNullForEntityWithConstructors() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
         assertNotNull(accessors, "含可访问构造器的类应返回非 null 访问器");
     }
 
@@ -63,8 +60,8 @@ class ConstructorAccessorsTest {
      */
     @Test
     void ft002_ofCachesByTargetClass() {
-        ConstructorAccessors first = ConstructorAccessors.of(TestConstructorEntity.class);
-        ConstructorAccessors second = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors first = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
+        ConstructorAccessors second = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
         assertNotNull(first);
         assertSame(first, second, "同一目标类应命中缓存返回同一实例");
     }
@@ -76,7 +73,7 @@ class ConstructorAccessorsTest {
      */
     @Test
     void ft003_getConstructorIndexByParamTypesMatches() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
 
         int intCtorIndex = accessors.getConstructorIndex(int.class);
         assertTrue(intCtorIndex >= 0, "int 构造器应有有效索引");
@@ -91,7 +88,7 @@ class ConstructorAccessorsTest {
      */
     @Test
     void ft004_getConstructorIndexByReflectConstructorWorks() throws Exception {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
 
         java.lang.reflect.Constructor<?> ctor = TestConstructorEntity.class.getDeclaredConstructor(int.class);
         int byCtor = accessors.getConstructorIndex(ctor);
@@ -108,7 +105,7 @@ class ConstructorAccessorsTest {
      */
     @Test
     void ft005_instantiateViaUnifiedIndex() {
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
 
         // 无参
         Object noArg = accessors.newInstance();
@@ -145,7 +142,7 @@ class ConstructorAccessorsTest {
         assertTrue(TestConstructorEntity.class.getDeclaredConstructors().length <= 20,
                 "夹具构造器数应在小规模范围");
 
-        ConstructorAccessors accessors = ConstructorAccessors.of(TestConstructorEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
         assertTrue(underlyingInvokerOf(accessors) instanceof ConstructorByteCodeInvoker,
                 "体积预算安全区应选中字节码路径，实际 " + underlyingInvokerOf(accessors).getClass().getName());
     }
@@ -163,7 +160,7 @@ class ConstructorAccessorsTest {
         double score = ByteCodeBudgetScore.constructorByteCodeBudgetScore(21, 21);
         assertTrue(score <= 1.0, "21 单参构造器 score=" + score + " 应在安全区");
 
-        ConstructorAccessors accessors = ConstructorAccessors.of(ConstructorOverThresholdEntity.class);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(ConstructorOverThresholdEntity.class)).value();
         assertTrue(underlyingInvokerOf(accessors) instanceof ConstructorByteCodeInvoker,
                 "参数极少时仍应走 ByteCode，实际 " + underlyingInvokerOf(accessors).getClass().getName());
 
@@ -183,7 +180,7 @@ class ConstructorAccessorsTest {
         Class<?> targetClass = TestConstructorEntity.class;
         ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
         ConstructorHandleInvoker handleInvoker = ConstructorHandleInvoker.of(targetClass);
-        ConstructorAccessors accessors = ConstructorAccessors.of(targetClass);
+        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(targetClass)).value();
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
