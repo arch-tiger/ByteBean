@@ -5,6 +5,7 @@ import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
@@ -32,7 +33,7 @@ import java.util.Objects;
 public final class FieldAccessors implements FieldInvoker {
 
     /** 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。 */
-    private static final Cache<Class<?>, FieldAccessors> FIELD_ACCESSORS_CACHE =
+    private static final Cache<Class<?>, Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -79,11 +80,11 @@ public final class FieldAccessors implements FieldInvoker {
      * @return FieldAccessors 实例；目标类无可访问字段时返回 null
      */
     @Nullable
-    public static FieldAccessors of(Class<?> targetClass) {
+    public static Holder<FieldAccessors> of(Class<?> targetClass) {
         return FIELD_ACCESSORS_CACHE.get(targetClass, k -> {
             final List<FieldAccessMeta> fieldAccessMetaList = ByteBeanMemberResolver.resolveFields(targetClass);
             if (fieldAccessMetaList.isEmpty()) {
-                return null;
+                return Holder.empty();
             }
 
             final String[] fieldNames = new String[fieldAccessMetaList.size()];
@@ -119,7 +120,7 @@ public final class FieldAccessors implements FieldInvoker {
                 localIndexes[i] = localIndex;
             }
 
-            return new FieldAccessors(fieldInvokers, fieldNames, writable, localIndexes);
+            return Holder.of(new FieldAccessors(fieldInvokers, fieldNames, writable, localIndexes));
         });
     }
 

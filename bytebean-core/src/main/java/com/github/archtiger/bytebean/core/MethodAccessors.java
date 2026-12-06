@@ -4,6 +4,7 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 import com.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
@@ -34,8 +35,8 @@ import java.util.Objects;
  */
 public final class MethodAccessors implements MethodInvoker {
 
-    /** 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。 */
-    private static final Cache<Class<?>, MethodAccessors> METHOD_ACCESSORS_CACHE =
+    /** 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 被卸载时自动清除。 */
+    private static final Cache<Class<?>, Holder<MethodAccessors>> METHOD_ACCESSORS_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -78,11 +79,11 @@ public final class MethodAccessors implements MethodInvoker {
      * @return MethodAccessors 实例；无可用方法时返回 null
      */
     @Nullable
-    public static MethodAccessors of(Class<?> targetClass) {
+    public static Holder<MethodAccessors> of(Class<?> targetClass) {
         return METHOD_ACCESSORS_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);
             if (!methodGroup.ok()) {
-                return null;
+                return Holder.empty();
             }
             final int methodCount = methodGroup.methodAllList().size();
 
@@ -114,7 +115,7 @@ public final class MethodAccessors implements MethodInvoker {
                 localIndexes[i] = localIndex;
             }
 
-            return new MethodAccessors(methodInvokers, methodNames, methodParamTypes, localIndexes);
+            return Holder.of(new MethodAccessors(methodInvokers, methodNames, methodParamTypes, localIndexes));
         });
     }
 

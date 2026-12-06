@@ -4,9 +4,10 @@ import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCod
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
-import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
+import com.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
+import com.github.archtiger.bytebean.core.support.model.Holder;
+import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
@@ -27,17 +28,23 @@ import java.util.List;
  */
 public final class ConstructorAccessors implements ConstructorInvoker {
 
-    /** 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。 */
-    private static final Cache<Class<?>, ConstructorAccessors> CONSTRUCTOR_ACCESSORS_CACHE =
+    /**
+     * 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。
+     */
+    private static final Cache<Class<?>, Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
                     .build();
 
-    /** 底层构造器调用器，优先字节码实现，失败回退 MethodHandle。 */
+    /**
+     * 底层构造器调用器，优先字节码实现，失败回退 MethodHandle。
+     */
     private final ConstructorInvoker constructorInvoker;
 
-    /** 构造器参数类型数组，与 {@link #constructorInvoker} 的索引空间一一对应。 */
+    /**
+     * 构造器参数类型数组，与 {@link #constructorInvoker} 的索引空间一一对应。
+     */
     private final Class<?>[][] constructorParameterTypes;
 
     /**
@@ -58,11 +65,11 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @return ConstructorAccessors 实例；目标类无可访问构造器时返回 null
      */
     @Nullable
-    public static ConstructorAccessors of(Class<?> targetClass) {
+    public static Holder<ConstructorAccessors> of(Class<?> targetClass) {
         return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass, k -> {
             final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
             if (constructors.isEmpty()) {
-                return null;
+                return Holder.empty();
             }
 
             final Class<?>[][] constructorParameterTypes = constructors
@@ -73,11 +80,11 @@ public final class ConstructorAccessors implements ConstructorInvoker {
 
             final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
             if (constructorByteCodeInvoker != null) {
-                return new ConstructorAccessors(constructorByteCodeInvoker, constructorParameterTypes);
+                return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, constructorParameterTypes));
             }
 
             final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
-            return new ConstructorAccessors(constructorHandleInvoker, constructorParameterTypes);
+            return Holder.of(new ConstructorAccessors(constructorHandleInvoker, constructorParameterTypes));
         });
     }
 
