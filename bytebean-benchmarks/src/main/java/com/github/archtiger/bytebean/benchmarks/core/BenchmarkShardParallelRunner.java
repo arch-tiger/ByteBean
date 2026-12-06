@@ -141,6 +141,30 @@ public final class BenchmarkShardParallelRunner {
     /** 数值或规模缺失时的表格占位符。 */
     private static final String NOT_AVAILABLE = "-";
 
+    /** JSON 结果文件里的数值写法（JMH 可能输出整数、小数或科学计数法）。 */
+    private static final String JSON_NUMBER = "-?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?";
+
+    /** 每个结果对象的起始标记：benchmark 名之后紧跟该对象的 primaryMetric 与 params。 */
+    private static final Pattern JSON_BENCHMARK =
+            Pattern.compile("\"benchmark\"\\s*:\\s*\"([^\"]+)\"");
+
+    /** primaryMetric 里的得分。 */
+    private static final Pattern JSON_SCORE = Pattern.compile("\"score\"\\s*:\\s*(" + JSON_NUMBER + ")");
+
+    /** primaryMetric 里的误差，JMH 未给出时该字段为 null，正则自然不命中。 */
+    private static final Pattern JSON_SCORE_ERROR =
+            Pattern.compile("\"scoreError\"\\s*:\\s*(" + JSON_NUMBER + ")");
+
+    /** primaryMetric 里的单位。 */
+    private static final Pattern JSON_SCORE_UNIT = Pattern.compile("\"scoreUnit\"\\s*:\\s*\"([^\"]*)\"");
+
+    /** params 对象，本模块基准只有一个 @Param 字段。 */
+    private static final Pattern JSON_PARAMS = Pattern.compile("\"params\"\\s*:\\s*\\{([^}]*)}");
+
+    /** params 对象里的单个键值对。 */
+    private static final Pattern JSON_PARAM_ENTRY =
+            Pattern.compile("\"([^\"]+)\"\\s*:\\s*\"([^\"]*)\"");
+
     private BenchmarkShardParallelRunner() {
     }
 
@@ -275,7 +299,7 @@ public final class BenchmarkShardParallelRunner {
     }
 
     /**
-     * 启动一个分片子 JVM，等它跑完并从日志里解析结果。
+     * 启动一个分片子 JVM，等它跑完并解析结果：优先取控制台日志，日志不可用或没有结果行时回读 JMH 的 JSON 结果文件。
      *
      * @param shard         待跑作业
      * @param outDir        产物目录
@@ -284,7 +308,7 @@ public final class BenchmarkShardParallelRunner {
      * @param fast          是否使用快速档
      * @param liveProcesses 运行中进程登记表，供父进程退出时兜底销毁
      * @return 分片结果，含解析出的结果行与异常说明
-     * @throws IOException         进程启动或日志读取失败
+     * @throws IOException         进程启动失败
      * @throws InterruptedException 等待子进程结束被中断
      */
     private static ShardResult execute(Shard shard, Path outDir, String classpath, String javaExecutable,
@@ -300,12 +324,23 @@ public final class BenchmarkShardParallelRunner {
         liveProcesses.add(process);
         try {
             final int exitCode = process.waitFor();
-            final List<String> lines = readLines(logFile);
-            final List<Row> rows = parseRows(lines, shard);
             final long millis = (long) ((System.nanoTime() - startedAt) / 1_000_000.0);
+            // 「日志读不出来」与「日志里没有结果行」是两类问题：前者多为编码或权限，后者才是基准输出异常，摘要必须能区分
+            List<String> lines = List.of();
+            String readFailure = null;
+            try {
+                lines = readLines(logFile);
+            } catch (IOException e) {
+                readFailure = "日志读取失败：" + e.getMessage();
+            }
+            List<Row> rows = parseRows(lines, shard);
+            if (rows.isEmpty()) {
+                // 控制台日志只是展示层，JMH 写的 JSON 才是完整结果：日志缺失或读不出时回读 JSON，避免整批规模点因日志问题作废
+                rows = parseJsonRows(resultFile, shard);
+            }
             if (rows.isEmpty()) {
                 // 没有结果行时把日志里的首条报错直接带进摘要，日志本身只是排查材料，不再逐条贴路径
-                final String error = firstErrorLine(lines);
+                final String error = readFailure != null ? readFailure : firstErrorLine(lines);
                 return new ShardResult(shard, List.of(), millis,
                         "退出码 " + exitCode + (error == null ? "，日志未解析到结果行" : "，" + error));
             }
@@ -341,6 +376,9 @@ public final class BenchmarkShardParallelRunner {
         // 并发分片会因此全部秒退。JMH 的其余临时产物都走 File.createTempFile("jmh", ...) 随机命名，
         // 互不覆盖，所以绕开该锁是安全的；属性由 Boolean.getBoolean 在 Runner 类初始化时读取，必须放在 JVM 参数区。
         command.add("-Djmh.ignoreLock=true");
+        // 中文 Windows 的默认字符集是 GBK，结果行里的 ± 会落盘成非法 UTF-8 字节，父进程按 UTF-8 读日志会整体读失败；
+        // 固定子进程字符集为 UTF-8，日志在任何平台都以同一编码落盘。属性须放在 JVM 参数区。
+        command.add("-Dfile.encoding=UTF-8");
         command.add("-cp");
         command.add(classpath);
         command.add("org.openjdk.jmh.Main");
@@ -363,16 +401,17 @@ public final class BenchmarkShardParallelRunner {
 
     /**
      * 逐行读取子进程日志。
+     * <p>
+     * 固定按 UTF-8 解码（{@code Files.readAllLines} 的默认行为），与 {@code buildCommand} 给子进程指定的
+     * {@code -Dfile.encoding=UTF-8} 配对；解码失败必须抛出而不是当成空日志，否则编码问题会被误报成
+     * 「日志未解析到结果行」。
      *
      * @param logFile 日志路径
-     * @return 日志行列表，文件缺失或不可读时返回空列表
+     * @return 日志行列表，文件为空时返回空列表
+     * @throws IOException 日志不存在或内容不是合法 UTF-8
      */
-    private static List<String> readLines(Path logFile) {
-        try {
-            return Files.readAllLines(logFile);
-        } catch (IOException e) {
-            return List.of();
-        }
+    private static List<String> readLines(Path logFile) throws IOException {
+        return Files.readAllLines(logFile);
     }
 
     /**
@@ -468,6 +507,70 @@ public final class BenchmarkShardParallelRunner {
                     leftover ? trimmed : null));
         }
         return rows;
+    }
+
+    /**
+     * 从分片的 JMH JSON 结果文件里抽取结果行，作为日志解析失败时的兜底。
+     * <p>
+     * JMH 的 JSON 是「一个结果对象一个 benchmark 名」的扁平结构，对象内的 {@code primaryMetric} 与
+     * {@code params} 都排在其后，因此按 benchmark 名切段、段内取指标即可，无需引入 JSON 解析库。
+     * 取不到得分的对象（JMH 对该结果给出 null）直接跳过，不产出无法绘图的行。
+     *
+     * @param resultFile 该分片的 JMH 结果文件（JSON）
+     * @param shard      日志所属作业，提供基准类简名与规模点兜底
+     * @return 解析出的结果行列表；文件缺失、不可读或没有可用得分时返回空列表
+     */
+    private static List<Row> parseJsonRows(Path resultFile, Shard shard) {
+        final String text;
+        try {
+            text = Files.readString(resultFile, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return List.of();
+        }
+        // 先定位所有 benchmark 名，相邻两个名字之间的文本即一个结果对象的正文
+        final List<Integer> starts = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
+        final Matcher headers = JSON_BENCHMARK.matcher(text);
+        while (headers.find()) {
+            starts.add(headers.end());
+            names.add(headers.group(1));
+        }
+        final List<Row> rows = new ArrayList<>();
+        for (int index = 0; index < names.size(); index++) {
+            final int begin = starts.get(index);
+            final int end = index + 1 < starts.size() ? starts.get(index + 1) : text.length();
+            final String body = text.substring(begin, end);
+            final Matcher score = JSON_SCORE.matcher(body);
+            if (!score.find()) {
+                continue;
+            }
+            final Matcher error = JSON_SCORE_ERROR.matcher(body);
+            final Matcher unit = JSON_SCORE_UNIT.matcher(body);
+            rows.add(new Row(shard.simpleClassName(), lastSegment(names.get(index)), jsonScale(body, shard),
+                    score.group(1), error.find() ? error.group(1) : null,
+                    unit.find() ? unit.group(1) : NOT_AVAILABLE, null));
+        }
+        return rows;
+    }
+
+    /**
+     * 取 JSON 结果对象里的规模点取值。
+     *
+     * @param body  结果对象正文
+     * @param shard 所属作业，无参基准直接用它记的规模点
+     * @return 规模点取值，params 为空时返回 {@code -}
+     */
+    private static String jsonScale(String body, Shard shard) {
+        if (shard.paramName() == null) {
+            return NOT_AVAILABLE;
+        }
+        final Matcher params = JSON_PARAMS.matcher(body);
+        if (!params.find()) {
+            return NOT_AVAILABLE;
+        }
+        final Matcher entry = JSON_PARAM_ENTRY.matcher(params.group(1));
+        // 本模块基准只有一个 @Param 字段，取第一个键值对的值即可
+        return entry.find() ? entry.group(2) : NOT_AVAILABLE;
     }
 
     /**
