@@ -1,0 +1,684 @@
+package com.github.archtiger.bytebean.benchmarks.core;
+
+import org.openjdk.jmh.annotations.Param;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * JMH 基准的「规模点分片 + 多进程并行」执行器。
+ * <p>
+ * 规模点（{@code @Param} 的每个取值）之间没有先后依赖，只需要最终横向对比，因此每个规模点
+ * 都可以独占一个核并行测量。本执行器为每个 (基准类 × 规模点) 组合拉起一个独立的 JMH 子 JVM，
+ * 按固定并发度调度，子进程输出各自落到独立日志，结束后从日志解析结果行，合并成
+ * 「规模点为行、基准方法为列」的横向对比表。
+ * <p>
+ * 不用 {@code @Threads} 提速：JMH 的参数值是串行 trial，同一时刻只有一个规模点在跑，加线程不会
+ * 缩短墙钟（iteration 是时间盒）；而同一规模点内的线程争抢幅度取决于该规模点自身的 cache 占用，
+ * 会把两条路径的差值压扁、拐点位置扭曲。分片进程对所有规模点施加同等负载扰动，
+ * 横向对比关系与拐点位置保持不变，只有绝对耗时整体偏高。
+ * <p>
+ * 可调参数（系统属性，IDEA 运行配置的 VM options 里给）：
+ * <ul>
+ *   <li>{@code bench.parallel}：并发子进程数，默认 {@code max(1, 可用核数 - 2)}；设 1 即串行。
+ *       需要可对外引用的绝对数值时用 1 重跑。</li>
+ *   <li>{@code bench.fast}：置 {@code 1} / {@code true} 时子进程追加 {@code -f 1 -wi 2 -w 1 -i 2 -r 1}，
+ *       每 trial 约 4 秒，够看清曲线形状与拐点；写性能报告时不带该属性跑全量档。</li>
+ *   <li>{@code bench.out}：分片日志与结果文件目录，默认 {@code <当前工作目录>/target/degrade-score}。</li>
+ * </ul>
+ * 子 JVM 的 classpath 取自本进程的 {@code java.class.path}。IDEA 若把「缩短命令行」设成使该属性
+ * 不可用的形式，本执行器在启动分片前直接报错并提示改法。
+ *
+ * @author ByteBean Dev
+ */
+public final class BenchmarkShardParallelRunner {
+
+    /** 并发子进程数的系统属性名。 */
+    private static final String PARALLEL_PROPERTY = "bench.parallel";
+
+    /** 快速档开关的系统属性名，取值 {@code 1} 或 {@code true} 生效。 */
+    private static final String FAST_PROPERTY = "bench.fast";
+
+    /** 分片产物目录的系统属性名。 */
+    private static final String OUT_DIR_PROPERTY = "bench.out";
+
+    /** 快速档追加的 JMH 参数：1 次 fork、2 轮 1 秒预热、2 轮 1 秒测量。 */
+    private static final List<String> FAST_ARGS = List.of("-f", "1", "-wi", "2", "-w", "1", "-i", "2", "-r", "1");
+
+    /**
+     * JMH 结果表 Mode 列的取值集合（见 {@code Mode.shortLabel}）。
+     * <p>
+     * 用于在日志中认出结果行：预热与测量的逐轮输出（{@code # Warmup Iteration 1: ...}）不含这些标记。
+     */
+    private static final Set<String> MODE_TOKENS = Set.of("avgt", "thrpt", "samp", "ss");
+
+    /** 样本数只有一轮时 JMH 把 Cnt 列输出为空白，按整数识别时跳过。 */
+    private static final Pattern INTEGER_TOKEN = Pattern.compile("-?\\d+");
+
+    /** 耗时低于显示精度时 JMH 用「≈ 10ⁿ」代替数值，该标记独立成列。 */
+    private static final String APPROXIMATE_TOKEN = "≈";
+
+    /** 误差列与 Score 列之间的分隔标记。 */
+    private static final String ERROR_TOKEN = "±";
+
+    /** 规模点里的数字序列，用于排序与调度权重估算。 */
+    private static final Pattern SCALE_NUMBER = Pattern.compile("\\d+");
+
+    /** 数值或规模缺失时的表格占位符。 */
+    private static final String NOT_AVAILABLE = "-";
+
+    private BenchmarkShardParallelRunner() {
+    }
+
+    /**
+     * 把给定基准类按规模点切片，以多进程并行跑完并输出横向对比表。
+     *
+     * @param benchmarkClasses 基准类全限定名列表，每个类至多一个 {@code @Param} 字段
+     * @throws IOException         子进程启动、日志读写失败，或 classpath / JDK 路径不可用
+     * @throws InterruptedException 等待分片结束过程中当前线程被中断（IDEA 停止按钮即此路径）
+     */
+    public static void run(String[] benchmarkClasses) throws IOException, InterruptedException {
+        final List<Shard> shards = plan(benchmarkClasses);
+        final int parallel = resolveParallel(shards.size());
+        final boolean fast = isFastTier();
+        final Path outDir = resolveOutputDir();
+        final String classpath = resolveClasspath();
+        final String javaExecutable = resolveJavaExecutable();
+        Files.createDirectories(outDir);
+
+        System.out.printf("分片并行：%d 个规模点作业，并发度 %d，%s，产物目录 %s%n",
+                shards.size(), parallel, fast ? "快速档" : "全量档", outDir);
+        System.out.println("提示：并行期间各规模点互相争抢 CPU，Score 绝对值高于串行跑法，只用于规模点之间的横向对比与拐点定位。");
+        System.out.flush();
+
+        final ExecutorService pool = Executors.newFixedThreadPool(parallel);
+        final List<Process> liveProcesses = Collections.synchronizedList(new ArrayList<>());
+        // IDEA 停止按钮 / Ctrl-C 让父进程退出时，兜底杀掉仍在跑的子 JVM，避免残留进程继续占满 CPU
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> liveProcesses.forEach(Process::destroyForcibly)));
+        final List<ShardResult> results = new ArrayList<>();
+        try {
+            final List<Future<ShardResult>> futures = new ArrayList<>(shards.size());
+            for (Shard shard : shards) {
+                futures.add(pool.submit(() -> execute(shard, outDir, classpath, javaExecutable, fast, liveProcesses)));
+            }
+            final long startNanos = System.nanoTime();
+            for (int index = 0; index < futures.size(); index++) {
+                final Shard shard = shards.get(index);
+                try {
+                    results.add(await(futures.get(index), index + 1, futures.size()));
+                } catch (IOException e) {
+                    // 单个分片启动失败不该让其余上百个分片的结果作废，记为异常后继续收集
+                    System.out.printf("[%d/%d] %s 失败：%s%n", index + 1, futures.size(), shard.label(), e.getMessage());
+                    System.out.flush();
+                    results.add(new ShardResult(shard, List.of(), 0L, e.getMessage()));
+                }
+            }
+            System.out.printf("%n全部分片结束，总墙钟 %.1f 分钟。%n",
+                    (System.nanoTime() - startNanos) / 60_000_000_000.0);
+        } finally {
+            pool.shutdownNow();
+        }
+        report(results, fast);
+    }
+
+    /**
+     * 等待单个分片结束并打印进度。
+     *
+     * @param future 分片任务
+     * @param done   已完成分片序号，从 1 开始
+     * @param total  分片总数
+     * @return 分片结果
+     * @throws IOException         分片内部的 IO 失败
+     * @throws InterruptedException 等待被中断
+     */
+    private static ShardResult await(Future<ShardResult> future, int done, int total)
+            throws IOException, InterruptedException {
+        final ShardResult result;
+        try {
+            result = future.get();
+        } catch (ExecutionException e) {
+            throw new IOException("分片任务执行失败: " + e.getCause(), e.getCause());
+        }
+        System.out.printf("[%d/%d] %s 用时 %.0fs，结果行 %d%s%n", done, total, result.shard().label(),
+                result.millis() / 1000.0, result.rows().size(),
+                result.failure() == null ? "" : "，异常：" + result.failure());
+        System.out.flush();
+        return result;
+    }
+
+    /**
+     * 枚举分片作业：每个基准类的 {@code @Param} 取值各成一个作业。
+     * <p>
+     * 规模点列表直接读注解，不在本类重复维护，避免与基准类里的采样点漂移。
+     *
+     * @param benchmarkClasses 基准类全限定名列表
+     * @return 按调度顺序排列的作业列表
+     * @throws IOException 基准类加载失败，或存在多个 {@code @Param} 字段
+     */
+    private static List<Shard> plan(String[] benchmarkClasses) throws IOException {
+        final List<Shard> shards = new ArrayList<>();
+        for (String className : benchmarkClasses) {
+            final Class<?> benchmarkClass;
+            try {
+                // initialize=false：只读注解，不触发基准类的静态初始化
+                benchmarkClass = Class.forName(className, false, BenchmarkShardParallelRunner.class.getClassLoader());
+            } catch (ClassNotFoundException e) {
+                throw new IOException("基准类不存在（确认 JMH 注解处理器已产出 class）: " + className, e);
+            }
+            final Field paramField = findParamField(benchmarkClass);
+            if (paramField == null) {
+                shards.add(new Shard(className, null, null, 0));
+                continue;
+            }
+            for (String value : paramField.getAnnotation(Param.class).value()) {
+                shards.add(new Shard(className, paramField.getName(), value, primarySize(value)));
+            }
+        }
+        // LPT 调度：规模大的作业（动态类生成与装载更重）先派出，避免尾部只剩长作业拖慢整体
+        shards.sort(Comparator.comparingInt(Shard::primarySize).reversed());
+        return shards;
+    }
+
+    /**
+     * 取基准类的规模维度字段。
+     *
+     * @param benchmarkClass 基准类
+     * @return 带 {@code @Param} 的字段，无参数基准返回 null
+     * @throws IOException 存在多个 {@code @Param} 字段，无法按单一维度切片
+     */
+    private static Field findParamField(Class<?> benchmarkClass) throws IOException {
+        final List<Field> fields = Arrays.stream(benchmarkClass.getDeclaredFields())
+                .filter(field -> field.isAnnotationPresent(Param.class))
+                .toList();
+        if (fields.size() > 1) {
+            throw new IOException("基准类 " + benchmarkClass.getName() + " 有 " + fields.size()
+                    + " 个 @Param 字段，分片执行只支持单一规模维度，请改用串行跑法");
+        }
+        return fields.isEmpty() ? null : fields.get(0);
+    }
+
+    /**
+     * 启动一个分片子 JVM，等它跑完并从日志里解析结果。
+     *
+     * @param shard         待跑作业
+     * @param outDir        产物目录
+     * @param classpath     传给子进程的 classpath
+     * @param javaExecutable 子进程 java 可执行文件路径
+     * @param fast          是否使用快速档
+     * @param liveProcesses 运行中进程登记表，供父进程退出时兜底销毁
+     * @return 分片结果，含解析出的结果行与异常说明
+     * @throws IOException         进程启动或日志读取失败
+     * @throws InterruptedException 等待子进程结束被中断
+     */
+    private static ShardResult execute(Shard shard, Path outDir, String classpath, String javaExecutable,
+                                       boolean fast, List<Process> liveProcesses)
+            throws IOException, InterruptedException {
+        final Path logFile = outDir.resolve(shard.fileStem() + ".log");
+        final Path resultFile = outDir.resolve(shard.fileStem() + "-jmh.json");
+        final long startedAt = System.nanoTime();
+        final Process process = new ProcessBuilder(buildCommand(shard, classpath, javaExecutable, resultFile, fast))
+                .redirectErrorStream(true)
+                .redirectOutput(logFile.toFile())
+                .start();
+        liveProcesses.add(process);
+        try {
+            final int exitCode = process.waitFor();
+            final List<Row> rows = parseRows(readLines(logFile), shard);
+            final long millis = (long) ((System.nanoTime() - startedAt) / 1_000_000.0);
+            if (rows.isEmpty()) {
+                return new ShardResult(shard, List.of(), millis,
+                        "退出码 " + exitCode + "，日志未解析到结果行，详见 " + logFile);
+            }
+            if (exitCode != 0) {
+                return new ShardResult(shard, rows, millis,
+                        "退出码 " + exitCode + "，结果已解析但需核对日志 " + logFile);
+            }
+            return new ShardResult(shard, rows, millis, null);
+        } catch (InterruptedException e) {
+            // 父线程被中断（停止任务）时立刻收掉子 JVM，否则它会继续占着一个核跑完全部 trial
+            process.destroyForcibly();
+            throw e;
+        } finally {
+            liveProcesses.remove(process);
+        }
+    }
+
+    /**
+     * 拼装分片子进程的 JMH 命令行。
+     *
+     * @param shard          待跑作业
+     * @param classpath      子进程 classpath
+     * @param javaExecutable 子进程 java 可执行文件路径
+     * @param resultFile     该分片的 JMH 结果文件（JSON）
+     * @param fast           是否使用快速档
+     * @return 可直接交给 {@link ProcessBuilder} 的参数列表
+     */
+    private static List<String> buildCommand(Shard shard, String classpath, String javaExecutable,
+                                             Path resultFile, boolean fast) {
+        final List<String> command = new ArrayList<>();
+        command.add(javaExecutable);
+        command.add("-cp");
+        command.add(classpath);
+        command.add("org.openjdk.jmh.Main");
+        if (shard.paramName() != null) {
+            // 只跑该分片负责的规模点，其余取值由兄弟进程并行覆盖
+            command.add("-p");
+            command.add(shard.paramName() + "=" + shard.paramValue());
+        }
+        if (fast) {
+            command.addAll(FAST_ARGS);
+        }
+        command.add("-rf");
+        command.add("json");
+        command.add("-rff");
+        command.add(resultFile.toString());
+        // JMH 的位置参数是基准名正则，类全限定名即可选中该类下的全部基准方法
+        command.add(shard.className());
+        return command;
+    }
+
+    /**
+     * 逐行读取子进程日志。
+     *
+     * @param logFile 日志路径
+     * @return 日志行列表，文件缺失或不可读时返回空列表
+     */
+    private static List<String> readLines(Path logFile) {
+        try {
+            return Files.readAllLines(logFile);
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    /**
+     * 从 JMH 输出里抽取结果表的基准行。
+     * <p>
+     * 结果行的列序为「基准名 [参数列] Mode [Cnt] Score [± Error] Units」，其中 Cnt 在只有一轮样本时
+     * 输出为空白、耗时低于显示精度时 Score 变成「≈ 10ⁿ」两列，因此按标记前推而不是按固定下标取列。
+     * 推不出完整列序的行保留原文，交给人工核对而不是丢弃。
+     *
+     * @param lines 子进程日志行
+     * @param shard 日志所属作业，提供基准类简名
+     * @return 解析出的结果行列表
+     */
+    private static List<Row> parseRows(List<String> lines, Shard shard) {
+        final List<Row> rows = new ArrayList<>();
+        for (String line : lines) {
+            final String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                // JMH 的进度、参数矩阵与统计说明行都以 # 开头
+                continue;
+            }
+            final List<String> tokens = Arrays.asList(trimmed.split("\\s+"));
+            final int modeIndex = indexOfMode(tokens);
+            // 表头行的 Mode 标记前是 Benchmark，不是数据
+            if (modeIndex < 1 || "Benchmark".equals(tokens.get(0))) {
+                continue;
+            }
+            // Mode 之前是基准名与规模列；本模块基准只有一个参数列
+            final String scale = modeIndex >= 2 ? tokens.get(1) : NOT_AVAILABLE;
+            int index = modeIndex + 1;
+            if (index < tokens.size() && INTEGER_TOKEN.matcher(tokens.get(index)).matches()) {
+                index++;
+            }
+            if (index >= tokens.size()) {
+                rows.add(new Row(shard.simpleClassName(), lastSegment(tokens.get(0)), scale,
+                        NOT_AVAILABLE, null, NOT_AVAILABLE, trimmed));
+                continue;
+            }
+            String score;
+            if (APPROXIMATE_TOKEN.equals(tokens.get(index))) {
+                score = APPROXIMATE_TOKEN + " " + tokens.get(Math.min(index + 1, tokens.size() - 1));
+                index += 2;
+            } else {
+                score = tokens.get(index);
+                index++;
+            }
+            String error = null;
+            if (index < tokens.size() && ERROR_TOKEN.equals(tokens.get(index))) {
+                error = tokens.get(Math.min(index + 1, tokens.size() - 1));
+                index += 2;
+            }
+            final String units = index < tokens.size() ? tokens.get(index) : NOT_AVAILABLE;
+            // 仍有富余 token 说明列序与预期不符，留原文供人工核对
+            final boolean leftover = index < tokens.size() - 1;
+            rows.add(new Row(shard.simpleClassName(), lastSegment(tokens.get(0)), scale, score, error, units,
+                    leftover ? trimmed : null));
+        }
+        return rows;
+    }
+
+    /**
+     * 定位结果行中的 Mode 列。
+     *
+     * @param tokens 切分后的日志行
+     * @return Mode 列下标，未命中返回 -1
+     */
+    private static int indexOfMode(List<String> tokens) {
+        for (int index = 1; index < tokens.size(); index++) {
+            if (MODE_TOKENS.contains(tokens.get(index))) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 取点号分隔路径的最后一段。
+     *
+     * @param name 基准名，JMH 输出里包名可能被缩写
+     * @return 最后一段
+     */
+    private static String lastSegment(String name) {
+        final int split = name.lastIndexOf('.');
+        return split < 0 ? name : name.substring(split + 1);
+    }
+
+    /**
+     * 输出按基准类分组的横向对比表。
+     *
+     * @param results 全部分片结果
+     * @param fast    是否快速档，影响表格附注措辞
+     */
+    private static void report(List<ShardResult> results, boolean fast) {
+        final Map<String, Map<String, Map<String, Row>>> grouped = new TreeMap<>();
+        final List<String> failures = new ArrayList<>();
+        final List<String> unparsed = new ArrayList<>();
+        for (ShardResult result : results) {
+            if (result.failure() != null) {
+                failures.add(result.shard().label() + " -> " + result.failure());
+            }
+            for (Row row : result.rows()) {
+                grouped.computeIfAbsent(row.benchmarkClass(), key -> new TreeMap<>())
+                        .computeIfAbsent(row.methodName(), key -> new TreeMap<>(BenchmarkShardParallelRunner::compareScale))
+                        .put(row.scale(), row);
+                if (row.raw() != null) {
+                    unparsed.add(row.raw());
+                }
+            }
+        }
+
+        for (Map.Entry<String, Map<String, Map<String, Row>>> entry : grouped.entrySet()) {
+            printClassTable(entry.getKey(), entry.getValue());
+        }
+
+        if (!failures.isEmpty()) {
+            System.out.println();
+            System.out.println("以下分片未正常结束，对应规模点可能缺行：");
+            failures.forEach(failure -> System.out.println("  " + failure));
+        }
+        if (!unparsed.isEmpty()) {
+            System.out.println();
+            System.out.println("以下结果行列序不符合预期，需人工核对：");
+            unparsed.forEach(line -> System.out.println("  " + line));
+        }
+        System.out.println();
+        System.out.println("说明：BYTECODE 列在 generator 降级后只测到 null 判断，接近 0 的数值表示该规模点不可测，并非更快。");
+        if (fast) {
+            System.out.println("说明：本次为快速档，样本量小、误差偏大，只用于观察曲线形状与拐点位置；"
+                    + "出报告请去掉 -Dbench.fast 跑全量档。");
+        }
+    }
+
+    /**
+     * 打印单个基准类的对比表：行是规模点，列是该类下的各基准方法。
+     *
+     * @param className 基准类简名
+     * @param byMethod  方法名 → （规模点 → 结果行）
+     */
+    private static void printClassTable(String className, Map<String, Map<String, Row>> byMethod) {
+        System.out.println();
+        System.out.println("### " + className);
+        final List<String> methods = new ArrayList<>(byMethod.keySet());
+        final Set<String> scaleSet = new TreeSet<>(BenchmarkShardParallelRunner::compareScale);
+        byMethod.values().forEach(rowsByScale -> scaleSet.addAll(rowsByScale.keySet()));
+
+        // 列宽取表头与单元格内容的较大值，保证数字纵向对齐
+        final int scaleWidth = Math.max(10, scaleSet.stream().mapToInt(String::length).max().orElse(6) + 4);
+        final Map<String, Integer> methodWidth = new HashMap<>();
+        for (String method : methods) {
+            int width = method.length();
+            for (Row row : byMethod.get(method).values()) {
+                width = Math.max(width, formatCell(row).length());
+            }
+            methodWidth.put(method, width + 3);
+        }
+        final String units = byMethod.values().stream().flatMap(rowsByScale -> rowsByScale.values().stream())
+                .map(Row::units).filter(value -> !NOT_AVAILABLE.equals(value)).findFirst().orElse("ns/op");
+
+        // Units 列与 JMH 一致：表头写列名，每行写该结果的单位
+        final int unitsWidth = Math.max("Units".length(), units.length()) + 2;
+        final StringBuilder header = new StringBuilder(String.format("%" + scaleWidth + "s", "规模点"));
+        methods.forEach(method -> header.append(String.format("%" + methodWidth.get(method) + "s", method)));
+        header.append(String.format("%" + unitsWidth + "s", "Units"));
+        System.out.println(header);
+
+        for (String scale : scaleSet) {
+            final StringBuilder line = new StringBuilder(String.format("%" + scaleWidth + "s", scale));
+            for (String method : methods) {
+                final Row row = byMethod.get(method).get(scale);
+                line.append(String.format("%" + methodWidth.get(method) + "s", row == null ? NOT_AVAILABLE : formatCell(row)));
+            }
+            line.append(String.format("%" + unitsWidth + "s", units));
+            System.out.println(line);
+        }
+    }
+
+    /**
+     * 渲染一个结果单元格。
+     *
+     * @param row 结果行
+     * @return Score 文本，带误差时拼成「Score ± Error」
+     */
+    private static String formatCell(Row row) {
+        return row.errorText() == null ? row.scoreText() : row.scoreText() + " " + ERROR_TOKEN + " " + row.errorText();
+    }
+
+    /**
+     * 规模点排序：按其中数字序列升序，数字相同再按字典序。
+     * <p>
+     * 纯字典序会把 {@code 100} 塞到 {@code 20} 前面，曲线读不成。
+     *
+     * @param left  规模点
+     * @param right 规模点
+     * @return 比较结果
+     */
+    private static int compareScale(String left, String right) {
+        final List<Integer> leftNumbers = numbers(left);
+        final List<Integer> rightNumbers = numbers(right);
+        for (int index = 0; index < Math.min(leftNumbers.size(), rightNumbers.size()); index++) {
+            final int compare = Integer.compare(leftNumbers.get(index), rightNumbers.get(index));
+            if (compare != 0) {
+                return compare;
+            }
+        }
+        return left.compareTo(right);
+    }
+
+    /**
+     * 提取字符串中的全部数字。
+     *
+     * @param text 规模点文本
+     * @return 数字列表，无数字时为空列表
+     */
+    private static List<Integer> numbers(String text) {
+        final List<Integer> values = new ArrayList<>();
+        final Matcher matcher = SCALE_NUMBER.matcher(text == null ? "" : text);
+        while (matcher.find()) {
+            values.add(Integer.parseInt(matcher.group()));
+        }
+        return values;
+    }
+
+    /**
+     * 取规模点的主规模，作为调度权重。
+     *
+     * @param scale 规模点文本
+     * @return 首个数字，无数字时为 0
+     */
+    private static int primarySize(String scale) {
+        final List<Integer> values = numbers(scale);
+        return values.isEmpty() ? 0 : values.get(0);
+    }
+
+    /**
+     * 解析并发度。
+     *
+     * @param jobCount 分片作业总数
+     * @return 实际线程数，取配置值与作业数的较小值，且不低于 1
+     */
+    private static int resolveParallel(int jobCount) {
+        final int cores = Runtime.getRuntime().availableProcessors();
+        final int configured = Integer.getInteger(PARALLEL_PROPERTY, Math.max(1, cores - 2));
+        return Math.max(1, Math.min(configured, jobCount));
+    }
+
+    /**
+     * 判断是否请求快速档。
+     *
+     * @return {@code bench.fast} 为 {@code 1} 或 {@code true} 时返回 true
+     */
+    private static boolean isFastTier() {
+        final String value = System.getProperty(FAST_PROPERTY);
+        return value != null && ("1".equals(value) || "true".equalsIgnoreCase(value));
+    }
+
+    /**
+     * 解析分片产物目录。
+     *
+     * @return 产物目录路径，不存在时由调用方创建
+     */
+    private static Path resolveOutputDir() {
+        final String configured = System.getProperty(OUT_DIR_PROPERTY);
+        return configured == null || configured.isBlank()
+                ? Path.of(System.getProperty("user.dir"), "target", "degrade-score")
+                : Path.of(configured);
+    }
+
+    /**
+     * 取传给子进程的 classpath。
+     *
+     * @return 本进程的 {@code java.class.path}
+     * @throws IOException 该属性为空，或被 IDE 改写成非 classpath 形式
+     */
+    private static String resolveClasspath() throws IOException {
+        final String classpath = System.getProperty("java.class.path");
+        if (classpath == null || classpath.isBlank() || classpath.contains(System.lineSeparator())) {
+            throw new IOException("无法从 java.class.path 取到可用 classpath，"
+                    + "请把 IDEA 运行配置的「缩短命令行 / Shorten command line」改为 JAR manifest 或 none 后重试");
+        }
+        return classpath;
+    }
+
+    /**
+     * 定位当前 JDK 的 java 可执行文件，保证子进程与父进程用同一 JDK。
+     *
+     * @return java 可执行文件路径
+     * @throws IOException 文件不存在
+     */
+    private static String resolveJavaExecutable() throws IOException {
+        final String fileName = System.getProperty("os.name", "").toLowerCase().contains("win")
+                ? "java.exe" : "java";
+        final Path executable = Path.of(System.getProperty("java.home"), "bin", fileName);
+        if (!Files.isExecutable(executable)) {
+            throw new IOException("找不到 java 可执行文件: " + executable);
+        }
+        return executable.toString();
+    }
+
+    /**
+     * 一个分片作业：在指定基准类上只跑一个规模点。
+     *
+     * @param className   基准类全限定名
+     * @param paramName   规模维度字段名，无参数基准为 null
+     * @param paramValue  本分片负责的规模点取值，无参数基准为 null
+     * @param primarySize 规模点的主规模，用于调度排序
+     */
+    private record Shard(String className, String paramName, String paramValue, int primarySize) {
+
+        /**
+         * 控制台上标识该分片的短标签。
+         *
+         * @return 形如 {@code FieldInvokerDegradeScoreBenchmark[fieldCount=1000]} 的标签
+         */
+        String label() {
+            return paramName == null ? simpleClassName()
+                    : simpleClassName() + "[" + paramName + "=" + paramValue + "]";
+        }
+
+        /**
+         * 基准类简名，用作合并表的分组标题。
+         *
+         * @return 去掉包名后的类名
+         */
+        String simpleClassName() {
+            return className.substring(className.lastIndexOf('.') + 1);
+        }
+
+        /**
+         * 分片产物文件名主干。
+         *
+         * @return 只含文件名安全字符的字符串
+         */
+        String fileStem() {
+            final String param = paramName == null ? "all" : sanitize(paramName);
+            final String value = paramValue == null ? "all" : sanitize(paramValue);
+            return simpleClassName() + "." + param + "." + value;
+        }
+
+        /**
+         * 替换文件名里的分隔符。
+         *
+         * @param text 原始文本
+         * @return 可安全用于文件名的文本
+         */
+        private static String sanitize(String text) {
+            return text.replaceAll("[^A-Za-z0-9._-]", "_");
+        }
+    }
+
+    /**
+     * 从 JMH 输出解析出的一条基准结果。
+     *
+     * @param benchmarkClass 基准类简名，取自分片作业（JMH 输出里的包名会被缩写，不能反推）
+     * @param methodName     基准方法名
+     * @param scale          规模点取值，无参数基准为 {@code -}
+     * @param scoreText      Score 列原文，保留 JMH 的「≈ 10ⁿ」写法
+     * @param errorText      Error 列原文，JMH 未给出误差时为 null
+     * @param units          单位，如 {@code ns/op}
+     * @param raw            列序未推尽时保留的原始行，完全解析时为 null
+     */
+    private record Row(String benchmarkClass, String methodName, String scale, String scoreText,
+                       String errorText, String units, String raw) {
+    }
+
+    /**
+     * 单个分片的执行产物。
+     *
+     * @param shard   对应作业
+     * @param rows    解析出的结果行
+     * @param millis  该分片墙钟耗时
+     * @param failure 异常说明，正常结束为 null
+     */
+    private record ShardResult(Shard shard, List<Row> rows, long millis, String failure) {
+    }
+}
