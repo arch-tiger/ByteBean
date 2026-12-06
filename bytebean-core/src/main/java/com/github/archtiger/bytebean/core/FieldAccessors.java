@@ -4,13 +4,12 @@ import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import com.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.Holder;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -32,23 +31,33 @@ import java.util.Objects;
  */
 public final class FieldAccessors implements FieldInvoker {
 
-    /** 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。 */
+    /**
+     * 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。
+     */
     private static final Cache<Class<?>, Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
                     .build();
 
-    /** 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。 */
+    /**
+     * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
+     */
     private final FieldInvoker[] fieldInvokers;
 
-    /** 字段名称数组，按统一索引顺序排列。 */
+    /**
+     * 字段名称数组，按统一索引顺序排列。
+     */
     private final String[] fieldNames;
 
-    /** 字段可写标记数组，与 {@link #fieldNames} 一一对应。 */
+    /**
+     * 字段可写标记数组，与 {@link #fieldNames} 一一对应。
+     */
     private final boolean[] writable;
 
-    /** 统一索引对应的声明类内局部索引数组，与 {@link #fieldInvokers} 配套使用。 */
+    /**
+     * 统一索引对应的声明类内局部索引数组，与 {@link #fieldInvokers} 配套使用。
+     */
     private final int[] localIndexes;
 
     /**
@@ -79,7 +88,6 @@ public final class FieldAccessors implements FieldInvoker {
      * @param targetClass 目标类，不能为 null
      * @return FieldAccessors 实例；目标类无可访问字段时返回 null
      */
-    @Nullable
     public static Holder<FieldAccessors> of(Class<?> targetClass) {
         return FIELD_ACCESSORS_CACHE.get(targetClass, k -> {
             final List<FieldAccessMeta> fieldAccessMetaList = ByteBeanMemberResolver.resolveFields(targetClass);

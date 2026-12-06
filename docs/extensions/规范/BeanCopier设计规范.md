@@ -40,22 +40,44 @@ com.github.archtiger.bytebean.extensions
 
 ---
 
-## 3. BeanCopier 职责与四种复制场景
+## 3. BeanCopier 职责、入口与场景
 
-`BeanCopier` 是属性复制门面，按「来源是否 Record × 目标是否 Record」分派四场景：
+`BeanCopier` 是属性复制门面，暴露两个公开入口，配合「来源是否 Record × 目标是否 Record」内部分派：
+
+### 3.1 入口定义
+
+| 入口 | 目标创建职责 | Record 目标行为 | 适用场景 |
+| :--- | :--- | :--- | :--- |
+| `copy(origin, Class<T>)` | **自动创建**（Bean 调无参构造器，Record 调规范构造器重建） | ✅ 正常重建返回新实例 | DTO/VO/Entity 转换，一步到位 |
+| `copy(origin, T target)` | **调方预创建**，仅就地写 | ❌ **抛 `IllegalArgumentException`**（Fail Fast，引导改用 Class 入口） | 已有目标实例的就地合并 / 部分更新 |
+
+### 3.2 四种复制场景（按入口 × 目标类型交叉）
+
+**`copy(origin, Class)` 入口**：
 
 | 场景 | 写入方式 | 返回值 | null 语义 | 缺失属性语义 |
 | :--- | :--- | :--- | :--- | :--- |
-| bean → bean | 目标 setter 就地写 | 原 `target` 实例 | 来源值为 null **不覆盖**目标 | 目标独有属性保持不变 |
-| record → bean | 目标 setter 就地写 | 原 `target` 实例 | 同上 | 同上 |
+| bean → bean | 无参构造器 + setter 填充 | **新** Bean 实例 | 来源值为 null **不覆盖**目标 | 目标独有属性保持默认值 |
+| record → bean | 无参构造器 + setter 填充 | **新** Bean 实例 | 同上 | 同上 |
 | bean → record | 规范构造器重建 | **新** Record 实例 | 来源为 null 的组件传 null | 来源缺失组件传 null |
 | record → record | 规范构造器重建 | **新** Record 实例 | 同上 | 同上 |
 
-语义约束（现状即契约，保持不动）：
+**`copy(origin, instance)` 入口**：
 
-- `origin`、`target` 均要求非 null；目标为 Record 时 `target` 参数仅作类型参照，**不参与取值**，返回新实例。
-- 就地写场景以「目标 setter 列表」为主序驱动配对：目标是写入方，属性准入由目标决定。
-- Record 重建场景以「目标 Record 组件列表」为主序驱动配对：组件按名取值，取不到按 null 填充，**不做部分字段合并**。
+| 场景 | 写入方式 | 返回值 | null 语义 | 备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| bean → bean | 目标 setter 就地写 | 原 `target` 实例 | 来源值为 null **不覆盖**目标 | — |
+| record → bean | 目标 setter 就地写 | 原 `target` 实例 | 同上 | — |
+| bean → record | ❌ 抛 `IllegalArgumentException` | — | — | Record 不可变、无 setter，就地写契约无法兑现 |
+| record → record | ❌ 抛 `IllegalArgumentException` | — | — | 同上 |
+
+### 3.3 语义约束
+
+- `origin` 对两个入口均要求非 null；`copy(origin, Class)` 要求 `targetClass` 非 null。
+- Bean 目标无 public 无参构造器时，`copy(origin, Class)` 抛 `IllegalArgumentException`，Fail Fast 比生产炸好。
+- 就地写场景以「目标 setter 列表」为主序驱动配对；Record 重建场景以「目标 Record 组件列表」为主序驱动配对。
+- Record 重建场景**不做部分字段合并**：按组件位组装参数，缺失或类型不匹配的组件传 null。
+- 错误消息必须包含足够引导：Record 目标报错时指明 `copy(origin, Xxx.class)` 作为替代入口。
 
 ---
 
@@ -115,8 +137,8 @@ com.github.archtiger.bytebean.extensions
 
 | 阶段 | 内容 | 兼容性 |
 | :--- | :--- | :--- |
-| 一（本次重构） | 包结构迁移（`copier` / `support`）、四场景收敛为 resolver + 写入策略、重载消歧修复、Record 组件化修复、依赖清理 | 公开入口 `BeanCopier.copy(origin, target)` 签名与语义不变 |
-| 二 | 引入 `CopierOptions`：null 覆盖策略（null 不覆盖 / null 覆盖）、字段忽略名单、名称显式映射（`source -> target`）、拆装箱宽松匹配；缓存键升级 | 新增 API，默认行为维持现状 |
+| 一（本次重构 + API 对齐） | 包结构迁移、四场景收敛为 resolver + 写入策略、重载消歧修复、Record 组件化修复、依赖清理；**新增 `copy(origin, Class<T>)` 入口**（自动创建目标实例）；**实例入口对 Record 目标 Fail Fast 抛 `IllegalArgumentException`** | 新增 Class 入口（向后兼容）；实例入口的 Record 目标行为从"静默重建返回新实例"改为"抛异常引导改用 Class 入口"（**破坏性变更**，仅影响 →record 目标场景） |
+| 二 | 引入 `CopierOptions`：null 覆盖策略、字段忽略名单、名称显式映射、拆装箱宽松匹配；缓存键升级 | 新增 API，默认行为维持现状 |
 | 三（候选） | 嵌套对象复制（`List<Source>` → `List<Target>`）、Map ↔ Bean 复制等，以新 feature 包落地 | 不受 BeanCopier 约束 |
 
 ---
@@ -135,8 +157,9 @@ com.github.archtiger.bytebean.extensions
 
 ## 10. 约束与注意事项
 
-- `BeanCopier` 保持 `final` + 私有构造，仅暴露静态入口；阶段二的配置化入口通过 `CopierOptions` 实例承载，不再新增静态重载爆炸。
+- `BeanCopier` 保持 `final` + 私有构造，仅暴露两个静态入口（Class 参数 / 实例参数）；阶段二的配置化入口通过 `CopierOptions` 实例承载。
 - 执行计划必须整体不可变（数组元素与 record 字段均 final），保证多线程共享同一复制函数安全；core 访问器本身线程安全。
 - 复制是**浅拷贝**：只搬运 getter 返回值引用，不克隆可变对象，Javadoc 必须明示。
-- 类无 public 无参构造的 bean 目标须由调用方自行实例化后传入（`copy(origin, target)` 不负责创建 bean），Record 目标例外（重建即创建）。
-- 文档配套：本模块测试用例文档为 `docs/extensions/测试用例/BeanCopier测试用例.md`，须覆盖第 3、5、6 节全部规则的正常分支与极端边界（null 入参、同名重载、无 setter、类型不匹配、final 组件、超 core 构造器阈值等）。
+- **目标创建职责由入口决定**：`copy(origin, Class<T>)` 负责创建 Bean 实例（调无参构造器）或重建 Record；`copy(origin, instance)` 假设目标已存在、仅做就地写（Bean 目标），Record 目标直接报错。调用方按需选择入口。
+- **Fail Fast 原则**：凡是"技术上无法兑现入口契约"的情况（如 Record 不可变却传入实例入口、Bean 无无参构造器却走 Class 入口）一律抛异常，不做静默降级。错误消息必须指明问题根因与修复方向。
+- 文档配套：本模块测试用例文档为 `docs/extensions/测试用例/BeanCopier测试用例.md`，须覆盖第 3、5、6 节全部规则的正常分支与极端边界（含 EB-014~EB-016：Record 目标 Fail Fast、Class 入口 null 参数等）。

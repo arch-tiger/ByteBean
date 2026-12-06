@@ -10,7 +10,6 @@ import com.github.archtiger.bytebean.core.support.model.Holder;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Constructor;
 import java.util.Arrays;
@@ -64,7 +63,6 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @param targetClass 目标类，不能为 null
      * @return ConstructorAccessors 实例；目标类无可访问构造器时返回 null
      */
-    @Nullable
     public static Holder<ConstructorAccessors> of(Class<?> targetClass) {
         return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass, k -> {
             final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);

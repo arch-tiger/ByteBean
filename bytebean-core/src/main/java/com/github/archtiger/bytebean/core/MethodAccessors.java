@@ -4,14 +4,13 @@ import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import com.github.archtiger.bytebean.core.support.model.Holder;
 import com.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -35,23 +34,33 @@ import java.util.Objects;
  */
 public final class MethodAccessors implements MethodInvoker {
 
-    /** 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 被卸载时自动清除。 */
+    /**
+     * 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 被卸载时自动清除。
+     */
     private static final Cache<Class<?>, Holder<MethodAccessors>> METHOD_ACCESSORS_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
                     .build();
 
-    /** 按声明类路由的基础访问器数组，同一声明类的方法共享同一个 invoker 实例。 */
+    /**
+     * 按声明类路由的基础访问器数组，同一声明类的方法共享同一个 invoker 实例。
+     */
     private final MethodInvoker[] methodInvokers;
 
-    /** 方法名称数组，按统一索引顺序排列。 */
+    /**
+     * 方法名称数组，按统一索引顺序排列。
+     */
     private final String[] methodNames;
 
-    /** 方法参数类型数组，按统一索引顺序排列，与 methodNames 一一对应。 */
+    /**
+     * 方法参数类型数组，按统一索引顺序排列，与 methodNames 一一对应。
+     */
     private final Class<?>[][] methodParamTypes;
 
-    /** 统一索引对应的声明类内局部索引数组。 */
+    /**
+     * 统一索引对应的声明类内局部索引数组。
+     */
     private final int[] localIndexes;
 
     /**
@@ -78,7 +87,6 @@ public final class MethodAccessors implements MethodInvoker {
      * @param targetClass 目标类，不能为 null
      * @return MethodAccessors 实例；无可用方法时返回 null
      */
-    @Nullable
     public static Holder<MethodAccessors> of(Class<?> targetClass) {
         return METHOD_ACCESSORS_CACHE.get(targetClass, k -> {
             final MethodGroup methodGroup = MethodGroup.of(targetClass);

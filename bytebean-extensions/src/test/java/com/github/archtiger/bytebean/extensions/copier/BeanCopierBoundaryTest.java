@@ -83,10 +83,8 @@ class BeanCopierBoundaryTest {
     /** EB-005：重建时 primitive 组件收到 null，异常类型以实测回填 */
     @Test
     void beanToRecord_withMissingPrimitiveComponentValue_shouldThrowOnRebuild() {
-        final PrimitiveRecordTargetEntity target = new PrimitiveRecordTargetEntity(1);
-
         assertThrows(NullPointerException.class,
-                () -> BeanCopier.copy(new GetterlessSourceEntity(), target));
+                () -> BeanCopier.copy(new GetterlessSourceEntity(), PrimitiveRecordTargetEntity.class));
     }
 
     /** EB-006 */
@@ -95,11 +93,8 @@ class BeanCopierBoundaryTest {
         final UnmatchedSourceEntity origin = new UnmatchedSourceEntity();
         origin.setLabel("only-label");
 
-        final RecordTargetEntity target = new RecordTargetEntity("old", 30, "sh");
+        final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
-        final RecordTargetEntity copied = BeanCopier.copy(origin, target);
-
-        assertNotSame(target, copied);
         assertNull(copied.name());
         assertNull(copied.age());
         assertNull(copied.city());
@@ -184,11 +179,8 @@ class BeanCopierBoundaryTest {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("canonical");
 
-        final WideCtorRecordTargetEntity target = new WideCtorRecordTargetEntity("old", 99);
+        final WideCtorRecordTargetEntity copied = BeanCopier.copy(origin, WideCtorRecordTargetEntity.class);
 
-        final WideCtorRecordTargetEntity copied = BeanCopier.copy(origin, target);
-
-        assertNotSame(target, copied);
         assertEquals("canonical", copied.name());
     }
 
@@ -198,11 +190,47 @@ class BeanCopierBoundaryTest {
         final IntValueSourceEntity origin = new IntValueSourceEntity();
         origin.setValue(42);
 
-        final PrimitiveRecordTargetEntity target = new PrimitiveRecordTargetEntity(1);
+        final PrimitiveRecordTargetEntity copied = BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class);
 
-        final PrimitiveRecordTargetEntity copied = BeanCopier.copy(origin, target);
-
-        assertNotSame(target, copied);
         assertEquals(42, copied.value());
+    }
+
+    // --- 以下为方案 A（Record 目标报错）新增边界测试 ---
+
+    /** EB-014：实例入口传 Record 目标，Fail Fast 抛异常并引导改用 Class 入口 */
+    @Test
+    void copy_withRecordInstanceTarget_shouldThrowIllegalArgumentException() {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+
+        final RecordTargetEntity recordInstance = new RecordTargetEntity("old", 30, "sh");
+
+        final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(origin, recordInstance));
+
+        // 错误消息必须指明问题（Record 不可变）和修复方向（改用 Class 入口）
+        assertTrue(exception.getMessage().contains("Record"));
+        assertTrue(exception.getMessage().contains("copy(origin, RecordTargetEntity.class)"));
+    }
+
+    /** EB-015：Class 入口传 null Class，抛 NPE */
+    @Test
+    void copy_withNullTargetClass_shouldThrowNpe() {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+
+        final NullPointerException exception = assertThrows(NullPointerException.class,
+                () -> BeanCopier.copy(origin, (Class<TargetBeanEntity>) null));
+
+        assertTrue(exception.getMessage().contains("targetClass"));
+    }
+
+    /** EB-016：Class 入口传 null origin，抛 NPE */
+    @Test
+    void copy_withNullOriginAndClassTarget_shouldThrowNpe() {
+        final NullPointerException exception = assertThrows(NullPointerException.class,
+                () -> BeanCopier.copy(null, TargetBeanEntity.class));
+
+        assertTrue(exception.getMessage().contains("origin"));
     }
 }

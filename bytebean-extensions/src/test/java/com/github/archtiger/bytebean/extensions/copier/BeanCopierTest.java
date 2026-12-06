@@ -195,11 +195,8 @@ class BeanCopierTest {
         origin.setName("new");
         origin.setAge(25);
 
-        final RecordTargetEntity target = new RecordTargetEntity("old", 30, "sh");
+        final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
-        final RecordTargetEntity copied = BeanCopier.copy(origin, target);
-
-        assertNotSame(target, copied);
         assertEquals("new", copied.name());
         assertEquals(25, copied.age());
         assertNull(copied.city());
@@ -210,11 +207,8 @@ class BeanCopierTest {
     void beanToRecord_shouldFillNullWhenSourceValuesAllNull() {
         final SourceBeanEntity origin = new SourceBeanEntity();
 
-        final RecordTargetEntity target = new RecordTargetEntity("old", 30, "sh");
+        final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
-        final RecordTargetEntity copied = BeanCopier.copy(origin, target);
-
-        assertNotSame(target, copied);
         assertNull(copied.name());
         assertNull(copied.age());
         assertNull(copied.city());
@@ -227,11 +221,8 @@ class BeanCopierTest {
         origin.setName("alice");
         origin.setValue("100");
 
-        final MismatchRecordTargetEntity target = new MismatchRecordTargetEntity("old", 9);
+        final MismatchRecordTargetEntity copied = BeanCopier.copy(origin, MismatchRecordTargetEntity.class);
 
-        final MismatchRecordTargetEntity copied = BeanCopier.copy(origin, target);
-
-        assertNotSame(target, copied);
         assertEquals("alice", copied.name());
         assertNull(copied.value());
     }
@@ -241,11 +232,8 @@ class BeanCopierTest {
     void recordToRecord_shouldRebuildNewInstance() {
         final SourceRecordEntity origin = new SourceRecordEntity("alice", 25, true, "x");
 
-        final RecordTargetEntity target = new RecordTargetEntity("old", 40, "bj");
+        final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
-        final RecordTargetEntity copied = BeanCopier.copy(origin, target);
-
-        assertNotSame(target, copied);
         assertEquals("alice", copied.name());
         assertEquals(25, copied.age());
         assertNull(copied.city());
