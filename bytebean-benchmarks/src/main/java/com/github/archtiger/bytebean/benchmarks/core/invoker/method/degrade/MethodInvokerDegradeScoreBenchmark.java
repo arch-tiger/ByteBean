@@ -2,6 +2,7 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.method.degrade;
 
 import com.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
+import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.MethodManifestation;
 import net.bytebuddy.description.modifier.Visibility;
@@ -91,6 +92,21 @@ public class MethodInvokerDegradeScoreBenchmark {
             "1000x0", "1000x5"
     })
     public String scale;
+
+    /**
+     * 该规模点的体积预算分值，口径与 generator 判定降级时完全一致。
+     * <p>
+     * 供 {@code BenchmarkShardParallelRunner} 画曲线时作横轴使用，基准类自己不参与计算。
+     *
+     * @param scale 规模点，格式 NxK（N 个方法，每个 K 个参数）
+     * @return 体积预算分值
+     */
+    public static double budgetScore(String scale) {
+        final String[] parts = scale.split("x");
+        final int methodCount = Integer.parseInt(parts[0]);
+        final int totalParamCount = methodCount * Integer.parseInt(parts[1]);
+        return ByteCodeBudgetScore.methodByteCodeBudgetScore(methodCount, totalParamCount);
+    }
 
     /** 当前规模点的方法数量。 */
     private int methodCount;

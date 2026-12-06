@@ -2,6 +2,7 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.constructor.degrad
 
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import com.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
+import com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.dynamic.DynamicType;
@@ -83,6 +84,21 @@ public class ConstructorInvokerDegradeScoreBenchmark {
             "20x1", "20x20", "20x30", "20x40", "20x60", "20x80", "20x100", "20x150", "20x200"
     })
     public String scale;
+
+    /**
+     * 该规模点的体积预算分值，口径与 generator 判定降级时完全一致。
+     * <p>
+     * 供 {@code BenchmarkShardParallelRunner} 画曲线时作横轴使用，基准类自己不参与计算。
+     *
+     * @param scale 规模点，格式 NxK（N 个构造器，每个 K 个参数）
+     * @return 体积预算分值
+     */
+    public static double budgetScore(String scale) {
+        final String[] parts = scale.split("x");
+        final int constructorCount = Integer.parseInt(parts[0]);
+        final int totalParamCount = constructorCount * Integer.parseInt(parts[1]);
+        return ByteCodeBudgetScore.constructorByteCodeBudgetScore(constructorCount, totalParamCount);
+    }
 
     /** 当前规模点的构造器数量。 */
     private int constructorCount;

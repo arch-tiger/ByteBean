@@ -4,6 +4,8 @@ import org.openjdk.jmh.annotations.Param;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +16,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -86,8 +89,8 @@ public final class BenchmarkShardParallelRunner {
     /** 曲线图整体宽度（像素）。 */
     private static final int CHART_WIDTH = 900;
 
-    /** 曲线图整体高度（像素），底部留出规模点标签的旋转空间。 */
-    private static final int CHART_HEIGHT = 420;
+    /** 数值表行高（像素）。 */
+    private static final int TABLE_ROW_HEIGHT = 15;
 
     /** 曲线图绘图区边界（像素）：左右留刻度与标签，上下留标题、图例与规模点标签。 */
     private static final int CHART_LEFT = 78;
@@ -632,8 +635,12 @@ public final class BenchmarkShardParallelRunner {
             printClassTable(entry.getKey(), entry.getValue());
         }
         final List<Path> charts = new ArrayList<>();
+        // 分值口径按基准类解析一次，图表横轴与表格分值列共用
+        final Map<String, String> fqnBySimple = new HashMap<>();
+        results.forEach(result -> fqnBySimple.put(result.shard().simpleClassName(), result.shard().className()));
         for (Map.Entry<String, Map<String, Map<String, Row>>> entry : grouped.entrySet()) {
-            final Path chart = writeClassChart(entry.getKey(), entry.getValue(), cpu, outDir);
+            final Map<String, Double> scaleScores = resolveScaleScores(fqnBySimple.get(entry.getKey()), entry.getValue());
+            final Path chart = writeClassChart(entry.getKey(), entry.getValue(), scaleScores, cpu, outDir);
             if (chart != null) {
                 charts.add(chart);
             }
@@ -663,12 +670,53 @@ public final class BenchmarkShardParallelRunner {
         }
         System.out.println("曲线数据：" + csv);
         System.out.println("分片日志：" + outDir + " 下的 *.log 与 *-jmh.json，仅在回查单个规模点时打开");
-        System.out.println("说明：BYTECODE 曲线在 generator 降级后只测到 null 判断，接近 0 或断线的规模点表示不可测，并非更快。");
+        System.out.println("说明：字节码路径由 generator 动态生成，规模点超过其体积预算阈值时 of() 按设计返回 null（即降级），"
+                + "此时基准只测到一次 null 判断，耗时接近 0。");
+        System.out.println("说明：所以曲线上的极低点或断线表示该规模点字节码路径不可测，并非更快；阈值左侧才是两条路径可比的区间。");
         System.out.println("说明：加速比 = 回退路径耗时 / 字节码路径耗时，倍数掉向 1 或标「降级」的那一档就是拐点起点。");
         if (fast) {
             System.out.println("说明：本次为快速档，样本量小、误差偏大，只用于观察曲线形状与拐点位置；"
                     + "出报告请去掉 -Dbench.fast 跑全量档。");
         }
+    }
+
+    /**
+     * 取基准类的规模点分值口径：约定基准类提供 {@code public static double budgetScore(String scale)}。
+     * <p>
+     * 没有该方法（如字段域按字段数量阈值降级，没有分值概念）或某个规模点算不出分值时返回空表，
+     * 图表退回规模点横轴。
+     *
+     * @param className 基准类全限定名
+     * @param byMethod  方法名 → （规模点 → 结果行）
+     * @return 规模点 → 分值；口径不可用时为空表
+     */
+    private static Map<String, Double> resolveScaleScores(String className,
+                                                          Map<String, Map<String, Row>> byMethod) {
+        final Map<String, Double> scores = new TreeMap<>();
+        if (className == null) {
+            return scores;
+        }
+        final Method budgetScore;
+        try {
+            // initialize=false：只取方法签名，不触发基准类静态初始化
+            final Class<?> benchmarkClass =
+                    Class.forName(className, false, BenchmarkShardParallelRunner.class.getClassLoader());
+            budgetScore = benchmarkClass.getMethod("budgetScore", String.class);
+        } catch (ClassNotFoundException | NoSuchMethodException | LinkageError e) {
+            // 基准类签名里引用了缺失的类型时同样退回规模点横轴，不让画图问题毁掉整次跑分
+            return scores;
+        }
+        for (Map<String, Row> rowsByScale : byMethod.values()) {
+            for (String scale : rowsByScale.keySet()) {
+                try {
+                    scores.put(scale, ((Double) budgetScore.invoke(null, scale)).doubleValue());
+                } catch (IllegalAccessException | InvocationTargetException e) {
+                    // 任一规模点算不出分值就整体退回规模点横轴，避免横轴残缺
+                    return new TreeMap<>();
+                }
+            }
+        }
+        return scores;
     }
 
     /**
@@ -693,22 +741,33 @@ public final class BenchmarkShardParallelRunner {
      * 把单个基准类各方法的单次调用耗时画成一张 SVG 折线图，写进产物目录。
      * <p>
      * 纵轴取对数刻度：字节码路径在 generator 降级前后与回退路径能差几个数量级，线性轴会把较小的那条压成
-     * 贴底直线，拐点看不出来。横轴按规模点在升序序列里的下标等距排布，密集采样段得以展开，而不是被数值间距挤成一团。
+     * 贴底直线，拐点看不出来。横轴优先取体积预算分值并升序排布，拐点直接落在分值轴上；基准没有分值口径
+     * （如字段域按字段数量阈值降级）时退回规模点等距排布，密集采样段得以展开，而不是被数值间距挤成一团。
      * Score 解析不出数值的点（降级后的 {@code ≈ 10ⁿ}、缺测）断开折线，避免连出「不可测等于更快」的假趋势。
+     * 折线下方按规模点逐行列出分值与各方法耗时，图上只保留刻度，具体数值查表。
      *
-     * @param className 基准类简名，用作文件名与标题
-     * @param byMethod  方法名 → （规模点 → 结果行）
-     * @param cpu       跑分环境说明，标注在图形底部，供跨次跑分对比时核对
-     * @param outDir    产物目录
+     * @param className    基准类简名，用作文件名与标题
+     * @param byMethod     方法名 → （规模点 → 结果行）
+     * @param scaleScores  规模点 → 体积预算分值，为空表示该基准没有分值口径
+     * @param cpu          跑分环境说明，标注在图形底部，供跨次跑分对比时核对
+     * @param outDir       产物目录
      * @return 图表路径；该类没有任何可绘制数值点时返回 {@code null}，不出图
      * @throws IOException 图表写入失败
      */
-    private static Path writeClassChart(String className, Map<String, Map<String, Row>> byMethod, String cpu,
+    private static Path writeClassChart(String className, Map<String, Map<String, Row>> byMethod,
+                                        Map<String, Double> scaleScores, String cpu,
                                         Path outDir) throws IOException {
         final List<String> methods = new ArrayList<>(byMethod.keySet());
         final Set<String> scaleSet = new TreeSet<>(BenchmarkShardParallelRunner::compareScale);
         byMethod.values().forEach(rowsByScale -> scaleSet.addAll(rowsByScale.keySet()));
-        final List<String> scales = new ArrayList<>(scaleSet);
+        // 分值齐全才换横轴，缺一个规模点就退回等距，避免横轴出现无定义的空档
+        final boolean numericX = !scaleScores.isEmpty() && scaleSet.stream().allMatch(scaleScores::containsKey);
+        final List<String> scales = numericX
+                ? scaleSet.stream().sorted(Comparator.comparingDouble((String scale) -> scaleScores.get(scale))
+                        .thenComparing(BenchmarkShardParallelRunner::compareScale)).toList()
+                : new ArrayList<>(scaleSet);
+        final double xMin = numericX ? scaleScores.get(scales.get(0)) : 0D;
+        final double xMax = numericX ? scaleScores.get(scales.get(scales.size() - 1)) : 0D;
 
         // 每个方法一列 log10(Score)，与 scales 对齐；NaN 表示该规模点画不出点
         final List<double[]> logScores = new ArrayList<>();
@@ -738,17 +797,23 @@ public final class BenchmarkShardParallelRunner {
         final double hi = maxLog + span * 0.12D;
 
         final StringBuilder svg = new StringBuilder();
+        // 数值表排在横轴标签下方，行数等于规模点数，图高随之计算而不是写死
+        final int tableTop = CHART_BOTTOM + 56;
+        final int height = tableTop + (scales.size() + 1) * TABLE_ROW_HEIGHT + 26;
         svg.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
                 .append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"").append(CHART_WIDTH)
-                .append("\" height=\"").append(CHART_HEIGHT).append("\" viewBox=\"0 0 ")
-                .append(CHART_WIDTH).append(' ').append(CHART_HEIGHT)
+                .append("\" height=\"").append(height)
+                .append("\" viewBox=\"0 0 ")
+                .append(CHART_WIDTH).append(' ').append(height)
                 .append("\" font-family=\"Menlo, Consolas, monospace\">\n")
                 .append("<rect x=\"0\" y=\"0\" width=\"").append(CHART_WIDTH).append("\" height=\"")
-                .append(CHART_HEIGHT).append("\" fill=\"#ffffff\"/>\n");
+                .append(height).append("\" fill=\"#ffffff\"/>\n");
         svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"28\" font-size=\"16\">")
                 .append(escapeXml(className)).append(" 单次调用耗时曲线</text>\n");
         svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"48\" font-size=\"11\" fill=\"#666666\">纵轴对数刻度（")
-                .append(escapeXml(resolveUnits(byMethod))).append("），横轴按规模点等距；折线断开的规模点表示不可测或缺测</text>\n");
+                .append(escapeXml(resolveUnits(byMethod))).append("），")
+                .append(numericX ? "横轴为体积预算分值（升序）" : "横轴按规模点等距")
+                .append("；折线断开的规模点表示不可测或缺测</text>\n");
 
         // 图例：配色与基准方法名一一对应，一行放不下自动换行
         int legendX = CHART_LEFT;
@@ -785,15 +850,30 @@ public final class BenchmarkShardParallelRunner {
                     .append("\" font-size=\"11\" fill=\"#666666\" text-anchor=\"end\">")
                     .append(decadeLabel(decade)).append("</text>\n");
         }
-        for (int index = 0; index < scales.size(); index++) {
-            final int x = chartX(index, scales.size());
-            svg.append("<line x1=\"").append(x).append("\" y1=\"").append(CHART_BOTTOM)
-                    .append("\" x2=\"").append(x).append("\" y2=\"").append(CHART_BOTTOM + 5)
-                    .append("\" stroke=\"#999999\"/>\n");
-            // 规模点密集，横标签旋转避免互相压字
-            svg.append("<text x=\"0\" y=\"0\" font-size=\"11\" fill=\"#444444\" text-anchor=\"end\" transform=\"translate(")
-                    .append(x).append(',').append(CHART_BOTTOM + 18).append(") rotate(-40)\">")
-                    .append(escapeXml(scales.get(index))).append("</text>\n");
+        if (numericX) {
+            // 分值横轴：等距取五档刻度，标签按分值实际大小写，避免用规模点下标冒充坐标
+            for (int tick = 0; tick <= 4; tick++) {
+                final double value = xMin + (xMax - xMin) * tick / 4D;
+                final int x = xMax == xMin ? (CHART_LEFT + CHART_RIGHT) / 2
+                        : (int) Math.round(CHART_LEFT + (value - xMin) / (xMax - xMin) * (CHART_RIGHT - CHART_LEFT));
+                svg.append("<line x1=\"").append(x).append("\" y1=\"").append(CHART_BOTTOM)
+                        .append("\" x2=\"").append(x).append("\" y2=\"").append(CHART_BOTTOM + 5)
+                        .append("\" stroke=\"#999999\"/>\n");
+                svg.append("<text x=\"").append(x).append("\" y=\"").append(CHART_BOTTOM + 18)
+                        .append("\" font-size=\"11\" fill=\"#444444\" text-anchor=\"middle\">")
+                        .append(String.format(Locale.ROOT, "%.3f", value)).append("</text>\n");
+            }
+        } else {
+            for (int index = 0; index < scales.size(); index++) {
+                final int x = chartX(index, scales.size());
+                svg.append("<line x1=\"").append(x).append("\" y1=\"").append(CHART_BOTTOM)
+                        .append("\" x2=\"").append(x).append("\" y2=\"").append(CHART_BOTTOM + 5)
+                        .append("\" stroke=\"#999999\"/>\n");
+                // 规模点密集，横标签旋转避免互相压字
+                svg.append("<text x=\"0\" y=\"0\" font-size=\"11\" fill=\"#444444\" text-anchor=\"end\" transform=\"translate(")
+                        .append(x).append(',').append(CHART_BOTTOM + 18).append(") rotate(-40)\">")
+                        .append(escapeXml(scales.get(index))).append("</text>\n");
+            }
         }
 
         for (int methodIndex = 0; methodIndex < methods.size(); methodIndex++) {
@@ -806,7 +886,7 @@ public final class BenchmarkShardParallelRunner {
                     segment.clear();
                     continue;
                 }
-                final int x = chartX(index, column.length);
+                final int x = chartScaleX(scales, index, scaleScores, numericX, xMin, xMax);
                 final int y = chartY(column[index], lo, hi);
                 segment.add(x + "," + y);
                 svg.append("<circle cx=\"").append(x).append("\" cy=\"").append(y)
@@ -814,8 +894,40 @@ public final class BenchmarkShardParallelRunner {
             }
             appendPolyline(svg, segment, color);
         }
+        // 数值表：图上只有刻度，逐点分值与耗时在这里列出，避免给每个点标数值把折线压乱
+        final int labelWidth = 70;
+        final int scoreWidth = 70;
+        final int columnWidth = (CHART_RIGHT - CHART_LEFT - labelWidth - scoreWidth) / methods.size();
+        final int methodX = CHART_LEFT + labelWidth + scoreWidth;
+        svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"").append(tableTop + 12)
+                .append("\" font-size=\"11\" fill=\"#666666\">规模点</text>\n");
+        svg.append("<text x=\"").append(CHART_LEFT + labelWidth).append("\" y=\"").append(tableTop + 12)
+                .append("\" font-size=\"11\" fill=\"#666666\">分值</text>\n");
+        for (int methodIndex = 0; methodIndex < methods.size(); methodIndex++) {
+            svg.append("<text x=\"").append(methodX + methodIndex * columnWidth)
+                    .append("\" y=\"").append(tableTop + 12).append("\" font-size=\"11\" fill=\"")
+                    .append(CHART_COLORS.get(methodIndex % CHART_COLORS.size())).append("\">")
+                    .append(escapeXml(methods.get(methodIndex))).append("</text>\n");
+        }
+        for (int index = 0; index < scales.size(); index++) {
+            final int rowY = tableTop + (index + 1) * TABLE_ROW_HEIGHT + 12;
+            svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"").append(rowY)
+                    .append("\" font-size=\"11\" fill=\"#444444\">")
+                    .append(escapeXml(scales.get(index))).append("</text>\n");
+            // 没有分值口径的基准（字段域）分值列留占位符，不用规模点冒充分值
+            final String scoreText = numericX
+                    ? String.format(Locale.ROOT, "%.3f", scaleScores.get(scales.get(index))) : NOT_AVAILABLE;
+            svg.append("<text x=\"").append(CHART_LEFT + labelWidth).append("\" y=\"").append(rowY)
+                    .append("\" font-size=\"11\" fill=\"#444444\">").append(scoreText).append("</text>\n");
+            for (int methodIndex = 0; methodIndex < methods.size(); methodIndex++) {
+                final Row row = byMethod.get(methods.get(methodIndex)).get(scales.get(index));
+                svg.append("<text x=\"").append(methodX + methodIndex * columnWidth)
+                        .append("\" y=\"").append(rowY).append("\" font-size=\"11\" fill=\"#333333\">")
+                        .append(escapeXml(tableCell(row))).append("</text>\n");
+            }
+        }
         // 底部注脚：绝对耗时随机器与并发度变化，图表离开跑分环境就没有可比性
-        svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"").append(CHART_HEIGHT - 14)
+        svg.append("<text x=\"").append(CHART_LEFT).append("\" y=\"").append(height - 14)
                 .append("\" font-size=\"11\" fill=\"#888888\">跑分环境：").append(escapeXml(cpu)).append("</text>\n");
         svg.append("</svg>\n");
 
@@ -833,6 +945,27 @@ public final class BenchmarkShardParallelRunner {
     private static String resolveUnits(Map<String, Map<String, Row>> byMethod) {
         return byMethod.values().stream().flatMap(rowsByScale -> rowsByScale.values().stream())
                 .map(Row::units).filter(value -> !NOT_AVAILABLE.equals(value)).findFirst().orElse("ns/op");
+    }
+
+    /**
+     * 规模点换算成横坐标：有分值口径时按分值在横轴上的位置排布，否则按等距下标。
+     *
+     * @param scales      按横轴顺序排列的规模点
+     * @param index       规模点下标
+     * @param scaleScores 规模点 → 分值
+     * @param numericX    是否使用分值横轴
+     * @param xMin        横轴分值下界
+     * @param xMax        横轴分值上界
+     * @return 横坐标（像素）
+     */
+    private static int chartScaleX(List<String> scales, int index, Map<String, Double> scaleScores,
+                                   boolean numericX, double xMin, double xMax) {
+        if (!numericX) {
+            return chartX(index, scales.size());
+        }
+        final double value = scaleScores.get(scales.get(index));
+        return xMax == xMin ? (CHART_LEFT + CHART_RIGHT) / 2
+                : (int) Math.round(CHART_LEFT + (value - xMin) / (xMax - xMin) * (CHART_RIGHT - CHART_LEFT));
     }
 
     /**
@@ -1053,6 +1186,29 @@ public final class BenchmarkShardParallelRunner {
         } catch (NumberFormatException e) {
             return Double.NaN;
         }
+    }
+
+    /**
+     * 渲染曲线图数值表的单元格。
+     *
+     * @param row 结果行，该规模点没有数据时为 null
+     * @return Score 与 Error 各保留三位小数；Score 解析不出数值（降级后的 {@code ≈ 10ⁿ}）时原样保留；缺测为 {@code -}
+     */
+    private static String tableCell(Row row) {
+        if (row == null) {
+            return NOT_AVAILABLE;
+        }
+        final double score = parseScore(row.scoreText());
+        if (Double.isNaN(score)) {
+            return row.scoreText();
+        }
+        final String text = String.format(Locale.ROOT, "%.3f", score);
+        if (row.errorText() == null) {
+            return text;
+        }
+        final double error = parseScore(row.errorText());
+        return Double.isNaN(error) ? text
+                : text + " " + ERROR_TOKEN + " " + String.format(Locale.ROOT, "%.3f", error);
     }
 
     /**
