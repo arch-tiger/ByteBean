@@ -889,8 +889,14 @@ public final class BenchmarkShardParallelRunner {
                 final int x = chartScaleX(scales, index, scaleScores, numericX, xMin, xMax);
                 final int y = chartY(column[index], lo, hi);
                 segment.add(x + "," + y);
+                // 透明描边把命中区域扩到 6px，2.5px 的可见点太难点；原生 <title> 提供悬浮数值，不引外部脚本
+                final Row row = byMethod.get(methods.get(methodIndex)).get(scales.get(index));
                 svg.append("<circle cx=\"").append(x).append("\" cy=\"").append(y)
-                        .append("\" r=\"2.5\" fill=\"").append(color).append("\"/>\n");
+                        .append("\" r=\"2.5\" fill=\"").append(color)
+                        .append("\" stroke=\"transparent\" stroke-width=\"6\"><title>")
+                        .append(escapeXml(pointTooltip(methods.get(methodIndex), scales.get(index),
+                                scaleScores, numericX, row)))
+                        .append("</title></circle>\n");
             }
             appendPolyline(svg, segment, color);
         }
@@ -1186,6 +1192,26 @@ public final class BenchmarkShardParallelRunner {
         } catch (NumberFormatException e) {
             return Double.NaN;
         }
+    }
+
+    /**
+     * 数据点悬浮提示文本。
+     *
+     * @param method      方法名
+     * @param scale       规模点
+     * @param scaleScores 规模点 → 分值
+     * @param numericX    是否使用分值横轴，false 时不显示分值
+     * @param row         结果行
+     * @return 单行提示文本，形如「1000x5 · 分值 1.035 · byteCode 7.000 ± 0.700 ns/op」
+     */
+    private static String pointTooltip(String method, String scale, Map<String, Double> scaleScores,
+                                       boolean numericX, Row row) {
+        final StringBuilder text = new StringBuilder(scale);
+        if (numericX) {
+            text.append(" · 分值 ").append(String.format(Locale.ROOT, "%.3f", scaleScores.get(scale)));
+        }
+        return text.append(" · ").append(method).append(' ').append(tableCell(row))
+                .append(' ').append(row.units()).toString();
     }
 
     /**
