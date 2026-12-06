@@ -50,7 +50,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft002_ofReturnsNullForEntityWithoutFields() {
-        assertNull(FieldAccessors.of(EmptyFieldEntity.class),
+        assertNull(FieldAccessors.of(EmptyFieldEntity.class).value(),
                 "无可访问实例字段时应返回 null");
     }
 
