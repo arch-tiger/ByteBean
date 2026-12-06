@@ -4,6 +4,7 @@ import org.openjdk.jmh.annotations.Param;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,7 +44,8 @@ import java.util.regex.Pattern;
  *       需要可对外引用的绝对数值时用 1 重跑。</li>
  *   <li>{@code bench.fast}：置 {@code 1} / {@code true} 时子进程追加 {@code -f 1 -wi 2 -w 1 -i 2 -r 1}，
  *       每 trial 约 4 秒，够看清曲线形状与拐点；写性能报告时不带该属性跑全量档。</li>
- *   <li>{@code bench.out}：分片日志与结果文件目录，默认 {@code <当前工作目录>/target/degrade-score}。</li>
+ *   <li>{@code bench.out}：分片日志与结果文件目录，默认 {@code <当前工作目录>/target/degrade-score}；
+ *       合并后的曲线数据写到该目录下的 {@code curve.csv}，一行一个 (基准方法 × 规模点)。</li>
  * </ul>
  * 子 JVM 的 classpath 取自本进程的 {@code java.class.path}。IDEA 若把「缩短命令行」设成使该属性
  * 不可用的形式，本执行器在启动分片前直接报错并提示改法。
@@ -59,6 +62,9 @@ public final class BenchmarkShardParallelRunner {
 
     /** 分片产物目录的系统属性名。 */
     private static final String OUT_DIR_PROPERTY = "bench.out";
+
+    /** 合并后导出的曲线数据文件名，放在产物目录下，可直接贴进绘图工具。 */
+    private static final String CSV_FILE_NAME = "curve.csv";
 
     /** 快速档追加的 JMH 参数：1 次 fork、2 轮 1 秒预热、2 轮 1 秒测量。 */
     private static final List<String> FAST_ARGS = List.of("-f", "1", "-wi", "2", "-w", "1", "-i", "2", "-r", "1");
@@ -78,6 +84,20 @@ public final class BenchmarkShardParallelRunner {
 
     /** 误差列与 Score 列之间的分隔标记。 */
     private static final String ERROR_TOKEN = "±";
+
+    /** 字节码路径基准方法名的固定前缀。 */
+    private static final String BYTECODE_PREFIX = "byteCode";
+
+    /**
+     * 回退路径基准方法名的前缀集合。
+     * <p>
+     * 三个降级基准分别用 {@code varHandle} 与 {@code methodHandle} 命名回退路径，
+     * 加速比列按「去掉路径前缀后的同名后缀」把两条路径配成一对。
+     */
+    private static final List<String> FALLBACK_PREFIXES = List.of("varHandle", "methodHandle", "handle");
+
+    /** 字节码路径被 generator 降级、只测到 null 判断时加速比列的标记。 */
+    private static final String DEGRADED = "降级";
 
     /** 规模点里的数字序列，用于排序与调度权重估算。 */
     private static final Pattern SCALE_NUMBER = Pattern.compile("\\d+");
@@ -136,7 +156,7 @@ public final class BenchmarkShardParallelRunner {
         } finally {
             pool.shutdownNow();
         }
-        report(results, fast);
+        report(results, fast, outDir);
     }
 
     /**
@@ -394,12 +414,14 @@ public final class BenchmarkShardParallelRunner {
     }
 
     /**
-     * 输出按基准类分组的横向对比表。
+     * 输出按基准类分组的横向对比表，并把曲线数据导出成 CSV。
      *
      * @param results 全部分片结果
      * @param fast    是否快速档，影响表格附注措辞
+     * @param outDir  产物目录，CSV 写到这里
+     * @throws IOException CSV 写入失败
      */
-    private static void report(List<ShardResult> results, boolean fast) {
+    private static void report(List<ShardResult> results, boolean fast, Path outDir) throws IOException {
         final Map<String, Map<String, Map<String, Row>>> grouped = new TreeMap<>();
         final List<String> failures = new ArrayList<>();
         final List<String> unparsed = new ArrayList<>();
@@ -420,6 +442,8 @@ public final class BenchmarkShardParallelRunner {
         for (Map.Entry<String, Map<String, Map<String, Row>>> entry : grouped.entrySet()) {
             printClassTable(entry.getKey(), entry.getValue());
         }
+        final Path csv = outDir.resolve(CSV_FILE_NAME);
+        Files.write(csv, csvLines(grouped), StandardCharsets.UTF_8);
 
         if (!failures.isEmpty()) {
             System.out.println();
@@ -433,6 +457,8 @@ public final class BenchmarkShardParallelRunner {
         }
         System.out.println();
         System.out.println("说明：BYTECODE 列在 generator 降级后只测到 null 判断，接近 0 的数值表示该规模点不可测，并非更快。");
+        System.out.println("说明：加速比 = 回退路径耗时 / 字节码路径耗时，倍数掉向 1 或标「降级」的那一档就是拐点起点。");
+        System.out.println("曲线数据已导出：" + csv);
         if (fast) {
             System.out.println("说明：本次为快速档，样本量小、误差偏大，只用于观察曲线形状与拐点位置；"
                     + "出报告请去掉 -Dbench.fast 跑全量档。");
@@ -440,7 +466,27 @@ public final class BenchmarkShardParallelRunner {
     }
 
     /**
-     * 打印单个基准类的对比表：行是规模点，列是该类下的各基准方法。
+     * 生成曲线数据的 CSV 行：一行一个 (基准方法 × 规模点)。
+     * <p>
+     * 分组结构本身已按「类名 → 方法名 → 规模点升序」排序，导出即为可直接绘图的顺序。
+     * 降级点的 Score 是 JMH 的近似写法（如 {@code ≈ 10⁻²}），原样保留，绘图时按缺失值处理。
+     *
+     * @param grouped 基准类简名 → （方法名 → （规模点 → 结果行））
+     * @return 含表头的 CSV 行列表
+     */
+    private static List<String> csvLines(Map<String, Map<String, Map<String, Row>>> grouped) {
+        final List<String> lines = new ArrayList<>();
+        lines.add("benchmark,method,scale,score,error,units");
+        grouped.forEach((benchmark, byMethod) -> byMethod.forEach((method, byScale) ->
+                byScale.forEach((scale, row) -> lines.add(String.join(",", benchmark, method, scale,
+                        row.scoreText(), row.errorText() == null ? "" : row.errorText(), row.units())))));
+        return lines;
+    }
+
+    /**
+     * 打印单个基准类的对比表：行是规模点，列是该类下的各基准方法，末尾追加加速比列。
+     * <p>
+     * 加速比 = 同规模点上回退路径耗时 / 字节码路径耗时，倍数掉向 1 或标 {@code 降级} 的那一档就是拐点。
      *
      * @param className 基准类简名
      * @param byMethod  方法名 → （规模点 → 结果行）
@@ -452,15 +498,31 @@ public final class BenchmarkShardParallelRunner {
         final Set<String> scaleSet = new TreeSet<>(BenchmarkShardParallelRunner::compareScale);
         byMethod.values().forEach(rowsByScale -> scaleSet.addAll(rowsByScale.keySet()));
 
+        // 每个字节码方法找它的回退路径搭档，配不出来的（例如只测单侧的方法）不生成加速比列
+        final Map<String, String[]> speedupPair = new LinkedHashMap<>();
+        for (String method : methods) {
+            final String partner = findFallbackPartner(method, methods);
+            if (partner != null) {
+                speedupPair.put(pairLabel(method), new String[]{method, partner});
+            }
+        }
+
         // 列宽取表头与单元格内容的较大值，保证数字纵向对齐
         final int scaleWidth = Math.max(10, scaleSet.stream().mapToInt(String::length).max().orElse(6) + 4);
-        final Map<String, Integer> methodWidth = new HashMap<>();
+        final Map<String, Integer> columnWidth = new HashMap<>();
         for (String method : methods) {
             int width = method.length();
             for (Row row : byMethod.get(method).values()) {
                 width = Math.max(width, formatCell(row).length());
             }
-            methodWidth.put(method, width + 3);
+            columnWidth.put(method, width + 3);
+        }
+        for (Map.Entry<String, String[]> entry : speedupPair.entrySet()) {
+            int width = entry.getKey().length();
+            for (String scale : scaleSet) {
+                width = Math.max(width, formatSpeedup(byMethod, entry.getValue(), scale).length());
+            }
+            columnWidth.put(entry.getKey(), width + 3);
         }
         final String units = byMethod.values().stream().flatMap(rowsByScale -> rowsByScale.values().stream())
                 .map(Row::units).filter(value -> !NOT_AVAILABLE.equals(value)).findFirst().orElse("ns/op");
@@ -468,7 +530,8 @@ public final class BenchmarkShardParallelRunner {
         // Units 列与 JMH 一致：表头写列名，每行写该结果的单位
         final int unitsWidth = Math.max("Units".length(), units.length()) + 2;
         final StringBuilder header = new StringBuilder(String.format("%" + scaleWidth + "s", "规模点"));
-        methods.forEach(method -> header.append(String.format("%" + methodWidth.get(method) + "s", method)));
+        methods.forEach(method -> header.append(String.format("%" + columnWidth.get(method) + "s", method)));
+        speedupPair.keySet().forEach(label -> header.append(String.format("%" + columnWidth.get(label) + "s", label)));
         header.append(String.format("%" + unitsWidth + "s", "Units"));
         System.out.println(header);
 
@@ -476,10 +539,104 @@ public final class BenchmarkShardParallelRunner {
             final StringBuilder line = new StringBuilder(String.format("%" + scaleWidth + "s", scale));
             for (String method : methods) {
                 final Row row = byMethod.get(method).get(scale);
-                line.append(String.format("%" + methodWidth.get(method) + "s", row == null ? NOT_AVAILABLE : formatCell(row)));
+                line.append(String.format("%" + columnWidth.get(method) + "s", row == null ? NOT_AVAILABLE : formatCell(row)));
+            }
+            for (Map.Entry<String, String[]> entry : speedupPair.entrySet()) {
+                line.append(String.format("%" + columnWidth.get(entry.getKey()) + "s",
+                        formatSpeedup(byMethod, entry.getValue(), scale)));
             }
             line.append(String.format("%" + unitsWidth + "s", units));
             System.out.println(line);
+        }
+    }
+
+    /**
+     * 找字节码方法对应的回退路径方法。
+     *
+     * @param method  当前方法名
+     * @param methods 该基准类下的全部方法名
+     * @return 搭档方法名；当前方法不是字节码路径，或找不到同后缀的回退方法时返回 null
+     */
+    private static String findFallbackPartner(String method, List<String> methods) {
+        if (!method.startsWith(BYTECODE_PREFIX)) {
+            return null;
+        }
+        final String suffix = method.substring(BYTECODE_PREFIX.length());
+        for (String candidate : methods) {
+            final String prefix = fallbackPrefix(candidate);
+            if (prefix != null && candidate.substring(prefix.length()).equalsIgnoreCase(suffix)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 识别方法名属于哪条回退路径。
+     *
+     * @param method 方法名
+     * @return 命中的路径前缀，非回退路径返回 null
+     */
+    private static String fallbackPrefix(String method) {
+        // methodHandle 同时以 handle 结尾之外的前缀开头，先匹配更长的前缀避免误判
+        for (String prefix : FALLBACK_PREFIXES) {
+            if (method.startsWith(prefix)) {
+                return prefix;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 加速比列的表头。
+     *
+     * @param byteCodeMethod 字节码路径方法名
+     * @return 带读写字段后缀的列名，如 {@code 加速比(Get)}；单侧方法为 {@code 加速比}
+     */
+    private static String pairLabel(String byteCodeMethod) {
+        final String suffix = byteCodeMethod.substring(BYTECODE_PREFIX.length());
+        return suffix.isEmpty() ? "加速比" : "加速比(" + suffix + ")";
+    }
+
+    /**
+     * 渲染一个加速比单元格。
+     *
+     * @param byMethod 方法名 → （规模点 → 结果行）
+     * @param pair     成对的方法名，{@code [0]} 是字节码路径，{@code [1]} 是回退路径
+     * @param scale    规模点
+     * @return 回退路径耗时 / 字节码路径耗时；字节码路径被 generator 降级时返回降级标记，缺行时返回占位符
+     */
+    private static String formatSpeedup(Map<String, Map<String, Row>> byMethod, String[] pair, String scale) {
+        final Map<String, Row> byteCodeRows = byMethod.get(pair[0]);
+        final Row byteCode = byteCodeRows == null ? null : byteCodeRows.get(scale);
+        if (byteCode == null) {
+            return NOT_AVAILABLE;
+        }
+        final double byteCodeScore = parseScore(byteCode.scoreText());
+        if (Double.isNaN(byteCodeScore)) {
+            // Score 低于显示精度（JMH 输出 ≈ 10ⁿ）说明 generator 已降级，只剩 null 判断，倍数无意义
+            return DEGRADED;
+        }
+        final Map<String, Row> fallbackRows = byMethod.get(pair[1]);
+        final Row fallback = fallbackRows == null ? null : fallbackRows.get(scale);
+        if (fallback == null || byteCodeScore <= 0) {
+            return NOT_AVAILABLE;
+        }
+        final double fallbackScore = parseScore(fallback.scoreText());
+        return Double.isNaN(fallbackScore) ? NOT_AVAILABLE : String.format("%.2f", fallbackScore / byteCodeScore);
+    }
+
+    /**
+     * 解析 JMH 的 Score 文本。
+     *
+     * @param scoreText Score 列原文
+     * @return 数值；{@code ≈ 10ⁿ} 之类的近似写法返回 {@link Double#NaN}
+     */
+    private static double parseScore(String scoreText) {
+        try {
+            return Double.parseDouble(scoreText);
+        } catch (NumberFormatException e) {
+            return Double.NaN;
         }
     }
 
