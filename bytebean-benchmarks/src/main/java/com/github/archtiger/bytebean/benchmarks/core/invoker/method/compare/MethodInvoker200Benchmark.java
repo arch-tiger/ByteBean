@@ -1,19 +1,9 @@
 package com.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import cn.hutool.core.util.ReflectUtil;
-import com.github.archtiger.bytebean.core.MethodAccessors;
 import com.github.archtiger.bytebean.benchmarks.core.fixtures.BenchmarkEntityFactory;
-import org.openjdk.jmh.annotations.Benchmark;
-import org.openjdk.jmh.annotations.BenchmarkMode;
-import org.openjdk.jmh.annotations.Fork;
-import org.openjdk.jmh.annotations.Level;
-import org.openjdk.jmh.annotations.Measurement;
-import org.openjdk.jmh.annotations.Mode;
-import org.openjdk.jmh.annotations.OutputTimeUnit;
-import org.openjdk.jmh.annotations.Scope;
-import org.openjdk.jmh.annotations.Setup;
-import org.openjdk.jmh.annotations.State;
-import org.openjdk.jmh.annotations.Warmup;
+import com.github.archtiger.bytebean.core.MethodAccessors;
+import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.invoke.MethodHandle;
@@ -23,6 +13,7 @@ import java.lang.invoke.VarHandle;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -47,10 +38,14 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class MethodInvoker200Benchmark {
 
-    /** 被测实体的字段数，与夹具声明的字段数量一致。 */
+    /**
+     * 被测实体的字段数，与夹具声明的字段数量一致。
+     */
     private static final int FIELD_COUNT = 200;
 
-    /** 各对象类型的写入值均为编译期常量，避免基准方法内构造临时对象。 */
+    /**
+     * 各对象类型的写入值均为编译期常量，避免基准方法内构造临时对象。
+     */
     private static final Integer WRITE_VALUE = 100;
     private static final Long WRITE_VALUE_LONG = 100L;
     private static final String WRITE_VALUE_STRING = "100";
@@ -61,35 +56,53 @@ public class MethodInvoker200Benchmark {
     private static final Short WRITE_VALUE_SHORT = (short) 100;
     private static final Byte WRITE_VALUE_BYTE = (byte) 100;
 
-    /** 六种方式共用的实体实例。 */
+    /**
+     * 六种方式共用的实体实例。
+     */
     private Object entity;
 
-    /** 动态实体 getter 的直调句柄数组，供直接调用基线按字段遍历。 */
+    /**
+     * 动态实体 getter 的直调句柄数组，供直接调用基线按字段遍历。
+     */
     private BenchmarkEntityFactory.DirectGetter[] directGetters;
 
-    /** 动态实体 setter 的直调句柄数组，供直接调用基线按字段遍历。 */
+    /**
+     * 动态实体 setter 的直调句柄数组，供直接调用基线按字段遍历。
+     */
     private BenchmarkEntityFactory.DirectSetter[] directSetters;
 
-    /** 预热后的 getter / setter MethodHandle 列表。 */
+    /**
+     * 预热后的 getter / setter MethodHandle 列表。
+     */
     private List<MethodHandle> getterHandles;
     private List<MethodHandle> setterHandles;
 
-    /** 预热后的反射方法列表，Hutool 路径复用同一批 Method 对象。 */
+    /**
+     * 预热后的反射方法列表，Hutool 路径复用同一批 Method 对象。
+     */
     private List<Method> reflectGetters;
     private List<Method> reflectSetters;
 
-    /** 字段直读参考基线使用的 VarHandle 列表，同时用于 setter 路径的状态读回。 */
+    /**
+     * 字段直读参考基线使用的 VarHandle 列表，同时用于 setter 路径的状态读回。
+     */
     private List<VarHandle> fieldVarHandles;
 
-    /** ByteBean 方法访问器与全部 getter / setter 的统一索引。 */
+    /**
+     * ByteBean 方法访问器与全部 getter / setter 的统一索引。
+     */
     private MethodAccessors methodAccessors;
     private int[] getterIndexes;
     private int[] setterIndexes;
 
-    /** 按字段实际类型预先准备的写入值，避免基准方法内构造临时对象。 */
+    /**
+     * 按字段实际类型预先准备的写入值，避免基准方法内构造临时对象。
+     */
     private Object[] setterValues;
 
-    /** 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。 */
+    /**
+     * 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。
+     */
     private Object[][] setterArgs;
 
     /**
@@ -116,7 +129,7 @@ public class MethodInvoker200Benchmark {
 
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
-        methodAccessors = MethodAccessors.of(entityClass);
+        methodAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
 
         for (int i = 1; i <= FIELD_COUNT; i++) {
             final String fieldName = "field" + i;
