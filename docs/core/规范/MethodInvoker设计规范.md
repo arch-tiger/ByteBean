@@ -109,7 +109,7 @@
 
 方法调用方契约不限制参数个数，两条基础路径必须在同一索引上产出一致结果（INV-06）。MethodHandle 路径按参数数量分流：不超过 10 个参数时使用预置的 `invokeExact` 特化入口降低调用开销；超过 10 个参数时改用 `invokeWithArguments`，该入口本身支持任意参数个数，不构成对外限制。
 
-降级评分基准中参数超过 10 个时出现的 `WrongMethodTypeException`（见 `../性能基准/MethodInvokerDegradeScoreJMH性能报告.md`）来自调用点把参数数组作为单个 vararg 元素传入、未按 `invokeWithArguments` 要求展开；这是调用点用法错误，不是 >10 参路径的设计限制。`invokeWithArguments(Object... arguments)` 只展开传入数组的直接元素，不会递归展开嵌套数组；`invokeWithArguments(a, b, c)` 与 `invokeWithArguments(new Object[]{a, b, c})` 等价，两种写法都受支持。本场景必须构造扁平数组，是因为入口把接收者 `instance` 与方法参数 `args` 分开持有，`(instance, args)` 会被视为两个实参，其中第二个是 `Object[]` 本身。调用点现已改为构造 `[instance, args[0], ..., args[n-1]]` 后调用，并将 `null` 参数数组归一为空数组；`FT-045` 已登记 >10 参覆盖，历史性能例外仍需重测后关闭。
+降级评分基准中参数超过 10 个时出现的 `WrongMethodTypeException`（见 `../性能基准/MethodInvokerDegradeScoreJMH性能报告.md`）来自调用点把参数数组作为单个 vararg 元素传入、未按 `invokeWithArguments` 要求展开；这是调用点用法错误，不是 >10 参路径的设计限制。`invokeWithArguments(Object... arguments)` 只展开传入数组的直接元素，不会递归展开嵌套数组；`invokeWithArguments(a, b, c)` 与 `invokeWithArguments(new Object[]{a, b, c})` 等价，两种写法都受支持。本场景必须构造扁平数组，是因为入口把接收者 `instance` 与方法参数 `args` 分开持有，`(instance, args)` 会被视为两个实参，其中第二个是 `Object[]` 本身。调用点现已改为构造 `[instance, args[0], ..., args[n-1]]` 后调用，并将 `null` 参数数组归一为空数组；`EB-052` 已登记 >10 参覆盖，历史性能例外仍需重测后关闭。
 
 ---
 

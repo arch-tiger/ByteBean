@@ -60,7 +60,7 @@
 | 类型 | 编号 | 承载测试文件 | 被测层 / 执行入口 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 完整功能测试 | `FT-xxx` | `invoker/method/MethodByteCodeInvokerTest`、`invoker/method/MethodHandleInvokerTest` | 查询用例经 `MethodAccessors`；调用行为经各自基础 invoker，索引取 `MethodGroup.of(declaringClass).filterDeclared(declaringClass)` 的声明类局部索引 | 镜像测试，同一条用例在两文件各写一次、编号相同；两文件共用抽象测试基类承载用例方法 |
-| 极端边界测试 | `EB-001` ~ `EB-047` | `invoker/method/MethodByteCodeInvokerBoundaryTest`、`invoker/method/MethodHandleInvokerBoundaryTest` | 基础 invoker 边界经各自基础 invoker，索引取声明类局部索引 | 同上；两文件共用抽象边界测试基类 |
+| 极端边界测试 | `EB-001` ~ `EB-047`、`EB-052` | `invoker/method/MethodByteCodeInvokerBoundaryTest`、`invoker/method/MethodHandleInvokerBoundaryTest` | 基础 invoker 边界经各自基础 invoker，索引取声明类局部索引 | 同上；两文件共用抽象边界测试基类 |
 | 工厂职责用例 | `FT-038` ~ `FT-044`、`EB-048` ~ `EB-051` | `MethodAccessorsTest` | 仅 `MethodAccessors` | 策略选择 / 回退 / 缓存 / 空方法类 / 路由调度 / 聚合层查询与索引边界，不写入两条路径的镜像文件 |
 
 ### 0.6 编号维护约定
@@ -107,13 +107,13 @@
 | **I** `RouteParentEntity` | 父类，声明 private / protected 实例方法 | FT-043 父类方法按声明类路由 |
 | **J** `RouteChildEntity extends RouteParentEntity` | 子类，声明当前类实例方法 | FT-043 统一索引跨类调用 |
 | **K** `BridgeEntity` | 实现 `Function<String, Integer>`，编译器生成 `apply(Object)` 桥接方法 | FT-020 桥接 / synthetic 方法收录 |
-| **L** `ManyParameterMethodEntity` | 声明 11 个 `int` 参数的方法，参数逐个写入同名字段并提供读取入口 | FT-045 超过 10 参的通用调用路径 |
+| **L** `ManyParameterMethodEntity` | 声明 11 个 `int` 参数的求和方法，返回参数之和 | EB-052 参数数量超过 10 的通用调用边界 |
 
 ---
 
 # 第一部分 · 完整功能测试（`FT-xxx`）
 
-覆盖 操作规则文档「方法操作规则」的全部 5 行有效规则，以及正常 API 路径、索引分配、分桶、策略、缓存与路由调度。用例编号 `FT-xxx`；`FT-001 ~ FT-037`、`FT-045` 写入两条路径的镜像文件，`FT-038 ~ FT-044` 写入 `MethodAccessorsTest`。
+覆盖 操作规则文档「方法操作规则」的全部 5 行有效规则，以及正常 API 路径、索引分配、分桶、策略、缓存与路由调度。用例编号 `FT-xxx`；`FT-001 ~ FT-037` 写入两条路径的镜像文件，`FT-038 ~ FT-044` 写入 `MethodAccessorsTest`。
 
 ## 3.1 统一索引空间与查询契约（FT-001 ~ FT-003）
 
@@ -202,14 +202,13 @@
 | FT-033 | `invokeBoolean1` / `invokeByte1` / `invokeShort1` / `invokeChar1` 正确传递基本类型参数 | 夹具 A，调用对应单参数方法 | 调用成功、参数值正确 | 同上 |
 | FT-034 | 基本类型参数 API 与通用 `invoke1` 往返一致 | 夹具 A，对同一方法分别用 `invokeInt1` 和 `(Integer) invoke1` 传值 | 底层方法接收到的参数值相同 | `【本文档约定】` |
 
-## 3.9 多参数调用与特化 invoke1~5（FT-035 ~ FT-037、FT-045）
+## 3.9 多参数调用与特化 invoke1~5（FT-035 ~ FT-037）
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | FT-035 | 0~5 参方法使用对应参数数量的特化 invoke | 夹具 A，对 `voidMethod()`（0 参）、`addInt(int)`（1 参）、`addTwoInts(int, int)`（2 参）、`addThreeDoubles`（3 参）、`addFourInts`（4 参）、`addFiveInts`（5 参）分别调用 `invoke` / `invoke1` / `invoke2` / `invoke3` / `invoke4` / `invoke5` | 调用成功、返回值正确 | `【设计规范】`基本类型专用 API |
 | FT-036 | 超过 5 参的方法使用通用 `invoke` | 夹具 A，调用 `setAllPrimitives(byte, short, int, long, float, double, boolean, char)`（8 参），只能用通用 `invoke` | 调用成功，所有参数被正确接收 | `【本文档约定】`超过 5 参不进入特化表 |
 | FT-037 | 0 参方法在 `invoke` / `Object invoke(instance)` 两种签名下均可调用 | 夹具 A，对 `getInt()` 分别用 `invoke(index, instance)` 和 `invoke(index, instance, new Object[]{})` 调用 | 两者等价、均返回正确值 | `【本文档约定】` |
-| FT-045 | 超过 10 参的方法经两条基础路径调用结果一致 | 夹具 L，取 11 参方法索引，分别用字节码路径与 MethodHandle 路径传入 11 个 `int` 值 | 两条路径均调用成功，目标实例各字段值与传入值一致，不抛 `WrongMethodTypeException` | `【操作规则·方法】`实例方法可调用 + `【本文档约定】`参数数量不设上限、两路径结果一致 |
 
 ## 3.10 策略选择、缓存、空方法类与路由调度（FT-038 ~ FT-044，归属 `MethodAccessorsTest`）
 
@@ -229,7 +228,7 @@
 
 # 第二部分 · 极端边界情况测试（`EB-xxx`）
 
-覆盖 操作规则文档「方法操作规则」**之外**的非法输入与极端条件，验证「被正确拦截 / 处理后状态不被污染」。用例编号 `EB-xxx`：`EB-001 ~ EB-047` 写入两条路径的镜像边界文件；`EB-048 ~ EB-051` 属于聚合层，写入 `MethodAccessorsTest`。
+覆盖 操作规则文档「方法操作规则」**之外**的非法输入与极端条件，验证「被正确拦截 / 处理后状态不被污染」。用例编号 `EB-xxx`：`EB-001 ~ EB-047`、`EB-052` 写入两条路径的镜像边界文件；`EB-048 ~ EB-051` 属于聚合层，写入 `MethodAccessorsTest`。
 
 ## 4.1 非法索引（EB-001 ~ EB-006，两路径一致）
 
@@ -302,9 +301,9 @@
 | EB-039 | `booleanInvoke` 返回极值 | 夹具 A，调用返回 `true` / `false` 的方法 | 返回值正确 | 同上 |
 | EB-040 | `charInvoke` / `byteInvoke` / `shortInvoke` 返回极值 | 夹具 A，调用返回各类型极值的方法 | 返回值精确一致 | 同上 |
 
-## 4.6 极端调用序列（EB-041 ~ EB-047）
+## 4.6 极端调用序列（EB-041 ~ EB-047、EB-052）
 
-验证高频、多实例、多方法交替调用下索引空间与状态不串扰。
+验证高频、多实例、多方法交替调用下索引空间与状态不串扰，并覆盖参数数量跨过 10 个特化分支边界后的通用调用。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -315,6 +314,7 @@
 | EB-045 | 递归方法调用 | 夹具 A，调用 `factorial(10)` | 返回 3628800（递归深度正确） | `【本文档约定】` |
 | EB-046 | 数组参数方法正常传递 | 夹具 A，调用 `sumArray(new int[]{1, 2, 3})` / `getIntArray()` | 参数传递正确、返回数组内容正确 | `【本文档约定】` |
 | EB-047 | 8 参数方法全部基本类型传递 | 夹具 A，调用 `setAllPrimitives((byte)1, (short)2, 3, 4L, 5.0f, 6.0, true, 'A')` 后分别读取 | 8 个字段值全部正确 | `【本文档约定】` |
+| EB-052 | 参数数量跨过 10 个特化分支边界 | 夹具 L，取 11 参求和方法索引，传入 1~11 共 11 个 `int` 参数 | 返回 66；两条基础路径均不抛 `WrongMethodTypeException` | `【操作规则·方法】`实例方法可调用 + `【本文档约定】`参数数量不设上限、两路径结果一致 |
 
 ## 4.7 聚合层边界（EB-048 ~ EB-051；EB-049 已废弃，归属 `MethodAccessorsTest`）
 
@@ -347,6 +347,7 @@
 | 设计规范：按目标类缓存 | FT-038 | ✅ |
 | 设计规范：基本类型专用 API | FT-024 ~ FT-034 | ✅ |
 | 设计规范：多参数特化 invoke1~5 | FT-035 ~ FT-036 | ✅ |
+| 参数数量跨过 10 个特化分支边界 | EB-052 | ✅ |
 
 ## 附录 B · 本文档约定的行为清单
 
@@ -361,6 +362,7 @@
 | 类型权重排序规则 | （实现细节） | int(1) > long(2) > float(3) > double(4) > boolean(5) > byte(6) > short(7) > char(8) > 引用 / void(9) |
 | 基本类型返回值特化 API 返回类型不匹配 | EB-007 ~ EB-014 | 由运行时强制转换暴露异常（非前置校验） |
 | 参数类型不匹配 | EB-015 ~ EB-022 | 基本类型自动拆箱遇 `null` 抛 NPE；引用类型不兼容抛 `ClassCastException` |
+| 参数数量不设上限 | EB-052 | 超过 10 个参数时通用入口仍可调用，两条基础路径结果一致，不抛 `WrongMethodTypeException` |
 | `null` 实例 | EB-023 ~ EB-026 | 抛 `NullPointerException` |
 | `null` 参数值 | EB-017 ~ EB-021 | 基本类型参数拆箱失败抛 NPE；引用类型参数允许 `null` |
 | 极值传递精度 | EB-027 ~ EB-040 | 浮点按 `Float.compare` / `Double.compare` 语义，整数按精确值 |
@@ -373,7 +375,7 @@
 
 | 日期 | 规则变更 | 用例影响 |
 | :--- | :--- | :--- |
-| 2026-12-07 | 文档修订：依据来源从 README 迁移到领域设计规范，补充优先级与副作用约定，删除“基于现有实现逻辑编写”表述；新增 FT-045 覆盖超过 10 参调用 | FT-045 新增；夹具 L 新增；0.2 / 0.4 / 3.9 / 附录 C 同步 |
+| 2026-12-07 | 文档修订：依据来源从 README 迁移到领域设计规范，补充优先级与副作用约定，删除“基于现有实现逻辑编写”表述；>10 参场景按参数数量临界点登记为边界用例 EB-052 | 原 FT-045 取消并改号为 EB-052；夹具 L 新增；0.5 / 0.4 / 二 / 4.6 / 附录 A / 附录 B / 附录 C 同步 |
 | 2026-12-04 | 初始版本，依据 `../规范/操作规则.md`「方法操作规则」5 条有效行与方法域对外契约推导 | — |
 | 2026-12-05 | 规则来源迁移：方法规则正文只保留在 `../规范/操作规则.md`，本文件删除重复规则表与总纲，改为条款引用 | 用例编号与预期不变；0.1 / 0.2 / 一 / 3.2 ~ 3.5 / 附录 A / 附录 B 的标注与措辞同步调整 |
 | 2026-12-04 | 索引契约调整为两层：`MethodAccessors` 统一索引 + 基础 invoker 声明类局部索引；新增按声明类路由调度 | 修订公共约定 4/9；新增 FT-043 / FT-044、EB-051；配套新增 `MethodInvoker` 设计规范 |

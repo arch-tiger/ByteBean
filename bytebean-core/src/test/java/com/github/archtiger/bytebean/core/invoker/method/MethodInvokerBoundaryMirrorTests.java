@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.core.invoker.method;
 
+import com.github.archtiger.bytebean.core.fixtures.method.ManyParameterMethodEntity;
 import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
 import com.github.archtiger.bytebean.core.support.model.MethodGroup;
 import com.github.archtiger.bytebean.core.support.model.MethodIdentify;
@@ -472,5 +473,21 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertEquals(6.0, invoker.doubleInvoke(idx("getDouble"), entity));
         assertTrue(invoker.booleanInvoke(idx("getBoolean"), entity));
         assertEquals('A', invoker.charInvoke(idx("getChar"), entity));
+    }
+
+    /** EB-052：参数数量跨过 10 个特化分支边界后仍可由通用入口调用。 */
+    @Test
+    void eb052MoreThanTenArguments() {
+        Class<?>[] parameterTypes = new Class<?>[11];
+        Arrays.fill(parameterTypes, int.class);
+        Object[] arguments = new Object[11];
+        for (int i = 0; i < arguments.length; i++) {
+            arguments[i] = i + 1;
+        }
+
+        int index = localIndex(ManyParameterMethodEntity.class, "sumEleven", parameterTypes);
+        Object result = invoker(ManyParameterMethodEntity.class)
+                .invoke(index, new ManyParameterMethodEntity(), arguments);
+        assertEquals(66, result);
     }
 }
