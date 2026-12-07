@@ -146,6 +146,7 @@ com.github.archtiger.bytebean.extensions
 - 复制函数按 `CopyKey(originClass, targetClass)` 缓存于 Caffeine `weakValues()`：键每次新建且使用引用相等，`weakKeys` 无法命中。**CopyModel 不进入缓存键**：模型由 `originClass` 与 `targetClass` 唯一确定。
 - 阶段二引入 `CopierOptions` 后，键扩展为 `(originClass, targetClass, optionsKey)`；默认 options 使用单例并复用现有键布局，保证默认路径热成本不变。
 - Lambda 捕获 `MethodAccessors` 等持有 Class 强引用，值被回收即释放键侧类引用，支持 ClassLoader 卸载；缓存不设容量上限与过期，依赖 GC 驱动。
+- **同一 `CopyKey` 被两个入口复用**：`copy(origin, Class<T>)` 与 `copyInto(origin, target)` 对同一类型对命中同一个缓存条目，因模型唯一由类型对确定。`BEAN_TO_BEAN` / `RECORD_TO_BEAN` 的就地写 lambda 同时适用于两个入口（`copy` 入口先创建 Bean 实例再传入，`copyInto` 由调用方传入 target）；`BEAN_TO_RECORD` / `RECORD_TO_RECORD` 仅由 `copy` 入口命中（`copyInto` 在入口层拦截 Record 目标），缓存行为无歧义。
 
 ---
 
@@ -178,4 +179,5 @@ com.github.archtiger.bytebean.extensions
 - 复制是**浅拷贝**：只搬运 getter 返回值引用，不克隆可变对象，Javadoc 必须明示。
 - **目标创建职责由入口决定**：`copy(origin, Class<T>)` 负责创建 Bean 实例（调无参构造器）或重建 Record；`copyInto(origin, target)` 假设目标已存在、仅做就地写（Bean 目标），Record 目标直接报错。调用方按需选择入口。
 - **Fail Fast 原则**：入口契约无法兑现时抛异常，不静默降级；错误消息指明根因与替代入口。
+- **跨 ClassLoader 兼容**：`origin` 与 `target` 可由不同 ClassLoader 加载；缓存键基于 `Class` 对象引用（同一类型名、不同 ClassLoader → 不同 `Class` 实例 → 不同缓存条目），`MethodAccessors` / `ConstructorAccessors` 按各自 `Class` 独立索引互不干扰。
 - 文档配套：本模块测试用例文档为 `docs/extensions/测试用例/BeanCopier测试用例.md`，覆盖第 3、5、6 节的正常分支与极端边界。
