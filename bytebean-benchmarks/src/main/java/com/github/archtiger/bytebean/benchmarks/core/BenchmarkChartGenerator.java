@@ -164,8 +164,9 @@ public final class BenchmarkChartGenerator {
                 if (line.isBlank() || line.contains("REMEMBER")) {
                     break;
                 }
+                // Summary 数据行尾部还有「± 误差 单位」，正则只覆盖前缀，必须用 find 而非 matches
                 final Matcher m = SUMMARY_ROW.matcher(line.trim());
-                if (m.matches()) {
+                if (m.find()) {
                     final String methodName = m.group(2);
                     final double scoreNs = Double.parseDouble(m.group(3));
                     target.put(scale, methodName, scoreNs);
