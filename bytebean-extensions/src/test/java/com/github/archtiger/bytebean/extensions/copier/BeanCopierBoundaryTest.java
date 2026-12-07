@@ -15,10 +15,20 @@ import com.github.archtiger.bytebean.extensions.fixtures.entity.TargetBeanEntity
 import com.github.archtiger.bytebean.extensions.fixtures.entity.UnmatchedSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.WideCtorRecordTargetEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.WrapperIsGetterSourceEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.AbstractBeanTargetEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.BoxedValueSourceEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.EmptyRecordTargetEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.EnumBeanTargetEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.HiddenFieldChildEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.PrivateNoArgCtorBeanEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.PrimitiveSetterTargetEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.PublicArgsOnlyBeanEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.SetterInterfaceTarget;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -232,5 +242,108 @@ class BeanCopierBoundaryTest {
                 () -> BeanCopier.copy(null, TargetBeanEntity.class));
 
         assertTrue(exception.getMessage().contains("origin"));
+    }
+
+    /** EB-017：Bean 目标仅有 private 无参构造器，不得反射绕过 */
+    @Test
+    void copyToBeanClass_withPrivateNoArgConstructorOnly_shouldThrowIllegalArgumentException() {
+        final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(new SourceBeanEntity(), PrivateNoArgCtorBeanEntity.class));
+
+        assertTrue(exception.getMessage().contains("public no-arg constructor"));
+    }
+
+    /** EB-018：Bean 目标仅有 public 有参构造器，缺少无参构造器 */
+    @Test
+    void copyToBeanClass_withPublicArgsConstructorOnly_shouldThrowIllegalArgumentException() {
+        final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(new SourceBeanEntity(), PublicArgsOnlyBeanEntity.class));
+
+        assertTrue(exception.getMessage().contains("public no-arg constructor"));
+    }
+
+    /** EB-019：abstract 类目标不可实例化 */
+    @Test
+    void copyToAbstractBeanClass_shouldThrowIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(new SourceBeanEntity(), AbstractBeanTargetEntity.class));
+    }
+
+    /** EB-020：interface 目标不可实例化 */
+    @Test
+    void copyToInterfaceClass_shouldThrowIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(new SourceBeanEntity(), SetterInterfaceTarget.class));
+    }
+
+    /** EB-021：enum 目标不可实例化 */
+    @Test
+    void copyToEnumClass_shouldThrowIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(new SourceBeanEntity(), EnumBeanTargetEntity.class));
+    }
+
+    /** EB-022：包装 getter 与 primitive setter 严格不匹配，不做拆箱 */
+    @Test
+    void copyInto_withBoxedGetterAndPrimitiveSetter_shouldSkipUnboxing() {
+        final BoxedValueSourceEntity origin = new BoxedValueSourceEntity();
+        origin.setValue(7);
+
+        final PrimitiveSetterTargetEntity target = new PrimitiveSetterTargetEntity();
+        target.setValue(0);
+
+        final PrimitiveSetterTargetEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals(0, copied.getValue());
+    }
+
+    /** EB-023：包装 getter 与 primitive Record 组件不匹配，组件传 null 后拆箱失败 */
+    @Test
+    void copyToRecord_withBoxedGetterForPrimitiveComponent_shouldThrowNpe() {
+        final BoxedValueSourceEntity origin = new BoxedValueSourceEntity();
+        origin.setValue(7);
+
+        assertThrows(NullPointerException.class,
+                () -> BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class));
+    }
+
+    /** EB-024：父子同名字段 + 同签名 getter，子类声明优先 */
+    @Test
+    void copyInto_withHiddenFieldChildGetter_shouldPreferChildDeclaration() {
+        final HiddenFieldChildEntity origin = new HiddenFieldChildEntity();
+        origin.setData("child");
+
+        final CovariantDataTargetEntity target = new CovariantDataTargetEntity();
+        target.setData("old");
+
+        final CovariantDataTargetEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals("child", copied.getData());
+    }
+
+    /** EB-025：origin 与 target 为同一实例的自复制 */
+    @Test
+    void copyInto_withSameOriginAndTarget_shouldReturnSameInstanceWithoutChange() {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+        origin.setEnabled(true);
+
+        final SourceBeanEntity copied = BeanCopier.copyInto(origin, origin);
+
+        assertSame(origin, copied);
+        assertEquals("alice", copied.getName());
+        assertNull(copied.getAge());
+        assertEquals(true, copied.getEnabled());
+    }
+
+    /** EB-026：零组件 Record 目标重建 */
+    @Test
+    void copyToZeroComponentRecord_shouldCreateInstance() {
+        final EmptyRecordTargetEntity copied =
+                BeanCopier.copy(new SourceBeanEntity(), EmptyRecordTargetEntity.class);
+
+        assertNotNull(copied);
     }
 }

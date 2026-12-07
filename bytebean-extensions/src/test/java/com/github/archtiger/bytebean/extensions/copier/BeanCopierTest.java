@@ -21,6 +21,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -194,9 +195,11 @@ class BeanCopierTest {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("new");
         origin.setAge(25);
+        final RecordTargetEntity previous = new RecordTargetEntity("old", 30, "sh");
 
         final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
+        assertNotSame(previous, copied);
         assertEquals("new", copied.name());
         assertEquals(25, copied.age());
         assertNull(copied.city());
@@ -231,9 +234,11 @@ class BeanCopierTest {
     @Test
     void recordToRecord_shouldRebuildNewInstance() {
         final SourceRecordEntity origin = new SourceRecordEntity("alice", 25, true, "x");
+        final RecordTargetEntity previous = new RecordTargetEntity("old", 40, "bj");
 
         final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
+        assertNotSame(previous, copied);
         assertEquals("alice", copied.name());
         assertEquals(25, copied.age());
         assertNull(copied.city());
@@ -258,5 +263,85 @@ class BeanCopierTest {
             assertEquals(18, copied.getAge());
             assertEquals(true, copied.getEnabled());
         }
+    }
+
+    /** FT-014 */
+    @Test
+    void copyToBeanClass_withBeanOrigin_shouldCreateNewFilledInstance() {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+        origin.setAge(null);
+        origin.setEnabled(true);
+        final TargetBeanEntity previous = new TargetBeanEntity();
+
+        final TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class);
+
+        assertNotNull(copied);
+        assertNotSame(previous, copied);
+        assertEquals("alice", copied.getName());
+        assertNull(copied.getAge());
+        assertEquals(true, copied.getEnabled());
+        assertNull(copied.getNote());
+        assertEquals("alice", origin.getName());
+    }
+
+    /** FT-015 */
+    @Test
+    void copyToBeanClass_withRecordOrigin_shouldCreateNewFilledInstance() {
+        final SourceRecordEntity origin = new SourceRecordEntity("bob", null, true, "ignored");
+        final TargetBeanEntity previous = new TargetBeanEntity();
+
+        final TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class);
+
+        assertNotNull(copied);
+        assertNotSame(previous, copied);
+        assertEquals("bob", copied.getName());
+        assertNull(copied.getAge());
+        assertEquals(true, copied.getEnabled());
+        assertNull(copied.getNote());
+    }
+
+    /** FT-016 */
+    @Test
+    void repeatedRecordRebuildsOfSameTypePair_shouldReturnDistinctInstances() {
+        final RecordTargetEntity first = BeanCopier.copy(
+                new SourceRecordEntity("alice", 25, true, "x"), RecordTargetEntity.class);
+        final RecordTargetEntity second = BeanCopier.copy(
+                new SourceRecordEntity("alice", 25, true, "x"), RecordTargetEntity.class);
+
+        assertNotSame(first, second);
+        assertEquals("alice", first.name());
+        assertEquals(25, first.age());
+        assertNull(first.city());
+        assertEquals("alice", second.name());
+        assertEquals(25, second.age());
+        assertNull(second.city());
+    }
+
+    /** FT-017 */
+    @Test
+    void cacheKeyedByTypePair_shouldNotMixPlansAcrossOriginTypes() {
+        final SourceBeanEntity beanOrigin = new SourceBeanEntity();
+        beanOrigin.setName("bean");
+
+        final SourceRecordEntity recordOrigin = new SourceRecordEntity("record", 20, true, "extra");
+
+        final TargetBeanEntity beanTarget = new TargetBeanEntity();
+        beanTarget.setNote("keep-bean");
+        final TargetBeanEntity recordTarget = new TargetBeanEntity();
+        recordTarget.setNote("keep-record");
+
+        final TargetBeanEntity beanCopied = BeanCopier.copyInto(beanOrigin, beanTarget);
+        final TargetBeanEntity recordCopied = BeanCopier.copyInto(recordOrigin, recordTarget);
+
+        assertSame(beanTarget, beanCopied);
+        assertEquals("bean", beanCopied.getName());
+        assertEquals("keep-bean", beanCopied.getNote());
+
+        assertSame(recordTarget, recordCopied);
+        assertEquals("record", recordCopied.getName());
+        assertEquals(20, recordCopied.getAge());
+        assertEquals(true, recordCopied.getEnabled());
+        assertEquals("keep-record", recordCopied.getNote());
     }
 }

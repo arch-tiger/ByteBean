@@ -32,27 +32,45 @@
 7. 重建入口为 `Class.getRecordComponents()` 的规范构造器，不受额外大参数构造器干扰（设计规范 6）。
 8. 复制是浅拷贝：只搬运 getter 返回值引用。
 9. 本文档用例默认**单线程**执行；并发场景归领域功能测试，本文档登记为例外。
+10. `copy(origin, Class<T>)` 对 Bean 目标返回**全新实例**：由 public 无参构造器创建后再填充；来源 null 不覆盖，新实例未被来源覆盖的属性保持默认值。
+11. Bean 目标不具备 public 无参构造器时，`copy` 抛 `IllegalArgumentException`；不得通过反射绕过 private/protected 构造器创建实例。
 
 ### 0.4 夹具清单（包 `com.github.archtiger.bytebean.extensions.fixtures.entity`）
 
 | 夹具 | 形态 | 用途 |
 | :--- | :--- | :--- |
-| `SourceBeanEntity` | bean：name(String)/age(Integer)/enabled(Boolean) | 就地写来源 |
-| `TargetBeanEntity` | bean：name/age/enabled/note | 就地写目标 |
+| `SourceBeanEntity` | bean：name(String)/age(Integer)/enabled(Boolean) | 就地写 / 创建入口的 bean 来源 |
+| `TargetBeanEntity` | bean：name/age/enabled/note，public 无参构造器 | 就地写 / 创建入口的 bean 目标 |
 | `SourceRecordEntity` | record(name, age, enabled, extra) | record 来源 |
 | `RecordTargetEntity` | record(name, age, city) | record 目标 |
 | `BooleanBeanSourceEntity` / `BooleanBeanTargetEntity` | bean：boolean 原始类型 isEnabled/setEnabled、isActive/setName | is-getter 配对 |
 | `MismatchValueSourceEntity`(String value) / `MismatchValueTargetEntity`(Integer value) | 类型不匹配夹具 | 严格匹配 |
+| `MismatchRecordTargetEntity` | record(String name, Integer value) | bean→record 类型不匹配传 null |
 | `ComplexTypeSourceEntity` / `ComplexTypeTargetEntity` | bean：List<String> tags、Map<String,String> metadata | 浅拷贝 |
-| `BaseIdEntity`(id) / `ExtendedNameEntity extends BaseIdEntity`(name) | 继承链夹具 | 继承配对 / 协变遮蔽 |
+| `BaseIdEntity`(id, Object data) / `ExtendedNameEntity extends BaseIdEntity`(name，协变 String getData) | 继承链夹具 | 继承配对 / 协变遮蔽 |
 | `CovariantDataTargetEntity` | bean：setData(String) | 协变返回值目标 |
-| `NoSetterTargetEntity` | bean：仅 getter | 无 setter 目标 |
-| `StaticAccessorSourceEntity` | bean：仅 static getName/setName | static 排除 |
-| `WrapperIsGetterSourceEntity` | bean：Boolean isEnabled() | 包装 is 排除 |
+| `IdNameTargetEntity` | bean：id(Integer)/name(String) | 继承链就地写目标 |
+| `NoSetterTargetEntity` | bean：仅 getTitle()，恒为 "keep" | 无 setter 目标 |
+| `StaticAccessorSourceEntity` | bean：仅 public static getName/setName | static 排除 |
+| `WrapperIsGetterSourceEntity` | bean：Boolean isEnabled() + getName() | 包装 is 排除 |
 | `OverloadedGetterSourceEntity` | bean：getAge() 与 getAge(Integer) | 重载消歧 |
-| `OverloadedSetterTargetEntity` | bean：setNote(String) 与 setNote(String,String) | 重载消歧 |
+| `OverloadedSetterTargetEntity` | bean：setName(String) 与 setName(String,String) | 重载消歧 |
 | `PrimitiveRecordTargetEntity` | record(int value) | 原始类型组件 |
 | `WideCtorRecordTargetEntity` | record(String name) + public 额外双参构造器 | 规范构造器验证 |
+| `GetterlessSourceEntity` | 无 public getter（仅私有 name） | 空来源视图 |
+| `UnmatchedSourceEntity` | 仅 getLabel() | 来源与目标完全无交集 |
+| `IntValueSourceEntity` | bean：int value | primitive 精确匹配 |
+| `EmptyEntity` | 无任何成员 | BeanNamingUtil 零成员视图（BeanCopier 不直接使用） |
+| `NamingBoundaryEntity` | 前缀边界命名 | 仅 BeanNamingUtil 用例使用 |
+| `PrivateNoArgCtorBeanEntity`（待新增） | public class，仅声明 private 无参构造器 | EB-017 |
+| `PublicArgsOnlyBeanEntity`（待新增） | public class，仅声明 public 单参构造器 | EB-018 |
+| `AbstractBeanTargetEntity`（待新增） | abstract class，public 无参构造器 | EB-019 |
+| `SetterInterfaceTarget`（待新增） | interface：void setName(String) | EB-020 |
+| `EnumBeanTargetEntity`（待新增） | enum：setName(String) | EB-021 |
+| `BoxedValueSourceEntity`（待新增） | bean：Integer getValue() | EB-022 / EB-023 |
+| `PrimitiveSetterTargetEntity`（待新增） | bean：int value，setValue(int) | EB-022 |
+| `HiddenFieldBaseEntity` / `HiddenFieldChildEntity`（待新增） | 父子同名字段 data + 同签名 getData/setData | EB-024 |
+| `EmptyRecordTargetEntity`（待新增） | record() | EB-026 |
 
 ---
 
@@ -114,9 +132,9 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 前置条件 | `ExtendedNameEntity`（继承 `BaseIdEntity`，id 由父类 getter 提供）；目标 `TargetBeanEntity` 有 setName；另备一个含 setId 的目标夹具复用 `CovariantDataTargetEntity` 不适用时以 `ExtendedNameEntity → ExtendedNameEntity` 新实例验证 |
-| 操作步骤 | copy |
-| 预期结果 | 父类声明的 getId 与子类 getName 均正常复制 |
+| 前置条件 | `ExtendedNameEntity{id=7, name="child-name"}`（继承 `BaseIdEntity`，id 由父类 getter 提供）；目标 `IdNameTargetEntity{id=0, name="old"}` |
+| 操作步骤 | `BeanCopier.copyInto(origin, target)` |
+| 预期结果 | 返回原 target（`assertSame`）；父类声明的 id 与子类声明的 name 均正常复制 |
 | 依据 | 设计规范 5.1「继承链上的 getter/setter 均参与」 |
 | 优先级 | P1 |
 
@@ -164,7 +182,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 前置条件 | `MismatchValueSourceEntity{value="100"}` 形态夹具（getValue 返回 String）；目标 record 组件 value 为 Integer |
+| 前置条件 | `MismatchValueSourceEntity{value="100"}`（`String getValue()`）；目标 `MismatchRecordTargetEntity(String name, Integer value)` |
 | 操作步骤 | copy |
 | 预期结果 | 该组件为 null，其余匹配组件正常 |
 | 依据 | 设计规范 5.3、6 |
@@ -176,7 +194,7 @@
 | :--- | :--- |
 | 前置条件 | `SourceRecordEntity("alice", 25, true, "x")`；`RecordTargetEntity("old", 40, "bj")` |
 | 操作步骤 | copy |
-| 预期结果 | 新实例 name="alice"、age=25、city=null |
+| 预期结果 | 返回**新实例**（`assertNotSame`）；name="alice"、age=25、city=null |
 | 依据 | 设计规范 3 |
 | 优先级 | P0 |
 
@@ -188,6 +206,52 @@
 | 操作步骤 | 每次用不同数据的新实例调用 copy |
 | 预期结果 | 三次结果均按 FT-001 规则成立，缓存命中不产生行为差异 |
 | 依据 | 设计规范 7 |
+| 优先级 | P1 |
+
+### FT-014：创建入口 bean→bean 新建实例并填充
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copy(origin, Class<T>)`（BEAN_TO_BEAN 创建分支） |
+| 前置条件 | `SourceBeanEntity{name="alice", age=null, enabled=true}`；`TargetBeanEntity` 具备 public 无参构造器 |
+| 操作步骤 | `TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class)` |
+| 预期结果 | 返回非 null 且为**新实例**（`assertNotSame`）；name="alice"；age=null；enabled=true；note=null（新实例默认值） |
+| 副作用 | 不修改 `origin` |
+| 依据 | 设计规范 3.1、3.2、3.3 |
+| 优先级 | P0 |
+
+### FT-015：创建入口 record→bean 新建实例并填充
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copy(origin, Class<T>)`（RECORD_TO_BEAN 创建分支） |
+| 前置条件 | `SourceRecordEntity("bob", null, true, "ignored")`；`TargetBeanEntity` 具备 public 无参构造器 |
+| 操作步骤 | `TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class)` |
+| 预期结果 | 返回**新实例**（`assertNotSame`）；name="bob"；age=null；enabled=true；note=null（extra 无对应 setter，忽略） |
+| 副作用 | 不修改 `origin` |
+| 依据 | 设计规范 3.1、3.2 |
+| 优先级 | P0 |
+
+### FT-016：创建入口 Record 重建重复调用返回不同新实例（缓存命中）
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copy(origin, Class<T>)`（Record 重建 + 计划缓存） |
+| 前置条件 | 同一 `(SourceRecordEntity, RecordTargetEntity)` 类型对连续调用 2 次 |
+| 操作步骤 | 每次用内容相同的新来源实例调用 `copy` |
+| 预期结果 | 两次均返回新实例，两次结果 `assertNotSame`；内容均按 FT-012 规则成立；不抛异常 |
+| 依据 | 设计规范 4、7 |
+| 优先级 | P1 |
+
+### FT-017：缓存按键隔离，不同来源类型对不串计划
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto`（计划缓存键 `CopyKey(originClass, targetClass)`） |
+| 前置条件 | 同一目标类 `TargetBeanEntity`；来源分别为 `SourceBeanEntity{name="bean"}` 与 `SourceRecordEntity("record", 20, true, "extra")` |
+| 操作步骤 | 先 `copyInto(beanOrigin, target1)`，再 `copyInto(recordOrigin, target2)` |
+| 预期结果 | target1 按 FT-001 语义成立（note 保持原值）；target2 按 FT-007 语义成立（note 保持原值、extra 不生效）；两次结果互不影响 |
+| 依据 | 设计规范 4、7 |
 | 优先级 | P1 |
 
 ---
@@ -218,7 +282,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 前置条件 | 来源实例字段全私有且无 getter（如 `new Object()` 派生的空 bean） |
+| 前置条件 | `GetterlessSourceEntity`（仅私有 name，无任何 public getter） |
 | 操作步骤 | copy 到 `TargetBeanEntity` |
 | 预期结果 | 返回原 target，所有属性不变，不抛异常 |
 | 依据 | 设计规范 5.1 |
@@ -238,7 +302,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 前置条件 | 来源无匹配 getter；目标 `PrimitiveRecordTargetEntity(int value)` |
+| 前置条件 | `GetterlessSourceEntity`（无匹配 getter）；目标 `PrimitiveRecordTargetEntity(int value)` |
 | 操作步骤 | copy |
 | 预期结果 | 抛 `NullPointerException`（core 构造器路径对 primitive 组件拆箱 null 失败） |
 | 依据 | 设计规范 6 |
@@ -248,7 +312,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 前置条件 | `SourceBeanEntity` → `RecordTargetEntity`（名称、类型全不匹配的新夹具） |
+| 前置条件 | `UnmatchedSourceEntity{label="only-label"}`（仅 getLabel）→ `RecordTargetEntity` |
 | 操作步骤 | copy |
 | 预期结果 | 返回新 Record，所有组件为 null；不抛异常 |
 | 依据 | 设计规范 3「缺失属性语义」 |
@@ -314,15 +378,160 @@
 | 依据 | 设计规范 6 |
 | 优先级 | P0 |
 
-### EB-013：目标 Record 有 primitive 组件且来源值存在
+### EB-013：目标 Record 的 primitive 组件由同类型 getter 精确匹配
 
 | 项 | 内容 |
 | :--- | :--- |
-| 前置条件 | 来源提供 `int`/`Integer` 精确匹配的 getter；目标 `PrimitiveRecordTargetEntity(int value)` |
-| 操作步骤 | copy |
-| 预期结果 | 重建成功，value 正确；primitive 与包装类型不互相匹配（缺 Integer getter 时该组件走 null → 触发 EB-005 行为） |
+| 前置条件 | `IntValueSourceEntity{value=42}`（`int getValue()`）；目标 `PrimitiveRecordTargetEntity(int value)` |
+| 操作步骤 | `BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class)` |
+| 预期结果 | 重建成功，value=42；不抛异常 |
 | 依据 | 设计规范 5.3 |
 | 优先级 | P1 |
+
+> 包装类型 → primitive 的反例单列为 EB-023，不在本用例内重复断言。
+
+### EB-014：copyInto 传入 Record 实例目标
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `SourceBeanEntity{name="alice"}`；`RecordTargetEntity("old", 30, "sh")` 实例 |
+| 操作步骤 | `BeanCopier.copyInto(origin, recordInstance)` |
+| 预期结果 | 抛 `IllegalArgumentException`；消息含 "Record" 且含 `copy(origin, RecordTargetEntity.class)` 引导；不产生任何写入 |
+| 拦截层级 | 入口 Record 判定（模型分派前） |
+| 依据 | 设计规范 3.1、3.3 |
+| 优先级 | P0 |
+
+### EB-015：copy 的 targetClass 为 null
+
+| 项 | 内容 |
+| :--- | :--- |
+| 操作步骤 | `BeanCopier.copy(origin, (Class<TargetBeanEntity>) null)` |
+| 预期结果 | 抛 `NullPointerException`，消息含 "targetClass"；不发生任何复制 |
+| 拦截层级 | 入口判空 |
+| 依据 | 设计规范 3.3 |
+| 优先级 | P0 |
+
+### EB-016：copy 的 origin 为 null
+
+| 项 | 内容 |
+| :--- | :--- |
+| 操作步骤 | `BeanCopier.copy(null, TargetBeanEntity.class)` |
+| 预期结果 | 抛 `NullPointerException`，消息含 "origin"；不创建目标实例 |
+| 拦截层级 | 入口判空（先于目标创建） |
+| 依据 | 设计规范 3.3 |
+| 优先级 | P0 |
+
+### EB-017：Bean 目标仅有 private 无参构造器
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `PrivateNoArgCtorBeanEntity`：public class，仅声明 `private PrivateNoArgCtorBeanEntity()` |
+| 操作步骤 | `BeanCopier.copy(origin, PrivateNoArgCtorBeanEntity.class)` |
+| 预期结果 | 抛 `IllegalArgumentException`，消息指明缺少 public 无参构造器；不创建实例 |
+| 拦截层级 | 入口构造器解析（`resolveNoArgConstructor`） |
+| 依据 | 设计规范 3.3、10 |
+| 优先级 | P0 |
+
+> 契约要求 public 无参构造器；private 无参构造器不满足自动创建前提，不得反射绕过。
+
+### EB-018：Bean 目标仅有 public 有参构造器
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `PublicArgsOnlyBeanEntity`：public class，仅声明 `public PublicArgsOnlyBeanEntity(String name)` |
+| 操作步骤 | `BeanCopier.copy(origin, PublicArgsOnlyBeanEntity.class)` |
+| 预期结果 | 抛 `IllegalArgumentException`，消息指明缺少 public 无参构造器；不创建实例 |
+| 拦截层级 | 入口构造器解析（`resolveNoArgConstructor`） |
+| 依据 | 设计规范 3.3、10 |
+| 优先级 | P0 |
+
+### EB-019：Bean 目标为 abstract 类
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `AbstractBeanTargetEntity`：abstract class，含 public 无参构造器 |
+| 操作步骤 | `BeanCopier.copy(origin, AbstractBeanTargetEntity.class)` |
+| 预期结果 | 抛 `IllegalArgumentException`；不创建实例 |
+| 拦截层级 | core 构造器解析对 abstract 类的校验 |
+| 依据 | 设计规范 3.3 |
+| 优先级 | P1 |
+
+### EB-020：Bean 目标为 interface
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `SetterInterfaceTarget`：interface，声明 `void setName(String name)` |
+| 操作步骤 | `BeanCopier.copy(origin, SetterInterfaceTarget.class)` |
+| 预期结果 | 抛 `IllegalArgumentException`；不创建实例 |
+| 拦截层级 | core 构造器解析对不可实例化类型的校验 |
+| 依据 | 设计规范 3.3 |
+| 优先级 | P1 |
+
+### EB-021：Bean 目标为 enum
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `EnumBeanTargetEntity`：enum，声明 `setName(String name)` |
+| 操作步骤 | `BeanCopier.copy(origin, EnumBeanTargetEntity.class)` |
+| 预期结果 | 抛 `IllegalArgumentException`；不创建实例 |
+| 拦截层级 | core 构造器解析对 enum 的校验 |
+| 依据 | 设计规范 3.3 |
+| 优先级 | P1 |
+
+### EB-022：包装类型 getter 与 primitive setter 严格不匹配
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `BoxedValueSourceEntity{value=7}`（`Integer getValue()`）；`PrimitiveSetterTargetEntity{value=0}`（`setValue(int)`） |
+| 操作步骤 | `BeanCopier.copyInto(origin, target)` |
+| 预期结果 | 返回原 target；value 保持 0（Integer→int 不做拆箱，跳过）；不抛异常 |
+| 拦截层级 | 计划构建阶段类型匹配 |
+| 依据 | 设计规范 5.3 |
+| 优先级 | P1 |
+
+### EB-023：包装类型 getter 与 primitive Record 组件不匹配
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `BoxedValueSourceEntity{value=7}`（`Integer getValue()`）；目标 `PrimitiveRecordTargetEntity(int value)` |
+| 操作步骤 | `BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class)` |
+| 预期结果 | 抛 `NullPointerException`（组件类型不匹配回落 null，primitive 组件拆箱失败） |
+| 拦截层级 | 执行期规范构造器调用 |
+| 依据 | 设计规范 5.3、6 |
+| 优先级 | P1 |
+
+### EB-024：父子同名字段 + 同签名 getter，子类声明优先
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `HiddenFieldBaseEntity`(String data) 与 `HiddenFieldChildEntity extends HiddenFieldBaseEntity`(同名字段 data，覆盖同签名 getData/setData)；子类实例 data="child"；目标 `CovariantDataTargetEntity{data="old"}` |
+| 操作步骤 | `BeanCopier.copyInto(childInstance, target)` |
+| 预期结果 | 返回原 target；data="child"（子类字段值生效）；不抛异常 |
+| 拦截层级 | 计划构建阶段 getter 视图（首个声明优先） |
+| 依据 | 设计规范 5.1 |
+| 优先级 | P1 |
+
+### EB-025：origin 与 target 为同一实例的自复制
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `SourceBeanEntity{name="alice", age=null, enabled=true}` |
+| 操作步骤 | `BeanCopier.copyInto(origin, origin)` |
+| 预期结果 | 返回同一引用（`assertSame`）；name="alice"、age=null、enabled=true 均不变；不抛异常 |
+| 拦截层级 | 热路径执行 |
+| 依据 | 设计规范 3.3、10 |
+| 优先级 | P2 |
+
+### EB-026：零组件 Record 目标重建
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `EmptyRecordTargetEntity`：`record EmptyRecordTargetEntity()`；来源 `SourceBeanEntity` |
+| 操作步骤 | `BeanCopier.copy(origin, EmptyRecordTargetEntity.class)` |
+| 预期结果 | 返回非 null 新实例；不抛异常（按空参数调用规范构造器） |
+| 拦截层级 | 计划构建 / 执行 |
+| 依据 | 设计规范 6 |
+| 优先级 | P2 |
 
 ---
 
@@ -330,11 +539,12 @@
 
 | 文件 | 承载用例 |
 | :--- | :--- |
-| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierTest.java` | FT-001 ~ FT-013 |
-| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierBoundaryTest.java` | EB-001 ~ EB-013 |
+| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierTest.java` | FT-001 ~ FT-017 |
+| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierBoundaryTest.java` | EB-001 ~ EB-026 |
 
 例外登记（依据 `docs/测试规范.md` 第 10 节）：
 
-1. `internal/model`（`CopyKey` / `CopyAction` / `CopyFunction`）、`internal/resolver`（`CopyResolver` 与四个模型解析器）、`internal/builder`（`CopyPlanBuilder`）为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖；CopyResolver 计划缓存由 FT-013 覆盖。`support/BeanNamingUtil` 与 `support/StrUtil` 拥有独立用例文档。
+1. `internal/model`（`CopyKey` / `CopyAction` / `CopyFunction`）、`internal/resolver`（`CopyResolver` 与四个模型解析器）、`internal/builder`（`CopyPlanBuilder`）为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖；计划缓存由 FT-013、FT-016、FT-017 覆盖。`support/BeanNamingUtil` 与 `support/StrUtil` 拥有独立用例文档。
 2. 并发场景（多线程共享同一缓存复制函数）归领域功能测试，本文档暂未编写 DF 用例。
-3. EB-005 的预期异常类型为 `NullPointerException`。
+3. EB-005、EB-023 的预期异常类型为 `NullPointerException`。
+4. EB-017、EB-018 断言的是 public 无参构造器前提；本用例文档不限定 core 内部如何索引构造器，仅以对外契约判断结果。
