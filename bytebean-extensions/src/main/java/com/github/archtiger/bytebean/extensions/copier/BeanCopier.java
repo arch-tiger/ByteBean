@@ -14,20 +14,23 @@ import java.util.Objects;
 /**
  * Bean/Record 属性复制器门面，基于 bytebean-core 的索引化访问提供高性能对象复制。
  * <p>
- * 两个公开入口（docs/extensions/规范/BeanCopier设计规范.md 第 3 节）：
+ * 四个公开入口（docs/extensions/规范/BeanCopier设计规范.md 第 3 节、Converter设计规范）：
  * <ul>
  *   <li>{@link #copy(Object, Class)}：创建入口，自动创建目标实例 + 属性填充；
- *       Bean 目标调无参构造器（可见性不限），Record 目标调规范构造器重建，
- *       四种复制模型（Bean/Record 来源 × Bean/Record 目标）全部覆盖。</li>
+ *       Bean 目标调无参构造器（可见性不限），Record 目标调规范构造器重建。</li>
  *   <li>{@link #copyInto(Object, Object)}：就地写入口，写入已有 Bean 实例并原样返回；
- *       Record 目标（jls 8.10 定义的不可变类，无 setter）直接抛异常，
- *       引导调用方改用创建入口重建新实例。</li>
+ *       Record 目标直接抛异常，引导调用方改用创建入口重建新实例。</li>
+ *   <li>{@link #copy(Object, Class, ConverterRegistry)}：带类型转换器的创建入口；
+ *       Registry 为 null 或空时转发到无 Registry 的创建入口（走缓存）。</li>
+ *   <li>{@link #copyInto(Object, Object, ConverterRegistry)}：带类型转换器的就地写入口；
+ *       Registry 为 null 或空时转发到无 Registry 的就地写入口。</li>
  * </ul>
  * 统一语义契约：来源值 null <b>不覆盖</b>Bean 目标已有值；Record 重建场景缺失组件传 null；
  * 复制为<b>浅拷贝</b>：只搬运 getter 返回值引用，不克隆可变对象。
  * <p>
  * 实现说明：属性配对与计划执行收敛在 {@link com.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder}，
  * {@link CopyResolver} 负责模型判定与分派；本类负责入口校验与执行计划缓存。
+ * 带 Registry 的调用绕开缓存每次现解析（ConverterRegistry 不入缓存键，避免不同业务场景串场）。
  *
  * @author ZIJIDELU
  */
@@ -114,8 +117,95 @@ public final class BeanCopier {
         return plan.copy(origin, target);
     }
 
+    // ------------------------------------------------------------------------
+    // 带 ConverterRegistry 的重载入口（converter 路径，绕开缓存）
+    // ------------------------------------------------------------------------
+
     /**
-     * 按类型对查询缓存的执行计划，未命中时由 {@link CopyResolver} 解析。
+     * 带 ConverterRegistry 的创建入口：自动创建目标实例 + 属性填充，支持类型转换。
+     * <p>
+     * 与 {@link #copy(Object, Class)} 的差异：带 Registry 时绕开缓存每次现解析配对计划，
+     * Registry 不入缓存键——同一类型对在不同业务场景（翻译、Excel 导入、数值截断）
+     * 可能需要不同 converter 配置，缓存后会串场。详见 Converter设计规范第 1.2 节。
+     * <p>
+     * Registry 为 null 或空（{@link ConverterRegistry#empty()}）时直接转发到无 Registry 的创建入口，走缓存。
+     * 语义与 {@link #copy(Object, Class)} 完全一致：null 不覆盖、严格匹配优先、Record 目标规范构造器重建。
+     *
+     * @param origin      来源对象，非 null
+     * @param targetClass 目标类型，非 null
+     * @param registry    类型转换器注册表；为 null 或 entries 为空时转发到无 Registry 入口
+     * @param <O>         来源类型
+     * @param <T>         目标类型
+     * @return 新建并填充好的目标实例
+     * @throws NullPointerException     origin 或 targetClass 为 null
+     * @throws IllegalArgumentException Bean 目标不可实例化或缺少无参构造器
+     */
+    public static <O, T> T copy(O origin, Class<T> targetClass, ConverterRegistry registry) {
+        Objects.requireNonNull(origin, "origin must not be null");
+        Objects.requireNonNull(targetClass, "targetClass must not be null");
+
+        // Registry 为空 → 转发到现有缓存路径。
+        if (registry == null || registry.entries().isEmpty()) {
+            return copy(origin, targetClass);
+        }
+
+        if (targetClass.isRecord()) {
+            // Record 目标：converter 路径绕开缓存现解析，重建新实例。
+            final CopyFunction<O, T> plan = resolveCopier(registry, origin.getClass(), targetClass);
+            return plan.copy(origin, null);
+        }
+
+        // Bean 目标：先创建实例，converter 路径现解析。
+        final T target = resolveNoArgConstructor(targetClass);
+        final CopyFunction<O, T> plan = resolveCopier(registry, origin.getClass(), targetClass);
+        return plan.copy(origin, target);
+    }
+
+    /**
+     * 带 ConverterRegistry 的就地写入口：写入已有 Bean 实例，支持类型转换。
+     * <p>
+     * 带 Registry 时绕开缓存每次现解析，Registry 不入缓存键（同 {@link #copy(Object, Class, ConverterRegistry)}）。
+     * Registry 为 null 或空时直接转发到 {@link #copyInto(Object, Object)}。
+     * <p>
+     * Record 目标仍然抛 {@link IllegalArgumentException}——converter 不能让 Record 变成可就地写的类型，
+     * 物理不可能（Record 是 final + 组件字段 final + 无 setter）。
+     *
+     * @param origin   来源对象，非 null
+     * @param target   目标 Bean 实例，非 null，且不得是 Record 实例
+     * @param registry 类型转换器注册表；为 null 或 entries 为空时转发到无 Registry 入口
+     * @param <O>      来源类型
+     * @param <T>      目标类型
+     * @return 返回原 target 实例（已就地写入）
+     * @throws NullPointerException     origin 或 target 为 null
+     * @throws IllegalArgumentException target 是 Record 实例时抛出
+     */
+    public static <O, T> T copyInto(O origin, T target, ConverterRegistry registry) {
+        Objects.requireNonNull(origin, "origin must not be null");
+        Objects.requireNonNull(target, "target must not be null");
+
+        // Registry 为空 → 转发到现有缓存路径。
+        if (registry == null || registry.entries().isEmpty()) {
+            return copyInto(origin, target);
+        }
+
+        // Record 目标拦截不变：converter 不能让 Record 变可就地写。
+        if (target.getClass().isRecord()) {
+            throw new IllegalArgumentException(
+                    "Cannot copy in-place to Record target " + target.getClass().getName()
+                            + ". Record is immutable and has no setter. "
+                            + "Use BeanCopier.copy(origin, " + target.getClass().getSimpleName() + ".class) to create a new instance.");
+        }
+
+        final CopyFunction<O, T> plan = resolveCopier(registry, origin.getClass(), target.getClass());
+        return plan.copy(origin, target);
+    }
+
+    // ------------------------------------------------------------------------
+    // 计划解析辅助方法
+    // ------------------------------------------------------------------------
+
+    /**
+     * 按类型对查询缓存的执行计划，未命中时由 {@link CopyResolver} 解析（缓存路径，无 Registry）。
      *
      * @param originClass 来源类型
      * @param targetClass 目标类型
@@ -127,6 +217,25 @@ public final class BeanCopier {
     private static <O, T> CopyFunction<O, T> resolveCopier(Class<?> originClass, Class<?> targetClass) {
         final CopyKey key = new CopyKey(originClass, targetClass);
         return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+    }
+
+    /**
+     * 带 ConverterRegistry 的 resolveCopier：绕开缓存，每次由 {@link CopyResolver} 现解析。
+     * <p>
+     * ConverterRegistry 不入缓存键——同一类型对在不同业务场景需要不同 converter 配置，缓存后串场。
+     *
+     * @param registry    ConverterRegistry，非 null 且 entries 非空（调用方已校验）
+     * @param originClass 来源类型
+     * @param targetClass 目标类型
+     * @param <O>         来源类型
+     * @param <T>         目标类型
+     * @return 复制函数
+     */
+    @SuppressWarnings("unchecked")
+    private static <O, T> CopyFunction<O, T> resolveCopier(
+            ConverterRegistry registry, Class<?> originClass, Class<?> targetClass) {
+        final CopyKey key = new CopyKey(originClass, targetClass);
+        return (CopyFunction<O, T>) CopyResolver.resolve(registry, key);
     }
 
     /**

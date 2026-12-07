@@ -1,5 +1,6 @@
 package com.github.archtiger.bytebean.extensions.copier.internal.resolver;
 
+import com.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
 import com.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder;
 import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
 import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
@@ -25,7 +26,7 @@ final class CopyBeanToRecordResolver {
     }
 
     /**
-     * 以目标 Record 组件列表为主序配对来源 JavaBean getter，产出重建执行函数。
+     * 以目标 Record 组件列表为主序配对来源 JavaBean getter，产出重建执行函数（缓存路径）。
      *
      * @param key 复制键，来源为 Bean、目标为 Record
      * @param <O> 来源类型（Bean）
@@ -34,8 +35,21 @@ final class CopyBeanToRecordResolver {
      * @throws IllegalStateException 目标 Record 的规范构造器在 core 索引中缺失时抛出
      */
     static <O, T> CopyFunction<O, T> resolve(CopyKey key) {
-        // 目标 Record 组件名需映射为 get/is 前缀名才能命中 Bean 来源的 getter，因此选 JavaBean getter 视图。
         final Map<String, Method> originGetterMap = BeanNamingUtil.getterMap(key.originClass());
         return CopyPlanBuilder.buildRecordRebuildCopier(key, originGetterMap);
+    }
+
+    /**
+     * 带 ConverterRegistry 的 resolve 重载（converter 路径，绕开缓存）。
+     *
+     * @param registry ConverterRegistry，非 null 且 entries 非空
+     * @param key      复制键
+     * @param <O>      来源类型（Bean）
+     * @param <T>      目标类型（Record）
+     * @return 重建复制函数
+     */
+    static <O, T> CopyFunction<O, T> resolve(ConverterRegistry registry, CopyKey key) {
+        final Map<String, Method> originGetterMap = BeanNamingUtil.getterMap(key.originClass());
+        return CopyPlanBuilder.buildRecordRebuildCopier(registry, key, originGetterMap);
     }
 }
