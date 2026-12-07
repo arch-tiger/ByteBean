@@ -157,6 +157,17 @@
 | 依据 | `../规范/操作规则.md`「同签名替换」条款 |
 | 优先级 | P0 |
 
+### FT-012：final / abstract / native 方法经统一索引调用
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `MethodAccessors.invoke(int, Object, Object...)` |
+| 前置条件 | 夹具 `ConcreteModifierEntity`（继承含 `final` / `abstract` / `native` 方法的抽象父类） |
+| 操作步骤 | 分别查 `finalMethod` / `abstractMethod` / `nativeMethod` 的索引 → 经统一索引调用；`nativeMethod` 仅断言索引有效并纳入索引空间 |
+| 预期输出 | 三类方法均查到有效索引；`finalMethod` 调用成功；`abstractMethod` 分派到具体子类实现并返回其结果；三类方法对外行为与直接调用一致 |
+| 依据 | `../规范/操作规则.md`「final / abstract / native 不做额外过滤」条款 |
+| 优先级 | P1 |
+
 ---
 
 ## 二、极端边界测试（EB-xxx）
@@ -217,14 +228,25 @@
 | 预期输出 | 抛 NPE |
 | 优先级 | P1 |
 
+### EB-007：空实例与空取值入参的调用
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `MethodAccessors.invoke(int, Object, Object...)` |
+| 前置条件 | 夹具 `TestMethodEntity` 含无参实例方法与单参引用类型方法 |
+| 操作步骤 | 以 `null` 实例调用无参方法；再以有效实例、单参引用类型方法传入 `null` 取值调用 |
+| 预期输出 | 空实例调用被拒绝并抛约定异常（`NullPointerException`）；`null` 取值按目标方法自身语义处理，不引入额外异常；异常后再次正常调用仍正确 |
+| 依据 | `【公开 API】`调用契约 + `【本文档约定】`空值处理 |
+| 优先级 | P1 |
+
 ---
 
 ## 三、用例归属与测试文件
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-011 |
-| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-006 |
+| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-012 |
+| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-007 |
 
 夹具归属：除 FT-010 使用 `fixtures/method/DynamicMethodFixtureFactory` 运行时生成的阈值夹具外，其余复用 `bytebean-core/src/test/java/.../fixtures/method/` 现有实体，**不新建静态夹具文件**。
 
@@ -241,6 +263,7 @@
 
 | 日期 | 说明 |
 | :--- | :--- |
+| 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：final/abstract/native 方法经统一索引调用、空实例与空取值入参 | 新增 FT-012、EB-007；归属表与附录映射同步 |
 | 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；`of` 无可用方法统一按「返回空 Holder（`isEmpty()` 为 true）」表述；FT-010、EB-003、EB-004、EB-006 删除实现细节说明，改为对外可判定预期 |
 
 ## 附录：业务场景映射
@@ -250,3 +273,24 @@
 | 按方法名或反射 Method 定位调用点 | FT-003 ~ FT-005、FT-011 | 精确匹配；同签名当前类优先替换父类定义 |
 | 父类 private 与接口 default 方法调用 | FT-007、FT-008 | 按声明类路由到对应 owner |
 | 框架重复获取访问器与不同规模调用 | FT-002、FT-010 | 重复获取访问器不改变语义；不同方法规模下调用结果正确 |
+
+### 业务测试点映射（BT → 用例）
+
+依据 `MethodAccessors业务测试分析文档.md`，逐条映射 BT 测试点到本文档用例。
+
+| 业务测试点 | 对应用例 | 覆盖说明 |
+| :--- | :--- | :--- |
+| BT-001 按目标类型取得访问器并调用 | FT-001、FT-006 ~ FT-009 | 取得访问器、查询编号、调用闭环 |
+| BT-002 名称与参数类型精确查询 | FT-003 ~ FT-005 | 精确匹配、不存在返回 -1 |
+| BT-003 继承链与接口默认统一空间 | FT-007、FT-008 | 父类与接口默认方法调用 |
+| BT-004 同签名覆写后位置归属 | FT-011 | 当前类优先替换父类定义 |
+| BT-005 不参与方法查询落空 | FT-004 | 不存在方法返回 -1；static/Object/synthetic 排除由 `MethodInvoker测试用例.md` FT-012 ~ FT-014、FT-020 覆盖 |
+| BT-006 只读/仅声明/本地实现方法调用 | FT-012 | 三类方法经统一索引收录并可调用 |
+| BT-007 基础类型专用入口调用 | FT-009 | 特化 API 经统一索引 |
+| BT-008 大规模方法集等价调用 | FT-010 | 不同规模下调用正确 |
+| BT-009 同一目标类型访问器复用 | FT-002 | 缓存语义 |
+| BT-010 非法位置编号与参数不符 | EB-001 ~ EB-003、EB-006 | 索引负数/越界、名称为空 |
+| BT-011 空实例与空取值处理 | EB-007 | 空实例拒绝、空取值按方法语义处理 |
+| BT-012 不支持的目标类型 | EB-005 | null / 基础类型 / 数组 |
+
+`BT-001 ~ BT-012` 均有对应用例，无覆盖缺口。

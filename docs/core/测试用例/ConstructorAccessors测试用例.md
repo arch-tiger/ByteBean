@@ -154,6 +154,61 @@
 | 依据 | `../规范/操作规则.md`「硬约束 · enum」 |
 | 优先级 | P0 |
 
+### FT-011：当前类各权限构造器均可查询并实例化
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` + 统一索引 `newInstance` |
+| 前置条件 | 夹具 `ConstructorVisibilityEntity`，声明 public / protected / 包私有 / private 四种可见性构造器 |
+| 操作步骤 | 按各构造器参数类型分别查索引 → 经统一索引实例化 |
+| 预期输出 | 四种可见性构造器均返回有效索引并成功创建实例；实例字段由所选构造器逻辑决定 |
+| 依据 | `../规范/操作规则.md`「当前类全部权限收录、可创建」 |
+| 优先级 | P0 |
+
+### FT-012：可变参数构造器按数组整体匹配
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` + 统一索引 `newInstance` |
+| 前置条件 | 夹具 `ConstructorVarargsEntity`，含 `String...` 构造器 |
+| 操作步骤 | 按 `String[].class` 查询索引 → 传入字符串数组实例化 → 另按展开后的多个 `String.class` 查询 |
+| 预期输出 | 数组类型查询命中有效索引并成功创建实例，可变参数内容正确；按展开的多个类型查询返回 `-1` |
+| 依据 | `../规范/操作规则.md`「varargs 按数组类型整体匹配」 |
+| 优先级 | P0 |
+
+### FT-013：参数自动拆装箱
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConstructorAccessors` 统一索引 `newInstance` |
+| 前置条件 | 夹具 `TestConstructorEntity`，含基础类型参数与包装类型参数构造器 |
+| 操作步骤 | 向基础类型参数构造器传对应包装类型取值 → 向包装类型参数构造器传基础类型取值 |
+| 预期输出 | 两种方向均成功创建实例，字段值与传入值一致 |
+| 依据 | `../规范/操作规则.md`「全部权限可创建」+ 对外行为契约「自动拆装箱」 |
+| 优先级 | P0 |
+
+### FT-014：编译器生成构造器不参与
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` |
+| 前置条件 | 夹具 `ConstructorOuterEntity` / `ConstructorInnerEntity`（非静态内部类，编译器生成首参为外部实例的构造器） |
+| 操作步骤 | 按编译器生成构造器的参数类型列表查询索引 |
+| 预期输出 | 返回 `-1`，不抛异常；该构造器不进入聚合清单 |
+| 依据 | `../规范/操作规则.md`「synthetic 构造器排除」 |
+| 优先级 | P1 |
+
+### FT-015：父类构造器不参与
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` |
+| 前置条件 | 夹具 `ConstructorParentEntity` / `ConstructorChildEntity`，父类声明多个构造器 |
+| 操作步骤 | 对子类访问器按父类构造器的参数类型列表查询索引 |
+| 预期输出 | 返回 `-1`；子类清单只含当前类声明的构造器 |
+| 依据 | `../规范/操作规则.md`「构造器不继承，父类构造器不参与」 |
+| 优先级 | P0 |
+
 ---
 
 ## 二、极端边界测试（EB-xxx）
@@ -235,7 +290,7 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-010 |
+| `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-015 |
 | `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-007 |
 
 夹具归属：全部复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 现有实体，**不新建夹具**。
@@ -257,8 +312,30 @@
 | 容器重复获取访问器与规模差异 | FT-002、FT-006 ~ FT-008 | 缓存重建不改变语义；评分阈值规模下对外行为一致 |
 | 配置校验 abstract / enum 类 | FT-009、FT-010 | 类级硬约束拒绝，不进入索引 |
 
+### 业务测试点映射（BT → 用例）
+
+依据 `ConstructorAccessors业务测试分析文档.md`，逐条映射 BT 测试点到本文档用例。
+
+| 业务测试点 | 对应用例 | 覆盖说明 |
+| :--- | :--- | :--- |
+| BT-001 按目标类型取得访问器并创建 | FT-001、FT-005 | 取得访问器、查询编号、创建闭环 |
+| BT-002 当前类各权限构造器进入清单 | FT-011 | 四种可见性均可查询并创建 |
+| BT-003 按参数类型列表精确查询 | FT-003、FT-004、EB-006、EB-007 | 精确匹配与空参数数组 |
+| BT-004 可变参数构造器整体匹配 | FT-012 | 数组类型整体匹配、不展开 |
+| BT-005 参数自动拆装箱 | FT-013 | 基础与包装类型双向传值 |
+| BT-006 不可实例化与枚举类型拒绝 | FT-009、FT-010 | 类级硬约束拒绝 |
+| BT-007 编译器生成构造器不参与 | FT-014 | synthetic 构造器查询返回 -1 |
+| BT-008 父类构造器查询落空 | FT-015 | 构造器不继承 |
+| BT-009 无参构造器查询与创建 | FT-005、EB-007 | 无参入口 |
+| BT-010 同一目标类型访问器复用 | FT-002 | 缓存语义 |
+| BT-011 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006、EB-007 | 索引负数/越界、参数数组为空 |
+| BT-012 不支持的目标类型 | EB-005 | null / 基础类型 / 数组 |
+
+`BT-001 ~ BT-012` 均有对应用例，无覆盖缺口。
+
 ## 附录：变更记录
 
 | 日期 | 变更 | 用例影响 |
 | :--- | :--- | :--- |
+| 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：全权限、varargs、拆装箱、synthetic 排除、父类构造器不参与 | 新增 FT-011 ~ FT-015；归属表与附录映射同步 |
 | 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；依据来源收敛为操作规则、公开 API 与本文档约定 | 用例编号不变；0.1 ~ 0.4、FT-006 ~ FT-009、附录同步；`of` 空结果对齐为返回空 `Holder`（`isEmpty()` 为 true） |
