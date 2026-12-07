@@ -9,10 +9,10 @@ import java.util.Map;
  * <p>
  * 核心设计决策：
  * <ul>
- *   <li><b>Converter 自描述</b>：Registry 不做类型匹配逻辑——Converter 自己带 getType()（FIELD/NON_FIELD）
+ *   <li><b>Converter 自描述</b>：Registry 不做类型匹配逻辑——Converter 自己带 getType()（GENERIC/FIELD_SPECIFIC）
  *       和 getKey()（fromType + toType），Registry 只负责存储。</li>
- *   <li><b>双 Map 物理隔离</b>：通用 converter（NON_FIELD）存入 {@code generic} Map，
- *       字段级 converter（FIELD）存入 {@code field} Map。同 key 的两种 converter 天然不冲突，O(1) 查表。</li>
+ *   <li><b>双 Map 物理隔离</b>：通用 converter（GENERIC）存入 {@code generic} Map，
+ *       字段级 converter（FIELD_SPECIFIC）存入 {@code field} Map。同 key 的两种 converter 天然不冲突，O(1) 查表。</li>
  *   <li><b>不可变语义</b>：{@link #register} 返回新实例（构建新 Map → new ConverterRegistry），
  *       不修改原实例。调用方可安全地持有一个 Registry 多次使用。</li>
  *   <li><b>与缓存隔离</b>：Registry 不入缓存键——同一类型对在不同业务场景（翻译、Excel 导入、数值截断）
@@ -32,10 +32,10 @@ import java.util.Map;
  */
 public final class ConverterRegistry {
 
-    /** 通用 converter（NON_FIELD）：key = fromType → toType 类型对，覆盖该类型对的所有字段。 */
+    /** 通用 converter（GENERIC）：key = fromType → toType 类型对，覆盖该类型对的所有字段。 */
     private final Map<ConverterKey, Converter<?, ?>> generic;
 
-    /** 字段级 converter（FIELD）：key = fromType → toType 类型对，内部自行按 fieldName 分流。 */
+    /** 字段级 converter（FIELD_SPECIFIC）：key = fromType → toType 类型对，内部自行按 fieldName 分流。 */
     private final Map<ConverterKey, Converter<?, ?>> field;
 
     /** 单例空 Registry：两张 Map 均为空，BeanCopier 入口层用此判断是否转发到缓存路径。 */
@@ -65,7 +65,7 @@ public final class ConverterRegistry {
      * 注册一个 converter。
      * <p>
      * 根据 converter 自声明的 {@link Converter.Type} 自动分发到对应的 Map：
-     * NON_FIELD → generic Map，FIELD → field Map。
+     * GENERIC → generic Map，FIELD_SPECIFIC → field Map。
      * 同 key 同类型的已有 converter 会被覆盖（后者覆盖前者，保持幂等）。
      *
      * @param converter 要注册的 converter，非 null
@@ -85,8 +85,8 @@ public final class ConverterRegistry {
         final Map<ConverterKey, Converter<?, ?>> newField = new HashMap<>(this.field);
 
         switch (converter.getType()) {
-            case NON_FIELD -> newGeneric.put(key, converter);
-            case FIELD -> newField.put(key, converter);
+            case GENERIC -> newGeneric.put(key, converter);
+            case FIELD_SPECIFIC -> newField.put(key, converter);
             default -> throw new IllegalStateException("Unknown Converter.Type: " + converter.getType());
         }
 

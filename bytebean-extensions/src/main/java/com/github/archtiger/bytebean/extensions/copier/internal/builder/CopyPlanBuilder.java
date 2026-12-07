@@ -193,7 +193,7 @@ public final class CopyPlanBuilder {
 
     /**
      * 在 Registry 中查找匹配字段的 converter，O(1) 查表。
-     * Registry 内部双 Map 保证优先级：先查 field Map（字段级 FIELD），未命中再查 generic Map（通用 NON_FIELD）。
+     * Registry 内部双 Map 保证优先级：先查 field Map（字段级 FIELD_SPECIFIC），未命中再查 generic Map（通用 GENERIC）。
      *
      * @param registry  converter Registry，非 null 且非空（调用方已校验）
      * @param fromType  来源类型（getter 返回类型）

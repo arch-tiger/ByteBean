@@ -38,14 +38,14 @@ public interface Converter<F, T> {
      * Converter 类型枚举：区分通用（不限字段）与字段级（按 fieldName 分流）。
      */
     enum Type {
-        /** 通用：该类型对的所有字段都尝试匹配，优先级低于同类型对的 FIELD converter */
-        NON_FIELD,
+        /** 通用：该类型对的所有字段都尝试匹配，优先级低于同类型对的 FIELD_SPECIFIC converter */
+        GENERIC,
         /** 字段级：converter 内部通过 fieldName 参数区分不同字段的转换逻辑 */
-        FIELD
+        FIELD_SPECIFIC
     }
 
     /**
-     * 自声明 converter 类型（FIELD / NON_FIELD）。
+     * 自声明 converter 类型（GENERIC / FIELD_SPECIFIC）。
      *
      * @return converter 类型
      */
@@ -63,7 +63,7 @@ public interface Converter<F, T> {
      * 执行类型转换。
      *
      * @param fieldName 目标字段名（来自 setter 或 Record 组件名）；
-     *                  NON_FIELD converter 可忽略此参数，FIELD converter 用它分流
+     *                  GENERIC converter 可忽略此参数，FIELD_SPECIFIC converter 用它分流
      * @param from      来源值；就地写路径保证非 null，重建路径可能为 null（支持 null → 默认值填充）
      * @return 转换后的目标值；返回 null 时就地写路径跳过 setter（与"null 不覆盖"语义一致）
      */
@@ -74,7 +74,7 @@ public interface Converter<F, T> {
     // ------------------------------------------------------------------------
 
     /**
-     * 创建通用 converter（NON_FIELD）：覆盖该类型对的所有字段，忽略 fieldName 参数。
+     * 创建通用 converter（GENERIC）：覆盖该类型对的所有字段，忽略 fieldName 参数。
      * <p>
      * 最简用法：{@code Converter.generic(String.class, Integer.class, Integer::parseInt)}
      *
@@ -83,7 +83,7 @@ public interface Converter<F, T> {
      * @param fn       转换函数，非 null
      * @param <F>      来源类型
      * @param <T>      目标类型
-     * @return 通用 converter（NON_FIELD）
+     * @return 通用 converter（GENERIC）
      */
     static <F, T> Converter<F, T> generic(Class<F> fromType, Class<T> toType, Function<F, T> fn) {
         Objects.requireNonNull(fromType, "fromType must not be null");
@@ -91,14 +91,14 @@ public interface Converter<F, T> {
         Objects.requireNonNull(fn, "fn must not be null");
         final ConverterKey key = new ConverterKey(fromType, toType);
         return new Converter<>() {
-            @Override public Type getType() { return Type.NON_FIELD; }
+            @Override public Type getType() { return Type.GENERIC; }
             @Override public ConverterKey getKey() { return key; }
             @Override public T convert(String fieldName, F from) { return fn.apply(from); }
         };
     }
 
     /**
-     * 创建字段级 converter（FIELD）：接收 fieldName，内部自行按字段分流。
+     * 创建字段级 converter（FIELD_SPECIFIC）：接收 fieldName，内部自行按字段分流。
      * <p>
      * 用法：{@code Converter.field(String.class, Integer.class, (fieldName, from) -> switch(fieldName) { ... })}
      * 同一个 from→to 类型对的多字段转换逻辑，全部在 converter 内部通过 fieldName 分流处理。
@@ -108,7 +108,7 @@ public interface Converter<F, T> {
      * @param fn       转换函数（fieldName + from → to），非 null
      * @param <F>      来源类型
      * @param <T>      目标类型
-     * @return 字段级 converter（FIELD）
+     * @return 字段级 converter（FIELD_SPECIFIC）
      */
     static <F, T> Converter<F, T> field(Class<F> fromType, Class<T> toType, BiFunction<String, F, T> fn) {
         Objects.requireNonNull(fromType, "fromType must not be null");
@@ -116,7 +116,7 @@ public interface Converter<F, T> {
         Objects.requireNonNull(fn, "fn must not be null");
         final ConverterKey key = new ConverterKey(fromType, toType);
         return new Converter<>() {
-            @Override public Type getType() { return Type.FIELD; }
+            @Override public Type getType() { return Type.FIELD_SPECIFIC; }
             @Override public ConverterKey getKey() { return key; }
             @Override public T convert(String fieldName, F from) { return fn.apply(fieldName, from); }
         };
