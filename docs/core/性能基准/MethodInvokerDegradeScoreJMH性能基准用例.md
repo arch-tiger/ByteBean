@@ -7,8 +7,8 @@
 
 - 本基准属于「降级阈值校准」系列（含 PF-005、PF-006），**唯一用途**是跑出完整性能曲线，观察 JIT 退化拐点位置，为 `ByteBeanConstant` 里的降级阈值提供决策依据。
 - 运行前必须**临时放开**阈值常量，否则 generator 会在 score 超阈值时主动返回 null，曲线被提前截断，看不到退化拐点：
-  - `BYTE_CODE_BUDGET_SCORE_THRESHOLD`：`0.13` → `2.0`
-  - `FIELD_SHARDING_THRESHOLD_VALUE`：`465` → `1000`
+  - `METHOD_BYTE_CODE_BUDGET_SCORE_THRESHOLD`：`0.13` → `2.0`
+  - `FIELD_SHARDING_THRESHOLD_VALUE`：`450` → `1000`
 - 跑完采集数据后**必须立即改回原值**，禁止将放开后的常量提交到版本库。
 - 对外发布的通用性能基准是 `MethodInvokerJMH性能基准用例.md`（PF-001 系列），本基准不对外发布。
 

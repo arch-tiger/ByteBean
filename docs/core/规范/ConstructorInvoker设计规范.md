@@ -2,7 +2,7 @@
 
 本文档定义 `ConstructorInvoker` 与 `ConstructorAccessors` 的职责边界、索引语义与实例化契约，是 `../测试用例/ConstructorInvoker测试用例.md` 与 `../测试用例/ConstructorAccessors测试用例.md` 的设计依据。
 
-> 规则来源：[`操作规则.md`](./操作规则.md#构造器操作规则)（6 条有效行，唯一真实来源）；构造器阈值 20 见 `README.md`「主要特性 · 自动回退」。
+> 规则来源：[`操作规则.md`](./操作规则.md#构造器操作规则)（6 条有效行，唯一真实来源）；构造器体积预算评分阈值 0.12 见 `README.md`「主要特性 · 自动回退」。
 > 本文件只解释**这些规则如何被 invoker 层与聚合层实现**，不重新定义或复述规则本身；成员如何被筛选、排序、拒绝（abstract / enum / primitive / 数组）见 `ByteBeanMemberResolver设计规范.md`。
 > 操作规则文档未规定的机制（异常类型与消息、索引排序、拆装箱口径、参数数量校验形式）沿用测试用例文档第 0.4 节的 `【本文档约定】`，本文档说明其实现落点，两者不得相互改写。
 
@@ -135,7 +135,7 @@ resolver 对当前类按规则准入的构造器（`public` / `protected` / 包�
 | INV-05 | 参数数量不符必须拦截，不得静默忽略多余参数；字节码路径的消息与 JDK 原生反射同格式，字面量集中在 `MessagePrefixes`（Handle 路径的消息形态见 §4.3 已知差异） | 多传参数被静默忽略；或消息字面量散落各处 |
 | INV-06 | 索引对应的构造器参数为空时，任何入口都不得读取 `args` | `newInstance(0, null)` 抛 `NullPointerException` / `WrongMethodTypeException` |
 | INV-07 | 生成类必须以 NESTMATE 隐藏类定义，owner 取目标类自身 | private 构造器调用失败 |
-| INV-08 | 构造器数 `> 20`（`ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE`）或生成 / 定义失败时返回失败结果，由聚合层回退 MethodHandle；`ByteCodeBudgetScore` §5.1/§7 的 0.13 性能交叉点属于阈值校准建议，尚未纳入本域回退阈值，变更须先同步实现与用例 | 超阈值生成超大 switch；或可用性下降 |
+| INV-08 | 构造器体积预算评分 `> 0.12`（`ByteBeanConstant.CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD`）或生成 / 定义失败时返回失败结果，由聚合层回退 MethodHandle；变更须先同步实现与用例 | 超阈值生成超大 switch；或可用性下降 |
 | INV-09 | ASM 类型只出现在 `core.bytecode` 包内；`bytecode.constructor` 子包不得 import ASM，也不得因封装而与其它组件子包合并 | shaded 类型进入对外 API，或组件分层被破坏 |
 
 ---

@@ -11,61 +11,60 @@
 
 ### 0.1 编写依据
 
-依据 [`../规范/操作规则.md`](../规范/操作规则.md)「字段操作规则」12 条，以及
-`../规范/FieldInvoker设计规范.md`「体系分层 / 字段名查询 / 策略选择 / 缓存」章节。README 仅作架构背景，不作为规则或预期来源。
+依据 [`../规范/操作规则.md`](../规范/操作规则.md)「字段操作规则」12 条，以及 `FieldAccessors` / `FieldInvoker` 的公开 API 签名与 Javadoc。预期只来自这两类来源与本文档显式约定；操作规则与公开 API 未覆盖的测试层约定一律标注 `【本文档约定】`。
 
 ### 0.2 聚合层职责
 
-`FieldAccessors` 是字段访问的**聚合层**，对调用方呈现为单个 `FieldInvoker`；核心职责：
+`FieldAccessors` 是字段访问的**聚合层**，对调用方呈现为单个 `FieldInvoker`；对外职责：
 
 | 职责 | 依据 |
 | :--- | :--- |
-| 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | 公共约定 3、`../规范/操作规则.md`「字段操作规则」 |
-| 按字段 `declaringClass` 路由到对应基础 `FieldInvoker` 执行读写，内部转换统一索引 → 声明类内局部索引 | 公共约定 4、`../规范/FieldInvoker设计规范.md`「体系分层」 |
-| 字段数 ≤ 465 优先字节码策略，> 465 自动回退 VarHandle | `../规范/FieldInvoker设计规范.md`「策略选择」 |
-| 提供 `getFieldGetterIndex` / `getFieldSetterIndex` 按字段名查询索引 | `../规范/FieldInvoker设计规范.md`「按名查询」 |
-| 按目标 Class 缓存实例（Caffeine 弱引用） | `../规范/FieldInvoker设计规范.md`「缓存」 |
-| 无可访问字段时 `of()` 返回 `null` | 公共约定 5 |
+| 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | `../规范/操作规则.md`「字段操作规则」+ `【本文档约定】` |
+| 对外只接受继承链统一索引，调用方无需感知类内局部索引差异 | `【公开 API】``FieldAccessors` Javadoc |
+| 在字段数 ≤ 450 与 > 450 两种规模下均提供等价的读写行为 | `【本文档约定】` |
+| 提供 `getFieldGetterIndex` / `getFieldSetterIndex` 按字段名查询索引 | `【公开 API】`Javadoc |
+| 按目标 Class 缓存，重复获取语义一致 | `【本文档约定】` |
+| 无可访问字段时 `of()` 返回空 Holder（`isEmpty()` 为 `true`） | `【公开 API】``of(Class<?>)` 返回 `Holder<FieldAccessors>` |
 
 ### 0.3 公共约定
 
-1. **索引空间两层**：`FieldAccessors` 持有「目标类 + 全部父类」的**统一索引** `0..M-1`；
+1. **索引空间两层**：`FieldAccessors` 对外持有「目标类 + 全部父类」的**统一索引** `0..M-1`；
    基础 `FieldInvoker` 持有「当前类声明字段」的**局部索引** `0..N-1`。
-   外部调用方只接触统一索引；基础局部索引由 `FieldAccessors` 内部转换后再转发，**禁止混用**。
-2. 字段索引查询失败（字段名不存在、被 static/synthetic/同名替换排除）时返回 `-1`（`ExceptionCode.INVALID_INDEX`），**不抛异常**。
-   `final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。
+   外部调用方只接触统一索引，**禁止混用**。`【公开 API】``FieldAccessors` Javadoc
+2. 字段索引查询失败（字段名不存在、被 static/synthetic/同名替换排除）时返回 `-1`，**不抛异常**。
+   `final` 字段仍可查到 getter 索引，仅 setter 索引为 `-1`。`【公开 API】`Javadoc「若不存在则返回 -1」
 3. 统一索引非法（负数或越界）时，聚合层所有读写入口统一抛 `IllegalArgumentException`，
-   消息前缀 `MessagePrefixes.INVALID_FIELD_INDEX_PREFIX`，**不使用** `IndexOutOfBoundsException` 或 `ArrayIndexOutOfBoundsException`。
-4. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`（primitive / 数组不支持）。
-5. 字段数 ≤ 465 时字节码策略生成成功（`FieldByteCodeInvoker.of(targetClass)` 非 null）；
-   > 465 时字节码策略返回 null，聚合层自动回退 VarHandle 策略，对外行为等价。
-6. 两条策略路径（ByteCode / VarHandle）在同一统一索引上的读回值必须一致（同一份 resolver 计算出的字段清单）。
+   消息格式为 `Invalid field index: <index>`，**不使用** `IndexOutOfBoundsException` 或 `ArrayIndexOutOfBoundsException`。
+   `【公开 API】`（`FieldInvoker` Javadoc 声明索引越界抛 `IllegalArgumentException`）+ `【本文档约定】`（消息格式）
+4. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`（primitive / 数组不支持）。`【公开 API】`（`ByteBeanMemberResolver.resolveFields` Javadoc 的 `@throws` 声明）
+5. 字段数 ≤ 450 与 > 450 两种规模下，聚合层对外读写行为等价；阈值仅作为数据规模的前置背景，不作为策略分支的断言目标。`【本文档约定】`
+6. 同一统一索引上的读回值不随规模/实现路径变化而不同，两条实现路径经聚合层访问同一字段的结果一致。`【本文档约定】`
 7. 本文档所有用例默认**单线程**执行；并发归领域功能测试。
 8. 本文档每条用例均标注优先级；`FT` 主流程与规则验证为 P0，`EB` 边界、异常与极值输入为 P1。
-9. 本文档用例的预期副作用按行为类别固定：查询与只读调用无副作用；写入用例仅更新目标实例指定字段，不改索引空间、缓存键或其他实例；缓存与策略用例除断言返回值外，还需断言其明确写出的缓存/路径状态。未单独写明副作用的用例即不适用上述写入类别。
+9. 本文档用例的预期副作用按行为类别固定：查询与只读调用无副作用；写入用例仅更新目标实例指定字段，不改索引空间、缓存状态或其他实例；缓存用例除断言返回值外，还需断言其明确写出的状态。未单独写明副作用的用例即不适用上述写入类别。
 
 ---
 
 ## 一、完整功能测试（FT-xxx）
 
-### FT-001：of() 对含可访问字段的类返回非 null
+### FT-001：of() 对含可访问字段的类返回非空 Holder
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 声明 10 个实例字段（含 private / protected / 包私有） |
 | 操作步骤 | 调用 `FieldAccessors.of(AllTypesFieldTestEntity.class)` |
-| 预期输出 | 返回非 null 的 `FieldAccessors` 实例 |
+| 预期输出 | 返回的 `Holder` 非空（`isEmpty()` 为 `false`），可读写实例字段 |
 | 优先级 | P0 |
 
-### FT-002：of() 对无可访问字段类返回 null
+### FT-002：of() 对无可访问字段类返回空 Holder
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
 | 前置条件 | 夹具 `EmptyFieldEntity` 仅声明 static 字段，无实例字段进入索引 |
 | 操作步骤 | 调用 `FieldAccessors.of(EmptyFieldEntity.class)` |
-| 预期输出 | 返回 `null` |
+| 预期输出 | 返回的 `Holder.isEmpty()` 为 `true` |
 | 优先级 | P0 |
 
 ### FT-003：of() 按目标类缓存
@@ -75,30 +74,30 @@
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
 | 前置条件 | 同一目标类 `AllTypesFieldTestEntity.class` |
 | 操作步骤 | 连续两次 `FieldAccessors.of(AllTypesFieldTestEntity.class)` |
-| 预期输出 | 两次均返回非 null 实例，且索引查询与读写结果一致；不要求 `assertSame`（弱值缓存可能重建） |
-| 依据 | `../规范/FieldInvoker设计规范.md`「缓存」 |
+| 预期输出 | 两次均返回非空 Holder，且索引查询与读写结果一致；不承诺两次返回同一实例 |
+| 依据 | `【本文档约定】`缓存语义 |
 | 优先级 | P0 |
 
-### FT-004：字段数 ≤ 465 优先字节码策略
+### FT-004：字段数不超过阈值的类可正常读写
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
-| 前置条件 | 夹具 `AllTypesFieldTestEntity` 字段数 10 ≤ 465 |
-| 操作步骤 | 先验证 `FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class)` 非 null，再经聚合层 `setInt/getInt` 读写 intField |
-| 预期输出 | 字节码 invoker 可用；聚合层读写正常 |
-| 依据 | `../规范/FieldInvoker设计规范.md`「策略选择」 |
+| 前置条件 | 夹具 `AllTypesFieldTestEntity` 字段数 10 ≤ 450 |
+| 操作步骤 | 经聚合层取 `intField` 的 getter / setter 索引，`setInt` 写入后 `getInt` 读回 |
+| 预期输出 | `of` 返回非空 Holder；读写正常，读回写入值 |
+| 依据 | `【本文档约定】`阈值规模背景 |
 | 优先级 | P0 |
 
-### FT-005：字段数 > 465 自动回退 VarHandle
+### FT-005：字段数超过阈值的类可正常读写
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
-| 前置条件 | 夹具 `LargeFieldsEntity` 字段数 1000 > 465 |
-| 操作步骤 | 先验证 `FieldByteCodeInvoker.of(LargeFieldsEntity.class)` 返回 null，再经聚合层 `set/get` 读写 field1 |
-| 预期输出 | 字节码 invoker null；聚合层自动回退 VarHandle 且读写正常 |
-| 依据 | `../规范/FieldInvoker设计规范.md`「策略选择」 |
+| 前置条件 | 夹具 `LargeFieldsEntity` 字段数 1000 > 450 |
+| 操作步骤 | 经聚合层取 `field1` 的索引，`set` 写入后 `get` 读回 |
+| 预期输出 | `of` 返回非空 Holder；读写正常，读回写入值 |
+| 依据 | `【本文档约定】`阈值规模背景 |
 | 优先级 | P0 |
 
 ### FT-006：getFieldGetterIndex 按字段名精确匹配
@@ -142,24 +141,24 @@
 | 预期输出 | setter 索引 ≥ 0；写入后 `getInt(index, entity)` 读回该值 |
 | 优先级 | P0 |
 
-### FT-010：统一索引读取子类 private 字段（基础路由）
+### FT-010：统一索引读取子类 private 字段
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.get(int, Object)` |
 | 前置条件 | 夹具 `ChildEntity extends ParentEntity`，子类声明 `childPrivate`（private） |
 | 操作步骤 | 经聚合层查出 `childPrivate` 的统一索引，读取 |
-| 预期输出 | 成功读回初始值；无需反射突破可见性 |
+| 预期输出 | 成功读回初始值 |
 | 优先级 | P0 |
 
-### FT-011：统一索引读取父类字段（索引转换 + 按声明类路由）
+### FT-011：统一索引读取父类字段
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.get(int, Object)` / `getInt` / `getBoolean` 等 |
 | 前置条件 | 夹具 `ChildEntity extends ParentEntity`，父类声明 `parentPublic` / `parentProtected` / `parentPrivate` |
 | 操作步骤 | 经聚合层查出父类三个字段的统一索引，分别读取 |
-| 预期输出 | 三个字段都能正确读回；内部路由到父类的基础 invoker（统一索引 → 声明类 + 局部索引转换正确） |
+| 预期输出 | 三个字段都能正确读回（统一索引在聚合层内正确映射到各字段） |
 | 依据 | `../规范/操作规则.md`「父类 private 条款」 |
 | 优先级 | P0 |
 
@@ -173,25 +172,25 @@
 | 预期输出 | 读回 `"hello"` |
 | 优先级 | P0 |
 
-### FT-013：特化 API 经统一索引路由读写正确
+### FT-013：特化 API 经统一索引读写正确
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.setInt/getInt/setLong/getLong/setBoolean/getBoolean/setChar/getChar/setByte/getByte/setShort/getShort/setFloat/getFloat/setDouble/getDouble` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 含全部 8 种 primitive 字段 + Object 字段 |
 | 操作步骤 | 每种特化 API 各写一个值，再读回 |
-| 预期输出 | 每种都能正确读写；内部索引转换对特化入口也正确 |
+| 预期输出 | 每种都能正确读写 |
 | 优先级 | P0 |
 
-### FT-014：两条策略路径经统一索引等价
+### FT-014：两条实现路径经聚合层等价
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors` + `FieldByteCodeInvoker` + `FieldVarHandleInvoker` |
+| 被测对象 | `FieldAccessors` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` |
-| 操作步骤 | 分别用字节码 invoker / VarHandle invoker / 聚合层写入同名字段，读回值两两对比 |
-| 预期输出 | 三条路径读回值完全一致（同一份 resolver 计算字段清单，索引空间相同） |
-| 依据 | `../规范/FieldInvoker设计规范.md`「不变量」 |
+| 操作步骤 | 两条实现路径的镜像测试各自经聚合层写入同名字段，读回值两两对比 |
+| 预期输出 | 两条路径读回值完全一致（索引空间相同，对外等价） |
+| 依据 | `【本文档约定】`两条实现路径结果一致 |
 | 优先级 | P0 |
 
 ---
@@ -205,7 +204,7 @@
 | 被测对象 | `FieldAccessors.get(int, Object)` 及其它所有读写入口 |
 | 前置条件 | 任意有效聚合层实例 |
 | 操作步骤 | 调用 `get(-1, entity)` |
-| 预期输出 | 抛 `IllegalArgumentException`，消息含 `INVALID_FIELD_INDEX_PREFIX + -1` |
+| 预期输出 | 抛 `IllegalArgumentException`，消息含 `Invalid field index: -1` |
 | 依据 | 公共约定 3 |
 | 优先级 | P0 |
 
@@ -237,7 +236,8 @@
 | 被测对象 | `FieldAccessors.getFieldGetterIndex(String)` |
 | 前置条件 | 任意有效聚合层实例 |
 | 操作步骤 | 调用 `getFieldGetterIndex((String) null)` |
-| 预期输出 | 抛 `NullPointerException`（无显式参数校验，NPE 由内部 `fieldNames[i].equals(null)` 触发） |
+| 预期输出 | 抛 `NullPointerException` |
+| 依据 | `【本文档约定】`字段名查询不显式受理 `null` |
 | 优先级 | P1 |
 
 ### EB-005：of(null) 抛 NPE
@@ -246,7 +246,7 @@
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
 | 操作步骤 | 调用 `FieldAccessors.of(null)` |
-| 预期输出 | 抛 `NullPointerException`（Caffeine 缓存键非空校验或解析阶段） |
+| 预期输出 | 抛 `NullPointerException` |
 | 依据 | 公共约定 4 |
 | 优先级 | P0 |
 
@@ -266,18 +266,18 @@
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.get(int, Object)` |
 | 前置条件 | 夹具 `ChildEntity extends ParentEntity`，父类字段统一索引在子类之后 |
-| 操作步骤 | 取父类字段的统一索引正常调用（验证路由正确），再故意用子类的局部索引（< 统一索引值）但传一个超范围值 |
-| 预期输出 | 路由正确时正常；超范围值统一按 EB-001/002 拦截 |
+| 操作步骤 | 取父类字段的统一索引正常调用（验证索引命中正确字段），再故意传入一个超范围值 |
+| 预期输出 | 正确索引时读回正确值；超范围值统一按 EB-001/002 拦截 |
 | 优先级 | P1 |
 
-### EB-008：两条策略路径阈值边界字段数 465 / 466
+### EB-008：两条实现路径阈值边界字段数 450 / 451
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
-| 前置条件 | 动态夹具 `DynamicFieldFixtureFactory.fieldEntity(465)` / `fieldEntity(466)` 分别生成含 465 / 466 个 public int 实例字段的实体类，字段名依次为 `field0` ~ `field(N-1)` |
-| 操作步骤 | 分别调用 `FieldByteCodeInvoker.of(clazz)` 与 `FieldAccessors.of(clazz)`；对聚合层实例按 `field0` / `field(N-1)` 的统一索引写入并读回 |
-| 预期输出 | 465 字段类 `FieldByteCodeInvoker.of` 非 null；466 字段类返回 null。两侧 `FieldAccessors.of` 均非 null，且首 / 末字段写入后读回值一致 |
+| 前置条件 | 动态夹具 `DynamicFieldFixtureFactory.fieldEntity(450)` / `fieldEntity(451)` 分别生成含 450 / 451 个 public int 实例字段的实体类，字段名依次为 `field0` ~ `field(N-1)` |
+| 操作步骤 | 分别调用 `FieldAccessors.of(clazz)`；对聚合层实例按 `field0` / `field(N-1)` 的统一索引写入并读回 |
+| 预期输出 | 两侧 `of` 均返回非空 Holder，且首 / 末字段写入后读回值一致（阈值两侧读写行为等价） |
 | 备注 | 夹具由 `fixtures/field/DynamicFieldFixtureFactory` 运行时按数量生成，字段清单由数量参数唯一确定，不新增静态夹具文件 |
 | 优先级 | P2 |
 
@@ -296,15 +296,21 @@
 
 ## 附录：与 FieldInvoker测试用例.md 的关系
 
-本文档承载**聚合层自身职责**（工厂、缓存、策略选择、索引查询、统一索引路由、边界）。
-基础 `FieldByteCodeInvoker` / `FieldVarHandleInvoker` 的完整功能测试与极端边界测试
+本文档承载**聚合层自身职责**（工厂、缓存、阈值规模、索引查询、统一索引访问、边界）。
+基础 `FieldInvoker` 的完整功能测试与极端边界测试
 （字段权限规则、特化 API 类型匹配、阈值两侧的局部行为等）由 `FieldInvoker测试用例.md` 承载，
-两者互不重叠。
+两者互不重叠。两个文件的分工是测试组织上的划分，不是对实现路径的断言。
 
 ## 附录：业务场景映射
 
 | 业务场景 | 对应用例 | 覆盖的对外契约 |
 | :--- | :--- | :--- |
-| ORM 跨继承层实体字段读写 | FT-010 ~ FT-014 | 统一索引按声明类路由并转换为局部索引；两路径等价 |
+| ORM 跨继承层实体字段读写 | FT-010 ~ FT-014 | 统一索引可访问父类字段；两条实现路径结果一致 |
 | 按字段名绑定配置或 JSON 属性 | FT-006 ~ FT-009、EB-004 | 名称查询返回索引或 -1；final 字段 setter 索引为 -1 |
-| 框架重复获取访问器 | FT-003 | 弱值缓存可能重建，但索引与读写语义不变 |
+| 框架重复获取访问器 | FT-003 | 缓存不承诺同一实例，但索引与读写语义不变 |
+
+## 附录：变更记录
+
+| 日期 | 说明 |
+| :--- | :--- |
+| 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；`of` 的「无可访问字段」语义由「返回 null」对齐为「返回空 Holder / `isEmpty()` 为 true」；阈值由 465 对齐为 450 |

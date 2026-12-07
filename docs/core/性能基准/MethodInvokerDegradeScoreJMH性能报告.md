@@ -6,7 +6,7 @@
 **⚠️ 使用约束（仅内部决策支撑，非对外发布报告）**
 
 - 本报告属于「降级阈值校准」系列（含 PF-005、PF-006），**唯一用途**是为 `ByteBeanConstant` 里的降级阈值提供决策依据。
-- 运行基准前已**临时放开**阈值常量（`BYTE_CODE_BUDGET_SCORE_THRESHOLD` → `2.0`、`FIELD_SHARDING_THRESHOLD_VALUE` → `1000`），数据采集完成后已改回原值。
+- 运行基准前已**临时放开**阈值常量（`METHOD_BYTE_CODE_BUDGET_SCORE_THRESHOLD`、`CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD` 均 → `2.0`、`FIELD_SHARDING_THRESHOLD_VALUE` → `1000`），数据采集完成后已改回原值。
 - 对外发布的通用性能报告见 `MethodInvokerJMH性能报告.md`（PF-001 系列），本报告不对外发布。
 
 ---

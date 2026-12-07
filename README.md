@@ -11,7 +11,7 @@ ByteBean 是一个基于 JDK 17 的高性能 Java Bean 访问库。它为字段�
 - **字段访问**：按索引读写字段，提供基础类型专用 API（`getInt` / `setInt` 等）；可直接访问 `private` 与包私有字段，无需修改可见性。
 - **方法调用**：按索引调用实例方法，支持重载精确匹配，并提供基础类型返回 / 入参专用 API（如 `intInvoke`、`invokeInt1`）。
 - **构造器调用**：按索引创建实例，支持全部权限构造器与自动拆装箱。
-- **自动回退**：当成员数量超过阈值（方法 400 / 字段 465 / 构造器 20），或缺少 `privateLookup` 权限、字节码生成失败时，自动切换到 `MethodHandle` / `VarHandle` 路径，保证可用性。
+- **自动回退**：字段数超过阈值（450）时回退 `VarHandle` 路径；方法 / 构造器的体积预算评分超过各自阈值（方法 0.13 / 构造器 0.12）时回退 `MethodHandle` 路径；缺少 `privateLookup` 权限、字节码生成失败时同样自动切换，保证可用性。
 - **内置缓存**：访问器按目标类缓存，使用私有命名空间的 Caffeine 弱引用，目标 Class 卸载时自动清理；不向调用方传递 Caffeine 依赖。
 - **Bean / Record 复制**：`bytebean-extensions` 提供 `BeanCopier`，`copy(source, Target.class)` 创建新实例、`copyInto(source, target)` 就地写入已有 Bean，完成 Bean 与 Record 之间的属性复制，null 值不覆盖目标值。
 

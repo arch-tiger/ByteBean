@@ -8,8 +8,7 @@
 
 - 本基准属于「降级阈值校准」系列（含 PF-004、PF-005），**唯一用途**是跑出完整性能曲线，观察 JIT 退化拐点位置，为 `ByteBeanConstant` 里的降级阈值提供决策依据。
 - 运行前必须**临时放开**阈值常量，否则 generator 会在数量超阈值时主动返回 null，曲线被提前截断，看不到退化拐点：
-  - `BYTE_CODE_BUDGET_SCORE_THRESHOLD`：`0.13` → `2.0`
-  - `FIELD_SHARDING_THRESHOLD_VALUE`：`465` → `1000`
+  - `FIELD_SHARDING_THRESHOLD_VALUE`：`450` → `1000`
 - 跑完采集数据后**必须立即改回原值**，禁止将放开后的常量提交到版本库。
 - 对外发布的通用性能基准是 `FieldInvokerJMH性能基准用例.md`（PF-001 系列），本基准不对外发布。
 
@@ -40,13 +39,13 @@
 ### 0.3 输入与规模
 
 用 Byte Buddy 在 `@Setup` 动态生成「N 个 public `int` 字段」的类，取末端索引 `N-1` 覆盖
-`tableswitch` 最宽分支。规模点密集覆盖当前数量阈值 465 及下沿：
+`tableswitch` 最宽分支。规模点密集覆盖当前数量阈值 450 及下沿：
 
 | 维度 | 取值 |
 | :--- | :--- |
 | 字段数 N | 1 / 10 / 50 / 100 / 200 / 300 / 350 / 400 / 425 / 450 / 455 / 460 / 465 |
 | 字段类型 | primitive `int`，覆盖 setter 拆箱路径的较宽指令剖面 |
-| 规模上限 | N ≤ 465：core 的 `FIELD_SHARDING_THRESHOLD_VALUE = 465` 之上字节码路径直接返回 `null`，不可测。拐点另一侧（470 / 475 / 500）的数据来自阈值下调前的实测，已在报告登记 |
+| 规模上限 | 现行 `FIELD_SHARDING_THRESHOLD_VALUE = 450`：正常运行时 N > 450 的字节码路径直接返回 `null`；上表 455 / 460 / 465 与报告中的 470 / 475 / 500 采样点，均在阈值临时放开至 1000 时取得（见开头「临时放开阈值常量」） |
 
 规模点 N = 300 另在 `fixtures/entity` 下落静态夹具 `Field300Entity`，字段形态沿用 Field 域静态夹具（public `Integer` 字段与 getter / setter）；本基准仍用 `@Setup` 动态生成的 `int` 字段类执行，静态夹具不参与本基准比值计算。
 
@@ -65,7 +64,7 @@
 | :--- | :--- |
 | 编号 / 被测点 | `PF-006`：字段数量维度上字节码路径与 VarHandle 回退路径的性能交叉点 |
 | 对照基线 | `VARHANDLE`（普通回退 invoker） |
-| 输入与规模 | 动态类：1 ~ 465 个 `int` 字段，格式 `N` |
+| 输入与规模 | 动态类：1 ~ 450 个 `int` 字段，格式 `N` |
 | 指标 | 平均耗时（ns/op），主指标；判定量 `R = BYTECODE / VARHANDLE`，`R > 1` 表示字节码更慢；读 / 写分别计算 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Thread)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |

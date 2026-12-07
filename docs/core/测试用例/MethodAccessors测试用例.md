@@ -11,8 +11,7 @@
 
 ### 0.1 编写依据
 
-依据 [`../规范/操作规则.md`](../规范/操作规则.md)「方法操作规则」，以及
-`../规范/MethodInvoker设计规范.md`「体系分层 / 索引层 / 路由规则 / 缓存策略与失效条件」章节。README 仅作架构背景，不作为规则或预期来源。
+依据 [`../规范/操作规则.md`](../规范/操作规则.md)「方法操作规则」，以及 `MethodAccessors` / `MethodInvoker` 的**公开 API 签名与 Javadoc**（`of(Class<?>)` 返回 `Holder<MethodAccessors>`、`getMethodIndex` 查询入口、`invoke*` 调用契约等）。README 仅作架构背景，不作为规则或预期来源；`core/规范/*设计规范.md` 中的实现机制叙述不作为预期或规则依据。
 
 ### 0.2 聚合层职责
 
@@ -21,42 +20,40 @@
 | 职责 | 依据 |
 | :--- | :--- |
 | 解析目标类 + 继承链 + 接口默认方法的全部实例方法，分配**统一索引** | `../规范/操作规则.md`「方法操作规则」 |
-| 按方法 `declaringClass` 路由到对应基础 `MethodInvoker` 执行调用，内部转换统一索引 → 声明类内局部索引 | `../规范/MethodInvoker设计规范.md`「路由规则」 |
-| 方法数 ≤ 400 优先字节码策略，> 400 自动回退 MethodHandle | `../规范/ByteCodeBudgetScore设计规范.md` 与 `../规范/MethodInvoker设计规范.md`「基础 invoker 契约」 |
-| 提供 `getMethodIndex(String, Class...)` 与 `getMethodIndex(Method)` 两种查询入口 | `../规范/MethodInvoker设计规范.md`「全局统一索引」 |
-| 按目标 Class 缓存实例（Caffeine 弱引用） | `../规范/MethodInvoker设计规范.md`「缓存策略与失效条件」 |
+| 按统一索引执行调用，调用结果与直接调用目标方法一致（对外等价行为） | `【本文档约定】` |
+| 提供 `getMethodIndex(String, Class...)` 与 `getMethodIndex(Method)` 两种查询入口 | `MethodAccessors` 公开 API |
+| 按目标 Class 缓存访问器实例 | `MethodAccessors` 公开 API（`of` 有缓存语义） |
 
-### 0.3 与 FieldAccessors 的实现差异
+> 关于底层实现策略：实现按方法规模（评分阈值 0.13）选择字节码或 MethodHandle 等实现路径，属实现背景；本文档不对「底层选用哪个 invoker / 哪条策略分支」作断言，只断言对外等价行为（调用结果正确、缓存语义稳定）。`【本文档约定】`
 
-- **局部索引来源**：方法侧以 `Method` 对象为键显式映射局部索引（`Map<Method, Integer>`），
-  不要求同一声明类的方法在全局列表中连续，即使父类/子类方法交错排列也不会错配。
-  字段侧依赖 resolver 层级排序 + 游标递增，两者机制不同。
+### 0.3 与 FieldAccessors 的差异
+
 - **继承链**：方法可继承 + 接口 default 方法；字段仅类继承链。
+- **局部索引空间**：基础 `MethodInvoker` 只接受声明类内局部索引，聚合层在转发前完成「统一索引 → 声明类 + 局部索引」转换。`【本文档约定】`
 
 ### 0.4 公共约定
 
-1. 方法索引查询失败（方法名不存在、参数类型不匹配）时返回 `-1`（`ExceptionCode.INVALID_INDEX`），**不抛异常**。
-2. 统一索引非法（负数或越界）时，聚合层所有调用入口统一抛 `IllegalArgumentException`，
-   消息前缀 `MessagePrefixes.INVALID_METHOD_INDEX_PREFIX`。
-3. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`。
-4. 两条策略路径（ByteCode / MethodHandle）经同一统一索引调用，返回值必须一致。
-5. 同签名方法**当前类优先、替换父类定义**：子类覆写父类方法时，统一索引只收录子类版本，调用命中子类实现。
+1. 方法索引查询失败（方法名不存在、参数类型不匹配）时返回 `-1`，**不抛异常**。`【本文档约定】`
+2. 统一索引非法（负数或越界）时，聚合层所有调用入口统一抛 `IllegalArgumentException`，消息含非法索引值。`【公开 API】`索引越界 + `【本文档约定】`消息格式
+3. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`。`【公开 API】`（`MethodAccessors.of` 前置校验契约）
+4. 两条实现路径（字节码 / MethodHandle）经同一统一索引调用，返回值必须一致。`【本文档约定】`
+5. 同签名方法**当前类优先、替换父类定义**：子类覆写父类方法时，统一索引只收录子类版本，调用命中子类实现。`【操作规则·方法】`
 6. 本文档所有用例默认**单线程**执行；并发归领域功能测试。
 7. 本文档每条用例均标注优先级；`FT` 主流程与规则验证为 P0，`EB` 边界、异常与极值输入为 P1。
-8. 本文档用例的预期副作用按行为类别固定：查询与只读调用无副作用；缓存与策略用例除断言返回值外，还需断言其明确写出的缓存/路径状态。未单独写明副作用的用例即不适用上述类别。
+8. 本文档用例的预期副作用按行为类别固定：查询与只读调用无副作用；缓存用例除断言返回值外，还需断言其明确写出的对外可观察状态（返回值、查询结果）。未单独写明副作用的用例即不适用上述类别。
 
 ---
 
 ## 一、完整功能测试（FT-xxx）
 
-### FT-001：of() 对含可调用方法的类返回非 null
+### FT-001：of() 对含可调用方法的类返回非空 Holder
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.of(Class<?>)` |
 | 前置条件 | 夹具 `TestMethodEntity` 含实例方法 |
 | 操作步骤 | 调用 `MethodAccessors.of(TestMethodEntity.class)` |
-| 预期输出 | 返回非 null 的 `MethodAccessors` 实例 |
+| 预期输出 | 返回非空 `Holder<MethodAccessors>`，`isEmpty()` 为 false |
 | 优先级 | P0 |
 
 ### FT-002：of() 按目标类缓存
@@ -65,8 +62,8 @@
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.of(Class<?>)` |
 | 操作步骤 | 连续两次 `MethodAccessors.of(TestMethodEntity.class)` |
-| 预期输出 | 两次均返回非 null 实例，且索引查询与调用结果一致；不要求 `assertSame`（弱值缓存可能重建） |
-| 依据 | `../规范/MethodInvoker设计规范.md`「缓存策略与失效条件」 |
+| 预期输出 | 两次均返回非空 Holder，且索引查询与调用结果一致；不要求 `assertSame`（不承诺返回同一实例） |
+| 依据 | `MethodAccessors` 公开 API（`of` 缓存语义） |
 | 优先级 | P0 |
 
 ### FT-003：getMethodIndex(String, Class...) 精确匹配
@@ -108,27 +105,27 @@
 | 预期输出 | 返回 `"child-public"` |
 | 优先级 | P0 |
 
-### FT-007：统一索引调用父类 private/protected 方法（按声明类路由）
+### FT-007：统一索引调用父类 private/protected 方法
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.invoke(int, Object)` |
 | 前置条件 | 夹具 `RouteChildEntity extends RouteParentEntity`，父类声明 `parentPrivate()` / `parentProtected()` |
 | 操作步骤 | 分别查出两方法的统一索引 → 调用 |
-| 预期输出 | 分别返回 `"parent-private"` / `"parent-protected"`；内部路由到父类基础 invoker |
+| 预期输出 | 分别返回 `"parent-private"` / `"parent-protected"`，命中父类方法本体 |
 | 优先级 | P0 |
 
-### FT-008：统一索引调用接口 default 方法（按接口声明类路由）
+### FT-008：统一索引调用接口 default 方法
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.invoke(int, Object)` |
 | 前置条件 | 夹具 `DefaultMethodImplEntity` 实现含 default 方法的接口 |
 | 操作步骤 | 查 `defaultMethod` 索引 → 调用 |
-| 预期输出 | 返回 default 方法的返回值（路由到接口声明类） |
+| 预期输出 | 返回 default 方法的返回值，命中接口默认方法体 |
 | 优先级 | P0 |
 
-### FT-009：invoke1 特化 API 经统一索引路由正确
+### FT-009：invoke1 特化 API 经统一索引正确
 
 | 项 | 内容 |
 | :--- | :--- |
@@ -138,14 +135,14 @@
 | 预期输出 | 返回 `11` |
 | 优先级 | P0 |
 
-### FT-010：方法数阈值两侧策略选择
+### FT-010：不同方法规模下 of() 均可正常调用
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.of(Class<?>)` |
 | 前置条件 | 动态夹具 `DynamicMethodFixtureFactory.methodEntity(400)` / `methodEntity(401)` 分别生成含 400 / 401 个 public 无参实例方法的实体类，方法名 `method0` ~ `method(N-1)`，每个方法返回 `"v" + 序号` |
-| 操作步骤 | 分别调用 `MethodByteCodeInvoker.of(clazz)` 与 `MethodAccessors.of(clazz)`；按 `method0` / `method(N-1)` 的统一索引调用并读回返回值 |
-| 预期输出 | 400 方法类 `MethodByteCodeInvoker.of` 非 null；401 方法类返回 null。两侧 `MethodAccessors.of` 均非 null，首 / 末方法分别返回 `"v0"` / `"v" + (N-1)` |
+| 操作步骤 | 分别调用 `MethodAccessors.of(clazz)`；按 `method0` / `method(N-1)` 的统一索引调用并读回返回值 |
+| 预期输出 | 两种规模下 `MethodAccessors.of` 均返回非空 Holder，首 / 末方法分别返回 `"v0"` / `"v" + (N-1)`；不校验底层实现路径类型 |
 | 备注 | 夹具由 `fixtures/method/DynamicMethodFixtureFactory` 运行时按数量生成，方法清单由数量参数唯一确定，不新增静态夹具文件 |
 | 优先级 | P2 |
 
@@ -170,7 +167,7 @@
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.invoke(int, Object)` 及所有 invoke* 入口 |
 | 操作步骤 | 调用 `invoke(-1, entity)` |
-| 预期输出 | 抛 `IllegalArgumentException`，消息含 `INVALID_METHOD_INDEX_PREFIX + -1` |
+| 预期输出 | 抛 `IllegalArgumentException`，消息含非法索引值 `-1` |
 | 依据 | 公共约定 2 |
 | 优先级 | P0 |
 
@@ -189,7 +186,7 @@
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.getMethodIndex(String, Class...)` |
 | 操作步骤 | 调用 `getMethodIndex("getValue", (Class<?>[]) null)` |
-| 预期输出 | 返回 `-1`，不抛 NPE（`Arrays.equals(null, ...)` 返回 false） |
+| 预期输出 | 返回 `-1`，不抛 NPE |
 | 优先级 | P1 |
 
 ### EB-004：getMethodIndex(String) null / 空字符串返回 -1
@@ -198,7 +195,7 @@
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.getMethodIndex(String, Class...)` |
 | 操作步骤 | 分别调用 `getMethodIndex((String) null)`、`getMethodIndex("")` |
-| 预期输出 | 均返回 `-1`（`null.equals(...)` 或空串不匹配任何字段） |
+| 预期输出 | 均返回 `-1` |
 | 优先级 | P1 |
 
 ### EB-005：of(null) / of(int.class) / of(String[].class) 抛异常
@@ -217,7 +214,7 @@
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.getMethodIndex(Method)` |
 | 操作步骤 | 调用 `getMethodIndex((Method) null)` |
-| 预期输出 | 抛 NPE（内部访问 `method.getName()`） |
+| 预期输出 | 抛 NPE |
 | 优先级 | P1 |
 
 ---
@@ -235,10 +232,16 @@
 
 ## 附录：与 MethodInvoker测试用例.md 的关系
 
-本文档承载**聚合层自身职责**（工厂、缓存、策略选择、索引查询、统一索引路由、边界）。
-基础 `MethodByteCodeInvoker` / `MethodHandleInvoker` 的完整功能测试与极端边界测试
+本文档承载**聚合层自身职责**（工厂、缓存、索引查询、统一索引调用、边界）。
+基础 `MethodInvoker` 的完整功能测试与极端边界测试
 （方法权限规则、重载参数匹配、返回类型分支等）由 `MethodInvoker测试用例.md` 承载，
 两者互不重叠。
+
+## 附录：变更记录
+
+| 日期 | 说明 |
+| :--- | :--- |
+| 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；`of` 无可用方法统一按「返回空 Holder（`isEmpty()` 为 true）」表述；FT-010、EB-003、EB-004、EB-006 删除实现细节说明，改为对外可判定预期 |
 
 ## 附录：业务场景映射
 
@@ -246,4 +249,4 @@
 | :--- | :--- | :--- |
 | 按方法名或反射 Method 定位调用点 | FT-003 ~ FT-005、FT-011 | 精确匹配；同签名当前类优先替换父类定义 |
 | 父类 private 与接口 default 方法调用 | FT-007、FT-008 | 按声明类路由到对应 owner |
-| 框架重复获取访问器与阈值策略 | FT-002、FT-010 | 弱值缓存重建不改变语义；阈值两侧策略选择 |
+| 框架重复获取访问器与不同规模调用 | FT-002、FT-010 | 重复获取访问器不改变语义；不同方法规模下调用结果正确 |

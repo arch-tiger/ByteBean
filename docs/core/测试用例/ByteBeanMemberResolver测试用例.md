@@ -1,8 +1,8 @@
 # ByteBeanMemberResolver 测试用例
 
-本文档是 `ByteBeanMemberResolver` 字段/方法/构造器解析规则的**唯一用例来源**，依据 [`../规范/操作规则.md`](../规范/操作规则.md) 与 `../规范`。
+本文档是 `ByteBeanMemberResolver` 字段/方法/构造器解析规则的**唯一用例来源**，依据 [`../规范/操作规则.md`](../规范/操作规则.md) 与 `ByteBeanMemberResolver` 公开 API 契约（入口签名与 Javadoc）推导，不参考实现代码、调用链或现有测试。
 
-测试代码组织遵循 `../../测试规范.md`：本模块为 `support/resolver` 镜像测试，完整功能测试落在 `ByteBeanMemberResolverTest`，极端边界测试落在 `ByteBeanMemberResolverBoundaryTest`（EB-001 ~ EB-005）。
+测试代码组织遵循 [`../../测试规范.md`](../../测试规范.md)：本模块为 `support/resolver` 镜像测试，完整功能测试由 `ByteBeanMemberResolverTest` 承载，极端边界测试由 `ByteBeanMemberResolverBoundaryTest` 承载（EB-001 ~ EB-005）。
 
 ---
 
@@ -13,7 +13,17 @@
 | `【操作规则·字段】` | [`../规范/操作规则.md`](../规范/操作规则.md#字段操作规则)「字段操作规则」表格行 |
 | `【操作规则·方法】` | [`../规范/操作规则.md`](../规范/操作规则.md#方法操作规则)「方法操作规则」表格行 |
 | `【操作规则·构造器】` | [`../规范/操作规则.md`](../规范/操作规则.md#构造器操作规则)「构造器操作规则」表格行 |
-| `【本文档约定】` | 操作规则文档未约束的排序、异常类型与元数据标记 |
+| `【本文档约定】` | 操作规则文档与公开 API 未约束的排序、异常类型与元数据标记 |
+
+公开入口与返回类型：
+
+| 方法 | 返回 |
+| :--- | :--- |
+| `resolveFields(Class<?>)` | `List<FieldAccessMeta>`（`FieldAccessMeta(field, writable)`） |
+| `resolveMethods(Class<?>)` | `List<MethodAccessMeta>`（`MethodAccessMeta(method, invokable)`） |
+| `resolveConstructors(Class<?>)` | `List<ConstructorAccessMeta>`（`ConstructorAccessMeta(constructor, invokable)`） |
+
+公开 Javadoc 契约：`null` → `NullPointerException`；primitive/void/数组 → `IllegalArgumentException`；abstract/enum（仅构造器）→ `IllegalArgumentException`；排序约定（字段：类层级 → 类型描述符 → 字段名；方法：方法名 → 方法描述符；构造器：参数数量 → 构造器描述符，无参构造器索引 0）。
 
 优先级：P0 表示操作规则契约主路径，P1 表示硬约束与异常边界。  
 每条用例均包含被测对象、前置条件、输入、预期输出、预期副作用、优先级与规则依据。
@@ -92,7 +102,7 @@
 
 ## 四、极端边界测试（EB-001 ~ EB-005）
 
-> EB-001 ~ EB-005 已落地到 `ByteBeanMemberResolverBoundaryTest`，与 `ByteBeanMemberResolverTest` 同包镜像。
+> EB-001 ~ EB-005 与 `ByteBeanMemberResolverTest` 同包镜像，由 `ByteBeanMemberResolverBoundaryTest` 承载。
 
 ### EB-001 null 目标类
 
@@ -102,7 +112,7 @@
 - **预期输出**：均抛 `NullPointerException`
 - **预期副作用**：无
 - **优先级**：P1
-- **规则依据**：`【本文档约定】`空参数快速失败
+- **规则依据**：公开 API Javadoc `@throws NullPointerException` + `【本文档约定】`空参数快速失败
 
 ### EB-002 primitive / void / 数组类型
 
@@ -112,7 +122,7 @@
 - **预期输出**：均抛 `IllegalArgumentException`
 - **预期副作用**：无
 - **优先级**：P1
-- **规则依据**：`【本文档约定】`无实例成员类型不支持
+- **规则依据**：公开 API Javadoc `@throws IllegalArgumentException`（无实例成员类型不支持）
 
 ### EB-003 abstract 类构造器
 
@@ -150,9 +160,10 @@
 
 | 日期 | 变更 | 用例影响 |
 | :--- | :--- | :--- |
-| 2026-12-04 | 初版：依据 `../规范/操作规则.md` 收敛字段/方法/构造器解析规则，修正旧测试把 private 方法与 private 构造器排除在索引外的错误预期 | 新增 FT-001 ~ FT-005、EB-001 ~ EB-005；`ByteBeanMemberResolverTest` 按本文件修正 |
+| 2026-12-04 | 初版：依据 `../规范/操作规则.md` 收敛字段/方法/构造器解析规则，明确 private 方法与 private 构造器均纳入索引 | 新增 FT-001 ~ FT-005、EB-001 ~ EB-005 |
 | 2026-12-05 | 规则来源迁移：操作规则正文只保留在 `../规范/操作规则.md`，本文件的标注与依据改为引用唯一规则文档 | 用例编号与预期不变 |
-| 2026-12-04 | EB-001 ~ EB-005 从“仅登记”转为落地测试代码 | 新增 `ByteBeanMemberResolverBoundaryTest`；新增 `ResolverAbstractEntity` / `ResolverEnumFixture` 夹具；用例预期不变 |
+| 2026-12-04 | 新增 `ResolverAbstractEntity` / `ResolverEnumFixture` 夹具以覆盖 abstract / enum 构造器硬约束 | 用例预期不变 |
+| 2026-12-07 | 去除对实现代码/调用链/实现细节/现有测试的引用，预期改以操作规则与公开 API 契约推导 | 用例编号与预期不变；测试归属改为承载表述 |
 
 ## 六、业务场景映射
 
