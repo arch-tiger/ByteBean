@@ -21,21 +21,23 @@
 ```
 com.github.archtiger.bytebean.extensions
 ├── copier/                              # 能力一：Bean/Record 复制
-│   ├── BeanCopier.java                  # 门面：公开静态 API（copy / copyInto）
-│   ├── CopierOptions.java               # 复制策略配置（阶段二引入，见第 8 节）
+│   ├── BeanCopier.java                  # 门面：公开静态 API（copy / copyInto + 带 ConverterRegistry 的重载）
+│   ├── Converter.java                  # 类型转换器函数式接口（阶段二-1）
+│   ├── ConverterRegistry.java           # 不可变 converter 容器（阶段二-1）
+│   ├── CopierOptions.java               # 复制策略配置（阶段二-2 引入，见第 8 节）
 │   └── internal/                        # 实现细节，不对外承诺兼容，按职责分包
 │       ├── model/                       # 计划数据类型
 │       │   ├── CopyKey.java             # 复制键：来源类 + 目标类，缓存索引
-│       │   ├── CopyAction.java          # 复制动作：就地写计划中的单个属性对
+│       │   ├── CopyAction.java          # 复制动作：就地写计划中的单个属性对（含可选 converter）
 │       │   └── CopyFunction.java        # 复制函数：内部统一承载复制操作的函数式接口
 │       ├── resolver/                    # 模型分派与四个模型解析器
-│       │   ├── CopyResolver.java        # 解析入口：模型判定与分派
+│       │   ├── CopyResolver.java        # 解析入口：模型判定与分派（含带 Registry 的重载）
 │       │   ├── CopyBeanToBeanResolver.java      # Bean → Bean：setter 就地写
 │       │   ├── CopyRecordToBeanResolver.java    # Record → Bean：setter 就地写
 │       │   ├── CopyBeanToRecordResolver.java    # Bean → Record：规范构造器重建
 │       │   └── CopyRecordToRecordResolver.java  # Record → Record：规范构造器重建
 │       └── builder/                     # 计划构建骨架
-│           └── CopyPlanBuilder.java     # 公共骨架：配对与执行逻辑
+│           └── CopyPlanBuilder.java     # 公共骨架：配对、converter 查表与执行逻辑
 └── support/                             # 跨 feature 共用工具
     ├── BeanNamingUtil.java              # getter/setter 识别、命名与字段名互转
     └── StrUtil.java                     # 首字母大小写等最小字符串操作（替代 hutool StrUtil）
@@ -56,10 +58,21 @@ com.github.archtiger.bytebean.extensions
 
 ### 3.1 入口定义
 
+基础入口（零 converter，走缓存）：
+
 | 入口 | 目标创建职责 | Record 目标行为 | 适用场景 |
 | :--- | :--- | :--- | :--- |
 | `copy(origin, Class<T>)` | **自动创建**（Bean 调无参构造器，Record 调规范构造器重建） | ✅ 正常重建返回新实例 | DTO/VO/Entity 转换，一步到位 |
 | `copyInto(origin, T target)` | **调方预创建**，仅就地写 | ❌ **抛 `IllegalArgumentException`**（Fail Fast，引导改用 Class 入口） | 已有目标实例的就地合并 / 部分更新 |
+
+Converter 重载入口（阶段二-1，绕开缓存每次现解析，详见 `Converter设计规范.md`）：
+
+| 入口 | 适用场景 |
+| :--- | :--- |
+| `copy(origin, Class<T>, ConverterRegistry registry)` | 需要类型转换的目标创建，`registry == null` 或空时转发到基础入口 |
+| `copyInto(origin, T target, ConverterRegistry registry)` | 需要类型转换的就地写，`registry == null` 或空时转发到基础入口 |
+
+带 Registry 的入口语义与基础入口**完全一致**（null 不覆盖、严格类型匹配优先、Record 目标就地写抛异常），converter 仅作为"严格匹配不通过时的救星"或"严格匹配但需要覆盖原值"的覆盖层。
 
 ### 3.2 四种复制模型
 
@@ -129,7 +142,7 @@ com.github.archtiger.bytebean.extensions
 
 ### 5.3 类型匹配
 
-- 严格匹配：getter 返回类型必须与 setter 参数类型（或 Record 组件类型）`equals`；不匹配即跳过该属性，不做拆装箱、不做隐式转换。宽松匹配与类型转换器属阶段二 `CopierOptions` 能力，基础 API 不引入。
+- 严格匹配：getter 返回类型必须与 setter 参数类型（或 Record 组件类型）`equals`；不匹配即跳过该属性，不做拆装箱、不做隐式转换。宽松匹配与类型转换器属阶段二能力——类型转换器为阶段二-1（见 `Converter设计规范.md`），拆装箱宽松匹配为阶段二-2；基础 API 不引入。
 
 ---
 
@@ -147,6 +160,7 @@ com.github.archtiger.bytebean.extensions
 - 阶段二引入 `CopierOptions` 后，键扩展为 `(originClass, targetClass, optionsKey)`；默认 options 使用单例并复用现有键布局，保证默认路径热成本不变。
 - Lambda 捕获 `MethodAccessors` 等持有 Class 强引用，值被回收即释放键侧类引用，支持 ClassLoader 卸载；缓存不设容量上限与过期，依赖 GC 驱动。
 - **同一 `CopyKey` 被两个入口复用**：`copy(origin, Class<T>)` 与 `copyInto(origin, target)` 对同一类型对命中同一个缓存条目，因模型唯一由类型对确定。`BEAN_TO_BEAN` / `RECORD_TO_BEAN` 的就地写 lambda 同时适用于两个入口（`copy` 入口先创建 Bean 实例再传入，`copyInto` 由调用方传入 target）；`BEAN_TO_RECORD` / `RECORD_TO_RECORD` 仅由 `copy` 入口命中（`copyInto` 在入口层拦截 Record 目标），缓存行为无歧义。
+- **Converter 路径绕开缓存**：`ConverterRegistry` 不进入缓存键——同一类型对在不同业务场景（翻译、Excel 导入、数值截断）需要不同 converter 配置，缓存后会串场。带 Registry 的调用每次由 `CopyPlanBuilder` 重新解析配对计划（遍历 setter + registry entries），解析成本 O(N) setter × O(M) entries，可接受。registry 为 null 或空时入口层直接转发到基础入口走缓存，见 3.1 入口定义与 `Converter设计规范.md` 第 1.2 节。
 
 ---
 
@@ -154,9 +168,12 @@ com.github.archtiger.bytebean.extensions
 
 | 阶段 | 内容 | 兼容性 |
 | :--- | :--- | :--- |
-| 一 | 包结构迁移、四场景收敛为 resolver + 写入策略、重载消歧、Record 组件化、依赖清理；新增 `copy(origin, Class<T>)` 创建入口；实例入口为 `copyInto(origin, T target)`，Record 目标抛 `IllegalArgumentException` | 新增 Class 入口；实例入口更名为 `copyInto`，Record 目标改为抛异常并引导改用 Class 入口（破坏性变更，仅影响 →record 目标场景） |
-| 二 | 引入 `CopierOptions`：null 覆盖策略、字段忽略名单、名称显式映射、拆装箱宽松匹配；缓存键升级 | 新增 API，默认行为维持现状 |
+| 一 | 包结构迁移、四场景收敛为 resolver + 写入策略、重载消歧、Record 组件化、依赖清理；新增 `copy(origin, Class<T>)` 创建入口；实例入口为 `copyInto(origin, T target)`，Record 目标抛 `IllegalArgumentException` | 新增 Class 入口；实例入口更名为 `copyInto` |
+| 二-1 | **Converter 类型转换器**：新增 `Converter` 函数式接口 + `ConverterRegistry` 不可变容器；BeanCopier 新增 2 个带 Registry 的重载入口；converter 路径绕开缓存每次现解析；严格匹配路径零影响 | 新增 API，默认行为完全不变 |
+| 二-2 | `CopierOptions` 其余能力：null 覆盖策略、字段忽略名单、名称显式映射、拆装箱宽松匹配；缓存键升级（如需） | 新增 API，默认行为维持现状 |
 | 三（候选） | 嵌套对象复制（`List<Source>` → `List<Target>`）、Map ↔ Bean 复制等，以新 feature 包落地 | 不受 BeanCopier 约束 |
+
+Converter 设计规范见 `Converter设计规范.md`。Converter 作为阶段二第一个子任务优先落地——它是后续拆装箱、宽松匹配的基础钩子。
 
 ---
 
@@ -174,7 +191,7 @@ com.github.archtiger.bytebean.extensions
 
 ## 10. 约束与注意事项
 
-- `BeanCopier` 保持 `final` + 私有构造，仅暴露两个静态入口：`copy(origin, Class<T>)`（创建）与 `copyInto(origin, T target)`（就地写）；阶段二的配置化入口通过 `CopierOptions` 实例承载。
+- `BeanCopier` 保持 `final` + 私有构造；基础入口（零 converter）暴露两个静态方法 `copy(origin, Class<T>)` 与 `copyInto(origin, T target)`；阶段二-1 新增两个带 `ConverterRegistry` 的重载入口（Registry 为空时转发到基础入口）；阶段二-2 的配置化入口通过 `CopierOptions` 实例承载。
 - 执行计划必须整体不可变（数组元素与 record 字段均 final），保证多线程共享同一复制函数安全；core 访问器本身线程安全。
 - 复制是**浅拷贝**：只搬运 getter 返回值引用，不克隆可变对象，Javadoc 必须明示。
 - **目标创建职责由入口决定**：`copy(origin, Class<T>)` 负责创建 Bean 实例（调无参构造器）或重建 Record；`copyInto(origin, target)` 假设目标已存在、仅做就地写（Bean 目标），Record 目标直接报错。调用方按需选择入口。
