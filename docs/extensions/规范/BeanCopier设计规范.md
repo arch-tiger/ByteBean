@@ -1,6 +1,6 @@
 # BeanCopier 设计规范（bytebean-extensions 模块）
 
-本文档定义 `bytebean-extensions` 模块的分层边界、包结构与 `BeanCopier` 的复制语义契约，是 extensions 模块重构与 `../测试用例/BeanCopier测试用例.md` 的设计依据。
+本文档定义 `bytebean-extensions` 模块的分层边界、包结构与 `BeanCopier` 的复制语义契约，是 `../测试用例/BeanCopier测试用例.md` 的设计依据。
 
 > 规则来源：`../../../README.md`「主要特性 · Bean / Record 复制」与 `docs/core/规范` 下 core 层各设计规范。本文件只描述 extensions 层的策略与语义，不描述 invoker 运行时如何访问成员。
 
@@ -20,23 +20,32 @@
 
 ```
 com.github.archtiger.bytebean.extensions
-├── copier/                      # 能力一：Bean/Record 复制
-│   ├── BeanCopier.java          # 门面：公开静态 API（copy / copyInto）
-│   ├── CopierOptions.java       # 复制策略配置（阶段二引入，见第 8 节）
-│   └── internal/                # 实现细节，不对外承诺兼容
-│       ├── CopyKey.java         # 复制键：来源类 + 目标类，缓存索引
-│       ├── CopyAction.java      # 复制动作：就地写计划中的单个属性对
-│       ├── CopyFunction.java    # 复制函数：内部统一承载复制操作的函数式接口
-│       └── CopyResolver.java    # 复制计划解析器：配对属性、产出执行函数
-└── support/                     # 跨 feature 共用工具
-    ├── BeanNamingUtil.java      # getter/setter 识别、命名与字段名互转
-    └── StrUtil.java             # 首字母大小写等最小字符串操作（替代 hutool StrUtil）
+├── copier/                              # 能力一：Bean/Record 复制
+│   ├── BeanCopier.java                  # 门面：公开静态 API（copy / copyInto）
+│   ├── CopierOptions.java               # 复制策略配置（阶段二引入，见第 8 节）
+│   └── internal/                        # 实现细节，不对外承诺兼容，按职责分包
+│       ├── model/                       # 计划数据类型
+│       │   ├── CopyKey.java             # 复制键：来源类 + 目标类，缓存索引
+│       │   ├── CopyAction.java          # 复制动作：就地写计划中的单个属性对
+│       │   └── CopyFunction.java        # 复制函数：内部统一承载复制操作的函数式接口
+│       ├── resolver/                    # 模型分派与四个模型解析器
+│       │   ├── CopyResolver.java        # 解析入口：模型判定与分派
+│       │   ├── CopyBeanToBeanResolver.java      # Bean → Bean：setter 就地写
+│       │   ├── CopyRecordToBeanResolver.java    # Record → Bean：setter 就地写
+│       │   ├── CopyBeanToRecordResolver.java    # Bean → Record：规范构造器重建
+│       │   └── CopyRecordToRecordResolver.java  # Record → Record：规范构造器重建
+│       └── builder/                     # 计划构建骨架
+│           └── CopyPlanBuilder.java     # 公共骨架：配对与执行逻辑
+└── support/                             # 跨 feature 共用工具
+    ├── BeanNamingUtil.java              # getter/setter 识别、命名与字段名互转
+    └── StrUtil.java                     # 首字母大小写等最小字符串操作（替代 hutool StrUtil）
 ```
 
 约束：
 
 - `internal` 与 `support` 中的类型视为模块私有，公开 Javadoc 不承诺兼容，后续如启用 JPMS 则从 `module-info` 中移除导出。
-- 原 `model` / `utils` 包中暴露的旧类均属实现细节，重构后迁入 `internal` / `support`；internal 统一采用 `Copy*` 词表（`CopyKey` / `CopyAction` / `CopyFunction` / `CopyResolver`），命名与 core 的 `support.utils` 风格对齐（去 `ByteBean` 前缀冗余）。
+- `internal` 按职责分为 `model`（计划数据类型）、`resolver`（模型分派与四个解析器）、`builder`（配对与执行骨架）三个子包。跨子包被调用的 `CopyResolver` 与 `CopyPlanBuilder` 为 public，其余类型保持包级可见。
+- `internal` 统一采用 `Copy*` 词表（`CopyKey` / `CopyAction` / `CopyFunction` / `CopyResolver` / `CopyXxxResolver` / `CopyPlanBuilder`），命名与 core 的 `support.utils` 风格对齐。
 - 每个新能力必须自带 `internal` 子包，不得把上一个能力的内部类当公共层复用；确需共用的逻辑先证明其能力无关性，再提升到 `support`。
 
 ---
@@ -63,7 +72,7 @@ com.github.archtiger.bytebean.extensions
 | **BEAN_TO_RECORD** | 规范构造器重建（仅 Class 入口支持） | **新** Record 实例 | 来源为 null 的组件传 null | 来源缺失组件传 null |
 | **RECORD_TO_RECORD** | 规范构造器重建（仅 Class 入口支持） | **新** Record 实例 | 同上 | 同上 |
 
-模型在 `CopyResolver.resolve(CopyKey)` 入口由 `CopyModel.of(originClass, targetClass)` 纯函数推导，内部 switch 分派到四个独立的策略函数：`resolveBeanToBean` / `resolveRecordToBean` / `resolveBeanToRecord` / `resolveRecordToRecord`。同一写入策略下的来源侧差异（Bean 走 get/is 前缀、Record 走分量同名访问器）通过公共 helper `resolveGetterMap` 与 `lookupGetter` 收敛，策略函数内部不再有布尔分支。
+模型在 `CopyResolver.resolve(CopyKey)` 入口由 `CopyModel.of(originClass, targetClass)` 推导，switch 分派到四个独立解析器：`CopyBeanToBeanResolver` / `CopyRecordToBeanResolver` / `CopyBeanToRecordResolver` / `CopyRecordToRecordResolver`。各解析器选择来源 getter 视图（Bean 走 `BeanNamingUtil.getterMap` 的 get/is 前缀、Record 走 `BeanNamingUtil.noArgAccessorMap` 的分量同名），再调用 `CopyPlanBuilder` 对应的写入骨架。
 
 **`copyInto(origin, target)` 入口的模型限制**：
 
@@ -90,16 +99,16 @@ com.github.archtiger.bytebean.extensions
 
 1. **模型判定**（每次调用入口，零成本）：
    - `BeanCopier` 创建 `CopyKey(originClass, targetClass)`，查询缓存；
-   - 缓存 miss 时 `CopyResolver.resolve` 入口通过 `CopyModel.of(originClass, targetClass)` 纯函数推导模型，switch 分派到对应策略函数。
+   - 缓存 miss 时 `CopyResolver.resolve` 入口通过 `CopyModel.of(originClass, targetClass)` 纯函数推导模型，switch 分派到对应的独立解析器，由解析器完成计划解析。
 
 2. **计划解析**（每个类型对首次调用时执行，慢路径）：
    - **就地写模型**（BEAN_TO_BEAN / RECORD_TO_BEAN）：以目标 setter 列表为主序驱动配对，枚举 setter → 用 `lookupGetter` 双查来源侧 getter → 做类型匹配 → 换取索引 → 产出**不可变执行计划** `CopyAction[]`（getter 索引 + setter 索引对）。
    - **重建模型**（BEAN_TO_RECORD / RECORD_TO_RECORD）：以目标 Record 组件列表为主序驱动配对，枚举组件 → 用 `lookupGetter` 双查来源侧 getter → 做类型匹配 → 换取 getter 索引数组 → 查出规范构造器索引 → 产出重建计划（`int[]` getterIndexArray + 构造器索引）。
-   - 来源侧 getter 视图由 `resolveGetterMap` 统一：Bean 类型走 `getXxx/isXxx` JavaBean 视图，Record 类型走分量同名访问器视图。`lookupGetter` 内部双查保证两种视图的 key 差异被正确处理，调用方不区分来源类型。
+   - 来源侧 getter 视图由各解析器选择：Bean 类型走 `BeanNamingUtil.getterMap`（`getXxx/isXxx`），Record 类型走 `BeanNamingUtil.noArgAccessorMap`（分量同名）。`CopyPlanBuilder.lookupGetter` 双查兼容两种 key。
 
 3. **执行**（热路径）：只按计划循环调用索引化 API，**零反射、零 Map 查找、零名称计算**。
 
-去重要求：四个 `resolveXxx` 策略函数内部不得复制配对逻辑，就地写与重建分别收敛到 `buildInPlaceCopier` / `buildRecordRebuildCopier` 两个公共骨架函数，来源侧 getter 名差异（Bean 走 `get/is` 前缀、Record 走分量同名）通过 `resolveGetterMap` 与 `lookupGetter` 收敛，策略函数仅负责传入正确的 getterMap 视图。
+去重要求：四个解析器内部不得复制配对逻辑，就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `CopyPlanBuilder.buildRecordRebuildCopier`；来源侧 getter 名差异由各解析器选视图体现，骨架内通过 `CopyPlanBuilder.lookupGetter` 双查兼容两种 key。
 
 ---
 
@@ -110,7 +119,7 @@ com.github.archtiger.bytebean.extensions
 - getter：`public`、非 `static`、无参；`getXxx`（名称长度 > 3）或 `isXxx`（名称长度 > 2 且返回 `boolean` 原始类型）。
 - setter：`public`、非 `static`、`set` 前缀（名称长度 > 3）、恰好一个参数。
 - 声明类为 `Object` 的方法一律排除；继承链上的 getter/setter 均参与；协变覆写产生的**桥接方法（bridge+synthetic）一律排除**——桥接返回父类声明类型，混入同名视图会导致子类真实声明被遮蔽、类型匹配错误跳过（EB-010 实测暴露）。
-- **重载消歧（修复项）**：当前实现按方法名建 `Map<String, Method>`，同名重载会使 `Collectors.toMap` 抛 `IllegalStateException`。规范改为：先按识别规则过滤（getter 已保证无参；setter 已保证单参），剩余同键冲突时**保留遍历到的第一个声明**（子类优先），不得抛异常。
+- **重载消歧**：按方法名建 `Map<String, Method>` 前，先按识别规则过滤（getter 无参、setter 单参）；剩余同键冲突时**保留遍历到的第一个声明**（子类优先），不得抛异常。
 
 ### 5.2 名称 → 字段名 / 字段名 → 方法名
 
@@ -124,9 +133,9 @@ com.github.archtiger.bytebean.extensions
 
 ---
 
-## 6. Record 重建规则（修复项）
+## 6. Record 重建规则
 
-- 重建入口改为 `Class.getRecordComponents()`：组件名与类型以 `RecordComponent` 为准；规范构造器通过 `ConstructorAccessors` 按组件类型序列精确获取索引，**不再用「参数最多的 public 构造器」启发式猜测**（该启发式对非 Record 的 fallback 场景一并移除，extensions 不支持向普通类做构造器重建）。
+- 重建入口使用 `Class.getRecordComponents()`：组件名与类型以 `RecordComponent` 为准；规范构造器通过 `ConstructorAccessors` 按组件类型序列精确获取索引，不使用其他构造器启发式猜测；extensions 不支持向普通类做构造器重建。
 - 目标 Record 在 core 索引中找不到规范构造器时（理论不可达，构造器数量超 core 阈值时除外），`copy` 直接抛出，不做静默降级。
 - 依赖说明：`RecordComponent#getName` 在非编译期反射下始终可用（Record 元数据由 class 文件属性提供），无需 `-parameters` 编译选项；来源 bean 的 getter 名由目标组件名推导，同样不依赖 `-parameters`。
 
@@ -134,7 +143,7 @@ com.github.archtiger.bytebean.extensions
 
 ## 7. 缓存设计
 
-- 复制函数按 `CopyKey(originClass, targetClass)` 缓存于 Caffeine `weakValues()`（键每次新建、引用相等，`weakKeys` 无效——现状结论保留）。**CopyModel 不进入缓存键**：模型是 `originClass` + `targetClass` 的纯函数（`CopyModel.of` 内部仅依赖两个 `isRecord()` 布尔值），两个 Class 一旦确定模型唯一，加进键不会改变缓存命中行为，属于冗余信息。
+- 复制函数按 `CopyKey(originClass, targetClass)` 缓存于 Caffeine `weakValues()`：键每次新建且使用引用相等，`weakKeys` 无法命中。**CopyModel 不进入缓存键**：模型由 `originClass` 与 `targetClass` 唯一确定。
 - 阶段二引入 `CopierOptions` 后，键扩展为 `(originClass, targetClass, optionsKey)`；默认 options 使用单例并复用现有键布局，保证默认路径热成本不变。
 - Lambda 捕获 `MethodAccessors` 等持有 Class 强引用，值被回收即释放键侧类引用，支持 ClassLoader 卸载；缓存不设容量上限与过期，依赖 GC 驱动。
 
@@ -144,7 +153,7 @@ com.github.archtiger.bytebean.extensions
 
 | 阶段 | 内容 | 兼容性 |
 | :--- | :--- | :--- |
-| 一（本次重构 + API 对齐） | 包结构迁移、四场景收敛为 resolver + 写入策略、重载消歧修复、Record 组件化修复、依赖清理；**新增 `copy(origin, Class<T>)` 创建入口**（自动创建目标实例）；**实例入口更名为 `copyInto(origin, T target)`，并对 Record 目标 Fail Fast 抛 `IllegalArgumentException`** | 新增 Class 入口（向后兼容）；实例入口更名为 `copyInto`，其 Record 目标行为从"静默重建返回新实例"改为"抛异常引导改用 Class 入口"（**破坏性变更**，仅影响 →record 目标场景） |
+| 一 | 包结构迁移、四场景收敛为 resolver + 写入策略、重载消歧、Record 组件化、依赖清理；新增 `copy(origin, Class<T>)` 创建入口；实例入口为 `copyInto(origin, T target)`，Record 目标抛 `IllegalArgumentException` | 新增 Class 入口；实例入口更名为 `copyInto`，Record 目标改为抛异常并引导改用 Class 入口（破坏性变更，仅影响 →record 目标场景） |
 | 二 | 引入 `CopierOptions`：null 覆盖策略、字段忽略名单、名称显式映射、拆装箱宽松匹配；缓存键升级 | 新增 API，默认行为维持现状 |
 | 三（候选） | 嵌套对象复制（`List<Source>` → `List<Target>`）、Map ↔ Bean 复制等，以新 feature 包落地 | 不受 BeanCopier 约束 |
 
@@ -168,5 +177,5 @@ com.github.archtiger.bytebean.extensions
 - 执行计划必须整体不可变（数组元素与 record 字段均 final），保证多线程共享同一复制函数安全；core 访问器本身线程安全。
 - 复制是**浅拷贝**：只搬运 getter 返回值引用，不克隆可变对象，Javadoc 必须明示。
 - **目标创建职责由入口决定**：`copy(origin, Class<T>)` 负责创建 Bean 实例（调无参构造器）或重建 Record；`copyInto(origin, target)` 假设目标已存在、仅做就地写（Bean 目标），Record 目标直接报错。调用方按需选择入口。
-- **Fail Fast 原则**：凡是"技术上无法兑现入口契约"的情况（如 Record 不可变却传入实例入口、Bean 无无参构造器却走 Class 入口）一律抛异常，不做静默降级。错误消息必须指明问题根因与修复方向。
-- 文档配套：本模块测试用例文档为 `docs/extensions/测试用例/BeanCopier测试用例.md`，须覆盖第 3、5、6 节全部规则的正常分支与极端边界（含 EB-014~EB-016：Record 目标 Fail Fast、Class 入口 null 参数等）。
+- **Fail Fast 原则**：入口契约无法兑现时抛异常，不静默降级；错误消息指明根因与替代入口。
+- 文档配套：本模块测试用例文档为 `docs/extensions/测试用例/BeanCopier测试用例.md`，覆盖第 3、5、6 节的正常分支与极端边界。

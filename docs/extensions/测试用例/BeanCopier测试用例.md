@@ -1,9 +1,8 @@
 # BeanCopier 测试用例
 
-> 本文档是 `BeanCopier` 测试的 **唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
+> 本文档是 `BeanCopier` 测试的用例来源：用例编号、操作步骤、预期结果以本文档为准。
 > 依据 `../../测试规范.md`，本文件承载**完整功能测试**（`FT-xxx`）与**极端边界测试**（`EB-xxx`），
 > 分别对应镜像文件 `BeanCopierTest` 与 `BeanCopierBoundaryTest`（包 `com.github.archtiger.bytebean.extensions.copier`）。
-> 本文档不含任何实现代码，也不承担接口设计职责。
 
 ---
 
@@ -29,10 +28,10 @@
 3. 类型匹配为严格 `equals`：不做拆装箱、不做隐式转换；不匹配的属性就地写跳过、重建传 null。
 4. getter 识别：`public` 非 `static` 无参，`getXxx`（长度>3）或 `isXxx`（长度>2 且返回**原始类型** boolean）；`Boolean` 包装返回的 `isXxx` 不算 getter。
 5. setter 识别：`public` 非 `static`，`setXxx`（长度>3）且恰好一个参数。
-6. 同名方法冲突保留**首个声明**（子类优先），不抛异常（设计规范 5.1 修复项）。
-7. 重建入口为 `Class.getRecordComponents()` 的规范构造器，不受额外大参数构造器干扰（设计规范 6 修复项）。
+6. 同名方法冲突保留**首个声明**（子类优先），不抛异常（设计规范 5.1）。
+7. 重建入口为 `Class.getRecordComponents()` 的规范构造器，不受额外大参数构造器干扰（设计规范 6）。
 8. 复制是浅拷贝：只搬运 getter 返回值引用。
-9. 本文档所有用例默认**单线程**执行；并发归领域功能测试（本文档暂无 DF 用例，登记为例外）。
+9. 本文档用例默认**单线程**执行；并发场景归领域功能测试，本文档登记为例外。
 
 ### 0.4 夹具清单（包 `com.github.archtiger.bytebean.extensions.fixtures.entity`）
 
@@ -53,7 +52,7 @@
 | `OverloadedGetterSourceEntity` | bean：getAge() 与 getAge(Integer) | 重载消歧 |
 | `OverloadedSetterTargetEntity` | bean：setNote(String) 与 setNote(String,String) | 重载消歧 |
 | `PrimitiveRecordTargetEntity` | record(int value) | 原始类型组件 |
-| `WideCtorRecordTargetEntity` | record(String name) + public 额外双参构造器 | 规范构造器修复验证 |
+| `WideCtorRecordTargetEntity` | record(String name) + public 额外双参构造器 | 规范构造器验证 |
 
 ---
 
@@ -241,7 +240,7 @@
 | :--- | :--- |
 | 前置条件 | 来源无匹配 getter；目标 `PrimitiveRecordTargetEntity(int value)` |
 | 操作步骤 | copy |
-| 预期结果 | 抛 `NullPointerException`（core 构造器路径对 primitive 组件拆箱 null 失败，已实测回填） |
+| 预期结果 | 抛 `NullPointerException`（core 构造器路径对 primitive 组件拆箱 null 失败） |
 | 依据 | 设计规范 6 |
 | 优先级 | P1 |
 
@@ -255,7 +254,7 @@
 | 依据 | 设计规范 3「缺失属性语义」 |
 | 优先级 | P1 |
 
-### EB-007：来源同名 getter 重载不抛异常（修复项）
+### EB-007：来源同名 getter 重载不抛异常
 
 | 项 | 内容 |
 | :--- | :--- |
@@ -305,7 +304,7 @@
 | 依据 | 设计规范 5.1 |
 | 优先级 | P1 |
 
-### EB-012：目标 Record 存在比规范构造器参数更多的 public 构造器（修复项）
+### EB-012：目标 Record 存在比规范构造器参数更多的 public 构造器
 
 | 项 | 内容 |
 | :--- | :--- |
@@ -336,6 +335,6 @@
 
 例外登记（依据 `docs/测试规范.md` 第 10 节）：
 
-1. `internal/CopyKey`、`internal/CopyAction`、`internal/CopyFunction`、`internal/CopyResolver` 为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖（间接覆盖点：CopyResolver 计划缓存经 FT-013 覆盖）。`support/BeanNamingUtil` 与 `support/StrUtil` 已于 2026-12-05 起拥有独立用例文档（`BeanNamingUtil测试用例.md` / `StrUtil测试用例.md`），不再依赖本文档间接覆盖。
+1. `internal/model`（`CopyKey` / `CopyAction` / `CopyFunction`）、`internal/resolver`（`CopyResolver` 与四个模型解析器）、`internal/builder`（`CopyPlanBuilder`）为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖；CopyResolver 计划缓存由 FT-013 覆盖。`support/BeanNamingUtil` 与 `support/StrUtil` 拥有独立用例文档。
 2. 并发场景（多线程共享同一缓存复制函数）归领域功能测试，本文档暂未编写 DF 用例。
-3. EB-005 的异常类型已实测回填为 `NullPointerException`，用例与实现一致。
+3. EB-005 的预期异常类型为 `NullPointerException`。

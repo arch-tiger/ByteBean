@@ -3,9 +3,9 @@ package com.github.archtiger.bytebean.extensions.copier;
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
 import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.model.Holder;
-import com.github.archtiger.bytebean.extensions.copier.internal.CopyFunction;
-import com.github.archtiger.bytebean.extensions.copier.internal.CopyKey;
-import com.github.archtiger.bytebean.extensions.copier.internal.CopyResolver;
+import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
+import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
+import com.github.archtiger.bytebean.extensions.copier.internal.resolver.CopyResolver;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -26,8 +26,8 @@ import java.util.Objects;
  * 统一语义契约：来源值 null <b>不覆盖</b>Bean 目标已有值；Record 重建场景缺失组件传 null；
  * 复制为<b>浅拷贝</b>：只搬运 getter 返回值引用，不克隆可变对象。
  * <p>
- * 实现说明：属性配对与计划执行收敛在 {@link CopyResolver}（一次解析、反复执行），
- * 本类负责入口校验与执行计划缓存。
+ * 实现说明：属性配对与计划执行收敛在 {@link com.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder}，
+ * {@link CopyResolver} 负责模型判定与分派；本类负责入口校验与执行计划缓存。
  *
  * @author ZIJIDELU
  */
@@ -62,10 +62,9 @@ public final class BeanCopier {
      * @param <O>         来源类型
      * @param <T>         目标类型
      * @return 新建并填充好的目标实例（Bean 和 Record 均为新实例）
-     * @throws NullPointerException          origin 或 targetClass 为 null
-     * @throws IllegalArgumentException      Bean 目标无 public 无参构造器时抛出
+     * @throws NullPointerException     origin 或 targetClass 为 null
+     * @throws IllegalArgumentException Bean 目标无 public 无参构造器时抛出
      */
-    @SuppressWarnings("unchecked")
     public static <O, T> T copy(O origin, Class<T> targetClass) {
         Objects.requireNonNull(origin, "origin must not be null");
         Objects.requireNonNull(targetClass, "targetClass must not be null");
@@ -77,9 +76,8 @@ public final class BeanCopier {
             return plan.copy(origin, null);
         }
 
-        // Bean 目标：先创建实例，再走就地写路径。
-        final NoArgConstructor constructor = resolveNoArgConstructor(targetClass);
-        return plan.copy(origin, (T) constructor.accessors().newInstance(constructor.constructorIndex()));
+        final T target = resolveNoArgConstructor(targetClass);
+        return plan.copy(origin, target);
     }
 
     /**
@@ -94,8 +92,8 @@ public final class BeanCopier {
      * @param <O>    来源类型
      * @param <T>    目标类型
      * @return 返回原 target 实例（已就地写入）
-     * @throws NullPointerException               origin 或 target 为 null
-     * @throws IllegalArgumentException           target 是 Record 实例时抛出
+     * @throws NullPointerException     origin 或 target 为 null
+     * @throws IllegalArgumentException target 是 Record 实例时抛出
      */
     public static <O, T> T copyInto(O origin, T target) {
         Objects.requireNonNull(origin, "origin must not be null");
@@ -130,22 +128,24 @@ public final class BeanCopier {
     }
 
     /**
-     * 解析 Bean 的 public 无参构造器，供 Bean 目标创建路径使用。
+     * 创建 Bean 目标实例：经 core {@link ConstructorAccessors} 索引定位 public 无参构造器并调用。
      * <p>
-     * 依赖 core {@link ConstructorAccessors} 索引的无参构造器；查找失败时直接抛异常，
-     * 不做反射绕过或其他静默降级——Fail Fast 比在热路径上炸要好。
+     * public 无参构造器是 Bean 自动创建的唯一途径；缺失时直接抛异常，不做反射绕过或静默降级，
+     * 让不满足创建前提的类型在调用点立即失败，而不是拖到后续 setter 填充阶段才暴露问题。
      *
-     * @param beanClass 目标 Bean 类
+     * @param beanClass 目标 Bean 类，须为可变 Bean，不含 Record
      * @param <T>       Bean 类型
-     * @return 构造器访问器与无参构造器索引
-     * @throws IllegalArgumentException 无 public 无参构造器时抛出
+     * @return 通过 public 无参构造器创建的新实例
+     * @throws IllegalArgumentException 未找到任何可访问构造器，或缺少 public 无参构造器
      */
-    private static <T> NoArgConstructor resolveNoArgConstructor(Class<T> beanClass) {
+    @SuppressWarnings("unchecked")
+    private static <T> T resolveNoArgConstructor(Class<T> beanClass) {
         final Holder<ConstructorAccessors> holder = ConstructorAccessors.of(beanClass);
         if (holder.isEmpty()) {
             throw new IllegalArgumentException(
                     "Cannot create instance of " + beanClass.getName() + ": no accessible constructor found.");
         }
+
         final ConstructorAccessors accessors = holder.value();
         final int noArgIndex = accessors.getConstructorIndex(new Class<?>[0]);
         if (noArgIndex == ExceptionCode.INVALID_INDEX) {
@@ -153,18 +153,8 @@ public final class BeanCopier {
                     "Cannot create instance of " + beanClass.getName()
                             + ": no public no-arg constructor. Bean target requires a public no-arg constructor for auto-creation.");
         }
-        return new NoArgConstructor(accessors, noArgIndex);
-    }
 
-    /**
-     * Bean 无参构造器解析结果。
-     * <p>
-     * 在构建复制器时解析一次，热路径只做索引化调用，避免重复查找。
-     *
-     * @param accessors        构造器访问器
-     * @param constructorIndex 无参构造器索引
-     */
-    private record NoArgConstructor(ConstructorAccessors accessors, int constructorIndex) {
+        return (T) accessors.newInstance();
     }
 
 }
