@@ -73,9 +73,9 @@ public class MethodInvoker100ManyParameterBenchmark {
         reflectionSetter = entityClass.getMethod(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
-        // 接收者适配为 Object，invokeExact 调用点与实体具体类型解耦
+        // 接收者必须绑定实体具体类型，与调用点 entity 的静态类型精确匹配
         methodHandleSetter = lookup.unreflect(reflectionSetter).asType(
-                MethodType.methodType(void.class, Object.class,
+                MethodType.methodType(void.class, entityClass,
                         Integer.class, Integer.class, Integer.class, Integer.class, Integer.class));
 
         reflectasmMethodAccess = MethodAccess.get(entityClass);

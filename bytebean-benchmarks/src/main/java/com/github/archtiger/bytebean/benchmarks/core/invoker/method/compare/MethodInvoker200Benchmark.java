@@ -127,11 +127,11 @@ public class MethodInvoker200Benchmark {
             final Method setter = entityClass.getMethod(setterName, fieldType);
             reflectGetters.add(getter);
             reflectSetters.add(setter);
-            // 句柄接收者与入/出参统一为 Object，invokeExact 调用点无需按字段类型分支；转换成本不计入基准
+            // 接收者必须绑定实体具体类型，与调用点 entity 的静态类型精确匹配；入/出参统一为 Object，调用点无需按字段类型分支
             getterHandles.add(lookup.unreflect(getter)
-                    .asType(MethodType.methodType(Object.class, Object.class)));
+                    .asType(MethodType.methodType(Object.class, entityClass)));
             setterHandles.add(lookup.unreflect(setter)
-                    .asType(MethodType.methodType(void.class, Object.class, Object.class)));
+                    .asType(MethodType.methodType(void.class, entityClass, Object.class)));
             fieldVarHandles.add(entityLookup.findVarHandle(entityClass, fieldName, fieldType));
             setterValues[i - 1] = valueForType(fieldType);
             setterArgs[i - 1] = new Object[]{setterValues[i - 1]};
