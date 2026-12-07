@@ -24,7 +24,13 @@ import com.github.archtiger.bytebean.extensions.fixtures.entity.PrivateNoArgCtor
 import com.github.archtiger.bytebean.extensions.fixtures.entity.PrimitiveSetterTargetEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.PublicArgsOnlyBeanEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.SetterInterfaceTarget;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueTargetEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.SourceRecordEntity;
 import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -349,5 +355,185 @@ class BeanCopierBoundaryTest {
 
         assertNotNull(copied);
         assertEquals("alice", copied.getName());
+    }
+
+    // ========================================================================
+    // Converter 边界用例（EB-028 ~ EB-037）
+    // ========================================================================
+
+    /** EB-028：registry 存在但无匹配 converter，类型 mismatch 字段跳过 */
+    @Test
+    void copyInto_withRegistryNoMatchingConverter_mismatchField_shouldSkip() {
+        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
+        origin.setName("alice");
+        origin.setValue("42");
+        final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
+        target.setName("old");
+        target.setValue(50);
+
+        // 注册的是 String→String 和 Integer→Integer，没注册 String→Integer
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(String.class, String.class, s -> s))
+                .register(Converter.of(Integer.class, Integer.class, v -> v));
+
+        final MismatchValueTargetEntity copied = BeanCopier.copyInto(origin, target, registry);
+
+        assertSame(target, copied);
+        assertEquals("alice", copied.getName());
+        // 无匹配 converter → mismatch 跳过 → 保持原值
+        assertEquals(50, copied.getValue());
+    }
+
+    /** EB-029：converter 内部抛 RuntimeException，热路径原样传播 */
+    @Test
+    void copyInto_withConverterThrowingException_shouldPropagate() {
+        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
+        origin.setName("alice");
+        origin.setValue("42");
+        final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
+        target.setName("old");
+        target.setValue(50);
+
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(String.class, Integer.class, v -> {
+                    throw new IllegalStateException("boom");
+                }));
+
+        final IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> BeanCopier.copyInto(origin, target, registry));
+        assertEquals("boom", ex.getMessage());
+    }
+
+    /** EB-030：converter 返回 null，就地写跳过 setter */
+    @Test
+    void copyInto_withConverterReturningNull_setter_shouldSkip() {
+        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
+        origin.setName("alice");
+        origin.setValue("42");
+        final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
+        target.setName("old");
+        target.setValue(50);
+
+        // converter 无论输入什么都返回 null → 就地写跳过 setter → 保持原值
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(String.class, Integer.class, v -> null));
+
+        final MismatchValueTargetEntity copied = BeanCopier.copyInto(origin, target, registry);
+
+        assertSame(target, copied);
+        assertEquals("alice", copied.getName());
+        assertEquals(50, copied.getValue());
+    }
+
+    /** EB-031：copyInto + registry + Record 目标仍然抛 IllegalArgumentException */
+    @Test
+    void copyIntoRecordTarget_withRegistry_shouldThrowIllegalArgumentException() {
+        final SourceRecordEntity origin = new SourceRecordEntity("alice", 25, true, "extra");
+        final RecordTargetEntity recordTarget = new RecordTargetEntity("old", 30, "bj");
+
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(String.class, String.class, s -> s.toUpperCase()));
+
+        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copyInto(origin, recordTarget, registry));
+        assertTrue(ex.getMessage().contains("Record"));
+        assertTrue(ex.getMessage().contains("copy(origin"));
+    }
+
+    /** EB-032：Registry.register(null) 抛 NullPointerException */
+    @Test
+    void registry_registerNullConverter_shouldThrowNpe() {
+        final NullPointerException ex = assertThrows(NullPointerException.class,
+                () -> new ConverterRegistry().register(null));
+        assertTrue(ex.getMessage().contains("converter must not be null"));
+    }
+
+    /** EB-033：Registry.registerAll(null) 抛 NullPointerException */
+    @Test
+    void registry_registerAllNull_shouldThrowNpe() {
+        final NullPointerException ex = assertThrows(NullPointerException.class,
+                () -> new ConverterRegistry().registerAll(null));
+        assertTrue(ex.getMessage().contains("converters must not be null"));
+    }
+
+    /** EB-034：在 ConverterRegistry.empty() 单例上调用 register 抛 UnsupportedOperationException */
+    @Test
+    void registry_emptySingleton_register_shouldThrowUoe() {
+        assertThrows(UnsupportedOperationException.class,
+                () -> ConverterRegistry.empty().register(
+                        Converter.of(String.class, Integer.class, Integer::parseInt)));
+    }
+
+    /** EB-035：Converter.of 参数 null 校验 */
+    @Test
+    void converter_of_withNullFromType_shouldThrowNpe() {
+        final NullPointerException ex = assertThrows(NullPointerException.class,
+                () -> Converter.<String, Integer>of(null, Integer.class, Integer::parseInt));
+        assertTrue(ex.getMessage().contains("fromType must not be null"));
+    }
+
+    @Test
+    void converter_of_withNullToType_shouldThrowNpe() {
+        final NullPointerException ex = assertThrows(NullPointerException.class,
+                () -> Converter.<String, Integer>of(String.class, null, Integer::parseInt));
+        assertTrue(ex.getMessage().contains("toType must not be null"));
+    }
+
+    @Test
+    void converter_of_withNullFunction_shouldThrowNpe() {
+        final NullPointerException ex = assertThrows(NullPointerException.class,
+                () -> Converter.<String, Integer>of(String.class, Integer.class, null));
+        assertTrue(ex.getMessage().contains("fn must not be null"));
+    }
+
+    /** EB-036：Registry.register 时 converter.getKey() 返回 null 或内部字段为 null */
+    @Test
+    void registry_registerConverterWithNullKey_shouldThrowIae() {
+        // 不通过 Converter.of 工厂，直接构造 Converter 实例使 getKey() 返回 null
+        final Converter<String, Integer> nullKeyConverter = new Converter<>() {
+            @Override public ConverterKey getKey() { return null; }
+            @Override public Integer convert(String from) { return Integer.parseInt(from); }
+        };
+
+        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> new ConverterRegistry().register(nullKeyConverter));
+        assertTrue(ex.getMessage().contains("converter.getKey() must return a non-null ConverterKey"));
+    }
+
+    @Test
+    void registry_registerConverterWithNullFromType_shouldThrowIae() {
+        // getKey() 返回 ConverterKey(null, Integer.class)
+        final Converter<String, Integer> nullFromTypeConverter = new Converter<>() {
+            @Override public ConverterKey getKey() { return new ConverterKey(null, Integer.class); }
+            @Override public Integer convert(String from) { return Integer.parseInt(from); }
+        };
+
+        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> new ConverterRegistry().register(nullFromTypeConverter));
+        assertTrue(ex.getMessage().contains("non-null fromType/toType"));
+    }
+
+    @Test
+    void registry_registerConverterWithNullToType_shouldThrowIae() {
+        // getKey() 返回 ConverterKey(String.class, null)
+        final Converter<String, Integer> nullToTypeConverter = new Converter<>() {
+            @Override public ConverterKey getKey() { return new ConverterKey(String.class, null); }
+            @Override public Integer convert(String from) { return Integer.parseInt(from); }
+        };
+
+        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> new ConverterRegistry().register(nullToTypeConverter));
+        assertTrue(ex.getMessage().contains("non-null fromType/toType"));
+    }
+
+    /** EB-037：Registry.registerAll 列表含 null 元素 */
+    @Test
+    void registry_registerAllWithNullElement_shouldThrowNpe() {
+        final NullPointerException ex = assertThrows(NullPointerException.class,
+                () -> new ConverterRegistry().registerAll(Arrays.asList(
+                        Converter.of(String.class, Integer.class, Integer::parseInt),
+                        null
+                )));
+        assertTrue(ex.getMessage().contains("converter must not be null"));
     }
 }

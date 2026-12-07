@@ -140,8 +140,11 @@ public final class CopyPlanBuilder {
 
                 if (converter != null) {
                     // ④a 有 converter：转换后写入。converter 可覆盖严格匹配字段、可救回类型 mismatch。
-                    targetMethodAccessors.invoke1(action.targetSetterIndex(), target,
-                            convertUnchecked(converter, getterValue));
+                    //    converter 返回 null → 跳过 setter（converter 明确表示不处理，保持 null 不覆盖契约）。
+                    final Object convertedValue = convertUnchecked(converter, getterValue);
+                    if (convertedValue != null) {
+                        targetMethodAccessors.invoke1(action.targetSetterIndex(), target, convertedValue);
+                    }
                 } else if (action.getterReturnType().equals(action.setterParamType())) {
                     // ④b 无 converter 但严格匹配：直接写入，零类型转换开销。
                     targetMethodAccessors.invoke1(action.targetSetterIndex(), target, getterValue);

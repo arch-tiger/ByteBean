@@ -388,6 +388,30 @@
 | 依据 | 统一缓存架构——registry 不入缓存键，同一 (origin,target) 所有调用共享同一 lambda，registry 是调用时值 |
 | 优先级 | P0 |
 
+### FT-028：就地写路径 getter 返回 null + converter 存在，跳过 converter
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)`（就地写 null 语义） |
+| 前置条件 | `SourceBeanEntity{name=null, age=25, enabled=true}`（name getter 返回 null）；`TargetBeanEntity{name="old", age=18}` |
+| registry | 注册 converter：`String→String`，实现 `s -> s == null ? "" : s`（与 FT-021 重建路径同一 converter，但就地写应该跳过） |
+| 操作步骤 | `BeanCopier.copyInto(origin, target, registry)` |
+| 预期结果 | 返回原 target；**name="old" 保持不变**（就地写路径 getter 返回 null 时直接跳过 converter，null 不覆盖契约优先于 converter 介入）；age=25、enabled=true（非 null 值 + converter 覆盖） |
+| 依据 | 约定 12「就地写路径 getter 返回 null 时跳过 converter（保持 null 不覆盖契约）」 |
+| 优先级 | P1 |
+
+### FT-029：record→record 重建 + converter 路径
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copy(origin, Class<T>, registry)`（RECORD_TO_RECORD） |
+| 前置条件 | `SourceRecordEntity("bob", 42, null, "extra")`；目标 `RecordTargetEntity("old", 30, "bj")`，假设新增一个组件类型 mismatch（如 `String description` 由来源 `Integer value=7` converter 救回） |
+| registry | 注册 converter：`Integer→String`，实现 `String::valueOf` |
+| 操作步骤 | `BeanCopier.copy(origin, RecordTargetEntity.class, registry)` |
+| 预期结果 | 返回新 Record 实例；严格匹配组件正常复制；converter 救回的 mismatch 组件也正确填充；来源缺失组件传 null |
+| 依据 | Converter 路径四种模型覆盖——record→record 是四种组合之一，与 bean→record 走同一个重建 lambda，来源 getter 视图不同（分量同名 vs get/is 前缀） |
+| 优先级 | P2 |
+
 ---
 
 ## 二、极端边界测试（EB-xxx）
@@ -483,14 +507,47 @@
 | 依据 | ConverterRegistry.empty() 源码使用 `Collections.emptyMap()` + `Collections.unmodifiableMap` 语义 |
 | 优先级 | P2 |
 
+### EB-035：Converter.of 参数 null 校验
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `Converter.of(Class, Class, Function)` |
+| 操作步骤 | 以下任一调用：① `Converter.of(null, Integer.class, Integer::parseInt)` ② `Converter.of(String.class, null, Integer::parseInt)` ③ `Converter.of(String.class, Integer.class, null)` |
+| 预期结果 | 每次都抛 `NullPointerException`，消息分别含 "fromType must not be null"、"toType must not be null"、"fn must not be null" |
+| 拦截层级 | Converter.of 入口 `Objects.requireNonNull` |
+| 依据 | Converter.of 源码三个参数均做非空校验 |
+| 优先级 | P1 |
+
+### EB-036：ConverterRegistry.register 时 converter.getKey() 返回 null 或内部字段为 null
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConverterRegistry.register(Converter)` |
+| 操作步骤 | 构造一个 Converter 实例（不通过 `Converter.of` 工厂），使 `getKey()` 返回：① null；② `new ConverterKey(null, Integer.class)`；③ `new ConverterKey(String.class, null)`；④ `new ConverterKey(null, null)`，分别传入 `register` |
+| 预期结果 | 每次都抛 `IllegalArgumentException`，消息含 "converter.getKey() must return a non-null ConverterKey with non-null fromType/toType" |
+| 拦截层级 | ConverterRegistry.register 内部 key 校验分支 |
+| 依据 | ConverterRegistry.register 源码第 73 行校验 |
+| 优先级 | P1 |
+
+### EB-037：ConverterRegistry.registerAll 列表含 null 元素
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConverterRegistry.registerAll(List<Converter>)` |
+| 操作步骤 | `new ConverterRegistry().registerAll(List.of(Converter.of(String.class, Integer.class, Integer::parseInt), null))` |
+| 预期结果 | 抛 `NullPointerException`，消息含 "converter must not be null"（registerAll 逐个调 register，register 内部有 null 校验） |
+| 拦截层级 | registerAll → register 内部 `converter == null` 校验 |
+| 依据 | ConverterRegistry.register 源码第 69 行 + registerAll 逐个调用 |
+| 优先级 | P1 |
+
 ---
 
 ## 三、镜像文件与例外登记
 
 | 文件 | 承载用例 |
 | :--- | :--- |
-| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierTest.java` | FT-001 ~ FT-027 |
-| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierBoundaryTest.java` | EB-001 ~ EB-034（EB-017 已废弃） |
+| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierTest.java` | FT-001 ~ FT-029 |
+| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierBoundaryTest.java` | EB-001 ~ EB-037（EB-017 已废弃） |
 
 例外登记（依据 `docs/测试规范.md` 第 10 节）：
 
@@ -510,3 +567,6 @@
 | EB-017 | 废弃 | 创建契约由"必须 public 无参构造器"放宽为"存在无参构造器，可见性不限"；原预期（抛 `IllegalArgumentException`）不再成立，成功路径由 EB-027 承接 |
 | FT-018 ~ FT-027 | 新增 | Converter 功能测试覆盖 |
 | EB-028 ~ EB-034 | 新增 | Converter 边界测试覆盖 |
+| FT-028 | 新增 | 就地写路径 getter 返回 null + converter 存在 → 跳过 converter 的语义差异补测（与 FT-021 重建路径形成对照） |
+| FT-029 | 新增 | record→record + converter 路径，四种模型 converter 覆盖补全 |
+| EB-035 ~ EB-037 | 新增 | Converter.of / ConverterRegistry.register / registerAll 的参数 null 校验分支补测 |
