@@ -47,7 +47,7 @@ class BeanCopierTest {
         target.setEnabled(false);
         target.setNote("keep");
 
-        final TargetBeanEntity copied = BeanCopier.copy(origin, target);
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
@@ -67,7 +67,7 @@ class BeanCopierTest {
         target.setEnabled(true);
         target.setNote("keep-note");
 
-        final TargetBeanEntity copied = BeanCopier.copy(origin, target);
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("keep-name", copied.getName());
@@ -89,7 +89,7 @@ class BeanCopierTest {
         target.setEnabled(false);
         target.setActive(true);
 
-        final BooleanBeanTargetEntity copied = BeanCopier.copy(origin, target);
+        final BooleanBeanTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
@@ -108,7 +108,7 @@ class BeanCopierTest {
         target.setName("old");
         target.setValue(50);
 
-        final MismatchValueTargetEntity copied = BeanCopier.copy(origin, target);
+        final MismatchValueTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
@@ -130,7 +130,7 @@ class BeanCopierTest {
         target.setTags(List.of("old-tag"));
         target.setMetadata(Map.of("old-key", "old-value"));
 
-        final ComplexTypeTargetEntity copied = BeanCopier.copy(origin, target);
+        final ComplexTypeTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertSame(tags, copied.getTags());
@@ -148,7 +148,7 @@ class BeanCopierTest {
         target.setId(0);
         target.setName("old");
 
-        final IdNameTargetEntity copied = BeanCopier.copy(origin, target);
+        final IdNameTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals(7, copied.getId());
@@ -166,7 +166,7 @@ class BeanCopierTest {
         target.setEnabled(false);
         target.setNote("keep");
 
-        final TargetBeanEntity copied = BeanCopier.copy(origin, target);
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("bob", copied.getName());
@@ -182,7 +182,7 @@ class BeanCopierTest {
 
         final NoSetterTargetEntity target = new NoSetterTargetEntity();
 
-        final NoSetterTargetEntity copied = BeanCopier.copy(origin, target);
+        final NoSetterTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("keep", copied.getTitle());
@@ -251,7 +251,7 @@ class BeanCopierTest {
             target.setName("old");
             target.setAge(18);
 
-            final TargetBeanEntity copied = BeanCopier.copy(origin, target);
+            final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
 
             assertSame(target, copied);
             assertEquals("round-" + round, copied.getName());

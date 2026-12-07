@@ -15,12 +15,12 @@
 
 ### 0.2 被测对象职责
 
-`BeanCopier.copy(origin, target)` 按「来源是否 Record × 目标是否 Record」分派四场景：
+`BeanCopier` 提供两个入口：`copyInto(origin, target)` 就地写已有 Bean，`copy(origin, Class<T>)` 创建 / 重建目标。两者按「来源是否 Record × 目标是否 Record」分派四场景：
 
 | 场景 | 写入方式 | 返回值 | null 语义 |
 | :--- | :--- | :--- | :--- |
-| bean → bean / record → bean | 目标 setter 就地写 | 原 `target` 实例 | 来源值 null 不覆盖 |
-| bean → record / record → record | 规范构造器重建 | **新** Record 实例 | 缺失 / null 组件传 null |
+| bean → bean / record → bean | 目标 setter 就地写（`copyInto`），或新建 Bean 后 setter 填充（`copy`） | 原 `target` 实例 / 新 Bean 实例 | 来源值 null 不覆盖 |
+| bean → record / record → record | 规范构造器重建（仅 `copy(origin, Class<T>)`） | **新** Record 实例 | 缺失 / null 组件传 null |
 
 ### 0.3 公共约定
 
@@ -63,9 +63,9 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `BeanCopier.copy`（bean→bean） |
+| 被测对象 | `BeanCopier.copyInto`（bean→bean） |
 | 前置条件 | `SourceBeanEntity{name="alice", age=null, enabled=true}`；`TargetBeanEntity{name="old", age=18, enabled=false, note="keep"}` |
-| 操作步骤 | `TargetBeanEntity copied = BeanCopier.copy(origin, target)` |
+| 操作步骤 | `TargetBeanEntity copied = BeanCopier.copyInto(origin, target)` |
 | 预期结果 | `copied == target`（同引用）；name="alice"；age=18（来源 null 不覆盖）；enabled=true；note="keep"（来源无此属性） |
 | 副作用 | target 被就地修改 |
 | 依据 | 设计规范 3 场景表、5.3 |
@@ -199,7 +199,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 操作步骤 | `BeanCopier.copy(null, target)` |
+| 操作步骤 | `BeanCopier.copyInto(null, target)` |
 | 预期结果 | 抛 `NullPointerException`，消息含 "origin"；target 未被修改 |
 | 拦截层级 | 入口判空 |
 | 依据 | 设计规范 3 |
@@ -209,7 +209,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 操作步骤 | `BeanCopier.copy(origin, null)` |
+| 操作步骤 | `BeanCopier.copyInto(origin, null)` |
 | 预期结果 | 抛 `NullPointerException`，消息含 "target" |
 | 拦截层级 | 入口判空 |
 | 依据 | 设计规范 3 |
@@ -336,6 +336,6 @@
 
 例外登记（依据 `docs/测试规范.md` 第 10 节）：
 
-1. `internal/BeanCopyAction`、`internal/BeanCopierIdentifier`、`internal/CopierResolver` 为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖（间接覆盖点：CopierResolver 计划缓存经 FT-013 覆盖）。`support/BeanNamingUtil` 与 `support/StrUtil` 已于 2026-12-05 起拥有独立用例文档（`BeanNamingUtil测试用例.md` / `StrUtil测试用例.md`），不再依赖本文档间接覆盖。
+1. `internal/CopyKey`、`internal/CopyAction`、`internal/CopyFunction`、`internal/CopyResolver` 为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖（间接覆盖点：CopyResolver 计划缓存经 FT-013 覆盖）。`support/BeanNamingUtil` 与 `support/StrUtil` 已于 2026-12-05 起拥有独立用例文档（`BeanNamingUtil测试用例.md` / `StrUtil测试用例.md`），不再依赖本文档间接覆盖。
 2. 并发场景（多线程共享同一缓存复制函数）归领域功能测试，本文档暂未编写 DF 用例。
 3. EB-005 的异常类型已实测回填为 `NullPointerException`，用例与实现一致。

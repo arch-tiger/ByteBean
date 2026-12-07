@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.BiFunction;
 
 /**
  * 复制计划解析器：按「模型判定 → 计划解析 → 执行」三段式为类型对产出复制函数。
@@ -32,7 +31,7 @@ import java.util.function.BiFunction;
  *
  * @author ZIJIDELU
  */
-public final class CopierResolver {
+public final class CopyResolver {
 
     /**
      * 四种复制模型，由来源/目标是否为 Record 纯函数推导。
@@ -47,7 +46,7 @@ public final class CopierResolver {
 
         /**
          * 根据来源/目标类型是否为 Record 推导模型。
-         * 推导逻辑仅依赖两个 Class.isRecord() 布尔值，与 BeanCopierIdentifier 纯函数等价。
+         * 推导逻辑仅依赖两个 Class.isRecord() 布尔值，与 CopyKey 纯函数等价。
          *
          * @param originClass 来源类型
          * @param targetClass 目标类型
@@ -63,7 +62,7 @@ public final class CopierResolver {
         }
     }
 
-    private CopierResolver() {
+    private CopyResolver() {
         // 静态解析入口，不允许实例化。
     }
 
@@ -71,23 +70,23 @@ public final class CopierResolver {
      * 为来源/目标类型对解析复制函数。
      * 入口仅负责模型推导与分派，具体策略下沉到四个私有 resolveXxx 函数。
      *
-     * @param identifier 复制器标识（来源类 + 目标类）
+     * @param key        复制键（来源类 + 目标类）
      * @param <O>        来源类型
      * @param <T>        目标类型
      * @return 可复用的复制函数（就地写返回原 target，重建返回新 Record 实例）
      * @throws IllegalStateException 目标 Record 的规范构造器在 core 索引中缺失时抛出
      */
-    public static <O, T> BiFunction<O, T, T> resolve(BeanCopierIdentifier identifier) {
-        final CopyModel model = CopyModel.of(identifier.originClass(), identifier.targetClass());
+    public static <O, T> CopyFunction<O, T> resolve(CopyKey key) {
+        final CopyModel model = CopyModel.of(key.originClass(), key.targetClass());
         switch (model) {
             case BEAN_TO_BEAN:
-                return resolveBeanToBean(identifier);
+                return resolveBeanToBean(key);
             case RECORD_TO_BEAN:
-                return resolveRecordToBean(identifier);
+                return resolveRecordToBean(key);
             case BEAN_TO_RECORD:
-                return resolveBeanToRecord(identifier);
+                return resolveBeanToRecord(key);
             case RECORD_TO_RECORD:
-                return resolveRecordToRecord(identifier);
+                return resolveRecordToRecord(key);
             default:
                 // 理论不可达，CopyModel.of 已穷尽四个布尔组合。
                 throw new IllegalStateException("Unknown copy model: " + model);
@@ -100,27 +99,27 @@ public final class CopierResolver {
 
     /**
      * 就地写计划构建的公共骨架：以目标 setter 列表为主序，在来源侧配对 getter，
-     * 做名称与类型匹配、换取 MethodAccessors 索引，产出 {@link BeanCopyAction} 数组。
+     * 做名称与类型匹配、换取 MethodAccessors 索引，产出 {@link CopyAction} 数组。
      * <p>
      * 写入语义：来源值非 null 才覆盖目标（保持「null 不覆盖」契约）。
      *
-     * @param identifier   复制器标识
+     * @param key   复制键
      * @param originGetterMap 来源侧 getter/分量访问器的 name→Method 映射
      * @param <O>          来源类型
      * @param <T>          目标类型
      * @return 就地写计划 + 执行函数，一并返回避免多次构建
      */
-    private static <O, T> BiFunction<O, T, T> buildInPlaceCopier(
-            BeanCopierIdentifier identifier,
+    private static <O, T> CopyFunction<O, T> buildInPlaceCopier(
+            CopyKey key,
             Map<String, Method> originGetterMap) {
 
-        final Class<?> originClass = identifier.originClass();
-        final Class<?> targetClass = identifier.targetClass();
+        final Class<?> originClass = key.originClass();
+        final Class<?> targetClass = key.targetClass();
         final MethodAccessors originMethodAccessors = Objects.requireNonNull(MethodAccessors.of(originClass)).value();
         final MethodAccessors targetMethodAccessors = Objects.requireNonNull(MethodAccessors.of(targetClass)).value();
         final Map<String, Method> targetSetterMap = BeanNamingUtil.setterMap(targetClass);
 
-        final List<BeanCopyAction> actions = new ArrayList<>();
+        final List<CopyAction> actions = new ArrayList<>();
         targetSetterMap.forEach((setterName, setterMethod) -> {
             final Class<?> setterParamType = setterMethod.getParameterTypes()[0];
             final String fieldName = BeanNamingUtil.fieldNameOfSetter(setterName);
@@ -149,13 +148,13 @@ public final class CopierResolver {
                 return;
             }
 
-            actions.add(new BeanCopyAction(originGetterIndex, targetSetterIndex));
+            actions.add(new CopyAction(originGetterIndex, targetSetterIndex));
         });
 
-        final BeanCopyAction[] plan = actions.toArray(new BeanCopyAction[0]);
+        final CopyAction[] plan = actions.toArray(new CopyAction[0]);
         return (origin, target) -> {
             // 热路径：只按计划循环，来源值非 null 才覆盖目标。
-            for (BeanCopyAction action : plan) {
+            for (CopyAction action : plan) {
                 final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
                 if (getterValue != null) {
                     targetMethodAccessors.invoke1(action.targetSetterIndex(), target, getterValue);
@@ -175,19 +174,19 @@ public final class CopierResolver {
      * <p>
      * 写入语义：按组件位组装参数，来源缺失或类型不匹配的组件传 null（设计规范第 6 节）。
      *
-     * @param identifier      复制器标识
+     * @param key      复制键
      * @param originGetterMap 来源侧 getter/分量访问器的 name→Method 映射
      * @param <O>             来源类型
      * @param <T>             目标类型
      * @return 重建执行函数（每次返回新 Record 实例）
      * @throws IllegalStateException 规范构造器索引缺失时抛出，不做静默降级
      */
-    private static <O, T> BiFunction<O, T, T> buildRecordRebuildCopier(
-            BeanCopierIdentifier identifier,
+    private static <O, T> CopyFunction<O, T> buildRecordRebuildCopier(
+            CopyKey key,
             Map<String, Method> originGetterMap) {
 
-        final Class<?> originClass = identifier.originClass();
-        final Class<?> targetClass = identifier.targetClass();
+        final Class<?> originClass = key.originClass();
+        final Class<?> targetClass = key.targetClass();
         final MethodAccessors originMethodAccessors = Objects.requireNonNull(MethodAccessors.of(originClass)).value();
 
         // 以目标 Record 组件列表为主序驱动配对：组件位 → 来源 getter 索引，缺失记 INVALID_INDEX。
@@ -280,55 +279,55 @@ public final class CopierResolver {
     /**
      * Bean → Bean：目标 setter 就地写，来源 getter 走 get/is 前缀。
      *
-     * @param identifier 复制器标识
+     * @param key 复制键
      * @param <O>        来源类型（Bean）
      * @param <T>        目标类型（Bean）
      * @return 就地写复制函数
      */
-    private static <O, T> BiFunction<O, T, T> resolveBeanToBean(BeanCopierIdentifier identifier) {
-        final Map<String, Method> getterMap = resolveGetterMap(identifier.originClass());
-        return buildInPlaceCopier(identifier, getterMap);
+    private static <O, T> CopyFunction<O, T> resolveBeanToBean(CopyKey key) {
+        final Map<String, Method> getterMap = resolveGetterMap(key.originClass());
+        return buildInPlaceCopier(key, getterMap);
     }
 
     /**
      * Record → Bean：目标 setter 就地写，来源 getter 走分量同名访问器。
      *
-     * @param identifier 复制器标识
+     * @param key 复制键
      * @param <O>        来源类型（Record）
      * @param <T>        目标类型（Bean）
      * @return 就地写复制函数
      */
-    private static <O, T> BiFunction<O, T, T> resolveRecordToBean(BeanCopierIdentifier identifier) {
-        final Map<String, Method> getterMap = resolveGetterMap(identifier.originClass());
-        return buildInPlaceCopier(identifier, getterMap);
+    private static <O, T> CopyFunction<O, T> resolveRecordToBean(CopyKey key) {
+        final Map<String, Method> getterMap = resolveGetterMap(key.originClass());
+        return buildInPlaceCopier(key, getterMap);
     }
 
     /**
      * Bean → Record：规范构造器重建，来源 getter 走 get/is 前缀。
      *
-     * @param identifier 复制器标识
+     * @param key 复制键
      * @param <O>        来源类型（Bean）
      * @param <T>        目标类型（Record）
      * @return 重建复制函数（每次返回新 Record 实例）
      * @throws IllegalStateException 规范构造器索引缺失时抛出
      */
-    private static <O, T> BiFunction<O, T, T> resolveBeanToRecord(BeanCopierIdentifier identifier) {
-        final Map<String, Method> getterMap = resolveGetterMap(identifier.originClass());
-        return buildRecordRebuildCopier(identifier, getterMap);
+    private static <O, T> CopyFunction<O, T> resolveBeanToRecord(CopyKey key) {
+        final Map<String, Method> getterMap = resolveGetterMap(key.originClass());
+        return buildRecordRebuildCopier(key, getterMap);
     }
 
     /**
      * Record → Record：规范构造器重建，来源 getter 走分量同名访问器。
      *
-     * @param identifier 复制器标识
+     * @param key 复制键
      * @param <O>        来源类型（Record）
      * @param <T>        目标类型（Record）
      * @return 重建复制函数（每次返回新 Record 实例）
      * @throws IllegalStateException 规范构造器索引缺失时抛出
      */
-    private static <O, T> BiFunction<O, T, T> resolveRecordToRecord(BeanCopierIdentifier identifier) {
-        final Map<String, Method> getterMap = resolveGetterMap(identifier.originClass());
-        return buildRecordRebuildCopier(identifier, getterMap);
+    private static <O, T> CopyFunction<O, T> resolveRecordToRecord(CopyKey key) {
+        final Map<String, Method> getterMap = resolveGetterMap(key.originClass());
+        return buildRecordRebuildCopier(key, getterMap);
     }
 
 }

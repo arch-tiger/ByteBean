@@ -33,24 +33,24 @@ class BeanCopierBoundaryTest {
 
     /** EB-001 */
     @Test
-    void copy_withNullOrigin_shouldThrowNpeAndKeepTargetUntouched() {
+    void copyInto_withNullOrigin_shouldThrowNpeAndKeepTargetUntouched() {
         final TargetBeanEntity target = new TargetBeanEntity();
         target.setName("old");
 
         final NullPointerException exception =
-                assertThrows(NullPointerException.class, () -> BeanCopier.copy(null, target));
+                assertThrows(NullPointerException.class, () -> BeanCopier.copyInto(null, target));
         assertTrue(exception.getMessage().contains("origin"));
         assertEquals("old", target.getName());
     }
 
     /** EB-002 */
     @Test
-    void copy_withNullTarget_shouldThrowNpe() {
+    void copyInto_withNullTarget_shouldThrowNpe() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("alice");
 
         final NullPointerException exception =
-                assertThrows(NullPointerException.class, () -> BeanCopier.copy(origin, null));
+                assertThrows(NullPointerException.class, () -> BeanCopier.copyInto(origin, null));
         assertTrue(exception.getMessage().contains("target"));
     }
 
@@ -60,7 +60,7 @@ class BeanCopierBoundaryTest {
         final TargetBeanEntity target = new TargetBeanEntity();
         target.setName("keep");
 
-        final TargetBeanEntity copied = BeanCopier.copy(new GetterlessSourceEntity(), target);
+        final TargetBeanEntity copied = BeanCopier.copyInto(new GetterlessSourceEntity(), target);
 
         assertSame(target, copied);
         assertEquals("keep", copied.getName());
@@ -74,7 +74,7 @@ class BeanCopierBoundaryTest {
 
         final NoSetterTargetEntity target = new NoSetterTargetEntity();
 
-        final NoSetterTargetEntity copied = BeanCopier.copy(origin, target);
+        final NoSetterTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("keep", copied.getTitle());
@@ -109,7 +109,7 @@ class BeanCopierBoundaryTest {
         final TargetBeanEntity target = new TargetBeanEntity();
         target.setAge(1);
 
-        final TargetBeanEntity copied = BeanCopier.copy(origin, target);
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals(33, copied.getAge());
@@ -124,7 +124,7 @@ class BeanCopierBoundaryTest {
         final OverloadedSetterTargetEntity target = new OverloadedSetterTargetEntity();
         target.setName("old");
 
-        final OverloadedSetterTargetEntity copied = BeanCopier.copy(origin, target);
+        final OverloadedSetterTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
@@ -140,7 +140,7 @@ class BeanCopierBoundaryTest {
         final TargetBeanEntity target = new TargetBeanEntity();
         target.setEnabled(false);
 
-        final TargetBeanEntity copied = BeanCopier.copy(origin, target);
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
 
         assertEquals("alice", copied.getName());
         assertEquals(false, copied.getEnabled());
@@ -155,7 +155,7 @@ class BeanCopierBoundaryTest {
         final CovariantDataTargetEntity target = new CovariantDataTargetEntity();
         target.setData("old");
 
-        final CovariantDataTargetEntity copied = BeanCopier.copy(origin, target);
+        final CovariantDataTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
         assertEquals("child-data", copied.getData());
@@ -167,7 +167,7 @@ class BeanCopierBoundaryTest {
         final TargetBeanEntity target = new TargetBeanEntity();
         target.setName("old");
 
-        final TargetBeanEntity copied = BeanCopier.copy(new StaticAccessorSourceEntity(), target);
+        final TargetBeanEntity copied = BeanCopier.copyInto(new StaticAccessorSourceEntity(), target);
 
         assertSame(target, copied);
         assertEquals("old", copied.getName());
@@ -199,14 +199,14 @@ class BeanCopierBoundaryTest {
 
     /** EB-014：实例入口传 Record 目标，Fail Fast 抛异常并引导改用 Class 入口 */
     @Test
-    void copy_withRecordInstanceTarget_shouldThrowIllegalArgumentException() {
+    void copyInto_withRecordInstanceTarget_shouldThrowIllegalArgumentException() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("alice");
 
         final RecordTargetEntity recordInstance = new RecordTargetEntity("old", 30, "sh");
 
         final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> BeanCopier.copy(origin, recordInstance));
+                () -> BeanCopier.copyInto(origin, recordInstance));
 
         // 错误消息必须指明问题（Record 不可变）和修复方向（改用 Class 入口）
         assertTrue(exception.getMessage().contains("Record"));
