@@ -58,9 +58,9 @@ class BeanNamingUtilBoundaryTest {
 
     /** EB-005 */
     @Test
-    void getterNameOf_withEmptyFieldName_shouldOnlyConcatPrefix() {
-        assertEquals("get", BeanNamingUtil.getterNameOf("", int.class));
-        assertEquals("is", BeanNamingUtil.getterNameOf("", boolean.class));
+    void getterCandidateNames_withEmptyFieldName_shouldOnlyConcatPrefix() {
+        assertEquals("get", BeanNamingUtil.getterNameOf(""));
+        assertEquals("is", BeanNamingUtil.isGetterNameOf(""));
     }
 
     /** EB-006 */
@@ -68,6 +68,7 @@ class BeanNamingUtilBoundaryTest {
     void nameConversion_withNullInput_shouldThrowNpe() {
         assertThrows(NullPointerException.class, () -> BeanNamingUtil.fieldNameOfSetter(null));
         assertThrows(NullPointerException.class, () -> BeanNamingUtil.fieldNameOfGetter(null));
-        assertThrows(NullPointerException.class, () -> BeanNamingUtil.getterNameOf(null, String.class));
+        assertThrows(NullPointerException.class, () -> BeanNamingUtil.isGetterNameOf(null));
+        assertThrows(NullPointerException.class, () -> BeanNamingUtil.getterNameOf(null));
     }
 }

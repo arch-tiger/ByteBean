@@ -3,6 +3,7 @@ package com.github.archtiger.bytebean.extensions.copier;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.GetterlessSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.ExtendedNameEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.CovariantDataTargetEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.DualBooleanGetterSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.IntValueSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.NoSetterTargetEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedGetterSourceEntity;
@@ -14,8 +15,8 @@ import com.github.archtiger.bytebean.extensions.fixtures.entity.StaticAccessorSo
 import com.github.archtiger.bytebean.extensions.fixtures.entity.TargetBeanEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.UnmatchedSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.WideCtorRecordTargetEntity;
-import com.github.archtiger.bytebean.extensions.fixtures.entity.WrapperIsGetterSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.AbstractBeanTargetEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanTargetEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.BoxedValueSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.EmptyRecordTargetEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.EnumBeanTargetEntity;
@@ -41,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 极端边界测试（EB-001 ~ EB-037，EB-017 已废弃）。
+ * BeanCopier 极端边界测试（EB-001 ~ EB-038，EB-009 / EB-017 已废弃）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -144,22 +145,6 @@ class BeanCopierBoundaryTest {
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
-    }
-
-    /** EB-009 */
-    @Test
-    void beanToBean_withBooleanWrapperIsGetter_shouldNotTreatItAsGetter() {
-        final WrapperIsGetterSourceEntity origin = new WrapperIsGetterSourceEntity();
-        origin.setName("alice");
-        origin.setEnabled(true);
-
-        final TargetBeanEntity target = new TargetBeanEntity();
-        target.setEnabled(false);
-
-        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
-
-        assertEquals("alice", copied.getName());
-        assertEquals(false, copied.getEnabled());
     }
 
     /** EB-010：父子协变返回值同名 getter，子类声明优先 */
@@ -535,5 +520,19 @@ class BeanCopierBoundaryTest {
                         null
                 )));
         assertTrue(ex.getMessage().contains("converter must not be null"));
+    }
+
+    /** EB-038：同一属性 isXxx 与 getXxx 并存时 is 优先 */
+    @Test
+    void beanToBean_withBothIsAndGetGetter_shouldPreferIsGetter() {
+        final DualBooleanGetterSourceEntity origin = new DualBooleanGetterSourceEntity();
+
+        final BooleanBeanTargetEntity target = new BooleanBeanTargetEntity();
+        target.setActive(false);
+
+        final BooleanBeanTargetEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertTrue(copied.isActive());
     }
 }

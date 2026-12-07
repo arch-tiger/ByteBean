@@ -27,7 +27,7 @@ class BeanNamingUtilTest {
     void getterMap_shouldCollectOnlySpecConformingGetters() {
         final Map<String, Method> getters = BeanNamingUtil.getterMap(NamingBoundaryEntity.class);
 
-        assertEquals(Set.of("getX", "isY"), getters.keySet());
+        assertEquals(Set.of("getX", "isY", "isW"), getters.keySet());
     }
 
     /** FT-002 */
@@ -117,11 +117,11 @@ class BeanNamingUtilTest {
 
     /** FT-010 */
     @Test
-    void getterNameOf_shouldSwitchPrefixByReturnType() {
-        assertEquals("isEnabled", BeanNamingUtil.getterNameOf("enabled", boolean.class));
-        assertEquals("getEnabled", BeanNamingUtil.getterNameOf("enabled", Boolean.class));
-        assertEquals("getAge", BeanNamingUtil.getterNameOf("age", int.class));
-        assertEquals("getName", BeanNamingUtil.getterNameOf("name", String.class));
+    void getterCandidateNames_shouldBuildBothPrefixes() {
+        assertEquals("isEnabled", BeanNamingUtil.isGetterNameOf("enabled"));
+        assertEquals("getEnabled", BeanNamingUtil.getterNameOf("enabled"));
+        assertEquals("getAge", BeanNamingUtil.getterNameOf("age"));
+        assertEquals("isActive", BeanNamingUtil.isGetterNameOf("active"));
     }
 
     /** FT-011 */
@@ -132,7 +132,7 @@ class BeanNamingUtilTest {
         assertFalse(BeanNamingUtil.isGetterWithIs(NamingBoundaryEntity.class.getMethod("is")));
         assertTrue(BeanNamingUtil.isGetterWithIs(NamingBoundaryEntity.class.getMethod("isY")));
         assertFalse(BeanNamingUtil.isGetterWithIs(NamingBoundaryEntity.class.getMethod("isZ")));
-        assertFalse(BeanNamingUtil.isGetterWithIs(NamingBoundaryEntity.class.getMethod("isW")));
+        assertTrue(BeanNamingUtil.isGetterWithIs(NamingBoundaryEntity.class.getMethod("isW")));
         assertFalse(BeanNamingUtil.isSetter(NamingBoundaryEntity.class.getMethod("set")));
         assertTrue(BeanNamingUtil.isSetter(NamingBoundaryEntity.class.getMethod("setA", String.class)));
     }

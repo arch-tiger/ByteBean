@@ -115,13 +115,13 @@ Converter 重载入口（阶段二-1，与基础入口统一走缓存，详见 `
    - 缓存 miss 时 `CopyResolver.resolve` 入口通过 `CopyModel.of(originClass, targetClass)` 纯函数推导模型，switch 分派到对应的独立解析器，由解析器完成计划解析。
 
 2. **计划解析**（每个类型对首次调用时执行，慢路径）：
-   - **就地写模型**（BEAN_TO_BEAN / RECORD_TO_BEAN）：以目标 setter 列表为主序驱动配对，枚举 setter → 用 `lookupGetter` 双查来源侧 getter → 做类型匹配 → 换取索引 → 产出**不可变执行计划** `CopyAction[]`（getter 索引 + setter 索引对）。
-   - **重建模型**（BEAN_TO_RECORD / RECORD_TO_RECORD）：以目标 Record 组件列表为主序驱动配对，枚举组件 → 用 `lookupGetter` 双查来源侧 getter → 做类型匹配 → 换取 getter 索引数组 → 查出规范构造器索引 → 产出重建计划（`int[]` getterIndexArray + 构造器索引）。
-   - 来源侧 getter 视图由各解析器选择：Bean 类型走 `BeanNamingUtil.getterMap`（`getXxx/isXxx`），Record 类型走 `BeanNamingUtil.noArgAccessorMap`（分量同名）。`CopyPlanBuilder.lookupGetter` 双查兼容两种 key。
+   - **就地写模型**（BEAN_TO_BEAN / RECORD_TO_BEAN）：以目标 setter 列表为主序驱动配对，枚举 setter → 用 `lookupGetter` 按「裸字段名 → `isXxx` → `getXxx`」查找来源侧 getter → 做类型匹配 → 换取索引 → 产出**不可变执行计划** `CopyAction[]`（getter 索引 + setter 索引对）。
+   - **重建模型**（BEAN_TO_RECORD / RECORD_TO_RECORD）：以目标 Record 组件列表为主序驱动配对，枚举组件 → 用 `lookupGetter` 按「裸字段名 → `isXxx` → `getXxx`」查找来源侧 getter → 做类型匹配 → 换取 getter 索引数组 → 查出规范构造器索引 → 产出重建计划（`int[]` getterIndexArray + 构造器索引）。
+   - 来源侧 getter 视图由各解析器选择：Bean 类型走 `BeanNamingUtil.getterMap`（`getXxx/isXxx`），Record 类型走 `BeanNamingUtil.noArgAccessorMap`（分量同名）。`CopyPlanBuilder.lookupGetter` 统一按「裸字段名 → `isXxx` → `getXxx`」顺序查找，兼容 Record 分量同名访问器与 Bean 的两种布尔 getter 写法。
 
 3. **执行**（热路径）：只按计划循环调用索引化 API，**零反射、零 Map 查找、零名称计算**。
 
-去重要求：四个解析器内部不得复制配对逻辑，就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `CopyPlanBuilder.buildRecordRebuildCopier`；来源侧 getter 名差异由各解析器选视图体现，骨架内通过 `CopyPlanBuilder.lookupGetter` 双查兼容两种 key。
+去重要求：四个解析器内部不得复制配对逻辑，就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `CopyPlanBuilder.buildRecordRebuildCopier`；来源侧 getter 名差异由各解析器选视图体现，骨架内通过 `CopyPlanBuilder.lookupGetter` 按「裸字段名 → `isXxx` → `getXxx`」统一查找。
 
 ---
 
@@ -129,7 +129,7 @@ Converter 重载入口（阶段二-1，与基础入口统一走缓存，详见 `
 
 ### 5.1 getter / setter 识别
 
-- getter：`public`、非 `static`、无参；`getXxx`（名称长度 > 3）或 `isXxx`（名称长度 > 2 且返回 `boolean` 原始类型）。
+- getter：`public`、非 `static`、无参；`getXxx`（名称长度 > 3）或 `isXxx`（名称长度 > 2 且返回 `boolean` 原始类型或包装类型 `Boolean`；`AtomicBoolean` 不计）。
 - setter：`public`、非 `static`、`set` 前缀（名称长度 > 3）、恰好一个参数。
 - 声明类为 `Object` 的方法一律排除；继承链上的 getter/setter 均参与；协变覆写产生的**桥接方法（bridge+synthetic）一律排除**——桥接返回父类声明类型，混入同名视图会导致子类真实声明被遮蔽、类型匹配错误跳过（EB-010 实测暴露）。
 - **重载消歧**：按方法名建 `Map<String, Method>` 前，先按识别规则过滤（getter 无参、setter 单参）；剩余同键冲突时**保留遍历到的第一个声明**（子类优先），不得抛异常。
@@ -137,8 +137,10 @@ Converter 重载入口（阶段二-1，与基础入口统一走缓存，详见 `
 ### 5.2 名称 → 字段名 / 字段名 → 方法名
 
 - `setName ⇄ name`、`getName ⇄ name`、`isActive ⇄ active`：去前缀后首字母小写。
-- 字段名 → getter 名：返回类型为 `boolean`（原始类型）用 `isXxx`，否则 `getXxx`。
-- 布尔包装类型 `Boolean` 的 `isXxx` 不算 getter（与 JavaBean 规范一致）。
+- 字段名 → getter 候选：同时构造 `isXxx` 与 `getXxx` 两个候选，不按目标类型推导前缀。
+- 查找顺序：裸字段名（Record 分量同名访问器）→ `isXxx` → `getXxx`；`is` 优先、`get` 兜底。
+- 同一属性同时存在 `isXxx` 与 `getXxx` 时 `isXxx` 胜出，被遮蔽的 `getXxx` 不参与配对；即使 `getXxx` 的返回类型与目标更匹配也不改变选择。该取舍保证来源无论采用哪种布尔 getter 写法都能配对，代价是病态双 getter 类按 `is` 语义取值。
+- 布尔包装类型 `Boolean` 的 `isXxx` 计入 getter；`AtomicBoolean` 不计。
 
 ### 5.3 类型匹配
 
@@ -150,7 +152,7 @@ Converter 重载入口（阶段二-1，与基础入口统一走缓存，详见 `
 
 - 重建入口使用 `Class.getRecordComponents()`：组件名与类型以 `RecordComponent` 为准；规范构造器通过 `ConstructorAccessors` 按组件类型序列精确获取索引，不使用其他构造器启发式猜测；extensions 不支持向普通类做构造器重建。
 - 目标 Record 在 core 索引中找不到规范构造器时（理论不可达，构造器数量超 core 阈值时除外），`copy` 直接抛出，不做静默降级。
-- 依赖说明：`RecordComponent#getName` 在非编译期反射下始终可用（Record 元数据由 class 文件属性提供），无需 `-parameters` 编译选项；来源 bean 的 getter 名由目标组件名推导，同样不依赖 `-parameters`。
+- 依赖说明：`RecordComponent#getName` 在非编译期反射下始终可用（Record 元数据由 class 文件属性提供），无需 `-parameters` 编译选项；来源 bean 的 getter 按目标组件名依次尝试裸名、`isXxx`、`getXxx`，同样不依赖 `-parameters`。
 
 ---
 

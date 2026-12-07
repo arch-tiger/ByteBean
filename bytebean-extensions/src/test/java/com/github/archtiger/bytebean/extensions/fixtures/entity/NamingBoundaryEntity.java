@@ -29,7 +29,7 @@ public class NamingBoundaryEntity {
         return "";
     }
 
-    // is 前缀但返回 Boolean 包装类型，不算 getter
+    // is 前缀且返回 Boolean 包装类型，计入 getter
     public Boolean isW() {
         return true;
     }

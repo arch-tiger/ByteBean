@@ -5,6 +5,7 @@ import com.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanTarge
 import com.github.archtiger.bytebean.extensions.fixtures.entity.ComplexTypeSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.ComplexTypeTargetEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.ExtendedNameEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.GetOnlyBooleanSourceEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.IdNameTargetEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.MismatchRecordTargetEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
@@ -14,6 +15,7 @@ import com.github.archtiger.bytebean.extensions.fixtures.entity.RecordTargetEnti
 import com.github.archtiger.bytebean.extensions.fixtures.entity.SourceBeanEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.SourceRecordEntity;
 import com.github.archtiger.bytebean.extensions.fixtures.entity.TargetBeanEntity;
+import com.github.archtiger.bytebean.extensions.fixtures.entity.WrapperIsGetterSourceEntity;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -614,5 +616,39 @@ class BeanCopierTest {
         assertEquals("alice", copied.name());
         assertEquals(42, copied.age());
         assertNull(copied.city());
+    }
+
+    /** FT-030：Boolean 包装类型的 isXxx 计入 getter 并参与配对 */
+    @Test
+    void beanToBean_shouldPairBooleanWrapperIsGetter() {
+        final WrapperIsGetterSourceEntity origin = new WrapperIsGetterSourceEntity();
+        origin.setName("alice");
+        origin.setEnabled(true);
+
+        final TargetBeanEntity target = new TargetBeanEntity();
+        target.setEnabled(false);
+
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals("alice", copied.getName());
+        assertTrue(copied.getEnabled());
+    }
+
+    /** FT-031：来源仅 getXxx 前缀的 boolean getter 按 get 兜底配对 */
+    @Test
+    void beanToBean_shouldFallbackToGetPrefixedBooleanGetter() {
+        final GetOnlyBooleanSourceEntity origin = new GetOnlyBooleanSourceEntity();
+        origin.setActive(true);
+
+        final BooleanBeanTargetEntity target = new BooleanBeanTargetEntity();
+        target.setName("keep");
+        target.setActive(false);
+
+        final BooleanBeanTargetEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals("keep", copied.getName());
+        assertTrue(copied.isActive());
     }
 }

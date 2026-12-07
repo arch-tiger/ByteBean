@@ -33,7 +33,7 @@ public final class BeanNamingUtil {
      * 构建 JavaBean getter 视图：方法名 -> getter 方法。
      * <p>
      * 收录条件：public、非 static、声明类非 Object、无参，且满足 getXxx（长度 &gt; 3）
-     * 或 isXxx（长度 &gt; 2 且返回原始类型 boolean）。同名冲突保留首个声明（子类优先）。
+     * 或 isXxx（长度 &gt; 2 且返回 boolean 或 Boolean）。同名冲突保留首个声明（子类优先）。
      *
      * @param clazz 目标类，非 null
      * @return 方法名索引的 getter Map；无匹配时为空 Map
@@ -100,16 +100,18 @@ public final class BeanNamingUtil {
     /**
      * 判断是否为 isXxx 形式的 getter。
      * <p>
-     * 仅接受返回<b>原始类型</b> boolean 的方法；{@code Boolean} 包装返回不算 getter
-     * （与 JavaBean 规范一致，设计规范 5.2）。
+     * 接受返回原始类型 boolean 或包装类型 {@code Boolean} 的方法：布尔字段的来源实现
+     * 可能写成 {@code isXxx()} 也可能写成 {@code getXxx()}，两种返回类型都要能参与配对。
+     * {@code AtomicBoolean} 等其它类型不计入（设计规范 5.1）。
      *
      * @param method 目标方法
-     * @return 方法名以 "is" 开头、长度大于 2 且返回 boolean 原始类型时返回 true
+     * @return 方法名以 "is" 开头、长度大于 2 且返回 boolean 或 Boolean 时返回 true
      */
     public static boolean isGetterWithIs(Method method) {
+        final Class<?> returnType = method.getReturnType();
         return method.getName().startsWith("is")
                 && method.getName().length() > 2
-                && method.getReturnType() == boolean.class;
+                && (returnType == boolean.class || returnType == Boolean.class);
     }
 
     /**
@@ -156,18 +158,28 @@ public final class BeanNamingUtil {
     }
 
     /**
-     * 字段名 -> getter 方法名。
+     * 字段名 -> isXxx 形式的 getter 候选名。例如 active -> isActive。
      * <p>
-     * 返回类型为原始类型 boolean 时用 isXxx，否则 getXxx（设计规范 5.2）。
+     * 仅负责构造候选名，不校验来源是否存在该方法；查找顺序由调用方按
+     * 「裸字段名 → isXxx → getXxx」执行（设计规范 5.2）。
      *
-     * @param fieldName  字段名
-     * @param returnType getter 返回类型
-     * @return 期望的 getter 方法名
+     * @param fieldName 字段名，非 null
+     * @return isXxx 形式的候选方法名
      */
-    public static String getterNameOf(String fieldName, Class<?> returnType) {
-        if (returnType == boolean.class) {
-            return "is" + StrUtil.upperFirst(fieldName);
-        }
+    public static String isGetterNameOf(String fieldName) {
+        return "is" + StrUtil.upperFirst(fieldName);
+    }
+
+    /**
+     * 字段名 -> getXxx 形式的 getter 候选名。例如 name -> getName。
+     * <p>
+     * 仅负责构造候选名，不校验来源是否存在该方法；查找顺序由调用方按
+     * 「裸字段名 → isXxx → getXxx」执行（设计规范 5.2）。
+     *
+     * @param fieldName 字段名，非 null
+     * @return getXxx 形式的候选方法名
+     */
+    public static String getterNameOf(String fieldName) {
         return "get" + StrUtil.upperFirst(fieldName);
     }
 

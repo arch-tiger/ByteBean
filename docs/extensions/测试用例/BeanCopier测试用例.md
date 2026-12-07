@@ -35,7 +35,7 @@
 6. `ConverterRegistry` 是 Builder 模式容器：`register(Converter)` 原地 put 返回 `this` 支持链式调用；`registerAll(List)` 逐个注册；`empty()` 返回不可变空单例，其上调用 `register` 抛 `UnsupportedOperationException`。
 7. 就地写路径 getter 返回 null 时跳过 converter（保持「null 不覆盖」契约）；重建路径 getter 返回 null 时 converter 仍会被调用（支持 null → 默认值填充）。
 8. converter 返回 null 时就地写跳过 setter；converter 内部抛出的异常原样传播。
-9. getter 识别：`public` 非 `static` 无参，`getXxx`（长度>3）或 `isXxx`（长度>2 且返回**原始类型** boolean）；`Boolean` 包装返回的 `isXxx` 不算 getter。
+9. getter 识别：`public` 非 `static` 无参，`getXxx`（长度>3）或 `isXxx`（长度>2 且返回 `boolean` 或 `Boolean`；`AtomicBoolean` 不计）。字段配对按「裸字段名 → `isXxx` → `getXxx`」查找，`is` 优先、`get` 兜底；同一属性两种 getter 并存时 `is` 胜出。
 10. setter 识别：`public` 非 `static`，`setXxx`（长度>3）且恰好一个参数。
 11. 同名方法冲突保留**首个声明**（子类优先），不抛异常；`static` 方法与 `Object` 声明方法不参与配对。
 12. 重建入口按 `Class.getRecordComponents()` 顺序调用规范构造器，不受额外大参数构造器干扰。
@@ -61,7 +61,9 @@
 | `IdNameTargetEntity` | bean：id(Integer)/name(String) | 继承链就地写目标 |
 | `NoSetterTargetEntity` | bean：仅 getTitle()，恒为 "keep" | 无 setter 目标 |
 | `StaticAccessorSourceEntity` | bean：仅 public static getName/setName | static 排除 |
-| `WrapperIsGetterSourceEntity` | bean：Boolean isEnabled() + getName() | 包装 is 排除 |
+| `WrapperIsGetterSourceEntity` | bean：Boolean isEnabled() + getName() | 包装 is-getter 识别（FT-030） |
+| `GetOnlyBooleanSourceEntity` | bean：boolean getActive() | get 前缀兜底（FT-031） |
+| `DualBooleanGetterSourceEntity` | bean：boolean isActive() 与 boolean getActive() 并存且返回值不同 | is 优先（EB-038） |
 | `OverloadedGetterSourceEntity` | bean：getAge() 与 getAge(Integer) | 重载消歧 |
 | `OverloadedSetterTargetEntity` | bean：setName(String) 与 setName(String,String) | 重载消歧 |
 | `PrimitiveRecordTargetEntity` | record(int value) | 原始类型组件 |
@@ -462,6 +464,32 @@
 | 依据 | Converter设计规范 §4.2、§5.3 |
 | 优先级 | P2 |
 
+### FT-030：Boolean 包装类型的 isXxx 计入 getter 并参与配对
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target)` |
+| 前置条件 | `WrapperIsGetterSourceEntity{name="alice", enabled=true}`；`TargetBeanEntity{enabled=false}` |
+| 输入 | origin、target |
+| 操作步骤 | `TargetBeanEntity copied = BeanCopier.copyInto(origin, target)` |
+| 预期结果 | 返回原 target；name="alice"；enabled=true（`Boolean isEnabled()` 被识别为 getter） |
+| 副作用 | target 被就地修改 |
+| 依据 | 设计规范 §5.1、§5.2 |
+| 优先级 | P0 |
+
+### FT-031：来源仅 getXxx 前缀的 boolean getter 按 get 兜底配对
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target)` |
+| 前置条件 | `GetOnlyBooleanSourceEntity{active=true}`；`BooleanBeanTargetEntity{name="keep", active=false}` |
+| 输入 | origin、target |
+| 操作步骤 | `BooleanBeanTargetEntity copied = BeanCopier.copyInto(origin, target)` |
+| 预期结果 | 返回原 target；name="keep"（来源无 name）；active=true（`getActive()` 兜底命中） |
+| 副作用 | target 被就地修改 |
+| 依据 | 设计规范 §5.2 |
+| 优先级 | P0 |
+
 ---
 
 ## 二、极端边界测试（EB-xxx）
@@ -594,7 +622,9 @@
 | 依据 | 设计规范 §5.1「重载消歧」 |
 | 优先级 | P0 |
 
-### EB-009：Boolean 包装类型的 isXxx 不算 getter
+### EB-009（已废弃）：Boolean 包装类型的 isXxx 不算 getter
+
+> 已废弃：`isXxx` 返回 `Boolean` 现计入 getter，本用例预期不再成立；成功路径由 FT-030 承接，原记录保留供追溯。
 
 | 项 | 内容 |
 | :--- | :--- |
@@ -1042,6 +1072,22 @@
 | 依据 | Converter设计规范 §2.2 |
 | 优先级 | P1 |
 
+### EB-038：同一属性 isXxx 与 getXxx 并存时 is 优先
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target)` |
+| 边界维度 | 名称冲突 |
+| 触发条件 | 来源同时声明 `boolean isActive()` 与 `boolean getActive()`，返回值不同 |
+| 前置条件 | `DualBooleanGetterSourceEntity{isActive()=true, getActive()=false}`；`BooleanBeanTargetEntity{active=false}` |
+| 输入 | origin、target |
+| 操作步骤 | `BooleanBeanTargetEntity copied = BeanCopier.copyInto(origin, target)` |
+| 预期结果 | 返回原 target；active=true（`isActive()` 胜出，`getActive()` 被遮蔽） |
+| 拦截层级 | 配对阶段按「裸字段名 → isXxx → getXxx」顺序取首个命中 |
+| 副作用 | target.active 被覆盖为 is 返回值 |
+| 依据 | 设计规范 §5.2 |
+| 优先级 | P1 |
+
 ---
 
 ## 三、镜像文件与例外登记
@@ -1077,3 +1123,7 @@
 | FT-019 / FT-022 / FT-025 / FT-029 | 预期具体化 | 原用例含"假设"夹具或不可判定预期，改为现有夹具上的具体输入输出 |
 | 全文 | 字段与依据修正 | 逐条补齐被测对象 / 副作用 / 边界维度；依据改为设计文档章节，移除源码行号与内部调用顺序描述 |
 | DF 例外登记 | 更新 | 并发用例已独立成文并由 `BeanCopierConcurrencyScenarioTest` 承载，原“暂未编写”登记失效 |
+| EB-009 | 废弃 | `isXxx` 识别放宽到包装 `Boolean`，原“包装 is 不算 getter”预期不再成立；成功路径由 FT-030 承接 |
+| FT-030 | 新增 | 包装 `Boolean` 的 is-getter 参与配对 |
+| FT-031 | 新增 | 仅 `getXxx` 前缀的 boolean getter 按 `get` 兜底配对 |
+| EB-038 | 新增 | 同一属性 `isXxx` 与 `getXxx` 并存时 `is` 优先 |

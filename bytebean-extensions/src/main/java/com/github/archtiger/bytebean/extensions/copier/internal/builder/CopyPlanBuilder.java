@@ -79,7 +79,7 @@ public final class CopyPlanBuilder {
         targetSetterMap.forEach((setterName, setterMethod) -> {
             final Class<?> setterParamType = setterMethod.getParameterTypes()[0];
             final String fieldName = BeanNamingUtil.fieldNameOfSetter(setterName);
-            final Method getterMethod = lookupGetter(originGetterMap, fieldName, setterParamType);
+            final Method getterMethod = lookupGetter(originGetterMap, fieldName);
             if (getterMethod == null) {
                 // 来源没有对应 getter：跳过该属性，目标保持原值。
                 return;
@@ -190,7 +190,7 @@ public final class CopyPlanBuilder {
         for (int i = 0; i < componentCount; i++) {
             final RecordComponent component = recordComponents[i];
             componentTypes[i] = component.getType();
-            final Method getterMethod = lookupGetter(originGetterMap, component.getName(), component.getType());
+            final Method getterMethod = lookupGetter(originGetterMap, component.getName());
             if (getterMethod == null) {
                 // 来源缺失：INVALID_INDEX，执行期传 null。
                 getterIndexArray[i] = ExceptionCode.INVALID_INDEX;
@@ -284,26 +284,26 @@ public final class CopyPlanBuilder {
     // ------------------------------------------------------------------------
 
     /**
-     * 在来源 getterMap 中查找字段对应的 getter 方法，双查策略：
-     * 先按 fieldName 查（覆盖 Record 来源的分量同名访问器），
-     * 查不到再按 get/is 前缀名查（覆盖 Bean 来源的 JavaBean getter）。
+     * 在来源 getterMap 中查找字段对应的 getter 方法，按「裸字段名 → isXxx → getXxx」顺序查找。
      * <p>
-     * 双查是必要的：解析器已按来源类型选好不同的 key 视图（Bean 走 get/is 前缀、
-     * Record 走分量同名），但目标侧名称不携带来源类型信息，因此两种 key 都必须尝试。
-     * 本方法仅在解析阶段执行，热路径无成本。
+     * 裸字段名用于命中 Record 来源的分量同名访问器；is/get 两个候选用于兼容 Bean 来源的
+     * 两种布尔 getter 写法。`is` 优先、`get` 兜底：同一属性两种 getter 并存时固定选 `is`，
+     * 与目标类型无关（设计规范 5.2）。本方法仅在解析阶段执行，热路径无成本。
      *
      * @param originGetterMap 来源侧 getter/分量访问器的 name→Method 映射
      * @param fieldName       字段名（来自目标 setter 或 Record 组件名）
-     * @param fieldType       字段类型（来自目标 setter 参数或 Record 组件类型）
      * @return 匹配的 getter Method，找不到返回 null
      */
-    static Method lookupGetter(Map<String, Method> originGetterMap, String fieldName, Class<?> fieldType) {
+    static Method lookupGetter(Map<String, Method> originGetterMap, String fieldName) {
         final Method directHit = originGetterMap.get(fieldName);
         if (directHit != null) {
             return directHit;
         }
-        final String getterName = BeanNamingUtil.getterNameOf(fieldName, fieldType);
-        return originGetterMap.get(getterName);
+        final Method isGetter = originGetterMap.get(BeanNamingUtil.isGetterNameOf(fieldName));
+        if (isGetter != null) {
+            return isGetter;
+        }
+        return originGetterMap.get(BeanNamingUtil.getterNameOf(fieldName));
     }
 
     // ------------------------------------------------------------------------

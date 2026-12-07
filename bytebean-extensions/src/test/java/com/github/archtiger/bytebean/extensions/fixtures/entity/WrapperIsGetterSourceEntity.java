@@ -1,7 +1,7 @@
 package com.github.archtiger.bytebean.extensions.fixtures.entity;
 
 /**
- * 仅以 Boolean 包装类型 isXxx 暴露 enabled 的来源夹具，验证其不被识别为 getter。
+ * 仅以 Boolean 包装类型 isXxx 暴露 enabled 的来源夹具，验证其被识别为 getter 并参与配对。
  */
 public class WrapperIsGetterSourceEntity {
 
