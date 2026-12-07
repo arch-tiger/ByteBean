@@ -244,22 +244,13 @@ class BeanCopierBoundaryTest {
         assertTrue(exception.getMessage().contains("origin"));
     }
 
-    /** EB-017：Bean 目标仅有 private 无参构造器，不得反射绕过 */
-    @Test
-    void copyToBeanClass_withPrivateNoArgConstructorOnly_shouldThrowIllegalArgumentException() {
-        final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> BeanCopier.copy(new SourceBeanEntity(), PrivateNoArgCtorBeanEntity.class));
-
-        assertTrue(exception.getMessage().contains("public no-arg constructor"));
-    }
-
     /** EB-018：Bean 目标仅有 public 有参构造器，缺少无参构造器 */
     @Test
     void copyToBeanClass_withPublicArgsConstructorOnly_shouldThrowIllegalArgumentException() {
         final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> BeanCopier.copy(new SourceBeanEntity(), PublicArgsOnlyBeanEntity.class));
 
-        assertTrue(exception.getMessage().contains("public no-arg constructor"));
+        assertTrue(exception.getMessage().contains("no-arg constructor"));
     }
 
     /** EB-019：abstract 类目标不可实例化 */
@@ -345,5 +336,18 @@ class BeanCopierBoundaryTest {
                 BeanCopier.copy(new SourceBeanEntity(), EmptyRecordTargetEntity.class);
 
         assertNotNull(copied);
+    }
+
+    /** EB-027：Bean 目标仅有 private 无参构造器，可由 core 受控访问创建 */
+    @Test
+    void copyToBeanClass_withPrivateNoArgConstructorOnly_shouldCreateInstance() {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+
+        final PrivateNoArgCtorBeanEntity copied =
+                BeanCopier.copy(origin, PrivateNoArgCtorBeanEntity.class);
+
+        assertNotNull(copied);
+        assertEquals("alice", copied.getName());
     }
 }

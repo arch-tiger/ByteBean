@@ -86,7 +86,7 @@ com.github.archtiger.bytebean.extensions
 ### 3.3 语义约束
 
 - `origin` 对两个入口均要求非 null；`copy(origin, Class)` 要求 `targetClass` 非 null。
-- Bean 目标无 public 无参构造器时，`copy(origin, Class)` 抛 `IllegalArgumentException`，Fail Fast 比生产炸好。
+- Bean 目标不存在无参构造器时，`copy(origin, Class)` 抛 `IllegalArgumentException`，Fail Fast 比生产炸好；构造器可见性不限，统一由 core 的受控构造器访问执行。
 - 就地写场景以「目标 setter 列表」为主序驱动配对；Record 重建场景以「目标 Record 组件列表」为主序驱动配对。
 - Record 重建场景**不做部分字段合并**：按组件位组装参数，缺失或类型不匹配的组件传 null。
 - 错误消息必须包含足够引导：Record 目标报错时指明 `copy(origin, Xxx.class)` 作为替代入口。

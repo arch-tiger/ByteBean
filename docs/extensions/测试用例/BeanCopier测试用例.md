@@ -32,15 +32,15 @@
 7. 重建入口为 `Class.getRecordComponents()` 的规范构造器，不受额外大参数构造器干扰（设计规范 6）。
 8. 复制是浅拷贝：只搬运 getter 返回值引用。
 9. 本文档用例默认**单线程**执行；并发场景归领域功能测试，本文档登记为例外。
-10. `copy(origin, Class<T>)` 对 Bean 目标返回**全新实例**：由 public 无参构造器创建后再填充；来源 null 不覆盖，新实例未被来源覆盖的属性保持默认值。
-11. Bean 目标不具备 public 无参构造器时，`copy` 抛 `IllegalArgumentException`；不得通过反射绕过 private/protected 构造器创建实例。
+10. `copy(origin, Class<T>)` 对 Bean 目标返回**全新实例**：由无参构造器创建后再填充；来源 null 不覆盖，新实例未被来源覆盖的属性保持默认值。
+11. Bean 目标必须存在无参构造器，可见性不限（public/protected/包私有/private 均由 core 的受控构造器访问执行）；缺少无参构造器时 `copy` 抛 `IllegalArgumentException`。
 
 ### 0.4 夹具清单（包 `com.github.archtiger.bytebean.extensions.fixtures.entity`）
 
 | 夹具 | 形态 | 用途 |
 | :--- | :--- | :--- |
 | `SourceBeanEntity` | bean：name(String)/age(Integer)/enabled(Boolean) | 就地写 / 创建入口的 bean 来源 |
-| `TargetBeanEntity` | bean：name/age/enabled/note，public 无参构造器 | 就地写 / 创建入口的 bean 目标 |
+| `TargetBeanEntity` | bean：name/age/enabled/note，无参构造器 | 就地写 / 创建入口的 bean 目标 |
 | `SourceRecordEntity` | record(name, age, enabled, extra) | record 来源 |
 | `RecordTargetEntity` | record(name, age, city) | record 目标 |
 | `BooleanBeanSourceEntity` / `BooleanBeanTargetEntity` | bean：boolean 原始类型 isEnabled/setEnabled、isActive/setName | is-getter 配对 |
@@ -62,15 +62,15 @@
 | `IntValueSourceEntity` | bean：int value | primitive 精确匹配 |
 | `EmptyEntity` | 无任何成员 | BeanNamingUtil 零成员视图（BeanCopier 不直接使用） |
 | `NamingBoundaryEntity` | 前缀边界命名 | 仅 BeanNamingUtil 用例使用 |
-| `PrivateNoArgCtorBeanEntity`（待新增） | public class，仅声明 private 无参构造器 | EB-017 |
-| `PublicArgsOnlyBeanEntity`（待新增） | public class，仅声明 public 单参构造器 | EB-018 |
-| `AbstractBeanTargetEntity`（待新增） | abstract class，public 无参构造器 | EB-019 |
-| `SetterInterfaceTarget`（待新增） | interface：void setName(String) | EB-020 |
-| `EnumBeanTargetEntity`（待新增） | enum：setName(String) | EB-021 |
-| `BoxedValueSourceEntity`（待新增） | bean：Integer getValue() | EB-022 / EB-023 |
-| `PrimitiveSetterTargetEntity`（待新增） | bean：int value，setValue(int) | EB-022 |
-| `HiddenFieldBaseEntity` / `HiddenFieldChildEntity`（待新增） | 父子同名字段 data + 同签名 getData/setData | EB-024 |
-| `EmptyRecordTargetEntity`（待新增） | record() | EB-026 |
+| `PrivateNoArgCtorBeanEntity` | public class，仅声明 private 无参构造器 | EB-027 |
+| `PublicArgsOnlyBeanEntity` | public class，仅声明 public 单参构造器 | EB-018 |
+| `AbstractBeanTargetEntity` | abstract class，public 无参构造器 | EB-019 |
+| `SetterInterfaceTarget` | interface：void setName(String) | EB-020 |
+| `EnumBeanTargetEntity` | enum：setName(String) | EB-021 |
+| `BoxedValueSourceEntity` | bean：Integer getValue() | EB-022 / EB-023 |
+| `PrimitiveSetterTargetEntity` | bean：int value，setValue(int) | EB-022 |
+| `HiddenFieldBaseEntity` / `HiddenFieldChildEntity` | 父子同名字段 data + 同签名 getData/setData | EB-024 |
+| `EmptyRecordTargetEntity` | record() | EB-026 |
 
 ---
 
@@ -213,7 +213,7 @@
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `BeanCopier.copy(origin, Class<T>)`（BEAN_TO_BEAN 创建分支） |
-| 前置条件 | `SourceBeanEntity{name="alice", age=null, enabled=true}`；`TargetBeanEntity` 具备 public 无参构造器 |
+| 前置条件 | `SourceBeanEntity{name="alice", age=null, enabled=true}`；`TargetBeanEntity` 具备无参构造器 |
 | 操作步骤 | `TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class)` |
 | 预期结果 | 返回非 null 且为**新实例**（`assertNotSame`）；name="alice"；age=null；enabled=true；note=null（新实例默认值） |
 | 副作用 | 不修改 `origin` |
@@ -225,7 +225,7 @@
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `BeanCopier.copy(origin, Class<T>)`（RECORD_TO_BEAN 创建分支） |
-| 前置条件 | `SourceRecordEntity("bob", null, true, "ignored")`；`TargetBeanEntity` 具备 public 无参构造器 |
+| 前置条件 | `SourceRecordEntity("bob", null, true, "ignored")`；`TargetBeanEntity` 具备无参构造器 |
 | 操作步骤 | `TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class)` |
 | 预期结果 | 返回**新实例**（`assertNotSame`）；name="bob"；age=null；enabled=true；note=null（extra 无对应 setter，忽略） |
 | 副作用 | 不修改 `origin` |
@@ -421,18 +421,19 @@
 | 依据 | 设计规范 3.3 |
 | 优先级 | P0 |
 
-### EB-017：Bean 目标仅有 private 无参构造器
+### EB-017（已废弃）：Bean 目标仅有 private 无参构造器
 
 | 项 | 内容 |
 | :--- | :--- |
+| 状态 | 已废弃，替代用例 EB-027（见第四节） |
 | 前置条件 | `PrivateNoArgCtorBeanEntity`：public class，仅声明 `private PrivateNoArgCtorBeanEntity()` |
 | 操作步骤 | `BeanCopier.copy(origin, PrivateNoArgCtorBeanEntity.class)` |
-| 预期结果 | 抛 `IllegalArgumentException`，消息指明缺少 public 无参构造器；不创建实例 |
+| 预期结果 | 原预期为抛 `IllegalArgumentException`；现契约已放宽，实际创建成功，见 EB-027 |
 | 拦截层级 | 入口构造器解析（`resolveNoArgConstructor`） |
 | 依据 | 设计规范 3.3、10 |
 | 优先级 | P0 |
 
-> 契约要求 public 无参构造器；private 无参构造器不满足自动创建前提，不得反射绕过。
+> 该用例记录旧契约（必须 public 无参构造器）；现契约已放宽为“存在无参构造器，可见性不限”。
 
 ### EB-018：Bean 目标仅有 public 有参构造器
 
@@ -440,7 +441,7 @@
 | :--- | :--- |
 | 前置条件 | `PublicArgsOnlyBeanEntity`：public class，仅声明 `public PublicArgsOnlyBeanEntity(String name)` |
 | 操作步骤 | `BeanCopier.copy(origin, PublicArgsOnlyBeanEntity.class)` |
-| 预期结果 | 抛 `IllegalArgumentException`，消息指明缺少 public 无参构造器；不创建实例 |
+| 预期结果 | 抛 `IllegalArgumentException`，消息指明缺少无参构造器；不创建实例 |
 | 拦截层级 | 入口构造器解析（`resolveNoArgConstructor`） |
 | 依据 | 设计规范 3.3、10 |
 | 优先级 | P0 |
@@ -533,6 +534,17 @@
 | 依据 | 设计规范 6 |
 | 优先级 | P2 |
 
+### EB-027：Bean 目标仅有 private 无参构造器可成功创建
+
+| 项 | 内容 |
+| :--- | :--- |
+| 前置条件 | `PrivateNoArgCtorBeanEntity`：public class，仅声明 `private PrivateNoArgCtorBeanEntity()`；来源 `SourceBeanEntity{name="alice"}` |
+| 操作步骤 | `BeanCopier.copy(origin, PrivateNoArgCtorBeanEntity.class)` |
+| 预期结果 | 创建成功，返回实例 name="alice"；不抛异常 |
+| 拦截层级 | 入口构造器解析与 core 受控访问 |
+| 依据 | 设计规范 3.3、10 |
+| 优先级 | P1 |
+
 ---
 
 ## 三、镜像文件与例外登记
@@ -540,11 +552,19 @@
 | 文件 | 承载用例 |
 | :--- | :--- |
 | `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierTest.java` | FT-001 ~ FT-017 |
-| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierBoundaryTest.java` | EB-001 ~ EB-026 |
+| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierBoundaryTest.java` | EB-001 ~ EB-027（EB-017 已废弃） |
 
 例外登记（依据 `docs/测试规范.md` 第 10 节）：
 
 1. `internal/model`（`CopyKey` / `CopyAction` / `CopyFunction`）、`internal/resolver`（`CopyResolver` 与四个模型解析器）、`internal/builder`（`CopyPlanBuilder`）为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖；计划缓存由 FT-013、FT-016、FT-017 覆盖。`support/BeanNamingUtil` 与 `support/StrUtil` 拥有独立用例文档。
 2. 并发场景（多线程共享同一缓存复制函数）归领域功能测试，本文档暂未编写 DF 用例。
 3. EB-005、EB-023 的预期异常类型为 `NullPointerException`。
-4. EB-017、EB-018 断言的是 public 无参构造器前提；本用例文档不限定 core 内部如何索引构造器，仅以对外契约判断结果。
+4. EB-018 断言无参构造器缺失时的拦截；EB-027 断言 private 无参构造器可创建。可见性不限，仅以对外契约判断结果。
+
+---
+
+## 四、变更记录
+
+| 编号 | 变更 | 原因 |
+| :--- | :--- | :--- |
+| EB-017 | 废弃 | 创建契约由“必须 public 无参构造器”放宽为“存在无参构造器，可见性不限”；原预期（抛 `IllegalArgumentException`）不再成立，成功路径由 EB-027 承接 |

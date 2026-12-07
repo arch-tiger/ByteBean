@@ -1,6 +1,7 @@
 package com.github.archtiger.bytebean.extensions.copier;
 
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
+import com.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import com.github.archtiger.bytebean.core.support.model.Holder;
 import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
 import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
@@ -16,7 +17,7 @@ import java.util.Objects;
  * 两个公开入口（docs/extensions/规范/BeanCopier设计规范.md 第 3 节）：
  * <ul>
  *   <li>{@link #copy(Object, Class)}：创建入口，自动创建目标实例 + 属性填充；
- *       Bean 目标调 public 无参构造器，Record 目标调规范构造器重建，
+ *       Bean 目标调无参构造器（可见性不限），Record 目标调规范构造器重建，
  *       四种复制模型（Bean/Record 来源 × Bean/Record 目标）全部覆盖。</li>
  *   <li>{@link #copyInto(Object, Object)}：就地写入口，写入已有 Bean 实例并原样返回；
  *       Record 目标（jls 8.10 定义的不可变类，无 setter）直接抛异常，
@@ -51,7 +52,7 @@ public final class BeanCopier {
     /**
      * Class 参数入口：自动创建目标实例 + 属性填充。
      * <p>
-     * 目标 Bean：调用 public 无参构造器创建，然后 setter 填充；
+     * 目标 Bean：调用无参构造器创建（可见性不限），然后 setter 填充；
      * 目标 Record：调用规范构造器重建新实例（jls 8.10，按组件类型序列精确匹配）。
      * <p>
      * 同一类型对仅在首次调用时解析执行计划，后续调用命中缓存的复制函数。
@@ -62,7 +63,7 @@ public final class BeanCopier {
      * @param <T>         目标类型
      * @return 新建并填充好的目标实例（Bean 和 Record 均为新实例）
      * @throws NullPointerException     origin 或 targetClass 为 null
-     * @throws IllegalArgumentException Bean 目标不可实例化（abstract/interface/enum），或无 public 无参构造器时抛出
+     * @throws IllegalArgumentException Bean 目标不可实例化（abstract/interface/enum），或缺少无参构造器时抛出
      */
     public static <O, T> T copy(O origin, Class<T> targetClass) {
         Objects.requireNonNull(origin, "origin must not be null");
@@ -74,7 +75,7 @@ public final class BeanCopier {
             return plan.copy(origin, null);
         }
 
-        // 先校验并创建 Bean 目标，再解析复制计划：不可实例化（abstract/interface/enum/无 public 无参构造器）
+        // 先校验并创建 Bean 目标，再解析复制计划：不可实例化（abstract/interface/enum/缺少无参构造器）
         // 必须在计划解析前暴露，否则目标类型的成员访问失败会掩盖真正的失败原因。
         final T target = resolveNoArgConstructor(targetClass);
         final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
@@ -129,17 +130,16 @@ public final class BeanCopier {
     }
 
     /**
-     * 创建 Bean 目标实例：经 core {@link ConstructorAccessors} 索引定位 public 无参构造器并调用。
+     * 创建 Bean 目标实例：经 core {@link ConstructorAccessors} 索引定位无参构造器并调用。
      * <p>
-     * public 无参构造器是 Bean 自动创建的唯一途径；缺失时直接抛异常，不做反射绕过或静默降级，
+     * 无参构造器是 Bean 自动创建的唯一途径，可见性不限：core 的构造器索引收录全部权限，
+     * 并通过受控访问执行。缺失时直接抛异常，不做反射绕过或静默降级，
      * 让不满足创建前提的类型在调用点立即失败，而不是拖到后续 setter 填充阶段才暴露问题。
-     * core 的构造器索引会收录 private/protected 构造器，因此必须先用 {@link Class#getConstructor(Class[])}
-     * 确认 public 无参构造器存在，避免绕过 public 契约。
      *
      * @param beanClass 目标 Bean 类，须为可变 Bean，不含 Record
      * @param <T>       Bean 类型
-     * @return 通过 public 无参构造器创建的新实例
-     * @throws IllegalArgumentException 目标类不可实例化（abstract/interface/enum）、未找到任何可访问构造器，或缺少 public 无参构造器
+     * @return 通过无参构造器创建的新实例
+     * @throws IllegalArgumentException 目标类不可实例化（abstract/interface/enum）、未找到任何可访问构造器，或缺少无参构造器
      */
     @SuppressWarnings("unchecked")
     private static <T> T resolveNoArgConstructor(Class<T> beanClass) {
@@ -149,18 +149,15 @@ public final class BeanCopier {
                     "Cannot create instance of " + beanClass.getName() + ": no accessible constructor found.");
         }
 
-        // core 索引收录所有权限的构造器，private/protected 无参构造器同样会命中索引 0；
-        // 这里用 Class#getConstructor 只检索 public 构造器，确保自动创建严格依赖 public 无参构造器。
-        try {
-            beanClass.getConstructor();
-        } catch (NoSuchMethodException exception) {
+        final ConstructorAccessors accessors = holder.value();
+        final int noArgIndex = accessors.getConstructorIndex(new Class<?>[0]);
+        if (noArgIndex == ExceptionCode.INVALID_INDEX) {
             throw new IllegalArgumentException(
                     "Cannot create instance of " + beanClass.getName()
-                            + ": no public no-arg constructor. Bean target requires a public no-arg constructor for auto-creation.",
-                    exception);
+                            + ": no no-arg constructor. Bean target requires a no-arg constructor for auto-creation.");
         }
 
-        return (T) holder.value().newInstance();
+        return (T) accessors.newInstance();
     }
 
 }
