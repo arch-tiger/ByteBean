@@ -88,7 +88,7 @@ final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClas
 
 ---
 
-## 三、FieldInvokerFactory 层
+## 三、FieldAccessors 层
 
 ### 3.1 聚合逻辑
 
@@ -169,7 +169,7 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 `ParentEntity` 自身的字段表里还有被子类遮蔽的 `publicField`（父类局部索引 5），统一列表中没有它，但父类基础 invoker 仍持有该下标。因此 `publicOnly` 必须查表得到 `6`；若沿用游标法会错成 `5`，实际读到 `publicField`。
 
-当上层调用 `factory.getInt(3, childInstance)` 时：
+当上层调用 `accessors.getInt(3, childInstance)` 时：
 - `FieldAccessors` 查 `fieldInvokers[3]` → 得到 `ParentEntity` 的基础 invoker
 - 查 `localIndexes[3]` → 得到局部索引 `1`
 - 调用 `parentInvoker.getInt(1, childInstance)` → 读到 `protectedField` 的初值 `10`
@@ -194,19 +194,19 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 ### 3.4 字段操作规则
 
-Factory 严格对齐 [`操作规则.md`](./操作规则.md#字段操作规则) 的全部条款，规则正文不在本文件复述；下表只列 Factory 的落实点：
+`FieldAccessors` 严格对齐 [`操作规则.md`](./操作规则.md#字段操作规则) 的全部条款，规则正文不在本文件复述；下表只列 `FieldAccessors` 的落实点：
 
-| 规则条目（详见操作规则文档） | Factory 如何保证 |
+| 规则条目（详见操作规则文档） | `FieldAccessors` 如何保证 |
 | :--- | :--- |
-| 实例字段可访问性 | `ByteBeanMemberResolver.resolveFields` 已做过滤，Factory 只消费结果 |
-| static 排除 | resolver 层排除，Factory 的 `fieldAccessMetaList` 不含 static |
+| 实例字段可访问性 | `ByteBeanMemberResolver.resolveFields` 已做过滤，`FieldAccessors` 只消费结果 |
+| static 排除 | resolver 层排除，`FieldAccessors` 的 `fieldAccessMetaList` 不含 static |
 | final 只读 | `writable[i]` 标记 + getter/setter 索引分离查询 |
-| 父子同名字段替换 | resolver 层已替换，Factory 的 `fieldAccessMetaList` 不含被遮蔽的父类字段 |
+| 父子同名字段替换 | resolver 层已替换，`FieldAccessors` 的 `fieldAccessMetaList` 不含被遮蔽的父类字段 |
 | 父类 private 可访问 | 通过「路由到父类的基础 invoker」间接访问，父类的基础 invoker 因是 nestmate 而能访问 private |
 
 ### 3.5 字段名查询
 
-Factory 额外提供按字段名查索引的能力：
+`FieldAccessors` 额外提供按字段名查索引的能力：
 
 | 方法 | 返回 | 写入拦截层级 |
 | :--- | :--- | :--- |
@@ -217,19 +217,21 @@ Factory 额外提供按字段名查索引的能力：
 
 ### 3.6 缓存
 
-Factory 按目标 Class 缓存，使用 Caffeine 弱引用（由 `bytebean-shaded` 提供私有命名空间，不向调用方传递原始依赖）：
+`FieldAccessors` 按目标 Class 缓存，使用 Caffeine 弱引用（由 `bytebean-shaded` 提供私有命名空间，不向调用方传递原始依赖）：
 
 ```java
-private static final Cache<Class<?>, FieldInvokerFactory> FIELD_INVOKER_FACTORY_CACHE =
+private static final Cache<Class<?>, FieldAccessors> FIELD_ACCESSORS_CACHE =
         Caffeine.newBuilder()
-                .weakKeys()      // 目标 Class 被卸载时自动清除
-                .weakValues()
+                .weakKeys()      // 目标 Class 不再被强引用时条目可回收
+                .weakValues()    // 聚合实例无外部强引用时可被回收，Class 仍存活也可能重建
                 .build();
 ```
 
+缓存值被回收后再次 `of` 会重新构建，不承诺同一 Class 返回同一实例；重建不改变索引与调用语义。
+
 ### 3.7 无可访问字段
 
-当目标类（含父类）没有任何可访问实例字段时，`fieldAccessMetaList.isEmpty()`，Factory 返回 `null`。
+当目标类（含父类）没有任何可访问实例字段时，`fieldAccessMetaList.isEmpty()`，`FieldAccessors` 返回 `null`。
 
 ---
 
@@ -238,23 +240,23 @@ private static final Cache<Class<?>, FieldInvokerFactory> FIELD_INVOKER_FACTORY_
 ```java
 ChildEntity child = new ChildEntity();
 
-FieldInvokerFactory factory = FieldInvokerFactory.of(ChildEntity.class);
+FieldAccessors accessors = FieldAccessors.of(ChildEntity.class);
 
 // 1. 访问子类自己的字段
-int childIndex = factory.getFieldGetterIndex("childField");
-String childValue = (String) factory.get(childIndex, child);
+int childIndex = accessors.getFieldGetterIndex("childField");
+String childValue = (String) accessors.get(childIndex, child);
 // → fieldInvokers[childIndex] 是 ChildEntity 的基础 invoker
 // → 调用 childInvoker.get(childIndex, child)
 
 // 2. 访问父类的 publicOnly
-int parentIndex = factory.getFieldGetterIndex("publicOnly");
-String parentValue = (String) factory.get(parentIndex, child);
+int parentIndex = accessors.getFieldGetterIndex("publicOnly");
+String parentValue = (String) accessors.get(parentIndex, child);
 // → fieldInvokers[parentIndex] 是 ParentEntity 的基础 invoker
 // → 调用 parentInvoker.get(parentIndex, child)
 
 // 3. 访问父类的 privateField
-int privateIndex = factory.getFieldGetterIndex("privateField");
-String privateValue = (String) factory.get(privateIndex, child);
+int privateIndex = accessors.getFieldGetterIndex("privateField");
+String privateValue = (String) accessors.get(privateIndex, child);
 // → fieldInvokers[privateIndex] 是 ParentEntity 的基础 invoker
 // → ParentEntity 的基础 invoker 因是 nestmate，能访问 ParentEntity.privateField
 ```

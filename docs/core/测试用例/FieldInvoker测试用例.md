@@ -258,7 +258,7 @@
 | FT-039 | 字段数 ≤ 465 走字节码策略 | 夹具 A，`FieldByteCodeInvoker.of(A)` 非 `null`，并经 `FieldAccessors.of(A)` 读写 `intField` | 字节码调用器可用，工厂读写正常 | `【设计规范】`策略选择 |
 | FT-040 | 字段数 > 465 回退 Handle 策略 | 夹具 I（1000 字段），`FieldByteCodeInvoker.of(I)`；再经 `FieldAccessors.of(I)` 读写 `field1` | 字节码调用器返回 `null`；工厂自动回退到 Handle 路径且读写正常 | `【设计规范】`超过阈值回退 |
 | FT-041 | 两条策略路径结果一致 | 夹具 A，分别用 `FieldByteCodeInvoker` 与 `FieldVarHandleInvoker` 读写同一批字段 | 读回值完全一致（夹具 A 无父类，两条路径各自的类内局部索引与统一索引一致，且权限计算时机相同） | `【设计规范】`统一索引空间 + `【本文档约定】`权限计算时机 |
-| FT-042 | 工厂按目标类缓存 | 夹具 A，连续两次 `FieldAccessors.of(A)` | 返回同一实例 | `【设计规范】`缓存机制 |
+| FT-042 | 工厂按目标类缓存 | 夹具 A，连续两次 `FieldAccessors.of(A)` | 两次均返回非 null 实例，且索引查询与读写结果一致；不要求同一实例（弱值缓存可能重建） | `【设计规范】`缓存机制 |
 | FT-043 | 无可访问字段时工厂返回 null | 夹具 H，`FieldAccessors.of(H)` 与 `FieldByteCodeInvoker.of(H)` | 均返回 `null` | `【本文档约定】`（`FieldVarHandleInvoker.of(H)` 的对应断言见 EB-051） |
 
 ## 3.8 统一索引读写父类字段（FT-049，归属 `FieldAccessorsTest`）
@@ -436,3 +436,12 @@
 | 2026-12-04 | `resolveFields` 排序改为三级原则：类层级（子类字段永远在前）→ 类型描述符 → 字段名 | `0.4.4` 索引分配约定重写；夹具 A / C 索引分配表按新规则重算；`FT-036` 预期索引顺序更新；`ByteBeanMemberResolverTest.resolveFieldsAppliesByteBeanRules` 期望顺序同步更新，并修正父类 `private` / `transient` 的过时断言 |
 | 2026-12-04 | 修正 `FieldAccessors` 统一索引不能直接透传给基础 invoker 的缺陷：聚合层新增「声明类内局部索引」映射并在路由前校验统一索引 | 新增 `FT-049` 覆盖父类字段经统一索引读写；新增 `EB-054` 覆盖聚合层非法索引在路由前抛 `IllegalArgumentException`；设计文档 §3.3 / INV-02 同步更正 |
 | 2026-12-04 | 移除 `FieldAccessors` 的 `getFieldGetterIndexOrThrow` / `getFieldSetterIndexOrThrow` 严格查询入口，查询失败统一返回 `-1` | `FT-005` ~ `FT-007`、`FT-047` 废弃并保留占位（父类 `private` 索引覆盖由 `FT-045` / `FT-046` 承担）；`EB-050` 去除严格查询断言；`0.4` 约定 2、`0.4.1` 分层契约、`3.1` 查询契约、附录 B 同步调整 |
+
+## 附录 D · 业务场景映射
+
+| 业务场景 | 对应用例 | 覆盖的对外契约 |
+| :--- | :--- | :--- |
+| ORM 实体属性回填（private / protected / 包私有 / public 字段） | FT-008 ~ FT-014、FT-023 | 全部实例字段可读写；基础 invoker 只持有声明类局部索引 |
+| 配置绑定与 DTO 转换忽略 static / synthetic、拒绝写 final | FT-020 ~ FT-022、EB-055 | static / synthetic 不进索引；final 只读拦截 |
+| 实体继承与同名字段遮蔽 | FT-018、FT-019、FT-045 ~ FT-049 | 子类同名字段替换父类；父类字段经聚合层路由 |
+| 大实体降级与缓存重建 | FT-039 ~ FT-043、EB-048、EB-054 | 阈值两侧策略选择；弱值缓存重建不改变语义 |

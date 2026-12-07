@@ -46,11 +46,11 @@
 
 ### 2.3 权限与可调用性
 
-resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有 / `private` / synthetic）统一标记 `invokable = true`，不按权限筛选。基础层因此**不再做权限判断**：
+resolver 对当前类按规则准入的构造器（`public` / `protected` / 包私有 / `private`，`synthetic` 构造器已按规则排除）统一标记 `invokable = true`，不按权限筛选。基础层因此**不再做权限判断**：
 
 - 字节码路径靠 nestmate 隐藏类天然获得 private 访问权；
 - MethodHandle 路径靠 `privateLookupIn(targetClass, ...)` 获得同等访问权；
-- 运行时模块未开放或无反射授权时，失败由 JVM 抛 `InaccessibleObjectException`，本层不提前拦截、不包装（备注见 [`操作规则.md`](./操作规则.md#构造器操作规则)）。
+- 调用期因模块未开放或无反射授权失败时，JVM 抛 `InaccessibleObjectException`，本层不提前拦截、不包装（备注见 [`操作规则.md`](./操作规则.md#构造器操作规则)）；构建期 `privateLookupIn` 失败的场景见 §4.2，两者阶段不同。
 
 匿名类的隐式构造器能否进入索引，以 resolver 对「同形态类」的统一策略为准（测试用例文档 EB-012），本层不单独判断匿名 / 局部类的字节码形态。
 
@@ -60,7 +60,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 
 | 入口 | 行为 |
 | :--- | :--- |
-| `of(Class)` | 解析 → 构造参数类型表 → 优先 `ConstructorByteCodeInvoker.of(targetClass)`，返回 `null` 时回退 `ConstructorHandleInvoker.of(targetClass)`；结果按目标类进 Caffeine 弱引用缓存（键、值均 weak，类卸载即回收；Caffeine 由 `bytebean-shaded` 私有命名空间提供） |
+| `of(Class)` | 解析 → 构造参数类型表 → 优先 `ConstructorByteCodeInvoker.of(targetClass)`，返回 `null` 时回退 `ConstructorHandleInvoker.of(targetClass)`；结果按目标类进 Caffeine 弱引用缓存（键、值均 weak；值无外部强引用时可被回收，目标 Class 不再被强引用后键条目亦可回收，不承诺同一 Class 重复 `of` 返回同一实例；Caffeine 由 `bytebean-shaded` 私有命名空间提供） |
 | `of(Class)` 空列表 | `resolveConstructors` 返回空列表时返回 `null`（防御分支：受支持的目标类至少含 1 个构造器） |
 | `newInstance(int, Object...)` | 先校验索引边界，越界抛 `IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index)`；再取 `constructorParameterTypes[index]`，**参数列表为空时短路调用 `newInstance()`**，不向基础层透传 `args`（公共约定与 EB-014：无参构造器不读取 args，`args` 为 `null` 亦须成功） |
 | `newInstance()` | 直接转发基础层的无参入口（调索引 0 构造器） |
@@ -104,7 +104,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 - 有参构造器：varargs 先 `asFixedArity()` 消除 collector 语义（否则数组实例会被平铺展开成 `ClassCastException`），再 `asSpreader(Object[].class, paramCount)` 固化为 `(Object[])Object` 签名，调用端统一 `invoke(args)`
 - `constructorHandles[0]` 作为无参入口句柄，同样依赖 §2.1 的排序约定
 - `newInstance(int, Object...)` 入口先做索引边界校验（与字节码路径同前缀、同异常类型），参数列表为空时短路到 `newInstance()`；调用期任何 `Throwable` 包装为 `RuntimeException`（接口 Javadoc 契约）
-- `privateLookupIn` 失败（模块未开放）在构建阶段抛 `RuntimeException`，此时聚合层已选定该路径，不做二次回退
+- `privateLookupIn` 失败（模块未开放）在构建阶段抛 `RuntimeException`；该异常与 §2.3 的调用期 `InaccessibleObjectException` 分属不同阶段，聚合层已选定该路径，不做二次回退
 
 ### 4.3 两条路径的一致项与已知差异
 
@@ -120,7 +120,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 
 测试用例文档 `EB-007` ~ `EB-014` 只约束「参数数量不符必须拦截、不得静默忽略多余参数」，未规定统一消息形态；公共约定 5 只固定非法索引的异常类型与消息。全局 `docs/设计规范.md` §1.3「两条实现路径的异常消息必须完全一致」目前只在**字段域**确立（其决策上下文点名的是 `FieldByteCodeInvoker` / `FieldVarHandleInvoker`），构造器域尚未纳入该约束，因此上表差异不构成违规。
 
-**本版处理**：上述差异在 `../测试用例/ConstructorInvoker测试用例.md` 登记为已知差异，并按各自形态断言；本版不对参数数量不符、`args` 为 `null`、构建期权限不足三类场景做跨路径统一承诺。若后续要推广字段域的「同类型、同格式」原则，须先修改用例文档并同步实现，不允许反向以代码现状改写用例。
+**本版处理**：上述差异在 `../测试用例/ConstructorInvoker测试用例.md` 登记为已知差异，并按各自形态断言；本版不对参数数量不符、`args` 为 `null`、构建期权限不足三类场景做跨路径统一承诺，调用方不得假设两种实现抛相同异常类型或消息，如需归一须在外层处理。若后续要推广字段域的「同类型、同格式」原则，须先修改用例文档并同步实现，不允许反向以代码现状改写用例。
 
 ---
 
@@ -135,7 +135,7 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 | INV-05 | 参数数量不符必须拦截，不得静默忽略多余参数；字节码路径的消息与 JDK 原生反射同格式，字面量集中在 `MessagePrefixes`（Handle 路径的消息形态见 §4.3 已知差异） | 多传参数被静默忽略；或消息字面量散落各处 |
 | INV-06 | 索引对应的构造器参数为空时，任何入口都不得读取 `args` | `newInstance(0, null)` 抛 `NullPointerException` / `WrongMethodTypeException` |
 | INV-07 | 生成类必须以 NESTMATE 隐藏类定义，owner 取目标类自身 | private 构造器调用失败 |
-| INV-08 | 构造器数 `> 20`（`ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE`）或生成 / 定义失败时返回失败结果，由聚合层回退 MethodHandle | 超阈值生成超大 switch；或可用性下降 |
+| INV-08 | 构造器数 `> 20`（`ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE`）或生成 / 定义失败时返回失败结果，由聚合层回退 MethodHandle；`ByteCodeBudgetScore` §5.1/§7 的 0.13 性能交叉点属于阈值校准建议，尚未纳入本域回退阈值，变更须先同步实现与用例 | 超阈值生成超大 switch；或可用性下降 |
 | INV-09 | ASM 类型只出现在 `core.bytecode` 包内；`bytecode.constructor` 子包不得 import ASM，也不得因封装而与其它组件子包合并 | shaded 类型进入对外 API，或组件分层被破坏 |
 
 ---

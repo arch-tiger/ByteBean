@@ -19,8 +19,8 @@
 | 入口 | 输入 | 输出 | 主要职责 |
 | :--- | :--- | :--- | :--- |
 | `resolveFields(Class<?>)` | 目标类 | `List<FieldAccessMeta>` | 过滤 static 与 synthetic、同名字段去重、标记 writable、三级排序 |
-| `resolveMethods(Class<?>)` | 目标类 | `List<MethodAccessMeta>` | 过滤 static 与 Object 方法、同签名去重、标记 invokable、按名称+描述符排序 |
-| `resolveConstructors(Class<?>)` | 目标类 | `List<ConstructorAccessMeta>` | 校验类可构造、收录全部声明构造器、标记 invokable、按参数数量+描述符排序 |
+| `resolveMethods(Class<?>)` | 目标类 | `List<MethodAccessMeta>` | 过滤 static、Object 声明、synthetic 与桥接方法、同签名去重、标记 invokable、按名称+描述符排序 |
+| `resolveConstructors(Class<?>)` | 目标类 | `List<ConstructorAccessMeta>` | 校验类可构造、收录按规则准入的声明构造器（排除 synthetic）、标记 invokable、按参数数量+描述符排序 |
 
 ---
 
@@ -46,7 +46,7 @@
 方法准入以 [`操作规则.md`](./操作规则.md#方法操作规则) 为准，本文件只说明解析器如何落实：
 
 - 从原始视图收集当前类、继承链与接口默认方法的实例方法候选，过滤阶段按规则排除不参与索引的方法。
-- `final` / `abstract` / `native` / `synthetic` / 桥接方法不做额外过滤，全部交给后续去重与排序。
+- `final` / `abstract` / `native` 不做额外过滤；`synthetic` 与桥接方法按规则在过滤阶段跳过，不进入后续去重与排序。
 - 同签名方法由 `ReflectUtil` 原始视图去重，保留子类声明。
 - 所有进入列表的方法均标记 `invokable=true`；运行时模块授权失败由 invoker 层处理，不在解析阶段预判。
 
@@ -58,9 +58,9 @@
 
 构造器准入以 [`操作规则.md`](./操作规则.md#构造器操作规则) 为准，本文件只说明解析器如何落实：
 
-- 从原始视图收集当前类声明的构造器候选，按规则口径纳入索引；varargs 与 synthetic 构造器不做额外过滤。
+- 从原始视图收集当前类声明的构造器候选，按规则口径纳入索引；varargs 构造器不做额外过滤，`synthetic` 构造器按规则在过滤阶段跳过。
 - 只处理目标类自身声明的构造器，不向父类链扩展。
-- 类级别硬约束由校验层处理：`abstract` 类与 enum 类直接抛 `IllegalArgumentException`。
+- 类级别硬约束由校验层处理：`abstract` 类与 enum 类在解析阶段直接抛 `IllegalArgumentException`，不进入索引。操作规则中「必然抛 `InstantiationException`」指绕过索引直接实例化时的 JVM 行为，不是解析器的异常契约。
 - 所有进入列表的构造器均标记 `invokable=true`；private/protected 构造器能否成功创建由运行时授权决定，不在解析阶段过滤。
 
 排序按“参数数量 → 构造器描述符”，无参构造器固定为索引 0。
@@ -75,8 +75,8 @@
 | 校验层 | 三个入口 | primitive / void / 数组 | `IllegalArgumentException` |
 | 校验层 | `resolveConstructors` | abstract 类 / enum 类 | `IllegalArgumentException` |
 | 过滤层 | `resolveFields` | static 字段、synthetic 字段、同名字段的父类声明 | 跳过当前成员 |
-| 过滤层 | `resolveMethods` | static 方法、Object 声明方法 | 跳过当前成员 |
-| 过滤层 | `resolveConstructors` | 无成员级过滤 | — |
+| 过滤层 | `resolveMethods` | static 方法、Object 声明方法、synthetic 方法、桥接方法 | 跳过当前成员 |
+| 过滤层 | `resolveConstructors` | synthetic 构造器 | 跳过当前成员 |
 
 ---
 

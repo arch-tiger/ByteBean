@@ -193,7 +193,7 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-025 | 工厂按目标类缓存 | 夹具 A，连续两次 `ConstructorAccessors.of(TestConstructorEntity.class)` | 返回同一实例（`==` 为 true） | `【设计规范】`缓存机制 |
+| FT-025 | 工厂按目标类缓存 | 夹具 A，连续两次 `ConstructorAccessors.of(TestConstructorEntity.class)` | 两次均返回非 null 实例，且索引查询与实例化结果一致；不要求 `==` 为 true（弱值缓存可能重建） | `【设计规范】`缓存机制 |
 | FT-026 | 两条策略路径结果一致 | 夹具 A，分别用 `ConstructorByteCodeInvoker` 与 `ConstructorHandleInvoker` 实例化同一批构造器 | 构造出的实例字段完全一致 | `【设计规范】`统一索引空间 |
 | FT-027 | 构造器数未超阈值时优先字节码 | 夹具 A（构造器数 ≤ 20），`ConstructorAccessors.of(A)` 后底层 invoker 为 `ConstructorByteCodeInvoker` | 字节码路径被选中 | `【设计规范】`策略选择 |
 | FT-028 | 构造器数超阈值时回退 MethodHandle | 夹具 F（21 个构造器，> 20），`ConstructorAccessors.of(F)` 后底层 invoker 为 `ConstructorHandleInvoker` | 回退成功、调用正常 | `【设计规范】`自动回退（构造器阈值 20） |
@@ -334,4 +334,13 @@
 | 2026-12-04 | 初始版本，依据 `../规范/操作规则.md`「构造器操作规则」6 条有效行与构造器领域对外契约推导 | 新增 FT-001 ~ FT-028、EB-001 ~ EB-034；登记 MethodHandle 路径非法索引异常类型差异（附录 B） |
 | 2026-12-05 | 规则来源迁移：构造器规则正文只保留在 `../规范/操作规则.md`，本文件删除重复规则表与总纲，改为条款引用 | 用例编号与预期不变；0.1 / 0.2 / 一 / 3.2 ~ 3.6 / 附录 A / 附录 B 的标注与措辞同步调整 |
 | 2026-12-04 | 镜像测试落地：新增共用抽象基类 `AbstractConstructorInvokerTest` / `AbstractConstructorInvokerBoundaryTest` 与四个镜像文件（`ConstructorByteCodeInvokerTest` / `ConstructorHandleInvokerTest` / `ConstructorByteCodeInvokerBoundaryTest` / `ConstructorHandleInvokerBoundaryTest`），重写 `ConstructorAccessorsTest`；按第 0.5 节说明移除历史混合层测试 `ConstructorInvokerTest`（其职责由上述文件全部承载，无编号废弃）；新增夹具 B / C / D / E / F | 无编号变更；契约偏离修复记录按附录 B「契约偏离修复登记」小节逐条登记（FT-006 ~ FT-009、FT-011、FT-015、EB-010、EB-014 曾按文档契约断言以暴露实现缺陷；EB-013 / EB-032 的夹具矛盾点已修订） |
+
+## 附录 D · 业务场景映射
+
+| 业务场景 | 对应用例 | 覆盖的对外契约 |
+| :--- | :--- | :--- |
+| DI 容器按参数类型实例化 Bean | FT-003 ~ FT-005、FT-019 ~ FT-022 | 参数类型精确匹配、拆装箱、无参入口 |
+| 私有 / 包私有构造器用于工厂方法 | FT-006 ~ FT-009 | 全部权限构造器可创建 |
+| varargs 构造器配置 | FT-010、FT-011 | varargs 按数组整体匹配 |
+| 非静态内部类与 synthetic 构造器 | FT-012、EB-018 | synthetic 构造器不进索引、不参与实例化 |
 | 2026-12-04 | 主代码修复同步：① `MessagePrefixes` 新增 `INVALID_CONSTRUCTOR_INDEX_PREFIX` 常量并替换内联字面量，`ConstructorAccessors` / `ConstructorHandleInvoker` 非法索引消息统一引用；② `ConstructorHandleInvoker.of` 改用 `privateLookupIn` 支持非 public 构造器；③ `ConstructorHandleInvoker.newInstance` 增加索引校验与无参构造器零参调用分支；④ `ConstructorHandleInvoker.of` 对 varargs 构造器 handle 先 `asFixedArity()` 再 `asSpreader`，`newInstance` 统一使用 `invoke(args)`（删除 `invokeWithArguments` 与数组特殊分支）；⑤ `MessagePrefixes` 新增 `throwIAEForArgumentCount`，`ConstructorP0ByteCode` 生成期检查无参构造器、`ConstructorByteCode` 有参 case 校验 `args.length`，参数不符均抛与 JDK 原生反射同格式的 `IllegalArgumentException` | 无编号变更、无用例预期调整；附录 B 登记的六项历史差异全部标记为已修复；FT-001 ~ FT-028、EB-001 ~ EB-034 **全部 508 个测试通过（0 失败、0 错误）**。EB-013 / EB-032 的夹具矛盾点已修订 |

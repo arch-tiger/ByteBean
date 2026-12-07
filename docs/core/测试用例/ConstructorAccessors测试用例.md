@@ -69,7 +69,7 @@
 | :--- | :--- |
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` |
 | 操作步骤 | 连续两次 `ConstructorAccessors.of(TestConstructorEntity.class)` |
-| 预期输出 | 两次返回 `assertSame`（同一实例引用） |
+| 预期输出 | 两次均返回非 null 实例，且索引查询与实例化结果一致；不要求 `assertSame`（弱值缓存可能重建） |
 | 依据 | `../规范/ConstructorInvoker设计规范.md`「缓存」 |
 | 优先级 | P0 |
 
@@ -247,3 +247,11 @@
 基础 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker` 的完整功能测试与极端边界测试
 （参数类型兼容、返回类型分支等）由 `ConstructorInvoker测试用例.md` 承载，
 两者互不重叠。
+
+## 附录：业务场景映射
+
+| 业务场景 | 对应用例 | 覆盖的对外契约 |
+| :--- | :--- | :--- |
+| 按参数类型或反射 Constructor 查找构造器 | FT-003、FT-004、EB-006、EB-007 | 精确匹配；primitive 与包装类型不互通 |
+| 容器重复获取访问器与策略选择 | FT-002、FT-006 ~ FT-008 | 弱值缓存重建不改变语义；阈值回退 |
+| 配置校验 abstract / enum 类 | FT-009、FT-010 | 解析阶段拒绝，不进入索引 |

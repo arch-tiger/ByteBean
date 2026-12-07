@@ -65,7 +65,7 @@
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.of(Class<?>)` |
 | 操作步骤 | 连续两次 `MethodAccessors.of(TestMethodEntity.class)` |
-| 预期输出 | 两次返回 `assertSame`（同一实例引用） |
+| 预期输出 | 两次均返回非 null 实例，且索引查询与调用结果一致；不要求 `assertSame`（弱值缓存可能重建） |
 | 依据 | `../规范/MethodInvoker设计规范.md`「缓存策略与失效条件」 |
 | 优先级 | P0 |
 
@@ -239,3 +239,11 @@
 基础 `MethodByteCodeInvoker` / `MethodHandleInvoker` 的完整功能测试与极端边界测试
 （方法权限规则、重载参数匹配、返回类型分支等）由 `MethodInvoker测试用例.md` 承载，
 两者互不重叠。
+
+## 附录：业务场景映射
+
+| 业务场景 | 对应用例 | 覆盖的对外契约 |
+| :--- | :--- | :--- |
+| 按方法名或反射 Method 定位调用点 | FT-003 ~ FT-005、FT-011 | 精确匹配；同签名当前类优先替换父类定义 |
+| 父类 private 与接口 default 方法调用 | FT-007、FT-008 | 按声明类路由到对应 owner |
+| 框架重复获取访问器与阈值策略 | FT-002、FT-010 | 弱值缓存重建不改变语义；阈值两侧策略选择 |

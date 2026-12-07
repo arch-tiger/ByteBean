@@ -216,7 +216,7 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-038 | 工厂按目标类缓存 | 夹具 A，连续两次 `MethodAccessors.of(TestMethodEntity.class)` | 返回同一实例（`==` 为 true） | `【设计规范】`缓存机制 |
+| FT-038 | 工厂按目标类缓存 | 夹具 A，连续两次 `MethodAccessors.of(TestMethodEntity.class)` | 两次均返回非 null 实例，且索引查询与调用结果一致；不要求 `==` 为 true（弱值缓存可能重建） | `【设计规范】`缓存机制 |
 | FT-039 | 两条策略路径结果一致 | 夹具 A，分别用字节码实现与 MethodHandle 实现调用同一批方法 | 返回值完全一致 | `【设计规范】`统一索引空间 |
 | FT-040 | 字节码生成成功时优先选择 | 夹具 A，`MethodAccessors.of(A)` 后底层 invoker 类型为 `MethodByteCodeInvoker`（可通过反射或调用 toString 验证） | 字节码路径被选中 | `【设计规范】`策略选择 |
 | FT-041 | 字节码生成失败时回退到 MethodHandle | 构造导致字节码生成失败的目标类（如包含 JVM 无法生成的特殊方法签名），`MethodAccessors.of` 后底层 invoker 类型为 `MethodHandleInvoker` | 回退成功、调用正常 | `【设计规范】`回退机制 |
@@ -382,3 +382,12 @@
 | 2026-12-04 | `invoker/method` 测试按本用例文档重做镜像拆分 | 删除职责重复的 `MethodInvokerTest`；新增 FT/EB 抽象共用基类与两条路径的具体测试类；新增 B~G/K 夹具及夹具 A 极值方法；聚合层边界 EB-048~EB-051 归 `MethodAccessorsTest` |
 | 2026-12-04 | 移除 `MethodAccessors` 的 `getMethodIndexOrThrow`（按名 / 按 `Method` 两个重载），查询失败统一返回 `-1` | `EB-049` 废弃并保留占位（`null` / 空方法名由 `EB-048` 覆盖）；`FT-003` 去除严格查询断言；`0.4` 约定 2、`4.7` 与附录 B 同步调整 |
 | 2026-12-05 | 规则变更：编译器合成的成员（`synthetic` / 桥接方法 / `synthetic` 构造器）一律排除在索引之外。`操作规则.md` 方法规则的「修饰符」行拆分为「final/abstract/native 收录」和「synthetic/桥接 排除」；`ByteBeanMemberResolver.shouldSkipMethod` 新增 synthetic 与 bridge 过滤；`resolveConstructors` 新增 synthetic 构造器过滤 | FT-020 预期从"返回有效索引"改为"全局列表中不含 `apply(Object)` 桥接方法"；覆盖矩阵、附录 A、本变更记录同步更新；测试代码 `ft020BridgeMethodIndexable` 断言翻转 |
+
+## 附录 D · 业务场景映射
+
+| 业务场景 | 对应用例 | 覆盖的对外契约 |
+| :--- | :--- | :--- |
+| 规则引擎动态调用 getter / setter | FT-004 ~ FT-009、FT-024 ~ FT-037 | 全部实例方法可索引可调用；基本类型特化与多参入口 |
+| 框架回调与接口默认方法 | FT-015、FT-044 | 同签名当前类优先；接口 default 方法按接口 owner 路由 |
+| 插件化多参数调用 | FT-035 ~ FT-037、EB-052 | 0~多参调用；>10 参路径结果一致 |
+| 配置按方法名 / 参数类型定位调用点 | FT-021 ~ FT-023、EB-015 ~ EB-022 | 精确匹配、不拓宽、不装箱兼容 |

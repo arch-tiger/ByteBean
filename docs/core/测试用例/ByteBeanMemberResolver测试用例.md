@@ -153,3 +153,11 @@
 | 2026-12-04 | 初版：依据 `../规范/操作规则.md` 收敛字段/方法/构造器解析规则，修正旧测试把 private 方法与 private 构造器排除在索引外的错误预期 | 新增 FT-001 ~ FT-005、EB-001 ~ EB-005；`ByteBeanMemberResolverTest` 按本文件修正 |
 | 2026-12-05 | 规则来源迁移：操作规则正文只保留在 `../规范/操作规则.md`，本文件的标注与依据改为引用唯一规则文档 | 用例编号与预期不变 |
 | 2026-12-04 | EB-001 ~ EB-005 从“仅登记”转为落地测试代码 | 新增 `ByteBeanMemberResolverBoundaryTest`；新增 `ResolverAbstractEntity` / `ResolverEnumFixture` 夹具；用例预期不变 |
+
+## 六、业务场景映射
+
+| 业务场景 | 对应用例 | 覆盖的对外契约 |
+| :--- | :--- | :--- |
+| 框架扫描实体成员 | FT-001 ~ FT-005 | 字段 / 方法 / 构造器准入、过滤、排序与索引元数据 |
+| 接口目标与 abstract / enum 配置校验 | FT-003、EB-001 ~ EB-004 | 校验层拒绝 null / primitive / 数组 / abstract / enum |
+| 空成员类型 | EB-005 | 返回空列表，不抛异常 |

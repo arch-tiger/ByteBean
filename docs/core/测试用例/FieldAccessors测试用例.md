@@ -75,7 +75,7 @@
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
 | 前置条件 | 同一目标类 `AllTypesFieldTestEntity.class` |
 | 操作步骤 | 连续两次 `FieldAccessors.of(AllTypesFieldTestEntity.class)` |
-| 预期输出 | 两次返回 `assertSame`（同一实例引用） |
+| 预期输出 | 两次均返回非 null 实例，且索引查询与读写结果一致；不要求 `assertSame`（弱值缓存可能重建） |
 | 依据 | `../规范/FieldInvoker设计规范.md`「缓存」 |
 | 优先级 | P0 |
 
@@ -300,3 +300,11 @@
 基础 `FieldByteCodeInvoker` / `FieldVarHandleInvoker` 的完整功能测试与极端边界测试
 （字段权限规则、特化 API 类型匹配、阈值两侧的局部行为等）由 `FieldInvoker测试用例.md` 承载，
 两者互不重叠。
+
+## 附录：业务场景映射
+
+| 业务场景 | 对应用例 | 覆盖的对外契约 |
+| :--- | :--- | :--- |
+| ORM 跨继承层实体字段读写 | FT-010 ~ FT-014 | 统一索引按声明类路由并转换为局部索引；两路径等价 |
+| 按字段名绑定配置或 JSON 属性 | FT-006 ~ FT-009、EB-004 | 名称查询返回索引或 -1；final 字段 setter 索引为 -1 |
+| 框架重复获取访问器 | FT-003 | 弱值缓存可能重建，但索引与读写语义不变 |
