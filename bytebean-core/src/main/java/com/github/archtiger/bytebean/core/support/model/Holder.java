@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.core.support.model;
 /**
  * 泛型持有者，用于缓存「可能不存在」的值。
  * <p>
- * 相比 null 返回，显式区分「有值」（{@link #hasValue()} 为 true）与「空」
+ * 相比 null 返回，显式区分「有值」（{@link #nonEmpty()} 为 true）与「空」
  * （{@link #empty()}），避免调用方遗漏判空；{@link #EMPTY} 为共享空实例。
  *
  * @param <T> 持有值的类型
@@ -47,7 +47,16 @@ public record Holder<T>(T value) {
      *
      * @return 值非空时返回 true
      */
-    public boolean hasValue() {
+    public boolean nonEmpty() {
         return value != null;
+    }
+
+    /**
+     * 是否为空值。
+     *
+     * @return 值为空时返回 true
+     */
+    public boolean isEmpty() {
+        return value == null;
     }
 }

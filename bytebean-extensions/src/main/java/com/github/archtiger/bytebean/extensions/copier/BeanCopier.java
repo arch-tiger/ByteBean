@@ -130,7 +130,7 @@ public final class BeanCopier {
     @SuppressWarnings("unchecked")
     private static <T> T createBeanInstance(Class<T> beanClass) {
         final Holder<ConstructorAccessors> holder = ConstructorAccessors.of(beanClass);
-        if (!holder.hasValue()) {
+        if (!holder.nonEmpty()) {
             throw new IllegalArgumentException(
                     "Cannot create instance of " + beanClass.getName() + ": no accessible constructor found.");
         }
