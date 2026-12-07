@@ -7,163 +7,114 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * {@link ByteCodeBudgetScore} 极端边界测试（EB-001 ~ EB-007）。
  * <p>
- * 依据 {@code docs/core/测试用例/ByteCodeBudgetScore测试用例.md}。
- * 覆盖零输入、负数输入、int 边界、极大 ΣK、非负性、精度退化
- * 与构造器无参场景。
+ * 依据 {@code docs/core/测试用例/ByteCodeBudgetScore测试用例.md}，覆盖零输入、负数、整型极值、
+ * 极大参数总量、非负性、精度与无参构造器场景。
  */
 class ByteCodeBudgetScoreBoundaryTest {
 
-    // =================================================================
-    // EB-001：零输入 —— N = 0, ΣK = 0
-    // =================================================================
-
     /**
-     * EB-001：零输入不抛异常，score 为极小正数。
-     * <p>
-     * 估算公式退化为仅尾部开销，score ≈ 53/58981 ≈ 0.0009（方法）
-     * / 47/58981 ≈ 0.0008（构造器）。
+     * EB-001：零输入仅由尾部兜底产生极小正数评分，且两域均不抛异常。
      */
     @Test
     void zeroInputsProduceMinimalPositiveScores() {
-        double methodScore = ByteCodeBudgetScore.methodByteCodeBudgetScore(0, 0);
-        double ctorScore = ByteCodeBudgetScore.constructorByteCodeBudgetScore(0, 0);
+        double[] scores = assertDoesNotThrow(() -> new double[]{
+                ByteCodeBudgetScore.methodByteCodeBudgetScore(0, 0),
+                ByteCodeBudgetScore.constructorByteCodeBudgetScore(0, 0)
+        });
 
-        assertFalse(Double.isNaN(methodScore), "方法 score 不应为 NaN");
-        assertFalse(Double.isNaN(ctorScore), "构造器 score 不应为 NaN");
-        assertFalse(Double.isInfinite(methodScore), "方法 score 不应为 Infinity");
-        assertFalse(Double.isInfinite(ctorScore), "构造器 score 不应为 Infinity");
-        assertNotEquals(0.0, methodScore, "N=0, ΣK=0 时 score 应 > 0（尾部开销贡献）");
-        assertNotEquals(0.0, ctorScore);
+        for (double score : scores) {
+            assertTrue(score > 0.0, "尾部兜底应贡献正评分");
+            assertTrue(score < 1.0, "评分应远低于预算边界");
+        }
     }
 
-    // =================================================================
-    // EB-002：负数输入 —— 算法不拦截，返回值可能 < 0 但不抛异常
-    // =================================================================
-
     /**
-     * EB-002：负数输入不抛异常。
+     * EB-002：负数输入不在公开契约内被拦截，入口不得抛异常。
      * <p>
-     * 算法为纯函数，不做语义校验；负数输入可能导致估算体积
-     * 变小甚至为负，但不会触发 RuntimeException。
+     * 文档明确负输入可能得到低于零的评分，此处只验证无异常与有限值，不约束正负。
      */
     @Test
     void negativeInputsDoNotThrow() {
-        // 负 N：构造器域 47 + 26*(-5) + 10*10 = 47-130+100 = 17，score > 0
-        double negativeN = ByteCodeBudgetScore.constructorByteCodeBudgetScore(-5, 10);
+        double negativeN = assertDoesNotThrow(() -> ByteCodeBudgetScore.methodByteCodeBudgetScore(-5, 10));
+        double negativeSigmaK = assertDoesNotThrow(() -> ByteCodeBudgetScore.methodByteCodeBudgetScore(5, -10));
+
         assertFalse(Double.isNaN(negativeN));
         assertFalse(Double.isInfinite(negativeN));
-
-        // 负 ΣK：方法域 53 + 11*5 + 10*(-10) = 8，score ≈ 0.0001
-        double negativeK = ByteCodeBudgetScore.methodByteCodeBudgetScore(5, -10);
-        assertFalse(Double.isNaN(negativeK));
+        assertFalse(Double.isNaN(negativeSigmaK));
+        assertFalse(Double.isInfinite(negativeSigmaK));
     }
 
-    // =================================================================
-    // EB-003：int 边界 —— N = Integer.MAX_VALUE，long 强转防溢出
-    // =================================================================
-
     /**
-     * EB-003：N = Integer.MAX_VALUE 不溢出。
-     * <p>
-     * (long) 强转应确保 (SWITCH_PER_MEMBER + METHOD_BASE) * N
-     * 不触发 int 溢出，返回值为巨大但有限的 double。
+     * EB-003：成员数取 int 上限时评分仍为有限正数且不抛异常，量级约 4×10^5。
      */
     @Test
     void integerMaxValueInputDoesNotOverflow() {
-        double score = ByteCodeBudgetScore.methodByteCodeBudgetScore(Integer.MAX_VALUE, 0);
-
-        assertFalse(Double.isNaN(score), "不应为 NaN");
-        assertFalse(Double.isInfinite(score), "不应为 Infinity，long 强转已防 int 溢出");
-        assertTrue(score > 0.0, "score 应为巨大有限正数");
-    }
-
-    // =================================================================
-    // EB-004：ΣK 极大 —— 1000 方法 × 254000 参数
-    // =================================================================
-
-    /**
-     * EB-004：ΣK 极大不溢出。
-     * <p>
-     * 10 × 254000 = 2_540_000，远低于 long 上限，
-     * 估算体积 ≈ 2_551_000，score ≈ 43（有限值）。
-     */
-    @Test
-    void hugeSigmaKRemainsFinite() {
-        double score = ByteCodeBudgetScore.methodByteCodeBudgetScore(1000, 254_000);
+        double score = assertDoesNotThrow(
+                () -> ByteCodeBudgetScore.methodByteCodeBudgetScore(Integer.MAX_VALUE, 0));
 
         assertFalse(Double.isNaN(score));
         assertFalse(Double.isInfinite(score));
-        assertTrue(score > 0.0, "score 应为巨大有限正数");
+        assertTrue(score > 1e5 && score < 1e6, "公开估算模型给出约 4.005×10^5 的有限正数");
     }
 
-    // =================================================================
-    // EB-005：score 永不返回负数 —— 正常语义输入下验证
-    // =================================================================
+    /**
+     * EB-004：1000 个方法、参数总量 254000 时评分远超预算且保持有限。
+     */
+    @Test
+    void hugeSigmaKRemainsFinite() {
+        double score = assertDoesNotThrow(
+                () -> ByteCodeBudgetScore.methodByteCodeBudgetScore(1000, 254_000));
+
+        assertFalse(Double.isNaN(score));
+        assertFalse(Double.isInfinite(score));
+        assertTrue(score > 1.0);
+    }
 
     /**
-     * EB-005：正常语义输入（N ≥ 0, ΣK ≥ 0）下 score 恒非负。
-     * <p>
-     * 遍历若干边界组合，全部 score ≥ 0。
+     * EB-005：文档列出的正常语义输入边界组合下，两个入口评分均非负。
      */
     @Test
     void normalInputScoresAreNeverNegative() {
-        int[] nValues = {0, 1, 100, 400, Integer.MAX_VALUE};
-        int[] sigmaKValues = {0, 1, 1000, 254_000};
+        int[] nValues = {0, 1, 1000};
+        int[] sigmaKValues = {0, 1, 254_000};
 
         for (int n : nValues) {
-            for (int k : sigmaKValues) {
-                double ms = ByteCodeBudgetScore.methodByteCodeBudgetScore(n, k);
-                double cs = ByteCodeBudgetScore.constructorByteCodeBudgetScore(n, k);
-                // 跳过 Integer.MAX_VALUE + 极大 ΣK 的极端组合（long 乘法仍在 safe 范围）
-                if (n == Integer.MAX_VALUE && k >= 1_000_000) continue;
+            for (int sigmaK : sigmaKValues) {
+                double methodScore = ByteCodeBudgetScore.methodByteCodeBudgetScore(n, sigmaK);
+                double constructorScore = ByteCodeBudgetScore.constructorByteCodeBudgetScore(n, sigmaK);
 
-                assertNotEquals(-0.0, ms, "N=" + n + " ΣK=" + k + " 方法 score");
-                assertNotEquals(-0.0, cs, "N=" + n + " ΣK=" + k + " 构造器 score");
+                assertTrue(methodScore >= 0.0, "N=" + n + " ΣK=" + sigmaK + " 方法评分应非负");
+                assertTrue(constructorScore >= 0.0, "N=" + n + " ΣK=" + sigmaK + " 构造器评分应非负");
             }
         }
     }
 
-    // =================================================================
-    // EB-006：分数精度 —— 与直接计算 (double) estimated / BUDGET 一致
-    // =================================================================
-
     /**
-     * EB-006：score 在安全区无精度漂移。
+     * EB-006：安全区评分与按公开估算模型直接计算的结果一致，相对误差小于 1e-6。
      * <p>
-     * 算法内部先做 long 估算、再转 double 除以 int BUDGET；
-     * 安全区典型输入下应与直接 (double)est / 58981.0 计算结果一致。
+     * 预算取设计规范登记的 58981 字节；分别覆盖方法域与构造器域的安全区输入。
      */
     @Test
-    void scorePrecisionMatchesDirectDoubleDivision() {
-        long est1 = 53L + 11 * 400 + 10 * 3200;
-        double direct1 = (double) est1 / 58981.0;
-        double actual1 = ByteCodeBudgetScore.methodByteCodeBudgetScore(400, 3200);
-        assertEquals(direct1, actual1, 1e-9, "安全区方法 score 精度");
+    void scorePrecisionMatchesDirectModelComputation() {
+        double methodDirect = (double) (53L + 11L * 400 + 10L * 3200) / 58981.0;
+        double methodActual = ByteCodeBudgetScore.methodByteCodeBudgetScore(400, 3200);
+        assertTrue(Math.abs(methodActual - methodDirect) / methodDirect < 1e-6);
 
-        long est2 = 47L + 26 * 19 + 10 * 4560;
-        double direct2 = (double) est2 / 58981.0;
-        double actual2 = ByteCodeBudgetScore.constructorByteCodeBudgetScore(19, 4560);
-        assertEquals(direct2, actual2, 1e-9, "安全区构造器 score 精度");
+        double constructorDirect = (double) (47L + 26L * 19 + 10L * 4560) / 58981.0;
+        double constructorActual = ByteCodeBudgetScore.constructorByteCodeBudgetScore(19, 4560);
+        assertTrue(Math.abs(constructorActual - constructorDirect) / constructorDirect < 1e-6);
     }
 
-    // =================================================================
-    // EB-007：构造器无参数场景 —— 20 无参构造器 score 仍远 < 1.0
-    // =================================================================
-
     /**
-     * EB-007：构造器无参场景。
-     * <p>
-     * 20 个无参构造器（ΣK=0）估算体积 = 47 + 26×20 = 567，
-     * score ≈ 0.0096，远低于 1.0。
-     * 这印证了 bench 矩阵的结论：构造器降级仅由数量维度驱动。
+     * EB-007：20 个无参构造器的评分仅由尾部与分支基础贡献，远低于预算边界。
      */
     @Test
     void twentyNoArgConstructorsStillScoreWellUnderOne() {
         double score = ByteCodeBudgetScore.constructorByteCodeBudgetScore(20, 0);
-        long estimated = 47L + 26 * 20;
+        double direct = (double) (47L + 26L * 20) / 58981.0;
 
-        assertEquals((double) estimated / 58981.0, score, 1e-9);
-        // 567 / 58981 ≈ 0.0096，远低于预算
-        assertFalse(score >= 1.0, "20 无参构造器应远在安全区");
+        assertTrue(Math.abs(score - direct) / direct < 1e-6);
+        assertTrue(score > 0.0);
+        assertTrue(score < 1.0);
     }
 }

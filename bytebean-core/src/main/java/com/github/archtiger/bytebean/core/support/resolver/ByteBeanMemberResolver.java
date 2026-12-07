@@ -41,8 +41,8 @@ import java.util.*;
  *                                                 └─ 桥接方法（泛型擦除生成）
  *
  *  resolveConstructors  validateCommon            shouldSkipConstructor:
- *                      + validateConstructable     └─ synthetic 构造器（编译器合成）
- *                      (abstract/enum)
+ *                      + validateConstructable     ├─ synthetic 构造器（编译器合成）
+ *                      (abstract/enum)             └─ 非静态成员内部类的外部实例首参构造器
  * </pre>
  *
  * @author ZIJIDELU
@@ -178,7 +178,7 @@ public final class ByteBeanMemberResolver {
      * <ul>
      *   <li>校验 1：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
      *   <li>校验 2：{@link #validateConstructable(Class)} 拦截 abstract 类和 enum 类；</li>
-     *   <li>过滤：{@link #shouldSkipConstructor(Constructor)} 排除 synthetic 构造器（编译器生成，源码无对应声明）；</li>
+     *   <li>过滤：{@link #shouldSkipConstructor(Constructor)} 排除 synthetic 构造器与非静态成员内部类的外部实例首参构造器；</li>
      *   <li>所有权限（public/protected/包私有/private）和 varargs 构造器全部收录；</li>
      *   <li>private/protected 构造器能否成功创建取决于运行时模块开放与反射授权，失败由调用方处理。</li>
      * </ul>
@@ -320,13 +320,25 @@ public final class ByteBeanMemberResolver {
     /**
      * 构造器成员过滤：判断单个构造器是否应跳过。
      * <p>
-     * 仅一条规则：synthetic 构造器是编译器合成的实现细节（如非静态内部类的外部实例首参构造器），
-     * 源码中无对应声明，跳过。
+     * 两条规则：synthetic 构造器是编译器合成的实现细节，源码中无对应声明；
+     * 非静态成员内部类构造器首参为外部实例时同样是编译器生成，但 javac 不设置
+     * {@code ACC_SYNTHETIC}，因此需按声明类与外部类显式识别，避免误伤普通构造器。
      *
      * @param ctor 当前遍历到的构造器
      * @return {@code true} 表示跳过当前构造器，{@code false} 表示应收录
      */
     private static boolean shouldSkipConstructor(Constructor<?> ctor) {
-        return ctor.isSynthetic();
+        if (ctor.isSynthetic()) {
+            return true;
+        }
+
+        // javac 不为非静态成员内部类的外部实例首参构造器设置 synthetic，需显式识别
+        final Class<?> declaringClass = ctor.getDeclaringClass();
+        final Class<?> enclosingClass = declaringClass.getEnclosingClass();
+        return declaringClass.isMemberClass()
+                && !Modifier.isStatic(declaringClass.getModifiers())
+                && enclosingClass != null
+                && ctor.getParameterCount() > 0
+                && ctor.getParameterTypes()[0] == enclosingClass;
     }
 }

@@ -2,8 +2,8 @@
 
 > 本文档是 `MethodInvoker` / `MethodAccessors` 方法调用的 **唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
 > 测试代码的类名、包路径、拆分方式以 `../../测试规范.md` 为准； **代码中的用例、预期与编号以本文档为准**。
-> 本文档只承载 **镜像测试**两类：完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`）；
-> 领域功能测试（`DF-xxx`）与 JMH 性能测试（`PF-xxx`）按需另立文档。本文档不含任何实现代码，也不承担接口设计职责。
+> 本文档承载 **镜像测试**（`FT-xxx` / `EB-xxx`）与 **领域功能测试**（`DF-xxx`）；JMH 性能测试（`PF-xxx`）另立文档。
+> 本文档不含任何实现代码，也不承担接口设计职责。
 
 ---
 
@@ -62,6 +62,7 @@
 | 完整功能测试 | `FT-xxx` | `invoker/method/MethodByteCodeInvokerTest`、`invoker/method/MethodHandleInvokerTest` | 查询用例经 `MethodAccessors`；调用行为经各自基础 invoker，索引取声明类局部索引 | 镜像测试，同一条用例在两文件各写一次、编号相同；两文件共用抽象测试基类承载用例方法 |
 | 极端边界测试 | `EB-001` ~ `EB-047`、`EB-052` | `invoker/method/MethodByteCodeInvokerBoundaryTest`、`invoker/method/MethodHandleInvokerBoundaryTest` | 基础 invoker 边界经各自基础 invoker，索引取声明类局部索引 | 同上；两文件共用抽象边界测试基类 |
 | 工厂职责用例 | `FT-038` ~ `FT-044`、`EB-048` ~ `EB-051` | `MethodAccessorsTest` | 仅 `MethodAccessors` | 统一索引查询与调用 / 空方法类 / 路由调度 / 聚合层索引边界，不写入两条路径的镜像文件 |
+| 领域功能用例 | `DF-001` ~ `DF-005` | `invoker/method/scenario/MethodDiscoveryConsistencyTest`、`invoker/method/scenario/MethodInvokerConcurrencyScenarioTest` | 方法发现入口与统一索引调用入口 | 方法发现一致性与并发过程行为；编号自 `DF-001` 顺延，不复用 |
 
 ### 0.6 编号维护约定
 
@@ -108,6 +109,8 @@
 | **J** `RouteChildEntity extends RouteParentEntity` | 子类，声明当前类实例方法 | FT-043 统一索引跨类调用 |
 | **K** `BridgeEntity` | 实现 `Function<String, Integer>`，编译器生成 `apply(Object)` 桥接方法 | FT-020 桥接 / synthetic 方法收录 |
 | **L** `ManyParameterMethodEntity` | 声明 11 个 `int` 参数的求和方法，返回参数之和 | EB-052 参数数量超过 10 的通用调用边界 |
+| **M** `MethodGrandChildEntity extends MethodChildEntity` | 三层继承链末端夹具，声明 `grandChildPublic()`，沿用中层对上层同签名方法的覆写 | DF-001 多层继承链方法发现一致性 |
+| **N** `DefaultMethodOverrideEntity` | 自行覆写共享约定默认行为的实体夹具 | DF-002 默认方法发现一致性（覆写分支） |
 
 ---
 
@@ -166,6 +169,7 @@
 | FT-017 | `final` 方法可索引可调用 | 夹具 B，查询 `parentFinal()` 并调用 | 返回有效索引；调用成功（`final` 不影响调用，只影响 override） | `【操作规则·方法】`修饰符 final |
 | FT-018 | `abstract` 方法可索引、可分派调用 | 构造夹具 E 的非抽象子类实例，查询 `abstractMethod()` 并调用（实际类型的实现体） | 返回有效索引；调用分派到子类实现 | `【操作规则·方法】`修饰符 abstract |
 | FT-019 | `native` 方法可索引 | 夹具 E，查询 `nativeMethod()` | 返回有效索引（不要求实际可调用成功；native 调用由 JVM 处理，规则只说收录） | `【操作规则·方法】`修饰符 native |
+| FT-020 | `synthetic` / 桥接方法不进索引，真实方法可查 | 夹具 K，查询 `apply(Object)`（桥接）与 `apply(String)`（真实实现） | 桥接方法返回 `-1`；真实业务方法返回 ≥ 0 的有效索引 | `【操作规则·方法】`硬约束排除之 `synthetic` / 桥接方法行 |
 
 ## 3.6 重载精确匹配（FT-021 ~ FT-023）
 
@@ -310,7 +314,7 @@
 | EB-041 | 高强度连续调用同一方法 | 夹具 A，对 `setInt` 连续调用 1000 次（每次传不同值），间隔穿插 `getInt` 读取 | 每次读取值与当次写入值一致 | `【本文档约定】` |
 | EB-042 | 超高强度连续调用 | 夹具 A，连续调用 10000 次 | 每次读取与写入一致 | `【本文档约定】` |
 | EB-043 | 多方法交替调用互不干扰 | 夹具 A，交替调用 `setInt` / `setLong` / `setFloat` / `setDouble` / `setBoolean` / `setByte` / `setShort` / `setChar` 各 100 次 | 每个字段的最终值与最后一次写入一致，互不串扰 | `【本文档约定】` |
-| EB-044 | 多实例相互独立 | 夹具 A，同一 `MethodAccessors` 对两个实例分别调用 `setInt(42)` 和 `setInt(99)` | 两实例各自的 `intValue` 正确，互不影响 | `【本文档约定】` |
+| EB-044 | 多实例相互独立 | 夹具 A，同一基础 invoker 实例（两条路径各自执行）对两个实例分别调用 `setInt(42)` 和 `setInt(99)` | 两实例各自的 `intValue` 正确，互不影响 | `【本文档约定】` |
 | EB-045 | 递归方法调用 | 夹具 A，调用 `factorial(10)` | 返回 3628800（递归深度正确） | `【本文档约定】` |
 | EB-046 | 数组参数方法正常传递 | 夹具 A，调用 `sumArray(new int[]{1, 2, 3})` / `getIntArray()` | 参数传递正确、返回数组内容正确 | `【本文档约定】` |
 | EB-047 | 8 参数方法全部基本类型传递 | 夹具 A，调用 `setAllPrimitives((byte)1, (short)2, 3, 4L, 5.0f, 6.0, true, 'A')` 后分别读取 | 8 个字段值全部正确 | `【本文档约定】` |
@@ -326,6 +330,78 @@
 | EB-049 | （已废弃）`getMethodIndexOrThrow` 方法名为 `null` / 空串 | — | — | 严格查询入口已移除；`null` / 空方法名查询由 EB-048 断言返回 `-1` |
 | EB-050 | 参数类型数组为 `null` | 夹具 A，`getMethodIndex("getInt", (Class<?>[]) null)` | 返回 `-1`（null 参数类型数组按不匹配任何方法处理） | `【本文档约定】` |
 | EB-051 | 聚合层非法统一索引在路由前拦截 | 夹具 A，`MethodAccessors.of(A)` 后以 `-1` 与方法总数调用 `invoke` | 均抛 `IllegalArgumentException`，消息含非法索引值；不得抛 `ArrayIndexOutOfBoundsException` | `【公开 API】`索引越界 + `【本文档约定】`公共约定 1 |
+
+---
+
+# 第三部分 · 领域功能测试（`DF-xxx`）
+
+映射业务测试分析文档 `BT-014 ~ BT-018`。一致性用例以「JDK 反射按声明层级逐层收集、依《操作规则》过滤并按『名称 + 参数类型列表』去重（离目标最近者优先）」为基准，被测入口为 `ByteBeanMemberResolver.resolveMethods` 与 `MethodAccessors`；只比较集合成员，不比较顺序或索引值。并发用例的线程数、同步方式、判定标准与可重复触发条件依 `../../测试规范.md` §5.6 约定写明。
+
+## 5.1 方法发现一致性（DF-001 ~ DF-003）
+
+### DF-001：多层继承链的方法发现一致性
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | 方法发现入口在三层继承链上的收录与同签名去重结果 |
+| 前置条件 | 夹具 M（再派生类 → 派生类 → 基准类）；各层含不同可见性实例方法；中层覆写基准类的 `parentPublic()`；基准类含 `parentStatic()` |
+| 输入 | 以 M 为目标构造基准集合，分别取 `ByteBeanMemberResolver.resolveMethods(M.class)` 与 `MethodAccessors.of(M.class)` 的索引查询结果 |
+| 预期结果 | 两入口按「名称 + 参数类型」得到的集合与基准集合完全相等；三层实例方法均收录；`parentPublic()` 仅保留中层声明且调用返回中层覆写结果；`parentStatic()` 查询返回 `-1` |
+| 依据 | `【操作规则·方法】`继承链、同签名当前类优先、`static` 排除；`【本文档约定】`查询返回形式 |
+| 优先级 | P0 |
+| 承载文件 | `invoker/method/scenario/MethodDiscoveryConsistencyTest` |
+
+### DF-002：接口默认方法的方法发现一致性
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | 方法发现入口对未覆写与已覆写接口默认方法的收录结果 |
+| 前置条件 | 夹具 H 的 `DefaultMethodImplEntity` 未覆写默认方法；夹具 N 自行覆写同名同参默认方法 |
+| 输入 | 分别以两个实体为目标构造含接口默认方法的基准集合，取两入口的发现结果与索引查询结果，并调用 `defaultMethod()` |
+| 预期结果 | 两入口集合与各自基准集合相等；未覆写时收录接口默认方法且调用返回 `"default-method"`；已覆写时同名同参仅保留实体声明且调用返回 `"override-method"` |
+| 依据 | `【操作规则·方法】`接口默认方法、同签名当前类优先；`【本文档约定】`查询返回形式 |
+| 优先级 | P1 |
+| 承载文件 | `invoker/method/scenario/MethodDiscoveryConsistencyTest` |
+
+### DF-003：桥接与合成方法的排除一致性
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | 方法发现入口对编译器生成适配动作的排除与真实动作的保留 |
+| 前置条件 | 夹具 K 同时具备真实方法 `apply(String)` 与桥接方法 `apply(Object)`；反射基准中确认桥接方法存在且带合成标志 |
+| 输入 | 以 K 为目标构造基准集合，查询两入口对 `apply(Object)` / `apply(String)` 的发现结果，并通过统一索引调用 `apply(String)` |
+| 预期结果 | 两入口集合均不含 `apply(Object)`；`getMethodIndex("apply", Object.class)` 返回 `-1`；`apply(String)` 可定位且调用返回入参字符串长度 |
+| 依据 | `【操作规则·方法】`硬约束排除之 `synthetic` / 桥接方法行；`【本文档约定】`查询返回形式 |
+| 优先级 | P1 |
+| 承载文件 | `invoker/method/scenario/MethodDiscoveryConsistencyTest` |
+
+## 5.2 并发调用场景（DF-004 ~ DF-005）
+
+> 同步方式统一为：`CyclicBarrier` 等待全部线程就绪后同一时刻放行，`CountDownLatch` 收集完成信号，主线程以 30 秒为超时上限；断言只依赖可观察的返回值、异常与耗时上限，不断言内部实现类型。
+
+### DF-004：并发首次定位同一目标类型的一致性
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | 首次并发触发同一目标类型的方法发现、索引查询与调用 |
+| 前置条件 | 16 个执行单元；夹具 A；每个执行单元持有独立实例；全部单元在屏障处等待 |
+| 输入 | 同时调用 `MethodAccessors.of(TestMethodEntity.class)`，各单元查询 `getInt()` / `setInt(int)` 的位置编号，向自身实例写入互不相同的整数值并读回 |
+| 预期结果 | 无异常、30 秒内全部完成；所有单元得到相同的两个位置编号（均 ≥ 0）；每个实例读回值等于自身写入值；重复运行判定标准不变 |
+| 依据 | `【本文档约定】`位置编号稳定、重复构建不改变调用语义；`../../测试规范.md` §5.6 并发用例要求 |
+| 优先级 | P1 |
+| 承载文件 | `invoker/method/scenario/MethodInvokerConcurrencyScenarioTest` |
+
+### DF-005：并发多实例交替读写的一致性
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | 共享已定位动作清单下多执行单元、多实例的交替读写 |
+| 前置条件 | 8 个执行单元共享同一个 `MethodAccessors` 实例；每个单元持有两个独立实例；统一屏障放行与完成信号 |
+| 输入 | 每个单元连续 50 轮，按「单元编号 × 1000 + 轮次」向自身第一个实例写入并读回，按「单元编号 × 1000 + 轮次 + 500」向第二个实例写入并读回 |
+| 预期结果 | 无异常、30 秒内全部完成；每轮读回值与当轮写入值逐一相等；任一实例的最终状态只由所属单元对它的最后一次写入决定；重复运行判定标准不变 |
+| 依据 | `【本文档约定】`调用结果只取决于目标实例与入参、多实例互不串扰；`../../测试规范.md` §5.6 并发用例要求 |
+| 优先级 | P1 |
+| 承载文件 | `invoker/method/scenario/MethodInvokerConcurrencyScenarioTest` |
 
 ---
 
@@ -366,7 +442,7 @@
 | 极值传递精度 | EB-027 ~ EB-040 | 浮点按 `Float.compare` / `Double.compare` 语义，整数按精确值 |
 | 超过 5 参的方法不进入特化表 | FT-036 | 只能用通用 `invoke`，但仍参与索引分配 |
 | 空方法类返回空 Holder | FT-042 | 工厂 `MethodAccessors.of(NoMethodEntity.class)` 返回空 Holder（`isEmpty()` 为 true） |
-| 多实例独立 | EB-044 | 同一 `MethodAccessors` 对不同实例互不串扰 |
+| 多实例独立 | EB-044 | 同一基础 invoker 实例对不同实例互不串扰（两条路径各自执行） |
 | 接口默认方法收录 | FT-044 | 随同步索引收录接口默认方法，并由 `MethodAccessors` 按接口声明类路由调用 |
 
 ## 附录 C · 方法规则变更记录
@@ -410,5 +486,10 @@
 | BT-011 非法位置编号拦截 | EB-001 ~ EB-006 | 负数/越界/极值统一拦截 |
 | BT-012 空实例与参数不符拦截 | EB-015 ~ EB-026 | 实例为空、参数类型不符 |
 | BT-013 重复调用状态一致 | EB-041 ~ EB-045 | 连续/交替/多实例/递归调用 |
+| BT-014 多层对象关系下的方法发现一致性 | DF-001 | 三层继承链收录与同签名去重 |
+| BT-015 共享行为约定提供的默认能力一致性 | DF-002 | 接口默认方法收录与覆写 |
+| BT-016 泛型兼容适配动作的排除一致性 | DF-003 | 桥接 / 合成方法排除 |
+| BT-017 并发首次定位同一类型的一致性 | DF-004 | 16 线程统一放行、索引与读写结果一致 |
+| BT-018 并发多实例交替读写的一致性 | DF-005 | 8 线程 × 50 轮、多实例互不串扰 |
 
-`BT-001 ~ BT-013` 均有对应用例，无覆盖缺口。
+`BT-001 ~ BT-018` 均有对应用例，无覆盖缺口。

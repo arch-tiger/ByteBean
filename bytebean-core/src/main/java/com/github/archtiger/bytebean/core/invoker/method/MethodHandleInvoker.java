@@ -6,6 +6,7 @@ import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Method;
 
 /**
@@ -22,14 +23,37 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     private final MethodHandle[] methodHandles;
 
-    private MethodHandleInvoker(MethodHandle[] methodHandles) {
+    /** 与方法句柄同索引对应的方法声明返回类型，用于基本类型返回值特化入口的前置校验。 */
+    private final Class<?>[] declaredReturnTypes;
+
+    private MethodHandleInvoker(MethodHandle[] methodHandles, Class<?>[] declaredReturnTypes) {
         this.methodHandles = methodHandles;
+        this.declaredReturnTypes = declaredReturnTypes;
     }
 
     private void checkIndex(int index) {
         if (index < 0 || index >= methodHandles.length) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
         }
+    }
+
+    // 特化入口按声明返回类型判定，不能依赖结果值：方法返回 null 时结果无法反推声明类型
+    private void checkReturnType(int index, Class<?> expectedType) {
+        checkIndex(index);
+        final Class<?> declaredType = declaredReturnTypes[index];
+        if (declaredType != expectedType) {
+            throw wrongReturnType(index, declaredType, expectedType);
+        }
+    }
+
+    private static IllegalArgumentException wrongReturnType(int index, Class<?> actualType, Class<?> expectedType) {
+        return new IllegalArgumentException("Method return type at index " + index + " is "
+                + actualType.getTypeName() + ", expected " + expectedType.getTypeName());
+    }
+
+    private static IllegalArgumentException wrongReturnValue(int index, Class<?> expectedType) {
+        return new IllegalArgumentException("Method result at index " + index + " is not "
+                + expectedType.getTypeName());
     }
 
     /**
@@ -42,9 +66,11 @@ public final class MethodHandleInvoker implements MethodInvoker {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             int size = methodGroup.methodAllList().size();
             MethodHandle[] methodHandles = new MethodHandle[size];
+            Class<?>[] declaredReturnTypes = new Class<?>[size];
 
             for (int i = 0; i < size; i++) {
                 Method method = methodGroup.methodAllList().get(i).access().method();
+                declaredReturnTypes[i] = method.getReturnType();
                 try {
                     MethodHandle methodHandle = privateLookup.unreflect(method);
                     MethodType genericType = MethodType.genericMethodType(method.getParameterCount() + 1);
@@ -54,7 +80,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
                 }
             }
 
-            return new MethodHandleInvoker(methodHandles);
+            return new MethodHandleInvoker(methodHandles, declaredReturnTypes);
         } catch (IllegalAccessException e) {
             throw new RuntimeException(e);
         }
@@ -86,6 +112,10 @@ public final class MethodHandleInvoker implements MethodInvoker {
                     yield methodHandles[index].invokeWithArguments(allArguments);
                 }
             };
+        } catch (ClassCastException | WrongMethodTypeException e) {
+            // asType/invokeExact 的参数适配失败属于调用参数与句柄签名不匹配，按对外契约转 IAE；
+            // NullPointerException 由后续 RuntimeException 分支原样保留，拆箱 null 与 null 实例仍是 NPE
+            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
         } catch (RuntimeException e) {
             throw e;
         } catch (Throwable e) {
@@ -130,42 +160,82 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     @Override
     public int intInvoke(int index, Object instance, Object... arguments) {
-        return (int) call(index, instance, arguments);
+        checkReturnType(index, int.class);
+        try {
+            return (int) call(index, instance, arguments);
+        } catch (ClassCastException e) {
+            throw wrongReturnValue(index, int.class);
+        }
     }
 
     @Override
     public long longInvoke(int index, Object instance, Object... arguments) {
-        return (long) call(index, instance, arguments);
+        checkReturnType(index, long.class);
+        try {
+            return (long) call(index, instance, arguments);
+        } catch (ClassCastException e) {
+            throw wrongReturnValue(index, long.class);
+        }
     }
 
     @Override
     public float floatInvoke(int index, Object instance, Object... arguments) {
-        return (float) call(index, instance, arguments);
+        checkReturnType(index, float.class);
+        try {
+            return (float) call(index, instance, arguments);
+        } catch (ClassCastException e) {
+            throw wrongReturnValue(index, float.class);
+        }
     }
 
     @Override
     public double doubleInvoke(int index, Object instance, Object... arguments) {
-        return (double) call(index, instance, arguments);
+        checkReturnType(index, double.class);
+        try {
+            return (double) call(index, instance, arguments);
+        } catch (ClassCastException e) {
+            throw wrongReturnValue(index, double.class);
+        }
     }
 
     @Override
     public boolean booleanInvoke(int index, Object instance, Object... arguments) {
-        return (boolean) call(index, instance, arguments);
+        checkReturnType(index, boolean.class);
+        try {
+            return (boolean) call(index, instance, arguments);
+        } catch (ClassCastException e) {
+            throw wrongReturnValue(index, boolean.class);
+        }
     }
 
     @Override
     public byte byteInvoke(int index, Object instance, Object... arguments) {
-        return (byte) call(index, instance, arguments);
+        checkReturnType(index, byte.class);
+        try {
+            return (byte) call(index, instance, arguments);
+        } catch (ClassCastException e) {
+            throw wrongReturnValue(index, byte.class);
+        }
     }
 
     @Override
     public short shortInvoke(int index, Object instance, Object... arguments) {
-        return (short) call(index, instance, arguments);
+        checkReturnType(index, short.class);
+        try {
+            return (short) call(index, instance, arguments);
+        } catch (ClassCastException e) {
+            throw wrongReturnValue(index, short.class);
+        }
     }
 
     @Override
     public char charInvoke(int index, Object instance, Object... arguments) {
-        return (char) call(index, instance, arguments);
+        checkReturnType(index, char.class);
+        try {
+            return (char) call(index, instance, arguments);
+        } catch (ClassCastException e) {
+            throw wrongReturnValue(index, char.class);
+        }
     }
 
     @Override

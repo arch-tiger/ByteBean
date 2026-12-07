@@ -10,12 +10,13 @@ package com.github.archtiger.bytebean.core.fixtures.field;
 public class ShadowPrivateParentEntity {
 
     /**
-     * 父类 private String 字段，被子类 {@link ShadowPrivateChildEntity#dupPrivate}（public int）遮蔽。
+     * 父类 private String 字段，初值为 {@code parent-private-dup}，被子类
+     * {@link ShadowPrivateChildEntity#dupPrivate}（public int）遮蔽。
      * 规则变更前：父类 private 不进索引；
      * 规则变更后：父类 private 进索引，但同名字段由子类优先替换，本字段应被丢弃。
      */
     @SuppressWarnings("unused")
-    private String dupPrivate = "parent-string";
+    private String dupPrivate = "parent-private-dup";
 
     /** 父类普通 public 字段，保证父类有其他字段可访问 */
     public String parentLabel = "parent-label";

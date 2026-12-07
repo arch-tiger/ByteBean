@@ -7,6 +7,7 @@ import com.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Constructor;
 import java.util.List;
 
@@ -82,6 +83,10 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
         try {
             return constructorHandles[index].invoke(args);
+        } catch (WrongMethodTypeException e) {
+            // asSpreader 句柄在实参数量不符时抛 WrongMethodTypeException，对外按参数数量不符处理；
+            // 引用类型不兼容与基本类型拆箱 null 走原 Throwable 分支，保留原异常语义
+            throw wrongArgumentCount(args == null ? 0 : args.length, paramTypes.length);
         } catch (Throwable e) {
             throw new RuntimeException(e);
         }
@@ -91,9 +96,16 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
     public Object newInstance() {
         try {
             return defaultConstructorHandle.invokeExact();
+        } catch (WrongMethodTypeException e) {
+            throw wrongArgumentCount(0, constructorParameterTypes[0].length);
         } catch (Throwable e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private static IllegalArgumentException wrongArgumentCount(int actualCount, int expectedCount) {
+        return new IllegalArgumentException(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX + actualCount
+                + MessagePrefixes.ARG_COUNT_EXPECTED_INFIX + expectedCount);
     }
 
 }

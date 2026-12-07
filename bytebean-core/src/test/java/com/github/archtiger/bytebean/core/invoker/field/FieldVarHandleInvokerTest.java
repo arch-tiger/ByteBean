@@ -7,6 +7,7 @@ import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolve
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -17,11 +18,11 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * {@link FieldVarHandleInvoker} 完整功能测试（Handle 路径镜像文件）。
  * <p>
- * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
- * 覆盖 README 字段操作规则的全部 12 行，以及正常 API 路径、索引分配。
- * 本文件承载 FT-001 ~ FT-004、FT-008 ~ FT-025、FT-027、FT-028 ~ FT-038、FT-044、FT-045、FT-046、FT-048；
+ * 依据 {@code docs/core/测试用例/FieldInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
+ * 覆盖字段操作规则的全部 12 行，以及正常 API 路径、索引分配。
+ * 本文件承载 FT-001 ~ FT-004、FT-008 ~ FT-038、FT-044 ~ FT-046、FT-048；
  * FT-005 ~ FT-007、FT-015 ~ FT-017、FT-047 已废弃、仅保留占位；
- * FT-026 为字节码路径专属用例，FT-039 ~ FT-043 为工厂职责用例，均由 {@code FieldAccessorsTest} 承载。
+ * FT-039 ~ FT-043 为工厂职责用例，由 {@code FieldAccessorsTest} 承载。
  * <p>
  * 索引分层：{@link FieldAccessors} 提供「目标类 + 父类」的统一索引空间，基础 invoker 只提供
  * 「当前类声明字段」的局部索引；两者不可混用，访问父类字段须先定位声明类与局部索引。
@@ -104,7 +105,7 @@ class FieldVarHandleInvokerTest {
     /**
      * 定位字段的实际声明类，以及该字段在声明类基础 invoker 中的局部索引。
      *
-     * <p>依据 {@code docs/规范/FieldInvoker设计规范.md} 第 2.1 / 3.3 节：基础 invoker 只管理
+     * <p>依据 {@code docs/core/规范/FieldInvoker设计规范.md} 第 2.1 / 3.3 节：基础 invoker 只管理
      * 当前类声明的字段，索引从 0 连续分配；{@link FieldAccessors} 提供的则是继承链上的统一索引。
      * 若把统一索引直接传给基础 invoker，会把父类字段的索引误当成子类局部索引而越界，
      * 因此访问字段前必须先解析出「声明类 + 局部索引」这一对值。
@@ -330,21 +331,21 @@ class FieldVarHandleInvokerTest {
     // ====== 以下用例已废弃，保留占位 ======
     /**
      * FT-015【已废弃】：原规则断言父类 private 字段不可读、getter 索引为 -1；
-     * README 规则变更后，父类 private 现为可读可写，由 FT-045 取代。
+     * 操作规则变更后，父类 private 现为可读可写，由 FT-045 取代。
      */
     // @Test
     // void ft015_parentPrivateFieldGetterIndexIsMinusOne() { ... }
 
     /**
      * FT-016【已废弃】：原规则断言父类 private 字段不可写、setter 索引为 -1；
-     * README 规则变更后，父类 private 现为可读可写，由 FT-046 取代。
+     * 操作规则变更后，父类 private 现为可读可写，由 FT-046 取代。
      */
     // @Test
     // void ft016_parentPrivateFieldSetterIndexIsMinusOne() { ... }
 
     /**
      * FT-017【已废弃】：原规则断言父类 private 字段严格查询抛 IllegalArgumentException；
-     * README 规则变更后，父类 private 现可查询，由 FT-045 / FT-046 覆盖（严格查询入口已移除）。
+     * 操作规则变更后，父类 private 现可查询，由 FT-045 / FT-046 覆盖（严格查询入口已移除）。
      */
     // @Test
     // void ft017_parentPrivateFieldStrictLookupThrows() { ... }
@@ -360,7 +361,8 @@ class FieldVarHandleInvokerTest {
         FieldVarHandleInvoker invoker = FieldVarHandleInvoker.of(location.declaringClass());
         ChildEntity child = new ChildEntity();
         int getterIdx = location.index();
-        assertTrue(getterIdx >= 0, "父类 private 字段 getter 索引应 ≥ 0");
+        assertTrue(indexOf(ChildEntity.class, "privateField") >= 0, "父类 private 字段 getter 索引应 ≥ 0");
+        assertTrue(getterIdx >= 0, "父类 private 字段声明类内局部索引应有效");
         assertEquals("parent-private", invoker.get(getterIdx, child), "父类 private 字段应可读");
     }
 
@@ -376,7 +378,8 @@ class FieldVarHandleInvokerTest {
         ChildEntity child = new ChildEntity();
         int getterIdx = location.index();
         int setterIdx = location.index();
-        assertTrue(setterIdx >= 0, "父类 private 字段 setter 索引应 ≥ 0");
+        assertTrue(setterIndexOf(ChildEntity.class, "privateField") >= 0, "父类 private 字段 setter 索引应 ≥ 0");
+        assertTrue(setterIdx >= 0, "父类 private 字段声明类内局部索引应有效");
         invoker.set(setterIdx, child, "modified");
         assertEquals("modified", invoker.get(getterIdx, child), "写入后应读回新值");
         // 重新构建 invoker 验证，索引空间跨调用一致
@@ -396,20 +399,31 @@ class FieldVarHandleInvokerTest {
      * 读到子类值 7，写入后仅子类值变化，父类 {@code private String dupPrivate} 不进入索引。
      */
     @Test
-    void ft048_parentPrivateSameNameFieldReplaced() {
+    void ft048_parentPrivateSameNameFieldReplaced() throws Exception {
         FieldLocation location = locationOf(ShadowPrivateChildEntity.class, "dupPrivate");
         assertNotNull(location, "dupPrivate 应参与索引");
         FieldVarHandleInvoker invoker = FieldVarHandleInvoker.of(location.declaringClass());
         ShadowPrivateChildEntity child = new ShadowPrivateChildEntity();
         int getterIdx = location.index();
         int setterIdx = location.index();
-        assertTrue(getterIdx >= 0, "dupPrivate getter 索引应有效");
+        assertEquals(indexOf(ShadowPrivateChildEntity.class, "dupPrivate"),
+                setterIndexOf(ShadowPrivateChildEntity.class, "dupPrivate"),
+                "同名可写字段的 getter / setter 索引应一致");
+        assertTrue(indexOf(ShadowPrivateChildEntity.class, "dupPrivate") >= 0, "dupPrivate getter 索引应有效");
+        assertTrue(getterIdx >= 0, "dupPrivate 声明类内局部索引应有效");
         assertEquals(getterIdx, setterIdx, "getter / setter 应共用同一索引");
+        assertEquals(1L, ByteBeanMemberResolver.resolveFields(ShadowPrivateChildEntity.class).stream()
+                .filter(e -> e.field().getName().equals("dupPrivate")).count(),
+                "索引空间中 dupPrivate 只应出现一次");
         // 读到子类声明（int 值 7），不是父类 private String
         assertEquals(7, invoker.getInt(getterIdx, child), "应读到子类字段的 int 值 7");
         // 写入子类字段，父类 private String 字段不受影响
         invoker.setInt(setterIdx, child, 99);
-        assertEquals(99, invoker.getInt(getterIdx, child), "写入后子类字段应变为 99");
+        assertEquals(99, child.dupPrivate, "写入后仅子类字段应变为 99");
+        Field parentField = ShadowPrivateParentEntity.class.getDeclaredField("dupPrivate");
+        parentField.setAccessible(true);
+        assertEquals("parent-private-dup", parentField.get(child),
+                "父类 private 同名字段应保持初值 parent-private-dup");
     }
 
     /**
@@ -441,21 +455,24 @@ class FieldVarHandleInvokerTest {
      * 写入新值后读回，底层字段同步变化。
      */
     @Test
-    void ft021_transientFieldReadWrite() {
+    void ft021_transientFieldReadWrite() throws Exception {
         FieldVarHandleInvoker invoker = FieldVarHandleInvoker.of(ModifierFieldEntity.class);
-        ModifierFieldEntity entity = new ModifierFieldEntity();
+        ModifierFieldEntity target = new ModifierFieldEntity();
         int getterIdx = indexOf(ModifierFieldEntity.class, "transientField");
         int setterIdx = setterIndexOf(ModifierFieldEntity.class, "transientField");
         assertTrue(getterIdx >= 0, "transient 字段 getter 索引应 ≥ 0");
         assertTrue(setterIdx >= 0, "transient 字段 setter 索引应 ≥ 0");
-        invoker.setInt(setterIdx, entity, 42);
-        assertEquals(42, invoker.getInt(getterIdx, entity), "transient 字段写入后应读回新值");
+        invoker.setInt(setterIdx, target, 42);
+        assertEquals(42, invoker.getInt(getterIdx, target), "transient 字段写入后应读回新值");
+        Field field = ModifierFieldEntity.class.getDeclaredField("transientField");
+        field.setAccessible(true);
+        assertEquals(42, field.getInt(target), "底层 transient 字段应同步变化");
     }
 
     /**
      * FT-022：synthetic 字段不进入索引（夹具 G 内部类隐含的 {@code this$0}）。
      * <p>
-     * {@code this$0} 虽反射可见，但属于编译器合成字段，按 README 规则既不索引也不可读写；
+     * {@code this$0} 虽反射可见，但属于编译器合成字段，按操作规则既不索引也不可读写；
      * 查询入口为 FieldAccessors，索引空间连续性由 EB-055 覆盖，此处不重复断言。
      */
     @Test
@@ -480,11 +497,15 @@ class FieldVarHandleInvokerTest {
         // static 不参与：索引查询仍由聚合工厂回答，返回 -1
         assertEquals(-1, indexOf(ChildEntity.class, "parentStaticField"), "父类 static 字段 getter 索引应为 -1");
         assertEquals(-1, setterIndexOf(ChildEntity.class, "parentStaticField"), "父类 static 字段 setter 索引应为 -1");
-        // transient 可读可写：使用声明类局部索引访问
+        // transient 可读可写：查询段经聚合层，读写段使用声明类局部索引
         int getterIdx = location.index();
         int setterIdx = location.index();
-        assertTrue(getterIdx >= 0, "父类 transient 字段 getter 索引应 ≥ 0");
-        assertTrue(setterIdx >= 0, "父类 transient 字段 setter 索引应 ≥ 0");
+        assertTrue(indexOf(ChildEntity.class, "parentTransientField") >= 0,
+                "父类 transient 字段 getter 索引应 ≥ 0");
+        assertTrue(setterIndexOf(ChildEntity.class, "parentTransientField") >= 0,
+                "父类 transient 字段 setter 索引应 ≥ 0");
+        assertTrue(getterIdx >= 0, "父类 transient 字段声明类内局部索引应有效");
+        assertTrue(setterIdx >= 0, "父类 transient 字段声明类内局部索引应有效");
         invoker.set(setterIdx, child, "modified-transient");
         assertEquals("modified-transient", invoker.get(getterIdx, child),
                 "父类 transient 字段写入后应读回新值");
@@ -510,18 +531,35 @@ class FieldVarHandleInvokerTest {
     }
 
     /**
-     * FT-027：final 字段运行时写被拦截（Handle 路径，写入拦截第 2 层）。
+     * FT-026：final 字段运行时写被拦截（Handle 路径，写入拦截第 2 层）。
      * <p>
      * 夹具 E 用 {@code finalField} 的 getter 索引（有效索引）调用 {@code setInt}，
      * {@code FieldVarHandleInvoker} 的 {@code checkWritable} 判定不可写，抛 IllegalArgumentException。
      */
     @Test
-    void ft027_finalFieldRuntimeWriteBlocked() {
+    void ft026_finalFieldRuntimeWriteBlocked() {
         FieldVarHandleInvoker invoker = FieldVarHandleInvoker.of(FinalFieldEntity.class);
         FinalFieldEntity finalEntity = new FinalFieldEntity();
         int index = indexOf(FinalFieldEntity.class, "finalField");
         assertThrows(IllegalArgumentException.class, () -> invoker.setInt(index, finalEntity, 200),
                 "用 getter 索引写入 final 字段应抛 IllegalArgumentException");
+        assertEquals(100, invoker.getInt(index, finalEntity), "写入被拒后字段值应保持 100");
+    }
+
+    /**
+     * FT-027：final 字段运行时写被拦截（两条实现路径一致，Handle 路径侧执行）。
+     * <p>
+     * 文档要求同一写操作在两条镜像路径各执行一次；本文件断言 Handle 路径抛
+     * IllegalArgumentException 且字段值不变，字节码路径的同名断言在镜像文件中。
+     */
+    @Test
+    void ft027_finalFieldRuntimeWriteBlockedOnHandlePath() {
+        FieldVarHandleInvoker invoker = FieldVarHandleInvoker.of(FinalFieldEntity.class);
+        FinalFieldEntity finalEntity = new FinalFieldEntity();
+        int index = indexOf(FinalFieldEntity.class, "finalField");
+        assertThrows(IllegalArgumentException.class, () -> invoker.setInt(index, finalEntity, 200),
+                "Handle 路径用 getter 索引写入 final 字段应抛 IllegalArgumentException");
+        assertEquals(100, invoker.getInt(index, finalEntity), "写入被拒后字段值应保持 100");
     }
 
     /**
@@ -541,6 +579,7 @@ class FieldVarHandleInvokerTest {
         assertEquals(-1, setterIndexOf(ChildEntity.class, "finalField"), "父类 final 字段 setter 索引应为 -1");
         assertThrows(IllegalArgumentException.class, () -> invoker.setInt(index, child, 100),
                 "用 getter 索引写入父类 final 字段应抛 IllegalArgumentException");
+        assertEquals(42, invoker.getInt(index, child), "写入被拒后父类 final 字段应保持 42");
     }
 
     // ==================== 3.5 同名字段与索引分配（FT-018、FT-019、FT-036 ~ FT-038） ====================

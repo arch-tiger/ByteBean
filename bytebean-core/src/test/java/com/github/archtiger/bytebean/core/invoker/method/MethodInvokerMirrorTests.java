@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-037）。
  * <p>
  * 具体测试类只需提供对应实现路径的 invoker 工厂；用例与预期以
- * {@code docs/测试用例/MethodInvoker测试用例.md} 为准。
+ * {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
 abstract class MethodInvokerMirrorTests {
 
@@ -241,16 +241,13 @@ abstract class MethodInvokerMirrorTests {
     }
 
     /**
-     * FT-020：桥接 / synthetic 方法不进索引（编译器合成成员一律排除）。
+     * FT-020：桥接 / synthetic 方法不进索引，真实业务方法仍可查询。
      */
     @Test
-    void ft020BridgeMethodIndexable() {
-        // BridgeEntity 实现 Function<String, Integer>，编译器生成 apply(Object) 桥接方法
-        // 规则变更：编译器合成成员一律排除，桥接方法不应出现在索引列表中
-        MethodGroup local = MethodGroup.of(BridgeEntity.class).filterDeclared(BridgeEntity.class);
-        assertFalse(local.methodAllList().stream().anyMatch(identify ->
-                identify.access().method().getName().equals("apply")
-                        && Arrays.equals(identify.access().method().getParameterTypes(), new Class<?>[]{Object.class})));
+    void ft020BridgeMethodExcluded() {
+        MethodAccessors accessors = accessors(BridgeEntity.class);
+        assertEquals(-1, accessors.getMethodIndex("apply", Object.class));
+        assertTrue(accessors.getMethodIndex("apply", String.class) >= 0);
     }
 
     /**
@@ -339,9 +336,12 @@ abstract class MethodInvokerMirrorTests {
     void ft028ByteShortCharInvoke() {
         TestMethodEntity entity = new TestMethodEntity();
         var invoker = invoker(TestMethodEntity.class);
-        assertEquals((byte) 42, invoker.byteInvoke(localIndex(TestMethodEntity.class, "incrementByte", byte.class), entity, (byte) 41));
-        assertEquals((short) 51, invoker.shortInvoke(localIndex(TestMethodEntity.class, "incrementShort", short.class), entity, (short) 50));
-        assertEquals('B', invoker.charInvoke(localIndex(TestMethodEntity.class, "nextChar", char.class), entity, 'A'));
+        invoker.invokeByte1(localIndex(TestMethodEntity.class, "setByte", byte.class), entity, (byte) 42);
+        invoker.invokeShort1(localIndex(TestMethodEntity.class, "setShort", short.class), entity, (short) 51);
+        invoker.invokeChar1(localIndex(TestMethodEntity.class, "setChar", char.class), entity, 'B');
+        assertEquals((byte) 42, invoker.byteInvoke(localIndex(TestMethodEntity.class, "getByte"), entity));
+        assertEquals((short) 51, invoker.shortInvoke(localIndex(TestMethodEntity.class, "getShort"), entity));
+        assertEquals('B', invoker.charInvoke(localIndex(TestMethodEntity.class, "getChar"), entity));
     }
 
     /**
@@ -442,7 +442,13 @@ abstract class MethodInvokerMirrorTests {
         Class<?>[] types = {byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class};
         assertNull(invoker.invoke(localIndex(TestMethodEntity.class, "setAllPrimitives", types), entity,
                 (byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A'));
+        assertEquals((byte) 1, invoker.byteInvoke(localIndex(TestMethodEntity.class, "getByte"), entity));
+        assertEquals((short) 2, invoker.shortInvoke(localIndex(TestMethodEntity.class, "getShort"), entity));
         assertEquals(3, invoker.intInvoke(localIndex(TestMethodEntity.class, "getInt"), entity));
+        assertEquals(4L, invoker.longInvoke(localIndex(TestMethodEntity.class, "getLong"), entity));
+        assertEquals(5.0f, invoker.floatInvoke(localIndex(TestMethodEntity.class, "getFloat"), entity));
+        assertEquals(6.0, invoker.doubleInvoke(localIndex(TestMethodEntity.class, "getDouble"), entity));
+        assertTrue(invoker.booleanInvoke(localIndex(TestMethodEntity.class, "getBoolean"), entity));
         assertEquals('A', invoker.charInvoke(localIndex(TestMethodEntity.class, "getChar"), entity));
     }
 

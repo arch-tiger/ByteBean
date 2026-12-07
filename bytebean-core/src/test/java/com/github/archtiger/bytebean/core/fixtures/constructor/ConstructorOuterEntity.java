@@ -3,10 +3,9 @@ package com.github.archtiger.bytebean.core.fixtures.constructor;
 /**
  * 夹具 E：外部类，含非静态内部类 {@link ConstructorInnerEntity}。
  * <p>
- * 非静态内部类的构造器由编译器在首参插入外部实例引用（{@code this$0}），
- * 反射参数列表为 {@code (ConstructorOuterEntity, int)}，用于 FT-012 验证
- * 「synthetic 构造器首参为外部实例、必须显式传入」的 README 规则；
- * EB-018 验证省略外部实例时按参数数量不符被拦截。
+ * 非静态内部类的构造器由编译器在首参插入外部实例引用，反射参数列表为
+ * {@code (ConstructorOuterEntity, int)}；按操作规则该构造器被排除，
+ * 目标类索引空间为空，FT-012 / FT-014 / EB-018 据此断言空 Holder 与查询返回 -1。
  */
 public class ConstructorOuterEntity {
 
@@ -43,7 +42,7 @@ public class ConstructorOuterEntity {
 
         /**
          * 内部类构造器：反射视角参数为 {@code (ConstructorOuterEntity, int)}，
-         * 调用时必须显式传入外部实例作为首参。
+         * 首参为外部实例时按硬约束排除，不进入索引。
          *
          * @param innerValue 传入值
          */

@@ -16,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047）。
+ * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052）。
  * <p>
- * 用例与预期以 {@code docs/测试用例/MethodInvoker测试用例.md} 为准。
+ * 用例与预期以 {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
 abstract class MethodInvokerBoundaryMirrorTests {
 
@@ -60,6 +60,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
         TestMethodEntity entity = new TestMethodEntity();
         MethodInvoker invoker = a();
         assertIllegalIndex(() -> invoker.invoke(-1, entity));
+        assertIllegalIndex(() -> invoker.invoke(-1, entity, new Object[]{}));
         assertIllegalIndex(() -> invoker.intInvoke(-1, entity));
         assertIllegalIndex(() -> invoker.longInvoke(-1, entity));
         assertIllegalIndex(() -> invoker.floatInvoke(-1, entity));
@@ -105,7 +106,9 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-005：越界异常类型不是 IndexOutOfBoundsException。 */
     @Test
     void eb005ExceptionType() {
-        assertIllegalIndex(() -> a().invoke(localCount(TestMethodEntity.class), new TestMethodEntity()));
+        RuntimeException error = assertThrows(IllegalArgumentException.class,
+                () -> a().invoke(localCount(TestMethodEntity.class), new TestMethodEntity()));
+        assertFalse(error instanceof IndexOutOfBoundsException);
     }
 
     /** EB-006：异常消息包含索引值。 */
@@ -117,64 +120,64 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertTrue(error.getMessage().contains(Integer.toString(outOfRange)));
     }
 
-    /** EB-007：intInvoke 调用 String 返回值方法失败。 */
+    /** EB-007：intInvoke 调用 String 返回值方法抛 IllegalArgumentException。 */
     @Test
     void eb007IntInvokeStringReturn() {
-        assertThrows(RuntimeException.class, () -> a().intInvoke(idx("getString"), new TestMethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> a().intInvoke(idx("getString"), new TestMethodEntity()));
     }
 
-    /** EB-008：longInvoke 调用 int 返回值方法按 JVM 实际行为处理。 */
+    /** EB-008：longInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
     @Test
     void eb008LongInvokeIntReturn() {
-        assertThrows(RuntimeException.class, () -> a().longInvoke(idx("getInt"), new TestMethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> a().longInvoke(idx("getInt"), new TestMethodEntity()));
     }
 
-    /** EB-009：floatInvoke 调用 int 返回值方法按 JVM 实际行为处理。 */
+    /** EB-009：floatInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
     @Test
     void eb009FloatInvokeIntReturn() {
-        assertThrows(RuntimeException.class, () -> a().floatInvoke(idx("getInt"), new TestMethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> a().floatInvoke(idx("getInt"), new TestMethodEntity()));
     }
 
-    /** EB-010：doubleInvoke 调用 String 返回值方法失败。 */
+    /** EB-010：doubleInvoke 调用 String 返回值方法抛 IllegalArgumentException。 */
     @Test
     void eb010DoubleInvokeStringReturn() {
-        assertThrows(RuntimeException.class, () -> a().doubleInvoke(idx("getString"), new TestMethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> a().doubleInvoke(idx("getString"), new TestMethodEntity()));
     }
 
-    /** EB-011：booleanInvoke 调用 int 返回值方法失败。 */
+    /** EB-011：booleanInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
     @Test
     void eb011BooleanInvokeIntReturn() {
-        assertThrows(RuntimeException.class, () -> a().booleanInvoke(idx("getInt"), new TestMethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> a().booleanInvoke(idx("getInt"), new TestMethodEntity()));
     }
 
-    /** EB-012：byteInvoke 调用 int 返回值方法按 JVM 实际行为处理。 */
+    /** EB-012：byteInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
     @Test
     void eb012ByteInvokeIntReturn() {
-        assertThrows(RuntimeException.class, () -> a().byteInvoke(idx("getInt"), new TestMethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> a().byteInvoke(idx("getInt"), new TestMethodEntity()));
     }
 
-    /** EB-013：shortInvoke 调用 int 返回值方法按 JVM 实际行为处理。 */
+    /** EB-013：shortInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
     @Test
     void eb013ShortInvokeIntReturn() {
-        assertThrows(RuntimeException.class, () -> a().shortInvoke(idx("getInt"), new TestMethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> a().shortInvoke(idx("getInt"), new TestMethodEntity()));
     }
 
-    /** EB-014：charInvoke 调用 int 返回值方法按 JVM 实际行为处理。 */
+    /** EB-014：charInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
     @Test
     void eb014CharInvokeIntReturn() {
-        assertThrows(RuntimeException.class, () -> a().charInvoke(idx("getInt"), new TestMethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> a().charInvoke(idx("getInt"), new TestMethodEntity()));
     }
 
-    /** EB-015：向 int 参数传 String 失败。 */
+    /** EB-015：向 int 参数传 String 抛 IllegalArgumentException。 */
     @Test
     void eb015StringToInt() {
-        assertThrows(RuntimeException.class, () -> a().invoke(idx("setInt", int.class), new TestMethodEntity(), "abc"));
+        assertThrows(IllegalArgumentException.class, () -> a().invoke(idx("setInt", int.class), new TestMethodEntity(), "abc"));
     }
 
-    /** EB-016：向 int 参数传 long 失败。 */
+    /** EB-016：向 int 参数传 long 抛 IllegalArgumentException。 */
     @Test
     void eb016LongToInt() {
-        assertThrows(RuntimeException.class, () -> a().invoke(idx("setInt", int.class), new TestMethodEntity(), 100L));
+        assertThrows(IllegalArgumentException.class, () -> a().invoke(idx("setInt", int.class), new TestMethodEntity(), 100L));
     }
 
     /** EB-017：向 int 参数传 null 抛 NPE。 */
@@ -209,10 +212,10 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertNull(a().invoke(idx("getString"), entity));
     }
 
-    /** EB-022：向引用类型参数传不兼容类型失败。 */
+    /** EB-022：向引用类型参数传不兼容类型抛 IllegalArgumentException。 */
     @Test
     void eb022IncompatibleReference() {
-        assertThrows(RuntimeException.class, () -> a().invoke1(idx("setString", String.class), new TestMethodEntity(), 123));
+        assertThrows(IllegalArgumentException.class, () -> a().invoke1(idx("setString", String.class), new TestMethodEntity(), 123));
     }
 
     /** EB-023：null 实例调用无参方法抛 NPE。 */
@@ -346,6 +349,9 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertEquals(Integer.MIN_VALUE, a().intInvoke(idx("getIntMinValue"), new TestMethodEntity()));
         assertEquals(Integer.MAX_VALUE, a().intInvoke(idx("getIntMaxValue"), new TestMethodEntity()));
         assertEquals(0, a().intInvoke(idx("getInt"), new TestMethodEntity()));
+        TestMethodEntity negative = new TestMethodEntity();
+        a().invokeInt1(idx("setInt", int.class), negative, -1);
+        assertEquals(-1, a().intInvoke(idx("getInt"), negative));
     }
 
     /** EB-037：longInvoke 返回极值。 */
@@ -401,8 +407,8 @@ abstract class MethodInvokerBoundaryMirrorTests {
         MethodInvoker invoker = a();
         for (int i = 0; i < 10000; i++) {
             invoker.invokeInt1(idx("setInt", int.class), entity, i);
+            assertEquals(i, invoker.intInvoke(idx("getInt"), entity));
         }
-        assertEquals(9999, invoker.intInvoke(idx("getInt"), entity));
     }
 
     /** EB-043：多方法交替调用互不干扰。 */

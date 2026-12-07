@@ -38,6 +38,7 @@
 | :--- | :--- |
 | `ResolverParentEntity` | 父类：覆盖 public/protected/包私有/private 字段、final/static/transient、覆写方法、各权限方法 |
 | `ResolverChildEntity` | 子类：覆盖同名字段遮蔽、全部可见性构造器、覆写与重载方法、private 实例方法 |
+| `ResolverDeepChildEntity` | 孙类：继承 `ResolverChildEntity` 形成三层继承链，补充字段、方法与各可见性构造器 |
 | `ResolverPrivateConstructorOnlyEntity` | 仅声明 private 无参构造器 |
 | `ResolverDefaultMethodHolderFixture` | 接口默认方法来源 |
 | `ResolverTargetInterfaceFixture` | 接口目标类型：抽象方法 + 默认方法 |
@@ -46,7 +47,7 @@
 
 ---
 
-## 三、完整功能测试（FT-001 ~ FT-005）
+## 三、完整功能测试（FT-001 ~ FT-010）
 
 ### FT-001 字段规则解析
 
@@ -141,7 +142,7 @@
 ### FT-010 深层继承与大量成员的解析完整性
 
 - **被测对象**：三个 `resolveXxx` 入口
-- **前置条件**：夹具 `ResolverChildEntity`（多层继承，每层含多类成员）与 `LargeFieldsEntity`（1000 字段）
+- **前置条件**：夹具 `ResolverDeepChildEntity`（DeepChild → Child → Parent 三层继承，每层含多类成员）与 `LargeFieldsEntity`（1000 字段）
 - **输入**：分别解析上述两个目标类的字段 / 方法 / 构造器清单
 - **预期输出**：每层可访问成员均被收录、无遗漏无重复；被替换的父类定义不出现；大规模类型清单规模与准入结论一致
 - **预期副作用**：无
@@ -213,6 +214,7 @@
 | 2026-12-04 | 初版：依据 `../规范/操作规则.md` 收敛字段/方法/构造器解析规则，明确 private 方法与 private 构造器均纳入索引 | 新增 FT-001 ~ FT-005、EB-001 ~ EB-005 |
 | 2026-12-05 | 规则来源迁移：操作规则正文只保留在 `../规范/操作规则.md`，本文件的标注与依据改为引用唯一规则文档 | 用例编号与预期不变 |
 | 2026-12-04 | 新增 `ResolverAbstractEntity` / `ResolverEnumFixture` 夹具以覆盖 abstract / enum 构造器硬约束 | 用例预期不变 |
+| 2026-12-08 | FT-010 改用 `ResolverDeepChildEntity` 验证三层继承，补充每层成员收录与去重断言 | 用例编号与业务预期不变 |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：同名替换、清单排序、重复解析一致性、深层继承完整性 | 新增 FT-006 ~ FT-010；附录映射同步 |
 | 2026-12-07 | 去除对实现代码/调用链/实现细节/现有测试的引用，预期改以操作规则与公开 API 契约推导 | 用例编号与预期不变；测试归属改为承载表述 |
 

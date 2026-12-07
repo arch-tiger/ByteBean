@@ -1,106 +1,132 @@
 package com.github.archtiger.bytebean.core.invoker.method.scenario;
-import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
 
-import com.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
+import com.github.archtiger.bytebean.core.MethodAccessors;
+import com.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.concurrent.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 测试方法访问器的并发创建和缓存机制
- *
- * @author ArchTiger
- * @date 2026/1/14 23:37
+ * 共享方法索引在并发首次访问与多实例交替读写下的行为一致性。
  */
 class MethodInvokerConcurrencyScenarioTest {
+
     /**
-     * 测试多线程环境下对同一个类并发调用 generate 的场景
-     * 验证缓存的并发访问是否安全
-     * <p>
-     * 测试策略：
-     * 1. 使用高并发（500线程）同时调用 generate
-     * 2. 使用 CountDownLatch 确保所有线程真正同时访问 generate 方法
-     * 3. 验证所有调用都成功且返回相同的缓存结果
-     * 4. 验证 ClassValue 保证同一 Class 只生成一个访问器类
+     * DF-004：16 个执行单元同时首次定位同一类型，得到相同索引与各自独立的读写结果。
      */
     @Test
-    void testConcurrentGenerationForSameClass() throws Exception {
-        final Class<?> testClass = TestMethodEntity.class;
-        final int threadCount = 500;
-        final long timeoutSeconds = 30;
+    void df004ConcurrentFirstLookupConsistency() throws Exception {
+        int threadCount = 16;
+        ExecutorService pool = Executors.newFixedThreadPool(threadCount);
+        CyclicBarrier ready = new CyclicBarrier(threadCount);
+        CountDownLatch done = new CountDownLatch(threadCount);
+        List<Throwable> failures = new CopyOnWriteArrayList<>();
+        List<Integer> getIndexes = new CopyOnWriteArrayList<>();
+        List<Integer> setIndexes = new CopyOnWriteArrayList<>();
 
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch completionLatch = new CountDownLatch(threadCount);
+        try {
+            for (int i = 0; i < threadCount; i++) {
+                final int expectedValue = i + 1;
+                pool.execute(() -> {
+                    try {
+                        ready.await();
+                        MethodAccessors accessors = accessors(TestMethodEntity.class);
+                        int getIndex = accessors.getMethodIndex("getInt");
+                        int setIndex = accessors.getMethodIndex("setInt", int.class);
+                        assertTrue(getIndex >= 0 && setIndex >= 0, "读写方法应可定位");
 
-        List<Throwable> exceptions = new CopyOnWriteArrayList<>();
-        List<Class<?>> results = new CopyOnWriteArrayList<>();
-
-        // 创建所有任务，等待启动信号
-        List<Thread> threads = new ArrayList<>();
-        CountDownLatch readyLatch = new CountDownLatch(threadCount);
-
-        for (int i = 0; i < threadCount; i++) {
-            Thread thread = new Thread(() -> {
-                try {
-                    // 标记线程已就绪
-                    readyLatch.countDown();
-                    // 等待所有线程就绪后同时启动
-                    startLatch.await();
-
-                    // 每个线程只调用一次 generateClass，确保真正的并发访问
-                    Class<?> result = MethodByteCodeInvokerGenerator.generateClass(testClass).invokerClass();
-                    assertNotNull(result, "Invoker class should not be null");
-                    results.add(result);
-                } catch (Throwable t) {
-                    exceptions.add(t);
-                } finally {
-                    completionLatch.countDown();
-                }
-            });
-            threads.add(thread);
-            thread.start();
+                        TestMethodEntity entity = new TestMethodEntity();
+                        accessors.invokeInt1(setIndex, entity, expectedValue);
+                        assertEquals(expectedValue, accessors.intInvoke(getIndex, entity));
+                        getIndexes.add(getIndex);
+                        setIndexes.add(setIndex);
+                    } catch (Throwable t) {
+                        failures.add(t);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            assertTrue(done.await(30, TimeUnit.SECONDS), "并发首次定位超时");
+        } finally {
+            pool.shutdownNow();
         }
 
-        // 等待所有线程都进入就绪状态（阻塞在 startLatch.await()）
-        readyLatch.await();
-        // 此时所有500个线程都已经启动并阻塞在 startLatch.await()
-        // 立即释放锁，所有线程同时开始执行
-        startLatch.countDown();
-
-        // 等待所有任务完成（带超时）
-        boolean completed = completionLatch.await(timeoutSeconds, TimeUnit.SECONDS);
-        if (!completed) {
-            // 强制中断所有线程
-            threads.forEach(Thread::interrupt);
-            fail("Test timed out after " + timeoutSeconds + " seconds");
-        }
-
-        // 等待所有线程结束
-        for (Thread thread : threads) {
-            thread.join(5000);
-        }
-
-        // 验证没有异常发生
-        if (!exceptions.isEmpty()) {
-            exceptions.forEach(t -> t.printStackTrace());
-            fail("Concurrent generation failed with " + exceptions.size() + " exceptions");
-        }
-
-        // 验证所有调用都成功
-        assertEquals(threadCount, results.size(),
-                "Expected " + threadCount + " results, got " + results.size());
-
-        // 验证所有返回的是相同的 Class（因为使用了缓存）
-        Class<?> firstInvokerClass = results.get(0);
-        for (Class<?> result : results) {
-            assertEquals(firstInvokerClass, result,
-                    "All results should return the same cached invoker class");
-        }
+        assertTrue(failures.isEmpty(), () -> "并发首次定位失败: " + failures);
+        assertEquals(threadCount, getIndexes.size());
+        assertEquals(threadCount, setIndexes.size());
+        assertEquals(1, new HashSet<>(getIndexes).size());
+        assertEquals(1, new HashSet<>(setIndexes).size());
     }
 
+    /**
+     * DF-005：8 个执行单元共享索引，在两个独立实例上交替读写 50 轮互不串扰。
+     */
+    @Test
+    void df005ConcurrentMultipleInstanceReadWrite() throws Exception {
+        int threadCount = 8;
+        int rounds = 50;
+        MethodAccessors accessors = accessors(TestMethodEntity.class);
+        int getIndex = accessors.getMethodIndex("getInt");
+        int setIndex = accessors.getMethodIndex("setInt", int.class);
+        assertTrue(getIndex >= 0 && setIndex >= 0, "读写方法应可定位");
 
+        ExecutorService pool = Executors.newFixedThreadPool(threadCount);
+        CyclicBarrier ready = new CyclicBarrier(threadCount);
+        CountDownLatch done = new CountDownLatch(threadCount);
+        List<Throwable> failures = new CopyOnWriteArrayList<>();
+
+        try {
+            for (int worker = 0; worker < threadCount; worker++) {
+                final int workerId = worker;
+                pool.execute(() -> {
+                    try {
+                        ready.await();
+                        TestMethodEntity first = new TestMethodEntity();
+                        TestMethodEntity second = new TestMethodEntity();
+                        for (int round = 0; round < rounds; round++) {
+                            int firstValue = workerId * 1000 + round;
+                            int secondValue = firstValue + 500;
+                            accessors.invokeInt1(setIndex, first, firstValue);
+                            assertEquals(firstValue, accessors.intInvoke(getIndex, first));
+                            accessors.invokeInt1(setIndex, second, secondValue);
+                            assertEquals(secondValue, accessors.intInvoke(getIndex, second));
+                        }
+                    } catch (Throwable t) {
+                        failures.add(t);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            assertTrue(done.await(30, TimeUnit.SECONDS), "并发多实例读写超时");
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertTrue(failures.isEmpty(), () -> "并发多实例读写失败: " + failures);
+    }
+
+    /**
+     * 获取目标类的统一索引入口。
+     *
+     * @param target 目标类
+     * @return 非空入口
+     */
+    private static MethodAccessors accessors(Class<?> target) {
+        Holder<MethodAccessors> holder = MethodAccessors.of(target);
+        assertTrue(holder.nonEmpty(), "目标类应可定位方法: " + target.getName());
+        return holder.value();
+    }
 }

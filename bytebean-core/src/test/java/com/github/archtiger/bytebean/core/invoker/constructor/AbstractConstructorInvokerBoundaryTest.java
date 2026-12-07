@@ -2,8 +2,8 @@ package com.github.archtiger.bytebean.core.invoker.constructor;
 
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
 import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
-import com.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
 import com.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -15,23 +15,13 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 构造器访问器极端边界测试的抽象基类（镜像测试共用）。
  * <p>
- * 依据 {@code docs/测试用例/ConstructorInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
- * 本基类承载 {@code EB-001 ~ EB-028} 的用例方法，由字节码路径
- * （{@code ConstructorByteCodeInvokerBoundaryTest}）与 MethodHandle 路径
- * （{@code ConstructorHandleInvokerBoundaryTest}）两个镜像文件分别继承执行，
- * 同一条用例在两文件中编号相同。{@code EB-029 ~ EB-034} 属聚合层职责，
- * 由 {@code ConstructorAccessorsTest} 承载，不落入本基类。
+ * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
+ * 本基类承载 {@code EB-001 ~ EB-028}，由字节码路径与 MethodHandle 路径的镜像文件共同继承；
+ * 同一用例编号在两条路径各执行一次。{@code EB-029 ~ EB-035} 属聚合层职责，不落入本基类。
  * <p>
- * <b>异常形态约定：</b>MethodHandle 路径对底层失败统一包装为
- * {@code RuntimeException}（顶层异常），根因位于 cause 链；字节码路径的
- * 拦截异常（ClassCastException / NullPointerException / ArrayIndexOutOfBoundsException）
- * 本身即 {@code RuntimeException} 子类。基类统一断言顶层 {@code RuntimeException}
- * （「被正确拦截、不误成功」），并以 cause 链尽头校验文档约定的根因类型。
- * <p>
- * 非法索引历史差异已修复：两条路径现均按公共约定 5 抛
- * {@code IllegalArgumentException("Invalid constructor index: <n>")}；
- * 经抽象钩子 {@link #assertInvalidIndexRejected(int, Executable)} 由两个镜像文件
- * 分别承载（当前形态一致，约束未来任何一条路径漂移时立即暴露）。
+ * MethodHandle 路径把底层失败包装为 {@code RuntimeException}，故调用被拦截的断言沿 cause 链
+ * 校验文档约定的根因类型；非法索引则经 {@link #assertInvalidIndexRejected(int, Executable)}
+ * 由两个镜像文件按公共约定 5 各自校验异常类型与消息。
  * <p>
  * 完整功能用例见 {@code AbstractConstructorInvokerTest}。
  */
@@ -67,15 +57,10 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     protected abstract ConstructorInvoker invokerFor(Class<?> targetClass);
 
     /**
-     * 断言非法索引调用被本路径以约定形态拒绝，且异常消息可读、含索引值（EB-001 ~ EB-004、EB-006 用）。
-     * <p>
-     * 输入：非法索引与触发调用的动作；输出：无（断言失败时抛 AssertionError）。
-     * 约束：公共约定 5 要求统一抛 {@code IllegalArgumentException}、消息形如
-     * {@code Invalid constructor index: <index>}；两条路径均已对齐该形态，
-     * 由两个镜像文件分别实现（历史差异修复记录见用例文档附录 B）。
+     * 断言非法索引被本路径拒绝，且异常类型与消息符合公共约定 5。
      *
      * @param index      被传入的非法索引
-     * @param invocation 触发非法调用的动作（JUnit Executable，允许抛出任意异常）
+     * @param invocation 触发非法调用的动作
      */
     protected abstract void assertInvalidIndexRejected(int index, Executable invocation);
 
@@ -110,6 +95,17 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /**
+     * 目标类索引空间为空时按查询落空口径返回 -1，避免从空 Holder 取访问器。
+     */
+    private static int constructorIndexOf(Class<?> targetClass, Class<?>... paramTypes) {
+        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        if (holder.isEmpty()) {
+            return -1;
+        }
+        return Objects.requireNonNull(holder.value()).getConstructorIndex(paramTypes);
+    }
+
+    /**
      * 构建夹具 A 指定构造器实例并断言成功，返回实例。
      *
      * @param index 构造器索引
@@ -126,8 +122,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-001：索引为 -1 时调用被拒绝。
      * <p>
-     * 依据：公共约定 5（统一 IllegalArgumentException，消息含索引值）；
-     * 两条路径现均按约定形态断言（历史差异已修复，见附录 B）。
+     * 依据：公共约定 5（统一 IllegalArgumentException，消息含索引值）。
      */
     @Test
     void eb001_negativeIndexRejected() {
@@ -167,25 +162,22 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /**
-     * EB-005：非法索引的异常类型不是 {@code IndexOutOfBoundsException}。
+     * EB-005：非法索引抛 {@code IllegalArgumentException}，且不是 {@code IndexOutOfBoundsException}。
      * <p>
-     * 依据：公共约定 5（统一异常类型，不使用 IndexOutOfBoundsException）；
-     * 两条路径现均抛 {@code IllegalArgumentException}，本条仅断言排除项，
-     * 异常类型与消息的正面断言由 EB-001 ~ EB-004 / EB-006 承载。
+     * 依据：公共约定 5（统一异常类型）。
      */
     @Test
     void eb005_rejectionIsNotIndexOutOfBoundsException() {
-        RuntimeException e = assertThrows(RuntimeException.class, () -> invoker.newInstance(-1, 10),
-                "非法索引调用应被拒绝");
-        assertFalse(e instanceof IndexOutOfBoundsException,
-                "异常类型不得是 IndexOutOfBoundsException，实际 " + e.getClass().getName());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> invoker.newInstance(-1, 10), "非法索引应抛 IllegalArgumentException");
+        assertFalse(IndexOutOfBoundsException.class.isInstance(e),
+                "异常类型不得是 IndexOutOfBoundsException");
     }
 
     /**
      * EB-006：非法索引的异常消息可读且包含索引值。
      * <p>
-     * 依据：公共约定 5（消息形如 {@code Invalid constructor index: <index>}）；
-     * 两条路径均按约定消息格式断言（经 {@link #assertInvalidIndexRejected(int, Executable)} 钩子）。
+     * 依据：公共约定 5（消息形如 {@code Invalid constructor index: <index>}）。
      */
     @Test
     void eb006_rejectionMessageContainsIndex() {
@@ -197,7 +189,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-007：向 {@code int} 参数传 {@code String}，类型不匹配被拒绝（通常为 ClassCastException）。
      * <p>
-     * 依据：公共约定 4.2 组契约（ConstructorInvoker 不做参数类型前置校验，由 JVM 强制转换失败暴露）。
+     * 依据：用例文档 4.2 组契约（ConstructorInvoker 不做参数类型前置校验，由 JVM 强制转换失败暴露）。
      */
     @Test
     void eb007_stringValueForIntParameterRejected() {
@@ -208,7 +200,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-008：向 {@code int} 参数传 {@code long}，不做类型拓宽、被拒绝。
      * <p>
-     * 依据：公共约定 4.2 组契约（不自动拓宽；Integer 与 Long 互不兼容，强制转换失败）。
+     * 依据：用例文档 4.2 组契约（不自动拓宽；Integer 与 Long 互不兼容，强制转换失败）。
      */
     @Test
     void eb008_longValueForIntParameterRejectedWithoutWidening() {
@@ -219,8 +211,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-009：参数数量不足（{@code (int, long)} 构造器只传 1 个）被拒绝。
      * <p>
-     * 依据：公共约定 4.2 组契约（数量不符由底层暴露，字节码路径越界读数组、
-     * MethodHandle 路径 spreader 长度校验，均为运行时异常）。
+     * 依据：用例文档 EB-009（参数数量不符必须被拦截）。
      */
     @Test
     void eb009_insufficientArgumentsRejected() {
@@ -231,12 +222,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-010：参数数量过多（{@code (int)} 构造器传 2 个）应被拒绝。
      * <p>
-     * 依据：公共约定 4.2 组契约（参数数量不符抛异常，不产生误成功）。
-     * <p>
-     * 历史差异已修复：字节码路径曾静默忽略多余参数并实例化成功；现 {@code ConstructorByteCode}
-     * 在有参 case 分支加载参数前校验 {@code args.length}，不符时抛与 JDK 原生反射同格式的
-     * {@code IllegalArgumentException("wrong number of arguments: N expected: M")}。
-     * 两条路径均已转绿，详见用例文档附录 B。
+     * 依据：用例文档 EB-010（参数数量不符必须被拦截，不得静默忽略多余参数）。
      */
     @Test
     void eb010_excessArgumentsRejected() {
@@ -248,7 +234,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-011：向 {@code String} 参数传不兼容类型（Integer 123）被拒绝，根因 ClassCastException。
      * <p>
-     * 依据：公共约定 4.2 组契约（引用类型不兼容抛 ClassCastException）。
+     * 依据：用例文档 4.2 组契约（引用类型不兼容抛 ClassCastException）。
      */
     @Test
     void eb011_incompatibleValueForStringParameterRejected() {
@@ -259,7 +245,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-012：向 {@code Integer} 参数传 {@code String} 被拒绝，根因 ClassCastException。
      * <p>
-     * 依据：公共约定 4.2 组契约。
+     * 依据：用例文档 4.2 组契约。
      */
     @Test
     void eb012_stringValueForIntegerParameterRejected() {
@@ -268,15 +254,9 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /**
-     * EB-013：包装类型与基本类型参数不互匹配（{@code Integer.class} 查不到 {@code (int)} 构造器）。
+     * EB-013：包装类型与基本类型构造器各自独立，{@code Integer.class} 不命中 {@code (int)} 构造器。
      * <p>
      * 依据：公共约定 4（精确匹配，int 与 Integer 视为不同类型、各占独立索引）。
-     * <p>
-     * <b>文档矛盾点取舍：</b>文档预期「返回 -1」与夹具 A 同时声明 {@code (Integer)}
-     * 构造器的事实冲突（Arrays.equals 精确匹配下 {@code Integer.class} 会命中该构造器，
-     * 实测返回有效索引 7 而非 -1）。本用例按公共约定 4 的意图落地：断言 int 与 Integer
-     * 的索引互不相同（不误匹配），并以不含 {@code (Integer)} 构造器的夹具 B 验证
-     * {@code Integer.class} 查询返回 -1；该矛盾点已在用例文档附录 B 登记待修订。
      */
     @Test
     void eb013_primitiveAndWrapperParameterTypesNotInterchangeable() {
@@ -285,23 +265,13 @@ abstract class AbstractConstructorInvokerBoundaryTest {
         assertTrue(intIndex >= 0, "int 构造器应有独立索引");
         assertTrue(integerIndex >= 0, "Integer 构造器应有独立索引");
         assertNotEquals(intIndex, integerIndex, "int 与 Integer 视为不同类型，各占独立索引");
-
-        // 夹具 B 无 (Integer) 构造器：Integer.class 查询不得误匹配任何基本类型构造器
-        ConstructorAccessors visibilityAccessors = Objects.requireNonNull(ConstructorAccessors.of(ConstructorVisibilityEntity.class)).value();
-        assertEquals(-1, visibilityAccessors.getConstructorIndex(Integer.class),
-                "无 (Integer) 构造器的目标类上 Integer.class 查询应返回 -1");
     }
 
     /**
      * EB-014：参数数组为 {@code null} 时，无参构造器调用成功（不读取 args），
      * 有参构造器读取 null 数组元素时被拒绝（根因 NullPointerException）。
      * <p>
-     * 依据：公共约定 4.2 组契约。
-     * <p>
-     * 历史差异已修复：MethodHandle 路径曾对无参构造器的 {@code newInstance(0, (Object[]) null)}
-     * 抛 {@code RuntimeException(WrongMethodTypeException)}；现 {@code newInstance} 先按索引
-     * 取参数数组，为空时直接走零参 handle 的 {@code invokeExact()}，不读取 args，
-     * 两条路径均已转绿。详见用例文档附录 B「落地实测登记」。
+     * 依据：用例文档 EB-014（无参构造器不读取 args；有参构造器读取 null 数组抛 NullPointerException）。
      */
     @Test
     void eb014_nullArgsArrayHandledByArity() {
@@ -321,7 +291,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-015：基本类型参数传 {@code null}，拆箱失败被拒绝（根因 NullPointerException）。
      * <p>
-     * 依据：公共约定 4.2 组契约（基本类型拆箱遇 null 抛 NullPointerException）。
+     * 依据：用例文档 4.2 组契约（基本类型拆箱遇 null 抛 NullPointerException）。
      */
     @Test
     void eb015_nullForPrimitiveParameterRejected() {
@@ -333,7 +303,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-016：引用类型 {@code String} 参数传 {@code null} 实例化成功，目标字段为 null。
      * <p>
-     * 依据：公共约定 4.2 组契约（引用类型参数允许 null）。
+     * 依据：用例文档 4.2 组契约（引用类型参数允许 null）。
      */
     @Test
     void eb016_nullAcceptedForStringParameter() {
@@ -345,7 +315,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-017：引用类型 {@code Integer} 参数传 {@code null} 实例化成功，目标字段为 null。
      * <p>
-     * 依据：公共约定 4.2 组契约（引用类型参数允许 null）。
+     * 依据：用例文档 4.2 组契约（引用类型参数允许 null）。
      */
     @Test
     void eb017_nullAcceptedForIntegerParameter() {
@@ -355,31 +325,17 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /**
-     * EB-018：非静态内部类构造器省略外部实例（参数数量不符）被拒绝，且状态不被污染
-     * （随后以正确参数调用仍成功）。
+     * EB-018：非静态内部类构造器全部被排除，聚合层返回空 Holder，查询返回 -1。
      * <p>
-     * 依据：README「当前类 · synthetic」行（synthetic 构造器需显式传入外部实例）；
-     * 字节码路径根因为 ClassCastException（首参强转外部类型失败），
-     * MethodHandle 路径根因为 IllegalArgumentException（spreader 长度校验），
-     * 两条路径均以运行时异常拦截、满足「抛异常」契约。
+     * 依据：【操作规则·构造器】synthetic 硬约束排除。
      */
     @Test
-    void eb018_innerClassConstructorWithoutOuterInstanceRejected() {
+    void eb018_syntheticConstructorNotInIndex() {
         Class<?> innerClass = ConstructorOuterEntity.ConstructorInnerEntity.class;
-        int index = Objects.requireNonNull(ConstructorAccessors.of(innerClass)).value()
-                .getConstructorIndex(ConstructorOuterEntity.class, int.class);
-        assertTrue(index >= 0, "内部类 synthetic 构造器应可索引");
-
-        ConstructorInvoker innerInvoker = invokerFor(innerClass);
-        // 仅传内部类自身参数、省略外部实例：参数数量不符被拦截
-        assertThrows(RuntimeException.class, () -> innerInvoker.newInstance(index, 7),
-                "省略外部实例应按参数数量不符被拦截");
-
-        // 拦截不得产生脏状态：以正确参数（外部实例 + int）再次调用应成功
-        ConstructorOuterEntity outer = new ConstructorOuterEntity(1);
-        Object instance = assertDoesNotThrow(() -> innerInvoker.newInstance(index, outer, 7),
-                "拦截后以正确参数调用应仍成功");
-        assertEquals(7, ((ConstructorOuterEntity.ConstructorInnerEntity) instance).getInnerValue());
+        assertTrue(ConstructorAccessors.of(innerClass).isEmpty(),
+                "内部类构造器全部被排除时应返回空 Holder");
+        assertEquals(-1, constructorIndexOf(innerClass, ConstructorOuterEntity.class, int.class),
+                "synthetic 构造器不应进入索引，查询返回 -1");
     }
 
     // ==================== 4.4 数值与字符极值（EB-019 ~ EB-028） ====================
@@ -387,7 +343,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-019：{@code int} 参数极值（MIN_VALUE / MAX_VALUE / 0 / -1 / 1）传递不丢失精度。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb019_intExtremeValuesPassedExactly() {
@@ -402,7 +358,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-020：{@code long} 参数极值（MIN_VALUE / MAX_VALUE）传递不丢失精度。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb020_longExtremeValuesPassedExactly() {
@@ -415,7 +371,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * EB-021：{@code float} 全量特殊值按 {@code Float.compare} 语义精确传递
      * （含 -0.0f 与 0.0f 可区分、NaN 判等）。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb021_floatSpecialValuesPassedExactly() {
@@ -437,7 +393,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * EB-022：{@code double} 全量特殊值按 {@code Double.compare} 语义精确传递
      * （含 -0.0 与 0.0 可区分、NaN 判等）。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb022_doubleSpecialValuesPassedExactly() {
@@ -456,7 +412,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-023：{@code boolean} 两态（true / false）精确传递。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb023_booleanBothStatesPassedExactly() {
@@ -468,7 +424,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-024：{@code byte} 边界（MIN_VALUE / MAX_VALUE / 0 / -1）精确传递。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb024_byteBoundariesPassedExactly() {
@@ -483,7 +439,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-025：{@code short} 边界（MIN_VALUE / MAX_VALUE）精确传递。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb025_shortBoundariesPassedExactly() {
@@ -495,7 +451,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-026：{@code char} 边界与 Unicode（MIN_VALUE / MAX_VALUE / '\u0000' / '中' / '\uFFFF'）精确传递。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb026_charBoundariesAndUnicodePassedExactly() {
@@ -511,7 +467,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      * EB-027：{@code String} 特殊值（空串、空白、换行、制表、反斜杠、双引号、字面 "null"、中文）
      * 完全一致传递，与 null 值可区分。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致、无转义）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致、无转义）。
      */
     @Test
     void eb027_stringSpecialValuesPassedExactly() {
@@ -526,7 +482,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-028：8 参（全基本类型）构造器一次性传入各类型极值组合，全部字段精确一致。
      * <p>
-     * 依据：公共约定（极端取值下参数传递精确一致）。
+     * 依据：用例文档 4.4 组契约（极端取值下参数传递精确一致）。
      */
     @Test
     void eb028_eightArgExtremeValueCombinationPassedExactly() {

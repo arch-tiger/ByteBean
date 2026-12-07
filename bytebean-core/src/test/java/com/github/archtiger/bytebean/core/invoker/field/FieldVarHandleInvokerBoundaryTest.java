@@ -3,9 +3,11 @@ package com.github.archtiger.bytebean.core.invoker.field;
 import com.github.archtiger.bytebean.core.FieldAccessors;
 import com.github.archtiger.bytebean.core.fixtures.field.*;
 import com.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 import com.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import java.util.HashSet;
 import java.util.List;
@@ -17,17 +19,10 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * {@link FieldVarHandleInvoker} 极端边界情况测试（Handle 路径镜像文件）。
  * <p>
- * 依据 {@code docs/测试用例/FieldInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
+ * 依据 {@code docs/core/测试用例/FieldInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
  * 覆盖非法索引、特化入口字段类型不匹配、通用入口值类型不兼容、数值与字符极值、
- * null 实例 / null 值、极端访问序列、阈值与索引空间边界、无字段类的 Handle 访问器。
- * 本文件承载 EB-001 ~ EB-053、EB-055 全部边界用例（EB-051 为本路径专属）。
- * <p>
- * <b>已知实现差异（第 4.2 节）：</b>文档契约要求特化入口类型不匹配时统一抛出
- * {@link IllegalArgumentException}。当前 {@link FieldVarHandleInvoker} 的
- * {@code checkIndex} 仅校验索引边界、不做字段类型校验，因此 EB-007 ~ EB-018
- * 按文档严格断言（抛 {@code IllegalArgumentException}），实际运行失败以暴露该实现缺陷
- * （依据测试规范「文档与代码冲突时以文档为准」）；非法索引（第 4.1 节）、
- * final 写入、null 处理与数值边界用例均与文档一致。
+ * null 实例 / null 值、极端访问序列、阈值与索引空间边界。
+ * 本文件与字节码路径镜像文件承载同一组 EB-001 ~ EB-055 用例。
  */
 class FieldVarHandleInvokerBoundaryTest {
 
@@ -61,7 +56,7 @@ class FieldVarHandleInvokerBoundaryTest {
     /**
      * 每个用例前重建夹具与访问器，并预解析全部字段索引。
      * <p>
-     * 夹具 A 字段为包私有的 10 个字段，索引按字段名升序为 0..9。
+     * 夹具 A 字段为包私有的 10 个字段，索引按「类层级 → 类型描述符 → 字段名」分配为 0..9。
      */
     @BeforeEach
     void setUp() {
@@ -79,6 +74,17 @@ class FieldVarHandleInvokerBoundaryTest {
         longFieldIndex = factory.getFieldGetterIndex("longField");
         shortFieldIndex = factory.getFieldGetterIndex("shortField");
         stringFieldIndex = factory.getFieldGetterIndex("stringField");
+    }
+
+    /**
+     * 断言非法索引类错误按约定抛出 IllegalArgumentException，消息为 {@code Invalid field index: <index>}。
+     *
+     * @param operation 触发读写的调用
+     * @param index     预期出现在消息中的索引
+     */
+    private static void assertInvalidFieldIndex(Executable operation, int index) {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, operation);
+        assertEquals("Invalid field index: " + index, ex.getMessage(), "异常消息应使用约定格式");
     }
 
     // ==================== 4.1 非法索引（EB-001 ~ EB-006） ====================
@@ -149,23 +155,17 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb006_exceptionMessageContainsIndex() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> invoker.get(FIELD_COUNT, entity));
-        assertNotNull(ex.getMessage(), "异常消息应非空");
-        assertFalse(ex.getMessage().isEmpty(), "异常消息应非空串");
-        assertTrue(ex.getMessage().contains(String.valueOf(FIELD_COUNT)), "异常消息应包含索引值");
+        assertInvalidFieldIndex(() -> invoker.get(FIELD_COUNT, entity), FIELD_COUNT);
     }
 
     // ==================== 4.2 特化入口的字段类型不匹配（EB-007 ~ EB-018） ====================
-    // 注意：本节按文档契约断言 IllegalArgumentException；当前 VarHandle 实现未做字段类型校验，
-    // 下列用例运行期失败，用于暴露实现缺陷（文档与代码冲突时以文档为准）。
 
     /**
      * EB-007：getInt 访问 byte 字段抛 IllegalArgumentException（非法索引类错误）。
      */
     @Test
     void eb007_getIntOnByteFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getInt(byteFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getInt(byteFieldIndex, entity), byteFieldIndex);
     }
 
     /**
@@ -173,7 +173,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb008_getByteOnIntFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getByte(intFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getByte(intFieldIndex, entity), intFieldIndex);
     }
 
     /**
@@ -181,7 +181,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb009_getShortOnIntFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getShort(intFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getShort(intFieldIndex, entity), intFieldIndex);
     }
 
     /**
@@ -189,7 +189,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb010_getLongOnIntFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getLong(intFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getLong(intFieldIndex, entity), intFieldIndex);
     }
 
     /**
@@ -197,7 +197,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb011_getFloatOnIntFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getFloat(intFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getFloat(intFieldIndex, entity), intFieldIndex);
     }
 
     /**
@@ -205,7 +205,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb012_getDoubleOnIntFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getDouble(intFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getDouble(intFieldIndex, entity), intFieldIndex);
     }
 
     /**
@@ -213,7 +213,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb013_getBooleanOnIntFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getBoolean(intFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getBoolean(intFieldIndex, entity), intFieldIndex);
     }
 
     /**
@@ -221,7 +221,7 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb014_getCharOnIntFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getChar(intFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getChar(intFieldIndex, entity), intFieldIndex);
     }
 
     /**
@@ -229,9 +229,9 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb015_primitiveGetterOnReferenceFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.getInt(stringFieldIndex, entity));
-        assertThrows(IllegalArgumentException.class, () -> invoker.getBoolean(stringFieldIndex, entity));
-        assertThrows(IllegalArgumentException.class, () -> invoker.getDouble(stringFieldIndex, entity));
+        assertInvalidFieldIndex(() -> invoker.getInt(stringFieldIndex, entity), stringFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.getBoolean(stringFieldIndex, entity), stringFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.getDouble(stringFieldIndex, entity), stringFieldIndex);
     }
 
     /**
@@ -239,8 +239,8 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb016_setIntOnNonIntFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.setInt(byteFieldIndex, entity, 1));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setInt(stringFieldIndex, entity, 1));
+        assertInvalidFieldIndex(() -> invoker.setInt(byteFieldIndex, entity, 1), byteFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.setInt(stringFieldIndex, entity, 1), stringFieldIndex);
     }
 
     /**
@@ -248,8 +248,8 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb017_setByteOnNonByteFieldThrows() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.setByte(intFieldIndex, entity, (byte) 1));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setByte(stringFieldIndex, entity, (byte) 1));
+        assertInvalidFieldIndex(() -> invoker.setByte(intFieldIndex, entity, (byte) 1), intFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.setByte(stringFieldIndex, entity, (byte) 1), stringFieldIndex);
     }
 
     /**
@@ -258,12 +258,12 @@ class FieldVarHandleInvokerBoundaryTest {
      */
     @Test
     void eb018_allPrimitiveSettersOnWrongTypeThrow() {
-        assertThrows(IllegalArgumentException.class, () -> invoker.setShort(intFieldIndex, entity, (short) 1));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setLong(intFieldIndex, entity, 1L));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setFloat(intFieldIndex, entity, 1.0f));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setDouble(intFieldIndex, entity, 1.0));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setBoolean(intFieldIndex, entity, true));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setChar(intFieldIndex, entity, 'A'));
+        assertInvalidFieldIndex(() -> invoker.setShort(intFieldIndex, entity, (short) 1), intFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.setLong(intFieldIndex, entity, 1L), intFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.setFloat(intFieldIndex, entity, 1.0f), intFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.setDouble(intFieldIndex, entity, 1.0), intFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.setBoolean(intFieldIndex, entity, true), intFieldIndex);
+        assertInvalidFieldIndex(() -> invoker.setChar(intFieldIndex, entity, 'A'), intFieldIndex);
     }
 
     // ==================== 4.3 通用入口的值类型不兼容（EB-052 ~ EB-053） ====================
@@ -278,6 +278,7 @@ class FieldVarHandleInvokerBoundaryTest {
     void eb052_incompatibleValueOnPrimitiveFieldThrows() {
         assertThrows(ClassCastException.class,
                 () -> invoker.set(intFieldIndex, entity, "not-an-Integer"));
+        assertEquals(0, entity.getIntField(), "拦截后基本类型字段值不应被修改");
     }
 
     /**
@@ -289,6 +290,7 @@ class FieldVarHandleInvokerBoundaryTest {
     void eb053_incompatibleValueOnReferenceFieldThrows() {
         assertThrows(ClassCastException.class,
                 () -> invoker.set(stringFieldIndex, entity, 123));
+        assertNull(entity.getStringField(), "拦截后引用字段值不应被修改");
     }
 
     // ==================== 4.4 数值与字符极值（EB-019 ~ EB-034） ====================
@@ -687,23 +689,19 @@ class FieldVarHandleInvokerBoundaryTest {
         assertEquals(200, invoker.getInt(intFieldIndex, second), "第二实例应读回自己的值");
     }
 
-    // ==================== 4.7 阈值与索引空间边界（EB-048 ~ EB-051） ====================
+    // ==================== 4.7 阈值与索引空间边界（EB-048 ~ EB-051、EB-054、EB-055） ====================
 
     /**
      * EB-048：字段数恰好等于阈值 450（夹具 J）。
      * <p>
-     * 字节码调用器生成成功（不触发回退，Handle 路径同样可正常访问）；
-     * 经工厂读写首（field1）、中（field225）、末（field450）字段正确；索引集合恰为 {0..449}。
+     * 用例只断言对外行为：Holder 非空，首（field1）、中（field225）、末（field450）
+     * 字段读写正确，索引集合恰为 {0..449}；实现路径选择不作为断言目标。
      */
     @Test
-    void eb048_thresholdFieldsStayOnByteCodeStrategy() {
-        // 阈值上界仍走字节码策略，生成成功、不触发回退
-        FieldByteCodeInvoker thresholdInvoker = FieldByteCodeInvoker.of(ThresholdFieldsEntity.class);
-        assertNotNull(thresholdInvoker, "字段数等于阈值 450 时字节码调用器应生成成功");
-
-        // 经工厂读写首、中、末字段
-        FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(ThresholdFieldsEntity.class)).value();
-        assertNotNull(factory, "工厂应对阈值类返回访问器");
+    void eb048_thresholdFieldCountReadWrite() {
+        Holder<FieldAccessors> holder = FieldAccessors.of(ThresholdFieldsEntity.class);
+        assertTrue(holder.nonEmpty(), "阈值类应返回非空 Holder");
+        FieldAccessors factory = Objects.requireNonNull(holder.value(), "非空 Holder 应持有访问器");
         ThresholdFieldsEntity thresholdEntity = new ThresholdFieldsEntity();
         String[] probeNames = {"field1", "field225", "field450"};
         for (String name : probeNames) {
@@ -749,29 +747,49 @@ class FieldVarHandleInvokerBoundaryTest {
     }
 
     /**
-     * EB-050：字段名为 null / 空串，查询返回 -1 且不抛 NullPointerException。
+     * EB-050：字段名为 null 抛 NullPointerException；空串查询返回 -1。
      */
     @Test
     void eb050_nullAndEmptyFieldNameQueries() {
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
 
-        assertEquals(-1, factory.getFieldGetterIndex(null), "null 字段名查询应返回 -1");
+        assertThrows(NullPointerException.class, () -> factory.getFieldGetterIndex(null),
+                "null 字段名查询应抛 NullPointerException");
         assertEquals(-1, factory.getFieldGetterIndex(""), "空串字段名查询应返回 -1");
     }
 
     /**
-     * EB-051：无字段类的 Handle 访问器（夹具 H）。
+     * EB-051：无字段类的聚合层返回空 Holder，零字段基础访问器拦截任意索引（夹具 H）。
      * <p>
-     * {@code FieldVarHandleInvoker.of(H)} 可创建但字段数为 0，
-     * 任意索引（含 0）读取抛 IllegalArgumentException。
+     * {@code FieldVarHandleInvoker.of(H)} 可创建但字段数为 0，任意索引（含 0）读取抛
+     * IllegalArgumentException；聚合层空结果按 Holder#isEmpty() 判定。
      */
     @Test
-    void eb051_emptyEntityHandleInvokerRejectsAnyIndex() {
+    void eb051_emptyEntityAggregateAndBaseBehavior() {
+        assertTrue(FieldAccessors.of(EmptyFieldEntity.class).isEmpty(), "无可访问字段时 Holder 应为空");
         FieldVarHandleInvoker emptyInvoker = FieldVarHandleInvoker.of(EmptyFieldEntity.class);
         assertNotNull(emptyInvoker, "无字段类的 Handle 访问器应可创建（0 字段实例）");
-        assertThrows(IllegalArgumentException.class,
-                () -> emptyInvoker.get(0, new EmptyFieldEntity()),
-                "字段数为 0 时任意索引（含 0）应抛 IllegalArgumentException");
+        assertInvalidFieldIndex(() -> emptyInvoker.get(0, new EmptyFieldEntity()), 0);
+    }
+
+    /**
+     * EB-054：聚合层非法统一索引在读写入口先于读写被拦截（夹具 C）。
+     * <p>
+     * 统一索引 -1 与 8（等于字段总数）均抛 IllegalArgumentException 且消息带出索引；
+     * 拦截发生在字段写入前，实例状态不变。
+     */
+    @Test
+    void eb054_aggregateRejectsInvalidUnifiedIndex() {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value(),
+                "夹具 C 应存在可访问字段");
+        ChildEntity child = new ChildEntity();
+
+        assertInvalidFieldIndex(() -> accessors.get(-1, child), -1);
+        assertInvalidFieldIndex(() -> accessors.setInt(8, child, 11), 8);
+
+        assertEquals("child-public", child.publicField, "拦截后子类字段不应变化");
+        assertEquals(10, accessors.getInt(accessors.getFieldGetterIndex("protectedField"), child),
+                "拦截后父类字段不应变化");
     }
 
     /**

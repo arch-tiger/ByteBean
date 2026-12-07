@@ -155,10 +155,12 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 获取字段索引
      *
-     * @param fieldName 字段名
+     * @param fieldName 字段名，不能为 null
      * @return 字段索引，若不存在则返回 -1
+     * @throws NullPointerException fieldName 为 null
      */
     public int getFieldGetterIndex(String fieldName) {
+        Objects.requireNonNull(fieldName, "fieldName must not be null");
         for (int i = 0; i < fieldNames.length; i++) {
             if (fieldNames[i].equals(fieldName)) {
                 return i;
@@ -171,10 +173,12 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 获取字段设置器索引
      *
-     * @param fieldName 字段名
+     * @param fieldName 字段名，不能为 null
      * @return 字段设置器索引，若不存在则返回 -1
+     * @throws NullPointerException fieldName 为 null
      */
     public int getFieldSetterIndex(String fieldName) {
+        Objects.requireNonNull(fieldName, "fieldName must not be null");
         for (int i = 0; i < fieldNames.length; i++) {
             if (writable[i] && fieldNames[i].equals(fieldName)) {
                 return i;

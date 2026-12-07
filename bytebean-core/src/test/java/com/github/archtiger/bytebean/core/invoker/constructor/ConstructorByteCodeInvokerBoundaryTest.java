@@ -8,13 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * {@link ConstructorByteCodeInvoker} 极端边界情况测试（字节码路径镜像文件）。
  * <p>
- * 依据 {@code docs/测试用例/ConstructorInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
- * 承载 {@code EB-001 ~ EB-028}，用例方法由共用抽象基类
- * {@link AbstractConstructorInvokerBoundaryTest} 提供，本文件提供字节码路径的钩子实现。
- * <p>
- * 非法索引按公共约定 5 严格断言：抛 {@code IllegalArgumentException}，
- * 消息形如 {@code Invalid constructor index: <index>}（由生成的 tableswitch
- * default 分支经 {@code MessagePrefixes.throwIAEForConstructor} 抛出）。
+ * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md} 第二部分，
+ * 承载 {@code EB-001 ~ EB-028}；用例方法由 {@link AbstractConstructorInvokerBoundaryTest} 提供，
+ * 本文件提供字节码路径的 invoker 与非法索引断言钩子。
  * 完整功能用例见 {@link ConstructorByteCodeInvokerTest}。
  */
 class ConstructorByteCodeInvokerBoundaryTest extends AbstractConstructorInvokerBoundaryTest {
@@ -31,13 +27,10 @@ class ConstructorByteCodeInvokerBoundaryTest extends AbstractConstructorInvokerB
     }
 
     /**
-     * 字节码路径非法索引断言：按公共约定 5 严格校验异常类型与消息。
-     * <p>
-     * 生成的访问器对越界索引（tableswitch default 分支）抛
-     * {@code IllegalArgumentException("Invalid constructor index: <index>")}。
+     * 字节码路径非法索引断言：按公共约定 5 校验异常类型与消息。
      *
      * @param index      被传入的非法索引
-     * @param invocation 触发非法调用的动作（JUnit Executable）
+     * @param invocation 触发非法调用的动作
      */
     @Override
     protected void assertInvalidIndexRejected(int index, Executable invocation) {

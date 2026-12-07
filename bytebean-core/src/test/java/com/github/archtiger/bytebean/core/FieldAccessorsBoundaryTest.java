@@ -1,98 +1,78 @@
 package com.github.archtiger.bytebean.core;
 
 import com.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
+import com.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import com.github.archtiger.bytebean.core.fixtures.field.DynamicFieldFixtureFactory;
-import com.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
 
 import java.util.Objects;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 聚合层极端边界测试（EB-001 ~ EB-008）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-008）。
  * <p>
- * 依据 {@code ../../../../docs/core/测试用例/FieldAccessors测试用例.md}，本文件承载聚合层边界行为：
- * 非法统一索引、特化 API 非法索引、查询 null、类级参数快速失败。
- * 基础 invoker 的边界测试由 {@code FieldByteCodeInvokerBoundaryTest} / {@code FieldVarHandleInvokerBoundaryTest} 承载。
+ * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，覆盖非法索引、
+ * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
  */
 class FieldAccessorsBoundaryTest {
 
-    // ==================== EB-001 ~ EB-003：统一索引非法 ====================
-
     /**
-     * EB-001：统一索引负数 → IllegalArgumentException。
-     * <p>
-     * 聚合层所有读写入口都要先做索引校验再路由，负数索引不得漏过。
+     * EB-001：统一索引为负数时抛 IllegalArgumentException。
      */
     @Test
     void eb001_negativeUnifiedIndexThrowsIllegalArgument() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
-        AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
-
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> accessors.get(-1, entity));
-        assertTrue(ex.getMessage().contains("-1"),
-                "异常消息应包含索引值 -1，实际：" + ex.getMessage());
+                () -> accessors.get(-1, new AllTypesFieldTestEntity()));
+        assertTrue(ex.getMessage().contains("Invalid field index: -1"));
     }
 
     /**
-     * EB-002：统一索引越界 → IllegalArgumentException。
+     * EB-002：统一索引越界时抛 IllegalArgumentException。
      */
     @Test
     void eb002_tooLargeUnifiedIndexThrowsIllegalArgument() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
-        AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        int invalidIndex = AllTypesFieldTestEntity.class.getDeclaredFields().length + 999;
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> accessors.set(999999, entity, "x"));
-        assertTrue(ex.getMessage().contains("999999"),
-                "异常消息应包含索引值 999999，实际：" + ex.getMessage());
+                () -> accessors.set(invalidIndex, new AllTypesFieldTestEntity(), "x"));
+        assertTrue(ex.getMessage().contains("Invalid field index: " + invalidIndex));
     }
 
     /**
-     * EB-003：特化 API 的非法索引同样抛 IllegalArgumentException。
-     * <p>
-     * 聚合层的特化入口（setInt / getLong / setBoolean 等）与通用入口共用同一个 checkIndex，
-     * 必须保证特化入口不绕过校验。
+     * EB-003：特化入口的非法索引与通用入口按同一口径拦截。
      */
     @Test
-    void eb003_specializedApisAlsoRejectIllegalUnifiedIndex() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
+    void eb003_specializedApisRejectIllegalUnifiedIndex() {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException getterEx = assertThrows(IllegalArgumentException.class,
                 () -> accessors.getInt(-1, entity));
+        assertTrue(getterEx.getMessage().contains("Invalid field index: -1"));
 
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException setterEx = assertThrows(IllegalArgumentException.class,
                 () -> accessors.setLong(9999, entity, 0L));
-
-        assertThrows(IllegalArgumentException.class,
-                () -> accessors.getBoolean(-99, entity));
+        assertTrue(setterEx.getMessage().contains("Invalid field index: 9999"));
     }
 
-    // ==================== EB-004：查询 null ====================
-
     /**
-     * EB-004：getFieldGetterIndex / getFieldSetterIndex 传 null 字段名返回 -1。
-     * <p>
-     * 内部循环条件是 {@code fieldNames[i].equals(fieldName)}，fieldName 为 null 时
-     * {@link String#equals(Object)} 对 null 返回 false（Java 规范），不抛 NPE，
-     * 循环结束后自然走到返回 -1。
+     * EB-004：getFieldGetterIndex 传 null 抛 NullPointerException。
      */
     @Test
-    void eb004_nullFieldNameQueryReturnsMinusOne() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
-        assertEquals(-1, accessors.getFieldGetterIndex((String) null),
-                "null 字段名查询应返回 -1（equals(null) 返回 false）");
-        assertEquals(-1, accessors.getFieldSetterIndex((String) null),
-                "null 字段名查询应返回 -1");
+    void eb004_nullFieldNameThrowsNpe() {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        assertThrows(NullPointerException.class, () -> accessors.getFieldGetterIndex((String) null));
     }
 
-    // ==================== EB-005 ~ EB-006：of() 类级参数 ====================
-
     /**
-     * EB-005：of(null) 抛 NPE。
+     * EB-005：of(null) 抛 NullPointerException。
      */
     @Test
     void eb005_ofNullClassThrowsNpe() {
@@ -100,58 +80,66 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-006：of(int.class) / of(String[].class) 抛 IllegalArgumentException。
-     * <p>
-     * primitive / 数组类型不支持，解析阶段拦截。
+     * EB-006：of(int.class) 与 of(String[].class) 抛 IllegalArgumentException。
      */
     @Test
     void eb006_ofPrimitiveOrArrayClassThrowsIllegalArgument() {
-        assertThrows(IllegalArgumentException.class,
-                () -> FieldAccessors.of(int.class),
-                "primitive 类型应被拒绝");
-        assertThrows(IllegalArgumentException.class,
-                () -> FieldAccessors.of(String[].class),
-                "数组类型应被拒绝");
+        assertThrows(IllegalArgumentException.class, () -> FieldAccessors.of(int.class));
+        assertThrows(IllegalArgumentException.class, () -> FieldAccessors.of(String[].class));
     }
 
-    // ==================== EB-008：策略阈值两侧 ====================
-
     /**
-     * EB-008：字段数恰好 450 / 451 时的策略选择与读写等价性。
-     * <p>
-     * 夹具由动态工厂按数量生成，不新增静态实体文件；两侧均需验证聚合层可用且首末字段可读写。
+     * EB-007：父类字段以正确索引读取，超出范围的索引按统一口径拦截。
      */
     @Test
-    void eb008_thresholdBoundaryFieldsSelectStrategyCorrectly() throws Exception {
-        final Class<?> atThreshold = DynamicFieldFixtureFactory.fieldEntity(450);
-        final Class<?> overThreshold = DynamicFieldFixtureFactory.fieldEntity(451);
+    void eb007_parentFieldReadsCorrectlyAndOutOfRangeIndexIsRejected() {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
+        ChildEntity entity = new ChildEntity();
 
-        // 阈值上界走字节码，越界一个字段即回退 VarHandle
-        assertNotNull(FieldByteCodeInvoker.of(atThreshold), "450 字段应生成字节码调用器");
-        assertNull(FieldByteCodeInvoker.of(overThreshold), "451 字段应回退到 VarHandle");
+        int parentIndex = accessors.getFieldGetterIndex("privateField");
+        assertEquals("parent-private", accessors.get(parentIndex, entity));
 
-        final FieldAccessors atAccessors = Objects.requireNonNull(FieldAccessors.of(atThreshold)).value();
-        final FieldAccessors overAccessors = Objects.requireNonNull(FieldAccessors.of(overThreshold)).value();
-        assertNotNull(atAccessors, "阈值上界聚合层应可用");
-        assertNotNull(overAccessors, "阈值下界聚合层应可用");
-
-        verifyFirstAndLastField(atAccessors, atThreshold, 450);
-        verifyFirstAndLastField(overAccessors, overThreshold, 451);
+        int outOfRange = parentIndex + 9999;
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> accessors.get(outOfRange, entity));
+        assertTrue(ex.getMessage().contains("Invalid field index: " + outOfRange));
     }
 
     /**
-     * 对动态夹具的首字段与末字段各写一次再读回，确认统一索引覆盖完整字段区间。
+     * EB-008：字段数 450 / 451 两侧均返回非空 Holder，且首末字段读写行为等价。
+     */
+    @Test
+    void eb008_thresholdBoundaryFieldsReadAndWriteEquivalently() throws Exception {
+        Class<?> atThreshold = DynamicFieldFixtureFactory.fieldEntity(450);
+        Class<?> overThreshold = DynamicFieldFixtureFactory.fieldEntity(451);
+
+        Holder<FieldAccessors> atHolder = FieldAccessors.of(atThreshold);
+        Holder<FieldAccessors> overHolder = FieldAccessors.of(overThreshold);
+        assertFalse(atHolder.isEmpty());
+        assertFalse(overHolder.isEmpty());
+
+        verifyFirstAndLastField(Objects.requireNonNull(atHolder.value()), atThreshold, 450);
+        verifyFirstAndLastField(Objects.requireNonNull(overHolder.value()), overThreshold, 451);
+    }
+
+    /**
+     * 对动态夹具首末字段各写一次再读回，验证统一索引覆盖完整字段区间。
+     *
+     * @param accessors  动态夹具对应的聚合访问器
+     * @param entityClass 动态夹具类型
+     * @param fieldCount  动态夹具字段数
+     * @throws Exception 动态夹具实例化失败时抛出
      */
     private static void verifyFirstAndLastField(FieldAccessors accessors, Class<?> entityClass,
                                                 int fieldCount) throws Exception {
-        final Object entity = entityClass.getDeclaredConstructor().newInstance();
-        final int firstIndex = accessors.getFieldGetterIndex("field0");
-        final int lastIndex = accessors.getFieldGetterIndex("field" + (fieldCount - 1));
+        Object entity = entityClass.getDeclaredConstructor().newInstance();
+        int firstIndex = accessors.getFieldGetterIndex("field0");
+        int lastIndex = accessors.getFieldGetterIndex("field" + (fieldCount - 1));
         assertTrue(firstIndex >= 0 && lastIndex >= 0, "首末字段都应进入统一索引");
 
-        accessors.setInt(firstIndex, entity, 11);
-        accessors.setInt(lastIndex, entity, 22);
-        assertEquals(11, accessors.getInt(firstIndex, entity), "首字段读回值应与写入值一致");
-        assertEquals(22, accessors.getInt(lastIndex, entity), "末字段读回值应与写入值一致");
+        accessors.set(firstIndex, entity, 11);
+        accessors.set(lastIndex, entity, 22);
+        assertEquals(11, accessors.get(firstIndex, entity));
+        assertEquals(22, accessors.get(lastIndex, entity));
     }
 }

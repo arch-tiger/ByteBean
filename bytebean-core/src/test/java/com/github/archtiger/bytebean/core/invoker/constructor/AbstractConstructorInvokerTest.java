@@ -2,6 +2,7 @@ package com.github.archtiger.bytebean.core.invoker.constructor;
 
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
 import com.github.archtiger.bytebean.core.fixtures.constructor.*;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 import com.github.archtiger.bytebean.core.fixtures.entity.Constructor100Entity;
 import com.github.archtiger.bytebean.core.fixtures.resolver.ResolverPrivateConstructorOnlyEntity;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,13 +15,10 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 构造器访问器完整功能测试的抽象基类（镜像测试共用）。
  * <p>
- * 依据 {@code docs/测试用例/ConstructorInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
- * 本基类承载 {@code FT-001 ~ FT-016}、{@code FT-019 ~ FT-024} 的用例方法，
- * 由字节码路径（{@code ConstructorByteCodeInvokerTest}）与 MethodHandle 路径
- * （{@code ConstructorHandleInvokerTest}）两个镜像文件分别继承执行，同一条用例
- * 在两文件中编号相同、预期一致（公共约定 6）。
- * {@code FT-017 ~ FT-018}、{@code FT-025 ~ FT-028} 属聚合层职责，由
- * {@code ConstructorAccessorsTest} 承载，不落入本基类。
+ * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md} 第一部分（用例编号 {@code FT-xxx}），
+ * 本基类承载 {@code FT-001 ~ FT-016}、{@code FT-019 ~ FT-024}、{@code FT-029}，
+ * 由字节码路径与 MethodHandle 路径的镜像文件共同继承；同一用例编号在两条路径各执行一次。
+ * {@code FT-017 ~ FT-018}、{@code FT-025 ~ FT-028} 属聚合层职责，不落入本基类。
  * <p>
  * 索引分层：构造器不继承（公共约定 2），聚合层 {@link ConstructorAccessors}
  * 的索引空间即目标类声明类局部索引，基础 invoker 直接消费同一索引。
@@ -49,11 +47,7 @@ abstract class AbstractConstructorInvokerTest {
     // ==================== 钩子与工具方法 ====================
 
     /**
-     * 为目标类构建本路径（字节码 / MethodHandle）的基础 invoker。
-     * <p>
-     * 输入：目标类；输出：本路径的基础实现实例。
-     * 约束：超阈值目标类在字节码路径返回 null（由 FT-024 显式处理），
-     * 非访问权限可及的目标类在 MethodHandle 路径构建阶段抛异常（暴露实现缺陷）。
+     * 构建本路径的基础 invoker，供镜像用例直接调用基础实现。
      *
      * @param targetClass 目标类
      * @return 本路径基础 invoker；字节码路径生成失败时为 null
@@ -65,14 +59,20 @@ abstract class AbstractConstructorInvokerTest {
      * <p>
      * 依据用例文档 0.5：镜像测试的查询用例统一经 {@link ConstructorAccessors}；
      * 由于构造器不继承，该索引即基础 invoker 的声明类局部索引。
+     * <p>
+     * 目标类构造器全部被排除时，聚合层返回空 Holder；此时不存在可查询的访问器，
+     * 索引查询按落空口径返回 -1。
      *
      * @param targetClass 目标类
      * @param paramTypes  构造器参数类型列表（含顺序）
-     * @return 构造器索引；不存在精确匹配时为 -1
+     * @return 构造器索引；不存在精确匹配或索引空间为空时为 -1
      */
     private static int constructorIndexOf(Class<?> targetClass, Class<?>... paramTypes) {
-        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(targetClass)).value();
-        assertNotNull(accessors, "目标类应存在可访问构造器：" + targetClass);
+        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        if (holder.isEmpty()) {
+            return -1;
+        }
+        ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
         return accessors.getConstructorIndex(paramTypes);
     }
 
@@ -105,7 +105,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-002：查询存在的多参构造器 {@code (int, long)} 返回有效索引。
      * <p>
-     * 依据：README·架构索引机制。
+     * 依据：【公开API】查询入口。
      */
     @Test
     void ft002_getConstructorIndexForExistingMultiParamConstructorIsValid() {
@@ -163,11 +163,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-006：{@code public} 构造器可索引、可创建，标记字段为传入值。
      * <p>
-     * 依据：README「当前类 · 全部权限」行（访问契约，实现不得偏离）。
-     * <p>
-     * 历史差异已修复：MethodHandle 路径曾因本类 Lookup 无法反射非 public 构造器而在构建阶段整体失败；
-     * 现改用 {@code privateLookupIn} 取得目标类私有访问权限，FT-006 ~ FT-009 两条路径均已转绿
-     * （约束：目标类所在包需对调用方模块开放）。详见用例文档附录 B「落地实测登记」。
+     * 依据：【操作规则·构造器】当前类全部权限。
      */
     @Test
     void ft006_publicConstructorIndexableAndCreatable() {
@@ -184,10 +180,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-007：{@code protected} 构造器可索引、可创建，标记字段为传入值。
      * <p>
-     * 依据：README「当前类 · 全部权限」行（访问契约，实现不得偏离）。
-     * <p>
-     * 历史差异已修复：同 FT-006，MethodHandle 路径改用 {@code privateLookupIn} 后 protected 构造器可创建，
-     * 两条路径均已转绿。详见用例文档附录 B「落地实测登记」。
+     * 依据：【操作规则·构造器】当前类全部权限。
      */
     @Test
     void ft007_protectedConstructorIndexableAndCreatable() {
@@ -204,10 +197,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-008：包私有（{@code default}）构造器可索引、可创建，标记字段为传入值。
      * <p>
-     * 依据：README「当前类 · 全部权限」行（访问契约，实现不得偏离）。
-     * <p>
-     * 历史差异已修复：同 FT-006，MethodHandle 路径改用 {@code privateLookupIn} 后包私有构造器可创建，
-     * 两条路径均已转绿。详见用例文档附录 B「落地实测登记」。
+     * 依据：【操作规则·构造器】当前类全部权限。
      */
     @Test
     void ft008_defaultConstructorIndexableAndCreatable() {
@@ -224,14 +214,9 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-009：{@code private} 构造器可索引、可创建。
      * <p>
-     * 夹具 B 验证 {@code private (boolean)} 构造器；夹具 H（仅声明 private 无参构造器）
-     * 验证极端情形。字节码路径以 nestmate 隐藏类访问 private 构造器（文档预期）。
+     * 夹具 B 验证 {@code private (boolean)} 构造器，夹具 H 验证仅声明 private 无参构造器的情形。
      * <p>
-     * 依据：README「当前类 · 全部权限」行（访问契约，实现不得偏离）。
-     * <p>
-     * 历史差异已修复：MethodHandle 路径改用 {@code privateLookupIn} 访问 private 构造器，
-     * 且 {@code newInstance(int, Object...)} 对无参构造器（索引取到的参数数组为空）直接走
-     * 零参 handle 的 {@code invokeExact()}，夹具 H 的无参调用也已转绿。详见用例文档附录 B。
+     * 依据：【操作规则·构造器】当前类全部权限。
      */
     @Test
     void ft009_privateConstructorIndexableAndCreatable() {
@@ -260,7 +245,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-010：varargs 构造器按数组类型整体匹配，不展开为多个参数。
      * <p>
-     * 依据：README「当前类 · varargs」行。
+     * 依据：【操作规则·构造器】当前类 varargs。
      */
     @Test
     void ft010_varargsConstructorMatchedByArrayTypeAsWhole() {
@@ -275,17 +260,10 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-011：varargs 构造器传入数组实例创建成功，构造器接收到长度为 2 的数组。
      * <p>
-     * 依据：README「当前类 · varargs」行（「按数组类型整体匹配，如 {@code String...}
-     * 对应 {@code String[]}，不展开为多个参数」——调用侧即应传数组实例本身）。
+     * 依据：【操作规则·构造器】当前类 varargs。
      * <p>
-     * 注意：{@code newInstance(int, Object...)} 自身是 varargs 方法，直接传
-     * {@code String[]} 会被语言规则当作 args 数组整体吞并，须显式包装为
-     * {@code new Object[]{...}} 使数组作为单个构造器参数传入。
-     * <p>
-     * 历史差异已修复：MethodHandle 路径曾因 varargs collector 语义把数组元素平铺收集而抛
-     * {@code ClassCastException}；现 {@code of} 对 varargs 构造器先 {@code asFixedArity()}
-     * 再 {@code asSpreader}，handle 按数组整体匹配，两条路径均已转绿。
-     * 详见用例文档附录 B「落地实测登记」。
+     * {@code String[]} 需包装为 {@code new Object[]{...}}，否则会被
+     * {@code newInstance(int, Object...)} 当作外层 args 数组吞并。
      */
     @Test
     void ft011_varargsConstructorAcceptsArrayInstance() {
@@ -302,22 +280,17 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-012：非静态内部类 synthetic 构造器首参为外部实例，显式传入后实例化成功。
+     * FT-012：非静态内部类构造器全部被排除，聚合层返回空 Holder，按首参为外部类型的参数列表查询返回 -1。
      * <p>
-     * 依据：README「当前类 · synthetic」行。
+     * 依据：【操作规则·构造器】synthetic 硬约束排除。
      */
     @Test
-    void ft012_innerClassSyntheticConstructorRequiresOuterInstance() {
-        ConstructorOuterEntity outer = new ConstructorOuterEntity(1);
+    void ft012_innerClassSyntheticConstructorExcludedFromIndex() {
         Class<?> innerClass = ConstructorOuterEntity.ConstructorInnerEntity.class;
-        int index = constructorIndexOf(innerClass, ConstructorOuterEntity.class, int.class);
-        assertTrue(index >= 0, "内部类首参为外层类型的构造器应可索引");
-
-        ConstructorInvoker innerInvoker = invokerFor(innerClass);
-        Object instance = innerInvoker.newInstance(index, outer, 7);
-        ConstructorOuterEntity.ConstructorInnerEntity inner =
-                (ConstructorOuterEntity.ConstructorInnerEntity) instance;
-        assertEquals(7, inner.getInnerValue(), "显式传入外部实例后实例化应成功且参数到位");
+        assertTrue(ConstructorAccessors.of(innerClass).isEmpty(),
+                "非静态内部类构造器全部被排除时应返回空 Holder");
+        assertEquals(-1, constructorIndexOf(innerClass, ConstructorOuterEntity.class, int.class),
+                "synthetic 构造器不应进入索引，查询返回 -1");
     }
 
     // ==================== 3.4 无参构造器与 newInstance()（FT-013 ~ FT-015） ====================
@@ -336,7 +309,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-014：无参 {@code newInstance()} 调用索引 0 构造器，返回目标类实例且字段为默认值。
      * <p>
-     * 依据：README·架构快速上手 + {@code ConstructorInvoker.newInstance()} 契约。
+     * 依据：【公开API】无参入口契约 + 公共约定 1。
      */
     @Test
     void ft014_newInstanceInvokesNoArgsConstructor() {
@@ -357,23 +330,16 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-015：无无参构造器时 {@code newInstance()} 调用索引 0 构造器，缺参调用失败抛运行时异常。
+     * FT-015：无无参构造器时 {@code newInstance()} 调用索引 0 构造器，该构造器需要参数则抛 IllegalArgumentException。
      * <p>
-     * 依据：{@code ConstructorInvoker.newInstance()} Javadoc 契约
-     * （「缺少参数时调用会失败」{@code @throws RuntimeException}）。
-     * <p>
-     * 历史差异已修复：字节码路径曾因无参入口硬编码调用 {@code ()V} 抛 {@code NoSuchMethodError}；
-     * 现 {@code ConstructorP0ByteCode} 在生成期检查索引 0 构造器的参数个数，非 0 时生成抛
-     * {@code IllegalArgumentException("wrong number of arguments: 0 expected: N")} 的字节码，
-     * 与 JDK 原生反射一致。两条路径均已转绿，详见用例文档附录 B。
+     * 依据：【公开API】无参入口契约；用例文档 FT-015 明确缺参失败的具体异常类型。
      */
     @Test
     void ft015_newInstanceWithoutNoArgsConstructorFailsOnFirstConstructor() {
         ConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
         assertNotNull(varargsInvoker, "夹具 D 的基础 invoker 应构建成功");
-        // 夹具 D 无无参构造器，索引 0 为参数最少的 (String...) 构造器，newInstance() 必然缺参失败
-        assertThrows(RuntimeException.class, varargsInvoker::newInstance,
-                "无无参构造器且索引 0 构造器需要参数时，newInstance() 应调用失败抛运行时异常");
+        assertThrows(IllegalArgumentException.class, varargsInvoker::newInstance,
+                "索引 0 构造器需要参数时 newInstance() 应抛 IllegalArgumentException");
     }
 
     // ==================== 3.5 构造器不继承（FT-016） ====================
@@ -381,7 +347,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-016：父类构造器不进子类索引，查询返回 -1；子类自身声明照常可索引。
      * <p>
-     * 依据：README「父类 · 任意权限」行（构造器不继承，父类构造器一律不参与）。
+     * 依据：【操作规则·构造器】父类构造器一律不参与。
      */
     @Test
     void ft016_parentConstructorsExcludedFromChildIndex() {
@@ -403,7 +369,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-019：基本类型参数可传对应包装类型（自动拆箱），字段为拆箱后的值。
      * <p>
-     * 依据：README「当前类 · 全部权限」+ 公共约定 7（拆装箱由两条路径的底层转换承担）。
+     * 依据：【操作规则·构造器】当前类全部权限 + 公共约定 7。
      */
     @Test
     void ft019_boxedValuesUnboxedForPrimitiveParameters() {
@@ -427,7 +393,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-020：引用类型参数正常传递，字段与传入值相等（含 null 值回读）。
      * <p>
-     * 依据：README「当前类 · 全部权限」。
+     * 依据：【操作规则·构造器】当前类全部权限。
      */
     @Test
     void ft020_referenceTypeParametersPassedThrough() {
@@ -443,7 +409,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-021：单参构造器全覆盖（8 个基本类型 + String，共 9 个），字段值与传入值一致。
      * <p>
-     * 依据：README·架构快速上手。
+     * 依据：【操作规则·构造器】当前类全部权限。
      */
     @Test
     void ft021_allSingleParamConstructorsPassValues() {
@@ -487,7 +453,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-022：多参构造器组合传递（3 参、4 参 ×2、8 参），全部字段值与传入值一致。
      * <p>
-     * 依据：README·架构快速上手。
+     * 依据：【操作规则·构造器】当前类全部权限。
      */
     @Test
     void ft022_multiParamConstructorsPassAllValues() {
@@ -561,23 +527,18 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-024：构造器数量超过阈值（21 > 20）时，逐一调用若干构造器仍实例化成功，
-     * 底层已回退 MethodHandle 但对外行为一致。
+     * FT-024：构造器数量超过评分阈值背景规模时调用仍成功，对外行为一致。
      * <p>
-     * 依据：README·架构自动回退（公共约定 10）。
-     * <p>
-     * 路径差异处理：MethodHandle 路径可直接构建基础 invoker；
-     * 字节码路径 {@code of} 因超阈值返回 null，由聚合层 {@link ConstructorAccessors}
-     * 回退承载（对外行为一致），此回退行为本身即本用例的验证目标。
+     * 依据：【本文档约定】评分阈值背景（公共约定 10）。
      */
     @Test
     void ft024_instanceCreationBeyondConstructorThreshold() {
         ConstructorInvoker overThresholdInvoker = invokerFor(ConstructorOverThresholdEntity.class);
         if (overThresholdInvoker == null) {
-            // 字节码路径超阈值被拒绝（阈值机制生效），聚合层回退 MethodHandle，对外行为一致
-            overThresholdInvoker = Objects.requireNonNull(ConstructorAccessors.of(ConstructorOverThresholdEntity.class)).value();
-            assertNotNull(overThresholdInvoker, "超阈值目标类经聚合层应回退成功");
+            overThresholdInvoker = Objects.requireNonNull(
+                    ConstructorAccessors.of(ConstructorOverThresholdEntity.class)).value();
         }
+        assertNotNull(overThresholdInvoker, "超阈值目标类应仍可实例化");
 
         int intIndex = constructorIndexOf(ConstructorOverThresholdEntity.class, int.class);
         int longIndex = constructorIndexOf(ConstructorOverThresholdEntity.class, long.class);
@@ -588,21 +549,55 @@ abstract class AbstractConstructorInvokerTest {
                         && booleanIndex >= 0 && listIndex >= 0,
                 "21 个构造器应全部可索引");
 
-        // 逐一实例化若干构造器，验证调用成功且路由正确
         assertEquals(0, ((ConstructorOverThresholdEntity)
-                overThresholdInvoker.newInstance(intIndex, 42)).getTypeOrdinal(), "int 构造器路由应正确");
+                overThresholdInvoker.newInstance(intIndex, 42)).getTypeOrdinal(), "int 构造器应路由正确");
         assertEquals(1, ((ConstructorOverThresholdEntity)
-                overThresholdInvoker.newInstance(longIndex, 43L)).getTypeOrdinal(), "long 构造器路由应正确");
+                overThresholdInvoker.newInstance(longIndex, 43L)).getTypeOrdinal(), "long 构造器应路由正确");
         assertEquals(8, ((ConstructorOverThresholdEntity)
-                overThresholdInvoker.newInstance(stringIndex, "x")).getTypeOrdinal(), "String 构造器路由应正确");
+                overThresholdInvoker.newInstance(stringIndex, "x")).getTypeOrdinal(), "String 构造器应路由正确");
         assertEquals(4, ((ConstructorOverThresholdEntity)
-                overThresholdInvoker.newInstance(booleanIndex, true)).getTypeOrdinal(), "boolean 构造器路由应正确");
+                overThresholdInvoker.newInstance(booleanIndex, true)).getTypeOrdinal(), "boolean 构造器应路由正确");
         Object markerList = java.util.List.of();
         assertEquals(20, ((ConstructorOverThresholdEntity)
-                overThresholdInvoker.newInstance(listIndex, markerList)).getTypeOrdinal(), "List 构造器路由应正确");
+                overThresholdInvoker.newInstance(listIndex, markerList)).getTypeOrdinal(), "List 构造器应路由正确");
     }
 
-    // ==================== 0.5 表格「ConstructorInvokerTest 历史职责」登记说明 ====================
-    // 历史 ConstructorInvokerTest（混合层测试）的职责已全部由本基类（经两条镜像文件）、
-    // 构造器边界镜像文件与 ConstructorAccessorsTest 承载，该历史文件随本次落地移除。
+    // ==================== 3.10 重复创建的实例独立性（FT-029） ====================
+
+    /**
+     * FT-029：同一编号重复创建、不同编号交替创建，失败调用不污染后续创建。
+     * <p>
+     * 依据：【本文档约定】索引可缓存后反复复用；公共约定 13 实例化副作用。
+     */
+    @Test
+    void ft029_repeatedCreationReturnsIndependentInstances() {
+        int intIndex = constructorIndexOf(TestConstructorEntity.class, int.class);
+        int stringIndex = constructorIndexOf(TestConstructorEntity.class, String.class);
+
+        TestConstructorEntity first = newTestEntity(intIndex, 7);
+        TestConstructorEntity second = newTestEntity(intIndex, 7);
+        TestConstructorEntity third = newTestEntity(stringIndex, "s");
+        TestConstructorEntity fourth = newTestEntity(intIndex, 8);
+
+        assertNotSame(first, second, "相同索引相同入参也应创建新实例");
+        assertNotSame(first, third, "不同索引创建的实例应互不相同");
+        assertNotSame(first, fourth, "相同索引不同入参也应创建新实例");
+        assertNotSame(second, third, "不同索引创建的实例应互不相同");
+        assertNotSame(second, fourth, "重复创建的实例应互不相同");
+        assertNotSame(third, fourth, "交替创建的实例应互不相同");
+
+        assertEquals(7, first.getIntValue());
+        assertEquals(7, second.getIntValue());
+        assertEquals("s", third.getStringValue());
+        assertEquals(8, fourth.getIntValue());
+
+        int twoArgIndex = constructorIndexOf(TestConstructorEntity.class, int.class, long.class);
+        assertThrows(RuntimeException.class, () -> invoker.newInstance(twoArgIndex, 1),
+                "参数数量不符的调用应失败");
+
+        TestConstructorEntity afterFailure = newTestEntity(intIndex, 9);
+        assertNotSame(first, afterFailure, "失败调用后再次创建仍应返回新实例");
+        assertEquals(9, afterFailure.getIntValue(), "失败调用后新实例字段应只由本次入参决定");
+        assertEquals(7, first.getIntValue(), "失败调用不得污染既有实例");
+    }
 }
