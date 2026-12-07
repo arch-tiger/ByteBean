@@ -28,7 +28,9 @@ import java.util.Map;
  */
 public final class ConverterRegistry {
 
-    /** 单 Map：key = fromType + toType 类型对，value = Converter。同 key 后者覆盖前者。 */
+    /**
+     * 单 Map：key = fromType + toType 类型对，value = Converter。同 key 后者覆盖前者。
+     */
     private final Map<ConverterKey, Converter<?, ?>> registry;
 
     /**
@@ -98,16 +100,16 @@ public final class ConverterRegistry {
     // ------------------------------------------------------------------------
 
     /**
-     * 查表：按 fromType + toType 返回匹配的 converter，O(1)。找不到返回 null。
+     * 查表：按 ConverterKey 返回匹配的 converter，O(1)。找不到返回 null。
      * <p>
-     * 由 {@code CopyPlanBuilder} 在配对阶段调用。Converter 只按类型对匹配，不感知字段名。
+     * ConverterKey 由调用方构造（一般是 new ConverterKey(getterReturnType, setterParamType)），
+     * Registry 只负责从内部 Map 取值，不做额外包装。
      *
-     * @param fromType getter 返回类型
-     * @param toType   setter 参数类型 / Record 组件类型
+     * @param key 转换键，非 null
      * @return 匹配的 converter，找不到返回 null
      */
-    public Converter<?, ?> lookup(Class<?> fromType, Class<?> toType) {
-        return registry.get(new ConverterKey(fromType, toType));
+    public Converter<?, ?> lookup(ConverterKey key) {
+        return registry.get(key);
     }
 
     /**

@@ -1,6 +1,5 @@
 package com.github.archtiger.bytebean.extensions.copier.internal.resolver;
 
-import com.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
 import com.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder;
 import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
 import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
@@ -26,7 +25,8 @@ final class CopyBeanToBeanResolver {
     }
 
     /**
-     * 以目标 setter 列表为主序配对来源 JavaBean getter，产出就地写执行函数（缓存路径）。
+     * 以目标 setter 列表为主序配对来源 JavaBean getter，产出就地写执行函数。
+     * 统一入口：宽松配对，converter 路径由执行期 registry 参数动态驱动（详见 CopyPlanBuilder）。
      *
      * @param key 复制键，来源与目标均为 Bean
      * @param <O> 来源类型（Bean）
@@ -36,19 +36,5 @@ final class CopyBeanToBeanResolver {
     static <O, T> CopyFunction<O, T> resolve(CopyKey key) {
         final Map<String, Method> originGetterMap = BeanNamingUtil.getterMap(key.originClass());
         return CopyPlanBuilder.buildInPlaceCopier(key, originGetterMap);
-    }
-
-    /**
-     * 带 ConverterRegistry 的 resolve 重载（converter 路径，绕开缓存）。
-     *
-     * @param registry ConverterRegistry，非 null 且 entries 非空
-     * @param key      复制键
-     * @param <O>      来源类型（Bean）
-     * @param <T>      目标类型（Bean）
-     * @return 就地写复制函数
-     */
-    static <O, T> CopyFunction<O, T> resolve(ConverterRegistry registry, CopyKey key) {
-        final Map<String, Method> originGetterMap = BeanNamingUtil.getterMap(key.originClass());
-        return CopyPlanBuilder.buildInPlaceCopier(registry, key, originGetterMap);
     }
 }

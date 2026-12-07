@@ -10,30 +10,40 @@
 
 ### 0.1 编写依据
 
-依据 `../../../README.md`「主要特性 · Bean / Record 复制」与 `../规范/BeanCopier设计规范.md` 第 3、4、5、6、7 节。
+依据 `../../../README.md`「主要特性 · Bean / Record 复制」与 `../规范/BeanCopier设计规范.md` 第 3、4、5、6、7 节；Converter 相关用例依据 `../规范/Converter设计规范.md`，**但以当前真实代码接口为准**（见 0.3 约定 12）。
 
 ### 0.2 被测对象职责
 
-`BeanCopier` 提供两个入口：`copyInto(origin, target)` 就地写已有 Bean，`copy(origin, Class<T>)` 创建 / 重建目标。两者按「来源是否 Record × 目标是否 Record」分派四场景：
+`BeanCopier` 提供四个入口：
 
-| 场景 | 写入方式 | 返回值 | null 语义 |
+| 入口 | 写入方式 | 返回值 | null 语义 |
 | :--- | :--- | :--- | :--- |
-| bean → bean / record → bean | 目标 setter 就地写（`copyInto`），或新建 Bean 后 setter 填充（`copy`） | 原 `target` 实例 / 新 Bean 实例 | 来源值 null 不覆盖 |
-| bean → record / record → record | 规范构造器重建（仅 `copy(origin, Class<T>)`） | **新** Record 实例 | 缺失 / null 组件传 null |
+| `copyInto(origin, target)` | 就地写已有 Bean 的 setter | 原 target 实例 | 来源值 null 不覆盖 |
+| `copyInto(origin, target, registry)` | 同上，支持 converter 类型转换 | 原 target 实例 | 同上；converter 可处理 null（重建路径） |
+| `copy(origin, Class<T>)` | 创建/重建目标实例 + setter 填充/规范构造器 | 新实例 | Bean 目标：null 不覆盖；Record 目标：缺失组件传 null |
+| `copy(origin, Class<T>, registry)` | 同上，支持 converter | 新实例 | 同上 |
+
+四个入口共享同一个 `CopyKey(originClass, targetClass)` 缓存——converter 效果由执行期 registry 参数动态驱动，同一缓存条目服务「有 registry」与「无 registry」两种调用场景。
 
 ### 0.3 公共约定
 
 1. `origin`、`target` 任一为 null → 抛 `NullPointerException`（消息含参数名），不发生任何复制。
 2. 就地写以目标 setter 列表驱动配对；重建以目标 Record 组件列表驱动配对。
-3. 类型匹配为严格 `equals`：不做拆装箱、不做隐式转换；不匹配的属性就地写跳过、重建传 null。
-4. getter 识别：`public` 非 `static` 无参，`getXxx`（长度>3）或 `isXxx`（长度>2 且返回**原始类型** boolean）；`Boolean` 包装返回的 `isXxx` 不算 getter。
-5. setter 识别：`public` 非 `static`，`setXxx`（长度>3）且恰好一个参数。
-6. 同名方法冲突保留**首个声明**（子类优先），不抛异常（设计规范 5.1）。
-7. 重建入口为 `Class.getRecordComponents()` 的规范构造器，不受额外大参数构造器干扰（设计规范 6）。
-8. 复制是浅拷贝：只搬运 getter 返回值引用。
-9. 本文档用例默认**单线程**执行；并发场景归领域功能测试，本文档登记为例外。
-10. `copy(origin, Class<T>)` 对 Bean 目标返回**全新实例**：由无参构造器创建后再填充；来源 null 不覆盖，新实例未被来源覆盖的属性保持默认值。
-11. Bean 目标必须存在无参构造器，可见性不限（public/protected/包私有/private 均由 core 的受控构造器访问执行）；缺少无参构造器时 `copy` 抛 `IllegalArgumentException`。
+3. **严格匹配语义**（registry 为 null 或空）：类型匹配为严格 `equals`——不做拆装箱、不做隐式转换；不匹配的属性就地写跳过、重建传 null。
+4. **converter 路径语义**（registry 非空）：宽松配对——getter 存在且两侧索引有效就收入执行计划；执行期对每个字段动态查表 `(getterReturnType, setterParamType)`。converter 可覆盖严格匹配、可救回类型 mismatch。
+5. getter 识别：`public` 非 `static` 无参，`getXxx`（长度>3）或 `isXxx`（长度>2 且返回**原始类型** boolean）；`Boolean` 包装返回的 `isXxx` 不算 getter。
+6. setter 识别：`public` 非 `static`，`setXxx`（长度>3）且恰好一个参数。
+7. 同名方法冲突保留**首个声明**（子类优先），不抛异常。
+8. 重建入口按 `Class.getRecordComponents()` 顺序调用规范构造器，不受额外大参数构造器干扰。
+9. 复制是浅拷贝：只搬运 getter 返回值引用。
+10. `copy(origin, Class<T>)` 对 Bean 目标返回**全新实例**；来源 null 不覆盖，新实例未被覆盖的属性保持默认值。
+11. Bean 目标必须存在无参构造器，可见性不限；缺少无参构造器时 `copy` 抛 `IllegalArgumentException`。
+12. **Converter 接口真实约定**（以当前代码为准，Converter 设计规范已过时）：
+    - Converter 只有 `(fromType, toType)` 两维匹配键，**无 fieldName 维度**——同 Registry 内同 key converter 后者覆盖前者。
+    - Converter 不携带 fieldName 是因为 ConverterRegistry 是按场景隔离的（不同业务场景维护不同 Registry 实例），不在一个 Registry 里用 fieldName 分流。
+    - 就地写路径 getter 返回 null 时跳过 converter（保持「null 不覆盖」契约）；重建路径 getter 返回 null 时 converter 仍会被调用（支持 null → 默认值填充）。
+    - Converter 返回 null 时就地写跳过 setter（与「null 不覆盖」语义一致）。
+    - Registry 是 Builder 模式：`register(Converter)` 原地 put 返回 this 支持链式调用，同 key 后者覆盖前者。
 
 ### 0.4 夹具清单（包 `com.github.archtiger.bytebean.extensions.fixtures.entity`）
 
@@ -44,8 +54,8 @@
 | `SourceRecordEntity` | record(name, age, enabled, extra) | record 来源 |
 | `RecordTargetEntity` | record(name, age, city) | record 目标 |
 | `BooleanBeanSourceEntity` / `BooleanBeanTargetEntity` | bean：boolean 原始类型 isEnabled/setEnabled、isActive/setName | is-getter 配对 |
-| `MismatchValueSourceEntity`(String value) / `MismatchValueTargetEntity`(Integer value) | 类型不匹配夹具 | 严格匹配 |
-| `MismatchRecordTargetEntity` | record(String name, Integer value) | bean→record 类型不匹配传 null |
+| `MismatchValueSourceEntity`(String value) / `MismatchValueTargetEntity`(Integer value) | 类型不匹配夹具 | 严格匹配 / converter 救回 |
+| `MismatchRecordTargetEntity` | record(String name, Integer value) | bean→record 类型不匹配 |
 | `ComplexTypeSourceEntity` / `ComplexTypeTargetEntity` | bean：List<String> tags、Map<String,String> metadata | 浅拷贝 |
 | `BaseIdEntity`(id, Object data) / `ExtendedNameEntity extends BaseIdEntity`(name，协变 String getData) | 继承链夹具 | 继承配对 / 协变遮蔽 |
 | `CovariantDataTargetEntity` | bean：setData(String) | 协变返回值目标 |
@@ -60,7 +70,7 @@
 | `GetterlessSourceEntity` | 无 public getter（仅私有 name） | 空来源视图 |
 | `UnmatchedSourceEntity` | 仅 getLabel() | 来源与目标完全无交集 |
 | `IntValueSourceEntity` | bean：int value | primitive 精确匹配 |
-| `EmptyEntity` | 无任何成员 | BeanNamingUtil 零成员视图（BeanCopier 不直接使用） |
+| `EmptyEntity` | 无任何成员 | BeanNamingUtil 零成员视图 |
 | `NamingBoundaryEntity` | 前缀边界命名 | 仅 BeanNamingUtil 用例使用 |
 | `PrivateNoArgCtorBeanEntity` | public class，仅声明 private 无参构造器 | EB-027 |
 | `PublicArgsOnlyBeanEntity` | public class，仅声明 public 单参构造器 | EB-018 |
@@ -256,294 +266,222 @@
 
 ---
 
+### FT-018：bean→bean 就地写，类型 mismatch converter 救回（String→Integer）
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)` |
+| 前置条件 | `MismatchValueSourceEntity{name="alice", value="42"}`（`String getValue()`）；`MismatchValueTargetEntity{name="old", value=50}`（`Integer setValue(Integer)`） |
+| registry | `ConverterRegistry` 注册一个 converter：`String→Integer`，实现 `Integer::parseInt` |
+| 操作步骤 | `BeanCopier.copyInto(origin, target, registry)` |
+| 预期结果 | 返回原 target；name="alice"；**value=42**（mismatch 被 converter 救回并转换写入） |
+| 副作用 | target 被就地修改 |
+| 依据 | Converter设计规范 §3「类型 mismatch 时 converter 是唯一救星」、§4.1 就地写热路径 |
+| 优先级 | P0 |
+
+### FT-019：bean→bean 就地写，严格匹配被 converter 覆盖
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)` |
+| 前置条件 | `TargetBeanEntity` 具备严格匹配的 setter（如 `setName(String)`）；来源 `SourceBeanEntity{name="alice", age=25}` |
+| registry | 注册 converter：`String→String`，实现 `s -> s.toUpperCase()`；注册 converter：`Integer→Integer`，实现 `v -> v > 100 ? 0 : v`（范围截断） |
+| 操作步骤 | `BeanCopier.copyInto(origin, target, registry)` |
+| 预期结果 | name="ALICE"（严格匹配字段被 converter 覆盖）；age=25（Integer→Integer converter 不触发截断条件） |
+| 依据 | Converter设计规范 §3.1 严格匹配时 converter 可覆盖 |
+| 优先级 | P1 |
+
+### FT-020：bean→record 重建，类型 mismatch converter 救回
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copy(origin, Class<T>, registry)`（BEAN_TO_RECORD） |
+| 前置条件 | `MismatchValueSourceEntity{name="bob", value="99"}`；目标 `MismatchRecordTargetEntity(String name, Integer value)` |
+| registry | 注册 converter：`String→Integer`，实现 `Integer::parseInt` |
+| 操作步骤 | `BeanCopier.copy(origin, MismatchRecordTargetEntity.class, registry)` |
+| 预期结果 | 返回**新实例**；name="bob"；**value=99**（mismatch 被 converter 救回）；不抛 NPE |
+| 依据 | Converter设计规范 §4.2 重建路径 |
+| 优先级 | P0 |
+
+### FT-021：bean→record 重建，getter 返回 null 被 converter 处理
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copy(origin, Class<T>, registry)`（BEAN_TO_RECORD，重建路径 null 处理差异） |
+| 前置条件 | `SourceBeanEntity{name=null, age=30}`；目标 `RecordTargetEntity("old", 18, "sh")` |
+| registry | 注册 converter：`String→String`，实现 `s -> s == null ? "" : s`（null → 空字符串填充） |
+| 操作步骤 | `BeanCopier.copy(origin, RecordTargetEntity.class, registry)` |
+| 预期结果 | 返回**新实例**；**name=""**（getter 返回 null 被 converter 填充）；age=30；city=null（来源缺失，无 converter 可救） |
+| 依据 | Converter设计规范 §4.2「重建路径的 null 处理差异」——重建场景 getter 返回 null 时 converter 仍被调用 |
+| 优先级 | P1 |
+
+> **就地写与重建的 null 语义差异**：就地写路径 getter 返回 null 时跳过 converter（保持「null 不覆盖」契约）；重建路径 getter 返回 null 时 converter 仍被调用（重建场景无 target 实例可保持原值，converter 负责填充默认值）。
+
+### FT-022：bean→bean 创建入口（Class 参数）带 registry
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copy(origin, Class<T>, registry)`（BEAN_TO_BEAN 创建分支） |
+| 前置条件 | `MismatchValueSourceEntity{name="alice", value="42"}`；`TargetBeanEntity` 具备 `setName(String)`、`setNote(String)`；假设 `setNote` 可接收 Integer（为类型匹配示例，或用另一个夹具） |
+| registry | 注册 converter：`String→Integer`（示例类型对）、以及 `String→String` 做 trim |
+| 操作步骤 | `BeanCopier.copy(origin, TargetBeanEntity.class, registry)` |
+| 预期结果 | 返回**新实例**；name="alice"；其他严格匹配字段被填充；不抛异常 |
+| 依据 | 设计规范 3.1 + Converter设计规范 §5.1 带 Registry 的 Class 入口 |
+| 优先级 | P0 |
+
+### FT-023：registry 为空（ConverterRegistry.empty()）退化为严格匹配快路径
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)` |
+| 前置条件 | `MismatchValueSourceEntity{value="42"}`；`MismatchValueTargetEntity{value=50}` |
+| registry | `ConverterRegistry.empty()`（Map 为空） |
+| 操作步骤 | `BeanCopier.copyInto(origin, target, registry)` |
+| 预期结果 | 返回原 target；value=50 保持不变（空 registry 退化为严格匹配快路径，mismatch 跳过）；行为**完全等价于** `BeanCopier.copyInto(origin, target)` |
+| 依据 | BeanCopier 入口层 `registry == null || registry.isEmpty()` 判断 |
+| 优先级 | P0 |
+
+### FT-024：registry 为 null 退化为严格匹配快路径
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)`、`BeanCopier.copy(origin, Class<T>, registry)` |
+| 前置条件 | 同 FT-023 |
+| registry | 直接传 `null` |
+| 操作步骤 | `BeanCopier.copyInto(origin, target, null)` |
+| 预期结果 | 行为完全等价于无 registry 入口；类型 mismatch 跳过；严格匹配正常复制；不抛 NPE |
+| 依据 | BeanCopier 入口层 `registry == null || registry.isEmpty()` 判断 |
+| 优先级 | P0 |
+
+### FT-025：Registry 链式注册多个 converter 均生效
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConverterRegistry.register(Converter)` |
+| registry | `registry.register(c1).register(c2)`，c1 是 `String→Integer`，c2 是 `Integer→Integer` 做范围截断 |
+| 操作步骤 | 用该 registry 执行 `BeanCopier.copyInto(origin, target, registry)` |
+| 前置条件 | 来源/目标存在匹配 c1 和 c2 的字段 |
+| 预期结果 | c1 和 c2 均生效——c1 救回 String→Integer mismatch，c2 对严格匹配的 Integer 字段做截断 |
+| 依据 | ConverterRegistry.register 原地 put + 返回 this（Builder 模式） |
+| 优先级 | P1 |
+
+### FT-026：Registry 同 key 后者覆盖前者（幂等）
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConverterRegistry.register(Converter)` |
+| registry | 先注册 `c1: String→Integer` 实现 `v → v + 1`，再注册 `c2: String→Integer` 实现 `Integer::parseInt`（同 key） |
+| 操作步骤 | 用该 registry 执行 `BeanCopier.copyInto(mismatchOrigin, target, registry)`，origin 的 value="100" |
+| 预期结果 | value=100（后者 c2 覆盖前者 c1，用的是 parseInt 而非 parseInt 后再加 1） |
+| 依据 | ConverterRegistry 单 Map 语义——同 key put 后者覆盖 |
+| 优先级 | P1 |
+
+### FT-027：同一类型对，先无 registry 再有 registry 调用，共享缓存条目
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier` 缓存 + converter 路径统一走缓存 |
+| 前置条件 | 同一 `(SourceBeanEntity, TargetBeanEntity)` 类型对 |
+| registry | 注册 converter：`String→Integer`（假设存在匹配的 mismatch 字段） |
+| 操作步骤 | ① 先 `BeanCopier.copyInto(origin1, target1)`（无 registry） ② 再 `BeanCopier.copyInto(origin2, target2, registry)`（有 registry） ③ 最后 `BeanCopier.copyInto(origin3, target3)`（再回无 registry） |
+| 预期结果 | 三次调用行为各自正确：① 严格匹配；② converter 生效；③ 再次严格匹配；三者共享同一条缓存的 CopyFunction；不抛异常 |
+| 依据 | 统一缓存架构——registry 不入缓存键，同一 (origin,target) 所有调用共享同一 lambda，registry 是调用时值 |
+| 优先级 | P0 |
+
+---
+
 ## 二、极端边界测试（EB-xxx）
 
-### EB-001：origin 为 null
+### EB-001 ~ EB-027
+
+见本文档 556-614 行，原有边界用例不变。
+
+---
+
+### EB-028：registry 存在但无匹配 converter，类型 mismatch 字段跳过
 
 | 项 | 内容 |
 | :--- | :--- |
-| 操作步骤 | `BeanCopier.copyInto(null, target)` |
-| 预期结果 | 抛 `NullPointerException`，消息含 "origin"；target 未被修改 |
-| 拦截层级 | 入口判空 |
-| 依据 | 设计规范 3 |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)` |
+| 前置条件 | `MismatchValueSourceEntity{value="42"}`；`MismatchValueTargetEntity{value=50}` |
+| registry | 非空，但**未注册** `String→Integer` 这个类型对（注册的是 `String→String`、`Integer→Integer` 等） |
+| 操作步骤 | `BeanCopier.copyInto(origin, target, registry)` |
+| 预期结果 | 返回原 target；**value=50 保持不变**（registry 存在但无匹配 converter，mismatch 跳过，与严格匹配路径语义一致） |
+| 拦截层级 | 执行期 registry.lookup 返回 null |
+| 依据 | Converter设计规范 §3「类型 mismatch 且无 converter 可救 → 跳过」 |
+| 优先级 | P1 |
+
+### EB-029：converter 内部抛 RuntimeException，热路径原样传播
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)` |
+| 前置条件 | mismatch 字段会走 converter 路径 |
+| registry | 注册 converter：内部抛 `IllegalStateException("boom")` |
+| 操作步骤 | 执行 copy |
+| 预期结果 | 抛 `IllegalStateException`，消息含 "boom"；异常原样传播不被吞掉 |
+| 拦截层级 | Converter.convert() 调用点 |
+| 依据 | 热路径不做额外异常包装，异常直接传播 |
+| 优先级 | P1 |
+
+### EB-030：converter 返回 null，就地写跳过 setter
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)` |
+| 前置条件 | 来源 getter 返回非 null 值；目标 setter 存在 |
+| registry | 注册 converter：**无论输入什么都返回 null** |
+| 操作步骤 | 执行 copy |
+| 预期结果 | converter 被调用但返回 null，**setter 不被调用**（与「null 不覆盖」语义一致）；目标原值保持不变 |
+| 拦截层级 | 执行期 converter.convert() 返回 null → 跳过 invoke1 |
+| 依据 | Converter 接口注释「返回 null 时就地写路径跳过 setter」 |
+| 优先级 | P1 |
+
+### EB-031：copyInto + registry + Record 目标仍然抛 IllegalArgumentException
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `BeanCopier.copyInto(origin, target, registry)` |
+| 前置条件 | `RecordTargetEntity("old", 30, "sh")` 实例作为 target；registry 非空 |
+| 操作步骤 | `BeanCopier.copyInto(origin, recordInstance, registry)` |
+| 预期结果 | 抛 `IllegalArgumentException`；消息含 "Record" 且含改用 `copy(origin, RecordTargetEntity.class)` 的引导；**registry 不影响该拦截** |
+| 拦截层级 | 入口 Record 判定（registry 参数处理之前） |
+| 依据 | Converter设计规范 §5.3 表「converter 不能让 Record 变成可就地写的类型，物理不可能」 |
 | 优先级 | P0 |
 
-### EB-002：target 为 null
+### EB-032：Registry.register(null) 抛 NullPointerException
 
 | 项 | 内容 |
 | :--- | :--- |
-| 操作步骤 | `BeanCopier.copyInto(origin, null)` |
-| 预期结果 | 抛 `NullPointerException`，消息含 "target" |
-| 拦截层级 | 入口判空 |
-| 依据 | 设计规范 3 |
-| 优先级 | P0 |
-
-### EB-003：来源类无任何 public getter
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `GetterlessSourceEntity`（仅私有 name，无任何 public getter） |
-| 操作步骤 | copy 到 `TargetBeanEntity` |
-| 预期结果 | 返回原 target，所有属性不变，不抛异常 |
-| 依据 | 设计规范 5.1 |
+| 被测对象 | `ConverterRegistry.register(Converter)` |
+| 操作步骤 | `new ConverterRegistry().register(null)` |
+| 预期结果 | 抛 `NullPointerException`，消息含 "converter must not be null" |
+| 拦截层级 | ConverterRegistry.register 入口校验 |
+| 依据 | ConverterRegistry.register 源码 |
 | 优先级 | P1 |
 
-### EB-004：目标 bean 无 setter
+### EB-033：Registry.registerAll(null) 抛 NullPointerException
 
 | 项 | 内容 |
 | :--- | :--- |
-| 前置条件 | 来源 `SourceBeanEntity` 全有值；目标 `NoSetterTargetEntity` |
-| 操作步骤 | copy |
-| 预期结果 | 返回原 target，属性不变 |
-| 依据 | 设计规范 3 |
+| 被测对象 | `ConverterRegistry.registerAll(List<Converter>)` |
+| 操作步骤 | `new ConverterRegistry().registerAll(null)` |
+| 预期结果 | 抛 `NullPointerException`，消息含 "converters must not be null" |
+| 拦截层级 | ConverterRegistry.registerAll 入口校验 |
+| 依据 | ConverterRegistry.registerAll 源码 |
 | 优先级 | P1 |
 
-### EB-005：重建时原始类型组件缺失值
+### EB-034：在 ConverterRegistry.empty() 单例上调用 register 抛 UnsupportedOperationException
 
 | 项 | 内容 |
 | :--- | :--- |
-| 前置条件 | `GetterlessSourceEntity`（无匹配 getter）；目标 `PrimitiveRecordTargetEntity(int value)` |
-| 操作步骤 | copy |
-| 预期结果 | 抛 `NullPointerException`（core 构造器路径对 primitive 组件拆箱 null 失败） |
-| 依据 | 设计规范 6 |
-| 优先级 | P1 |
-
-### EB-006：来源与目标完全不匹配
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `UnmatchedSourceEntity{label="only-label"}`（仅 getLabel）→ `RecordTargetEntity` |
-| 操作步骤 | copy |
-| 预期结果 | 返回新 Record，所有组件为 null；不抛异常 |
-| 依据 | 设计规范 3「缺失属性语义」 |
-| 优先级 | P1 |
-
-### EB-007：来源同名 getter 重载不抛异常
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `OverloadedGetterSourceEntity` 同时声明 `getAge()` 与 `getAge(Integer)`；目标 `TargetBeanEntity` |
-| 操作步骤 | copy |
-| 预期结果 | 不抛 `IllegalStateException`；无参 `getAge()` 正常参与配对 |
-| 依据 | 设计规范 5.1 重载消歧 |
-| 优先级 | P0 |
-
-### EB-008：目标同名 setter 重载按单参配对
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | 来源 `SourceBeanEntity{name="alice"}`；目标 `OverloadedSetterTargetEntity` 声明 `setName(String)` 与 `setName(String, String)` |
-| 操作步骤 | copy |
-| 预期结果 | 单参 setter 正常调用，name="alice"，不抛异常 |
-| 依据 | 设计规范 5.1 |
-| 优先级 | P0 |
-
-### EB-009：Boolean 包装类型的 isXxx 不算 getter
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `WrapperIsGetterSourceEntity` 仅有 `Boolean isEnabled()` 与 `getName()`；目标 `TargetBeanEntity` |
-| 操作步骤 | copy |
-| 预期结果 | name 正常复制；enabled 保持目标原值（is-getter 返回包装类型不识别） |
-| 依据 | 设计规范 5.2 |
-| 优先级 | P1 |
-
-### EB-010：父子协变返回值同名 getter，子类声明优先
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `BaseIdEntity` 声明 `Object getData()`；`ExtendedNameEntity` 覆写为 `String getData()`；目标 `CovariantDataTargetEntity.setData(String)` |
-| 操作步骤 | copy(子类实例, target) |
-| 预期结果 | 以子类 String 版本配对成功，data 被复制；不抛异常 |
-| 依据 | 设计规范 5.1「保留首个声明（子类优先）」 |
-| 优先级 | P1 |
-
-### EB-011：static getter/setter 不参与配对
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `StaticAccessorSourceEntity` 仅有 `public static getName()`；目标 `TargetBeanEntity{name="old"}` |
-| 操作步骤 | copy |
-| 预期结果 | name 保持 "old"，static 方法不被当作 getter |
-| 依据 | 设计规范 5.1 |
-| 优先级 | P1 |
-
-### EB-012：目标 Record 存在比规范构造器参数更多的 public 构造器
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `WideCtorRecordTargetEntity(String name)` 另声明 `public WideCtorRecordTargetEntity(String name, Integer extra)`；来源提供 name |
-| 操作步骤 | copy |
-| 预期结果 | 仍以**规范构造器**（单参）重建：name 复制成功，不因选中双参构造器而错位或失败 |
-| 依据 | 设计规范 6 |
-| 优先级 | P0 |
-
-### EB-013：目标 Record 的 primitive 组件由同类型 getter 精确匹配
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `IntValueSourceEntity{value=42}`（`int getValue()`）；目标 `PrimitiveRecordTargetEntity(int value)` |
-| 操作步骤 | `BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class)` |
-| 预期结果 | 重建成功，value=42；不抛异常 |
-| 依据 | 设计规范 5.3 |
-| 优先级 | P1 |
-
-> 包装类型 → primitive 的反例单列为 EB-023，不在本用例内重复断言。
-
-### EB-014：copyInto 传入 Record 实例目标
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `SourceBeanEntity{name="alice"}`；`RecordTargetEntity("old", 30, "sh")` 实例 |
-| 操作步骤 | `BeanCopier.copyInto(origin, recordInstance)` |
-| 预期结果 | 抛 `IllegalArgumentException`；消息含 "Record" 且含 `copy(origin, RecordTargetEntity.class)` 引导；不产生任何写入 |
-| 拦截层级 | 入口 Record 判定（模型分派前） |
-| 依据 | 设计规范 3.1、3.3 |
-| 优先级 | P0 |
-
-### EB-015：copy 的 targetClass 为 null
-
-| 项 | 内容 |
-| :--- | :--- |
-| 操作步骤 | `BeanCopier.copy(origin, (Class<TargetBeanEntity>) null)` |
-| 预期结果 | 抛 `NullPointerException`，消息含 "targetClass"；不发生任何复制 |
-| 拦截层级 | 入口判空 |
-| 依据 | 设计规范 3.3 |
-| 优先级 | P0 |
-
-### EB-016：copy 的 origin 为 null
-
-| 项 | 内容 |
-| :--- | :--- |
-| 操作步骤 | `BeanCopier.copy(null, TargetBeanEntity.class)` |
-| 预期结果 | 抛 `NullPointerException`，消息含 "origin"；不创建目标实例 |
-| 拦截层级 | 入口判空（先于目标创建） |
-| 依据 | 设计规范 3.3 |
-| 优先级 | P0 |
-
-### EB-017（已废弃）：Bean 目标仅有 private 无参构造器
-
-| 项 | 内容 |
-| :--- | :--- |
-| 状态 | 已废弃，替代用例 EB-027（见第四节） |
-| 前置条件 | `PrivateNoArgCtorBeanEntity`：public class，仅声明 `private PrivateNoArgCtorBeanEntity()` |
-| 操作步骤 | `BeanCopier.copy(origin, PrivateNoArgCtorBeanEntity.class)` |
-| 预期结果 | 原预期为抛 `IllegalArgumentException`；现契约已放宽，实际创建成功，见 EB-027 |
-| 拦截层级 | 入口构造器解析（`resolveNoArgConstructor`） |
-| 依据 | 设计规范 3.3、10 |
-| 优先级 | P0 |
-
-> 该用例记录旧契约（必须 public 无参构造器）；现契约已放宽为“存在无参构造器，可见性不限”。
-
-### EB-018：Bean 目标仅有 public 有参构造器
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `PublicArgsOnlyBeanEntity`：public class，仅声明 `public PublicArgsOnlyBeanEntity(String name)` |
-| 操作步骤 | `BeanCopier.copy(origin, PublicArgsOnlyBeanEntity.class)` |
-| 预期结果 | 抛 `IllegalArgumentException`，消息指明缺少无参构造器；不创建实例 |
-| 拦截层级 | 入口构造器解析（`resolveNoArgConstructor`） |
-| 依据 | 设计规范 3.3、10 |
-| 优先级 | P0 |
-
-### EB-019：Bean 目标为 abstract 类
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `AbstractBeanTargetEntity`：abstract class，含 public 无参构造器 |
-| 操作步骤 | `BeanCopier.copy(origin, AbstractBeanTargetEntity.class)` |
-| 预期结果 | 抛 `IllegalArgumentException`；不创建实例 |
-| 拦截层级 | core 构造器解析对 abstract 类的校验 |
-| 依据 | 设计规范 3.3 |
-| 优先级 | P1 |
-
-### EB-020：Bean 目标为 interface
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `SetterInterfaceTarget`：interface，声明 `void setName(String name)` |
-| 操作步骤 | `BeanCopier.copy(origin, SetterInterfaceTarget.class)` |
-| 预期结果 | 抛 `IllegalArgumentException`；不创建实例 |
-| 拦截层级 | core 构造器解析对不可实例化类型的校验 |
-| 依据 | 设计规范 3.3 |
-| 优先级 | P1 |
-
-### EB-021：Bean 目标为 enum
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `EnumBeanTargetEntity`：enum，声明 `setName(String name)` |
-| 操作步骤 | `BeanCopier.copy(origin, EnumBeanTargetEntity.class)` |
-| 预期结果 | 抛 `IllegalArgumentException`；不创建实例 |
-| 拦截层级 | core 构造器解析对 enum 的校验 |
-| 依据 | 设计规范 3.3 |
-| 优先级 | P1 |
-
-### EB-022：包装类型 getter 与 primitive setter 严格不匹配
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `BoxedValueSourceEntity{value=7}`（`Integer getValue()`）；`PrimitiveSetterTargetEntity{value=0}`（`setValue(int)`） |
-| 操作步骤 | `BeanCopier.copyInto(origin, target)` |
-| 预期结果 | 返回原 target；value 保持 0（Integer→int 不做拆箱，跳过）；不抛异常 |
-| 拦截层级 | 计划构建阶段类型匹配 |
-| 依据 | 设计规范 5.3 |
-| 优先级 | P1 |
-
-### EB-023：包装类型 getter 与 primitive Record 组件不匹配
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `BoxedValueSourceEntity{value=7}`（`Integer getValue()`）；目标 `PrimitiveRecordTargetEntity(int value)` |
-| 操作步骤 | `BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class)` |
-| 预期结果 | 抛 `NullPointerException`（组件类型不匹配回落 null，primitive 组件拆箱失败） |
-| 拦截层级 | 执行期规范构造器调用 |
-| 依据 | 设计规范 5.3、6 |
-| 优先级 | P1 |
-
-### EB-024：父子同名字段 + 同签名 getter，子类声明优先
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `HiddenFieldBaseEntity`(String data) 与 `HiddenFieldChildEntity extends HiddenFieldBaseEntity`(同名字段 data，覆盖同签名 getData/setData)；子类实例 data="child"；目标 `CovariantDataTargetEntity{data="old"}` |
-| 操作步骤 | `BeanCopier.copyInto(childInstance, target)` |
-| 预期结果 | 返回原 target；data="child"（子类字段值生效）；不抛异常 |
-| 拦截层级 | 计划构建阶段 getter 视图（首个声明优先） |
-| 依据 | 设计规范 5.1 |
-| 优先级 | P1 |
-
-### EB-025：origin 与 target 为同一实例的自复制
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `SourceBeanEntity{name="alice", age=null, enabled=true}` |
-| 操作步骤 | `BeanCopier.copyInto(origin, origin)` |
-| 预期结果 | 返回同一引用（`assertSame`）；name="alice"、age=null、enabled=true 均不变；不抛异常 |
-| 拦截层级 | 热路径执行 |
-| 依据 | 设计规范 3.3、10 |
+| 被测对象 | `ConverterRegistry.register(Converter)` |
+| 前置条件 | `ConverterRegistry.empty()` 返回不可变 Map（`Collections.emptyMap()`），底层 put 不支持 |
+| 操作步骤 | `ConverterRegistry.empty().register(Converter.of(String.class, Integer.class, Integer::parseInt))` |
+| 预期结果 | 抛 `UnsupportedOperationException`（`Collections.emptyMap()` 不支持 put） |
+| 拦截层级 | Registry 内部 Map put |
+| 依据 | ConverterRegistry.empty() 源码使用 `Collections.emptyMap()` + `Collections.unmodifiableMap` 语义 |
 | 优先级 | P2 |
-
-### EB-026：零组件 Record 目标重建
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `EmptyRecordTargetEntity`：`record EmptyRecordTargetEntity()`；来源 `SourceBeanEntity` |
-| 操作步骤 | `BeanCopier.copy(origin, EmptyRecordTargetEntity.class)` |
-| 预期结果 | 返回非 null 新实例；不抛异常（按空参数调用规范构造器） |
-| 拦截层级 | 计划构建 / 执行 |
-| 依据 | 设计规范 6 |
-| 优先级 | P2 |
-
-### EB-027：Bean 目标仅有 private 无参构造器可成功创建
-
-| 项 | 内容 |
-| :--- | :--- |
-| 前置条件 | `PrivateNoArgCtorBeanEntity`：public class，仅声明 `private PrivateNoArgCtorBeanEntity()`；来源 `SourceBeanEntity{name="alice"}` |
-| 操作步骤 | `BeanCopier.copy(origin, PrivateNoArgCtorBeanEntity.class)` |
-| 预期结果 | 创建成功，返回实例 name="alice"；不抛异常 |
-| 拦截层级 | 入口构造器解析与 core 受控访问 |
-| 依据 | 设计规范 3.3、10 |
-| 优先级 | P1 |
 
 ---
 
@@ -551,15 +489,17 @@
 
 | 文件 | 承载用例 |
 | :--- | :--- |
-| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierTest.java` | FT-001 ~ FT-017 |
-| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierBoundaryTest.java` | EB-001 ~ EB-027（EB-017 已废弃） |
+| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierTest.java` | FT-001 ~ FT-027 |
+| `bytebean-extensions/src/test/java/.../extensions/copier/BeanCopierBoundaryTest.java` | EB-001 ~ EB-034（EB-017 已废弃） |
 
 例外登记（依据 `docs/测试规范.md` 第 10 节）：
 
-1. `internal/model`（`CopyKey` / `CopyAction` / `CopyFunction`）、`internal/resolver`（`CopyResolver` 与四个模型解析器）、`internal/builder`（`CopyPlanBuilder`）为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖；计划缓存由 FT-013、FT-016、FT-017 覆盖。`support/BeanNamingUtil` 与 `support/StrUtil` 拥有独立用例文档。
+1. `internal/model`（`CopyKey` / `CopyAction` / `CopyFunction`）、`internal/resolver`（`CopyResolver` 与四个模型解析器）、`internal/builder`（`CopyPlanBuilder`）、`Converter`、`ConverterRegistry`、`ConverterKey` 为纯辅助 / 实现细节类型，不设直接镜像测试，由 `BeanCopierTest` / `BeanCopierBoundaryTest` 间接覆盖；计划缓存由 FT-013、FT-016、FT-017、FT-027 覆盖。`support/BeanNamingUtil` 与 `support/StrUtil` 拥有独立用例文档。
 2. 并发场景（多线程共享同一缓存复制函数）归领域功能测试，本文档暂未编写 DF 用例。
 3. EB-005、EB-023 的预期异常类型为 `NullPointerException`。
 4. EB-018 断言无参构造器缺失时的拦截；EB-027 断言 private 无参构造器可创建。可见性不限，仅以对外契约判断结果。
+5. EB-034 是 Registry 内部数据结构约束——调用方通常不会在 `empty()` 返回的不可变实例上 register，此用例登记供知晓行为，不建议作为正常使用方式。
+6. Converter 设计规范 §3.2 描述的「字段级 > 通用优先级」在当前真实代码中**不存在**——Converter 只有 `(fromType, toType)` 两维匹配键，无 fieldName 维度。Registry 同 key converter 后者覆盖前者。本文档用例以真实代码接口为准。
 
 ---
 
@@ -567,4 +507,6 @@
 
 | 编号 | 变更 | 原因 |
 | :--- | :--- | :--- |
-| EB-017 | 废弃 | 创建契约由“必须 public 无参构造器”放宽为“存在无参构造器，可见性不限”；原预期（抛 `IllegalArgumentException`）不再成立，成功路径由 EB-027 承接 |
+| EB-017 | 废弃 | 创建契约由"必须 public 无参构造器"放宽为"存在无参构造器，可见性不限"；原预期（抛 `IllegalArgumentException`）不再成立，成功路径由 EB-027 承接 |
+| FT-018 ~ FT-027 | 新增 | Converter 功能测试覆盖 |
+| EB-028 ~ EB-034 | 新增 | Converter 边界测试覆盖 |

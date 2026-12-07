@@ -1,6 +1,5 @@
 package com.github.archtiger.bytebean.extensions.copier.internal.resolver;
 
-import com.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
 import com.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder;
 import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
 import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
@@ -17,8 +16,8 @@ import com.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
  *   <tr><td>RECORD_TO_RECORD</td><td>规范构造器重建</td><td>新 Record 实例</td><td>{@link CopyRecordToRecordResolver}</td></tr>
  * </table>
  * 本类不实现配对逻辑：来源 getter 视图由各解析器自行选择，写入骨架收敛在 {@link CopyPlanBuilder}。
- * 解析仅在每个类型对首次调用时执行（无 Registry 版本），产出不可变执行计划；热路径零反射、零名称计算。
- * 带 Registry 版本每次现解析（converter 路径绕开缓存），详见 Converter设计规范。
+ * 统一入口：解析仅在每个类型对首次调用时执行一次（缓存路径），产出不可变执行计划；
+ * converter 效果由执行期传入的 registry 参数动态驱动，不需要额外的缓存键。
  * 模块内部实现细节，不对外承诺兼容。
  *
  * @author ZIJIDELU
@@ -60,8 +59,8 @@ public final class CopyResolver {
 
     /**
      * 为来源/目标类型对解析复制函数：先推导模型，再分派到对应的独立解析器。
-     * <p>
-     * 缓存路径（无 Registry）：产出的 CopyFunction 缓存在 BeanCopier 的 CopyKey 级别复用。
+     * 统一入口：产出的 CopyFunction 缓存在 BeanCopier 的 CopyKey 级别复用，
+     * converter 效果由执行期 registry 参数动态驱动，所有调用场景共享同一条缓存条目。
      *
      * @param key 复制键（来源类 + 目标类）
      * @param <O> 来源类型
@@ -76,28 +75,6 @@ public final class CopyResolver {
             case RECORD_TO_BEAN -> CopyRecordToBeanResolver.resolve(key);
             case BEAN_TO_RECORD -> CopyBeanToRecordResolver.resolve(key);
             case RECORD_TO_RECORD -> CopyRecordToRecordResolver.resolve(key);
-        };
-    }
-
-    /**
-     * 带 ConverterRegistry 的 resolve 重载：每次现解析，绕开缓存。
-     * <p>
-     * converter 路径绕开缓存的原因：同一类型对在不同业务场景（翻译、Excel 导入、数值截断）
-     * 可能需要不同 converter 配置，缓存后会串场。详见 Converter设计规范第 1.2 节。
-     *
-     * @param registry ConverterRegistry，非 null 且 entries 非空
-     * @param key      复制键（来源类 + 目标类）
-     * @param <O>      来源类型
-     * @param <T>      目标类型
-     * @return 复制函数
-     */
-    public static <O, T> CopyFunction<O, T> resolve(ConverterRegistry registry, CopyKey key) {
-        final CopyModel model = CopyModel.of(key.originClass(), key.targetClass());
-        return switch (model) {
-            case BEAN_TO_BEAN -> CopyBeanToBeanResolver.resolve(registry, key);
-            case RECORD_TO_BEAN -> CopyRecordToBeanResolver.resolve(registry, key);
-            case BEAN_TO_RECORD -> CopyBeanToRecordResolver.resolve(registry, key);
-            case RECORD_TO_RECORD -> CopyRecordToRecordResolver.resolve(registry, key);
         };
     }
 }
