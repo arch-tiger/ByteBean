@@ -145,7 +145,7 @@ public final class BeanCopier {
         Objects.requireNonNull(targetClass, "targetClass must not be null");
 
         // Registry 为空 → 转发到现有缓存路径。
-        if (registry == null || registry.entries().isEmpty()) {
+        if (registry == null || registry.isEmpty()) {
             return copy(origin, targetClass);
         }
 
@@ -184,7 +184,7 @@ public final class BeanCopier {
         Objects.requireNonNull(target, "target must not be null");
 
         // Registry 为空 → 转发到现有缓存路径。
-        if (registry == null || registry.entries().isEmpty()) {
+        if (registry == null || registry.isEmpty()) {
             return copyInto(origin, target);
         }
 
