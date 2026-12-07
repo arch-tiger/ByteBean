@@ -35,8 +35,8 @@ import java.util.regex.Pattern;
  * 规模点（{@code @Param} 的每个取值）之间没有先后依赖，只需要最终横向对比，因此每个规模点
  * 都可以独占一个核并行测量。本执行器为每个 (基准类 × 规模点) 组合拉起一个独立的 JMH 子 JVM，
  * 按固定并发度调度，结束后从各分片日志解析结果行，合并成「规模点为行、基准方法为列」的横向对比表，
- * 并按基准类各输出一张耗时曲线 SVG。结论看曲线图与 {@code curve.csv}，分片日志与单分片 JSON
- * 只是回查某个规模点时的原始记录。
+ * 并按基准类各输出一张耗时曲线 SVG 与一张 ECharts 交互 HTML。结论看曲线图与 {@code curve.csv}，
+ * 分片日志与单分片 JSON 只是回查某个规模点时的原始记录。
  * <p>
  * 子 JVM 统一带 {@code -Djmh.ignoreLock=true}：JMH 默认抢占 {@code java.io.tmpdir/jmh.lock} 这个
  * 全局文件锁，只允许一个实例运行，不加该属性时并发分片会全部秒退。JMH 自身的临时产物都走
@@ -55,7 +55,8 @@ import java.util.regex.Pattern;
  *       每 trial 约 4 秒，够看清曲线形状与拐点；写性能报告时不带该属性跑全量档。</li>
  *   <li>{@code bench.out}：分片日志、曲线图与结果文件的目录，默认取本模块构建产物所在的
  *       {@code bytebean-benchmarks/target/degrade-score}；该目录下每个跑得出数值点的基准类各一张
- *       {@code <基准类>.curve.svg}，合并后的曲线数据写在 {@code curve.csv}，一行一个 (基准方法 × 规模点)。</li>
+ *       {@code <基准类>.curve.svg} 与 {@code <基准类>.curve.html}，合并后的曲线数据写在
+ *       {@code curve.csv}，一行一个 (基准方法 × 规模点)。</li>
  * </ul>
  * 子 JVM 的 classpath 取自本进程的 {@code java.class.path}。IDEA 若把「缩短命令行」设成使该属性
  * 不可用的形式，本执行器在启动分片前直接报错并提示改法。
@@ -82,8 +83,8 @@ public final class BenchmarkShardParallelRunner {
     /** 失败归并摘要里最多列举的分片标签数，超过则省略，避免上百条同因失败淹没结论。 */
     private static final int FAILURE_LABEL_LIMIT = 10;
 
-    /** 曲线图配色，按方法顺序循环取用。 */
-    private static final List<String> CHART_COLORS =
+    /** 曲线图配色，SVG 与 HTML 交互图共用，按方法顺序循环取用。 */
+    static final List<String> CHART_COLORS =
             List.of("#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf");
 
     /** 曲线图整体宽度（像素）。 */
@@ -647,6 +648,8 @@ public final class BenchmarkShardParallelRunner {
         }
         final Path csv = outDir.resolve(CSV_FILE_NAME);
         Files.write(csv, csvLines(grouped), StandardCharsets.UTF_8);
+        // 曲线数据落盘后同步渲染交互图，省去为看拐点再单独跑一次出图命令
+        final List<Path> htmlCharts = DegradeCurveHtmlGenerator.generate(csv);
 
         if (!failures.isEmpty()) {
             System.out.println();
@@ -667,6 +670,12 @@ public final class BenchmarkShardParallelRunner {
             System.out.println("  无有效数值点，未生成");
         } else {
             charts.forEach(chart -> System.out.println("  " + chart));
+        }
+        System.out.println("交互曲线图：");
+        if (htmlCharts.isEmpty()) {
+            System.out.println("  无有效数值点，未生成");
+        } else {
+            htmlCharts.forEach(chart -> System.out.println("  " + chart));
         }
         System.out.println("曲线数据：" + csv);
         System.out.println("分片日志：" + outDir + " 下的 *.log 与 *-jmh.json，仅在回查单个规模点时打开");
