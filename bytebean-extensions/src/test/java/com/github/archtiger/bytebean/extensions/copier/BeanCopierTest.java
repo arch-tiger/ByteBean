@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-013）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-029）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -374,11 +374,13 @@ class BeanCopierTest {
     void copyInto_withRegistry_shouldOverrideStrictMatchFields() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("alice");
-        origin.setAge(7);
+        origin.setAge(150);
+        origin.setEnabled(true);
 
         final TargetBeanEntity target = new TargetBeanEntity();
         target.setName("old");
         target.setAge(18);
+        target.setEnabled(false);
 
         final ConverterRegistry registry = new ConverterRegistry()
                 .register(Converter.of(String.class, String.class, s -> s.toUpperCase()))
@@ -388,7 +390,8 @@ class BeanCopierTest {
 
         assertSame(target, copied);
         assertEquals("ALICE", copied.getName());
-        assertEquals(7, copied.getAge());
+        assertEquals(0, copied.getAge());
+        assertEquals(true, copied.getEnabled());
     }
 
     /** FT-020：bean→record 重建，类型 mismatch converter 救回 */
@@ -430,19 +433,24 @@ class BeanCopierTest {
     /** FT-022：bean→bean 创建入口（Class 参数）带 registry */
     @Test
     void copyToBeanClass_withRegistry_shouldCreateAndFillInstance() {
-        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
-        origin.setName("alice");
-        origin.setValue("42");
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName(" alice ");
+        origin.setAge(150);
+        origin.setEnabled(true);
+        final TargetBeanEntity previous = new TargetBeanEntity();
 
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, Integer.class, Integer::parseInt));
+                .register(Converter.of(String.class, String.class, String::trim))
+                .register(Converter.of(Integer.class, Integer.class, v -> v > 100 ? 0 : v));
 
         final TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class, registry);
 
         assertNotNull(copied);
-        assertNotSame(copied, origin);
+        assertNotSame(previous, copied);
         assertEquals("alice", copied.getName());
-        assertNull(copied.getAge());
+        assertEquals(0, copied.getAge());
+        assertEquals(true, copied.getEnabled());
+        assertNull(copied.getNote());
     }
 
     /** FT-023：registry 为空退化为严格匹配快路径 */
@@ -477,31 +485,38 @@ class BeanCopierTest {
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
-        // null registry → 退化为严格匹配快路径 → mismatch 跳过 → 保持原值
         assertEquals(50, copied.getValue());
+
+        final TargetBeanEntity created = BeanCopier.copy(origin, TargetBeanEntity.class, null);
+
+        assertNotNull(created);
+        assertEquals("alice", created.getName());
+        assertNull(created.getAge());
+        assertNull(created.getEnabled());
+        assertNull(created.getNote());
     }
 
     /** FT-025：Registry 链式注册多个 converter 均生效 */
     @Test
     void registry_chainRegister_convertersShouldAllTakeEffect() {
-        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
-        origin.setName("alice");
-        origin.setValue("42");
-        final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName(" alice ");
+        origin.setAge(150);
+        origin.setEnabled(true);
+        final TargetBeanEntity target = new TargetBeanEntity();
         target.setName("old");
-        target.setValue(50);
+        target.setAge(18);
 
-        // c1: String→Integer 救回 mismatch；c2: Integer→Integer 范围截断（7→保留，200→0）
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, Integer.class, Integer::parseInt))
+                .register(Converter.of(String.class, String.class, String::trim))
                 .register(Converter.of(Integer.class, Integer.class, v -> v > 100 ? 0 : v));
 
-        final MismatchValueTargetEntity copied = BeanCopier.copyInto(origin, target, registry);
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target, registry);
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
-        // c1 救回 "42"→42；c2 不生效（42 未超过 100）
-        assertEquals(42, copied.getValue());
+        assertEquals(0, copied.getAge());
+        assertEquals(true, copied.getEnabled());
     }
 
     /** FT-026：Registry 同 key 后者覆盖前者（幂等） */
@@ -580,27 +595,24 @@ class BeanCopierTest {
         assertSame(target, copied);
         // 就地写：getter 返回 null 时跳过 converter，保持 "old"
         assertEquals("old", copied.getName());
-        // 非 null 值 + converter 覆盖："25" 经过 Integer→Integer converter 原样保留（未注册覆盖）
+        // 未注册对应 converter 的非 null 字段按严格匹配复制
         assertEquals(25, copied.getAge());
     }
 
     /** FT-029：record→record 重建 + converter 路径 */
     @Test
     void copyRecordToRecord_withRegistry_shouldConvertMismatchValueType() {
-        final SourceRecordEntity origin = new SourceRecordEntity("alice", 42, true, "extra");
+        final SourceRecordEntity origin = new SourceRecordEntity(" alice ", 42, true, "extra");
 
         final ConverterRegistry registry = new ConverterRegistry()
-                // name/age/enabled 均为严格匹配，converter 覆盖：String→String 做 trim
                 .register(Converter.of(String.class, String.class, String::trim));
 
         final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class, registry);
 
         assertNotNull(copied);
         assertNotSame(origin, copied);
-        // 严格匹配字段正常复制；converter 覆盖 trim（无空白 → 不变）
         assertEquals("alice", copied.name());
         assertEquals(42, copied.age());
-        // city 是来源缺失组件 → 传 null
         assertNull(copied.city());
     }
 }

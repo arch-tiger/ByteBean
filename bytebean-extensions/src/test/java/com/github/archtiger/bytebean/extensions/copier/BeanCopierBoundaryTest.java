@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 极端边界测试（EB-001 ~ EB-013）。
+ * BeanCopier 极端边界测试（EB-001 ~ EB-037，EB-017 已废弃）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -384,7 +384,7 @@ class BeanCopierBoundaryTest {
         assertEquals(50, copied.getValue());
     }
 
-    /** EB-029：converter 内部抛 RuntimeException，热路径原样传播 */
+    /** EB-029：converter 内部抛 RuntimeException，执行期原样传播 */
     @Test
     void copyInto_withConverterThrowingException_shouldPropagate() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();

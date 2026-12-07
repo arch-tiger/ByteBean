@@ -65,14 +65,14 @@ com.github.archtiger.bytebean.extensions
 | `copy(origin, Class<T>)` | **自动创建**（Bean 调无参构造器，Record 调规范构造器重建） | ✅ 正常重建返回新实例 | DTO/VO/Entity 转换，一步到位 |
 | `copyInto(origin, T target)` | **调方预创建**，仅就地写 | ❌ **抛 `IllegalArgumentException`**（Fail Fast，引导改用 Class 入口） | 已有目标实例的就地合并 / 部分更新 |
 
-Converter 重载入口（阶段二-1，绕开缓存每次现解析，详见 `Converter设计规范.md`）：
+Converter 重载入口（阶段二-1，与基础入口统一走缓存，详见 `Converter设计规范.md`）：
 
 | 入口 | 适用场景 |
 | :--- | :--- |
 | `copy(origin, Class<T>, ConverterRegistry registry)` | 需要类型转换的目标创建，`registry == null` 或空时转发到基础入口 |
 | `copyInto(origin, T target, ConverterRegistry registry)` | 需要类型转换的就地写，`registry == null` 或空时转发到基础入口 |
 
-带 Registry 的入口语义与基础入口**完全一致**（null 不覆盖、严格类型匹配优先、Record 目标就地写抛异常），converter 仅作为"严格匹配不通过时的救星"或"严格匹配但需要覆盖原值"的覆盖层。
+带 Registry 的入口语义与基础入口**完全一致**（null 不覆盖、严格类型匹配优先、Record 目标就地写抛异常），converter 仅作为"严格匹配不通过时的救星"或"严格匹配但需要覆盖原值"的覆盖层；Registry 不入缓存键，效果由执行期参数动态驱动。
 
 ### 3.2 四种复制模型
 
@@ -160,7 +160,7 @@ Converter 重载入口（阶段二-1，绕开缓存每次现解析，详见 `Con
 - 阶段二引入 `CopierOptions` 后，键扩展为 `(originClass, targetClass, optionsKey)`；默认 options 使用单例并复用现有键布局，保证默认路径热成本不变。
 - Lambda 捕获 `MethodAccessors` 等持有 Class 强引用，值被回收即释放键侧类引用，支持 ClassLoader 卸载；缓存不设容量上限与过期，依赖 GC 驱动。
 - **同一 `CopyKey` 被两个入口复用**：`copy(origin, Class<T>)` 与 `copyInto(origin, target)` 对同一类型对命中同一个缓存条目，因模型唯一由类型对确定。`BEAN_TO_BEAN` / `RECORD_TO_BEAN` 的就地写 lambda 同时适用于两个入口（`copy` 入口先创建 Bean 实例再传入，`copyInto` 由调用方传入 target）；`BEAN_TO_RECORD` / `RECORD_TO_RECORD` 仅由 `copy` 入口命中（`copyInto` 在入口层拦截 Record 目标），缓存行为无歧义。
-- **Converter 路径绕开缓存**：`ConverterRegistry` 不进入缓存键——同一类型对在不同业务场景（翻译、Excel 导入、数值截断）需要不同 converter 配置，缓存后会串场。带 Registry 的调用每次由 `CopyPlanBuilder` 重新解析配对计划（遍历 setter + registry entries），解析成本 O(N) setter × O(M) entries，可接受。registry 为 null 或空时入口层直接转发到基础入口走缓存，见 3.1 入口定义与 `Converter设计规范.md` 第 1.2 节。
+- **Converter 与缓存统一**：`ConverterRegistry` 不进入缓存键；缓存中的复制函数是三参数形式，Registry 作为执行期参数传入，converter 效果逐次调用即时生效，因此同一类型对在不同场景使用不同 Registry 不会串场。带 Registry 的调用与基础入口命中同一条缓存条目；registry 为 null 或空时退化为严格匹配语义，见 3.1 入口定义与 `Converter设计规范.md` 第 1.2 节。
 
 ---
 
@@ -169,7 +169,7 @@ Converter 重载入口（阶段二-1，绕开缓存每次现解析，详见 `Con
 | 阶段 | 内容 | 兼容性 |
 | :--- | :--- | :--- |
 | 一 | 包结构迁移、四场景收敛为 resolver + 写入策略、重载消歧、Record 组件化、依赖清理；新增 `copy(origin, Class<T>)` 创建入口；实例入口为 `copyInto(origin, T target)`，Record 目标抛 `IllegalArgumentException` | 新增 Class 入口；实例入口更名为 `copyInto` |
-| 二-1 | **Converter 类型转换器**：新增 `Converter` 函数式接口 + `ConverterRegistry` 不可变容器；BeanCopier 新增 2 个带 Registry 的重载入口；converter 路径绕开缓存每次现解析；严格匹配路径零影响 | 新增 API，默认行为完全不变 |
+| 二-1 | **Converter 类型转换器**：新增 `Converter` / `ConverterKey` + Builder 模式 `ConverterRegistry`；BeanCopier 新增 2 个带 Registry 的重载入口；所有入口统一走缓存，Registry 不入键、执行期驱动；严格匹配路径零影响 | 新增 API，默认行为完全不变 |
 | 二-2 | `CopierOptions` 其余能力：null 覆盖策略、字段忽略名单、名称显式映射、拆装箱宽松匹配；缓存键升级（如需） | 新增 API，默认行为维持现状 |
 | 三（候选） | 嵌套对象复制（`List<Source>` → `List<Target>`）、Map ↔ Bean 复制等，以新 feature 包落地 | 不受 BeanCopier 约束 |
 
