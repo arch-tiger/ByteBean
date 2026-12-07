@@ -85,7 +85,7 @@ public final class CopyPlanBuilder {
                 return;
             }
 
-            actions.add(new CopyAction(originGetterIndex, targetSetterIndex, fieldName, null));
+            actions.add(new CopyAction(originGetterIndex, targetSetterIndex, null));
         });
 
         final CopyAction[] plan = actions.toArray(new CopyAction[0]);
@@ -193,7 +193,7 @@ public final class CopyPlanBuilder {
 
     /**
      * 在 Registry 中查找匹配字段的 converter，O(1) 查表。
-     * Registry 内部双 Map 保证优先级：先查 field Map（字段级 FIELD_SPECIFIC），未命中再查 generic Map（通用 GENERIC）。
+     * Registry 内部单 Map（key = fromType + toType），直接 get。
      *
      * @param registry  converter Registry，非 null 且非空（调用方已校验）
      * @param fromType  来源类型（getter 返回类型）
@@ -264,7 +264,7 @@ public final class CopyPlanBuilder {
                 return;
             }
 
-            actions.add(new CopyAction(originGetterIndex, targetSetterIndex, fieldName, converter));
+            actions.add(new CopyAction(originGetterIndex, targetSetterIndex, converter));
         });
 
         final CopyAction[] plan = actions.toArray(new CopyAction[0]);
@@ -275,7 +275,7 @@ public final class CopyPlanBuilder {
                 // converter 调用：严格匹配无 converter 的字段，action.converter() == null，跳过判断直接复用 getterValue。
                 final Converter<?, ?> converter = action.converter();
                 final Object value = converter != null
-                        ? convertUnchecked(converter, action.fieldName(), getterValue)
+                        ? convertUnchecked(converter, getterValue)
                         : getterValue;
                 targetMethodAccessors.invoke1(action.targetSetterIndex(), target, value);
             }
@@ -314,12 +314,10 @@ public final class CopyPlanBuilder {
         final int[] getterIndexArray = new int[componentCount];
         final Class<?>[] componentTypes = new Class<?>[componentCount];
         final Converter<?, ?>[] converterArray = new Converter[componentCount];
-        final String[] componentNameArray = new String[componentCount];
 
         for (int i = 0; i < componentCount; i++) {
             final RecordComponent component = recordComponents[i];
             componentTypes[i] = component.getType();
-            componentNameArray[i] = component.getName();
             final Method getterMethod = lookupGetter(originGetterMap, component.getName(), component.getType());
 
             if (getterMethod == null) {
@@ -366,7 +364,7 @@ public final class CopyPlanBuilder {
                 // Record 重建路径：getter 返回 null 时 converter 仍然可以处理（比如 null → 默认值填充）。
                 final Converter<?, ?> converter = converterArray[i];
                 args[i] = converter != null
-                        ? convertUnchecked(converter, componentNameArray[i], rawValue)
+                        ? convertUnchecked(converter, rawValue)
                         : rawValue;
             }
             @SuppressWarnings("unchecked") final T rebuilt = (T) constructorAccessors.newInstance(canonicalConstructorIndex, args);
@@ -376,16 +374,15 @@ public final class CopyPlanBuilder {
 
     /**
      * 无检查的 converter 调用：绕过 Converter 的双通配符 capture 编译限制，
-     * 直接调用 convert(fieldName, from) → Object。语义安全——Registry 注册时已校验 fromType/toType，
-     * converter 实现内部自行处理类型转换与字段名分流逻辑。
+     * 直接调用 convert(Object) → Object。语义安全——Registry 注册时已校验 fromType/toType，
+     * converter 实现内部自行处理类型转换逻辑。
      *
      * @param converter 转换函数，非 null
-     * @param fieldName 目标字段名（来自 setter 或 Record 组件），FIELD converter 用它分流
      * @param from      来源值（可能为 null，重建路径 converter 可处理 null 输入）
      * @return 转换后的值
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Object convertUnchecked(Converter<?, ?> converter, String fieldName, Object from) {
-        return ((Converter) converter).convert(fieldName, from);
+    private static Object convertUnchecked(Converter<?, ?> converter, Object from) {
+        return ((Converter) converter).convert(from);
     }
 }
