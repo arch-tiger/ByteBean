@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Converter 不可变容器：按类型对注册 converter，内部就是一张 Map。
+ * Converter 管理容器：按类型对累积注册 converter，内部就是一张 Map。
  * <p>
  * 核心设计决策：
  * <ul>
@@ -13,8 +13,8 @@ import java.util.Map;
  *       value = Converter。同 key 注册多次，后者覆盖前者（Map 的天然语义，幂等）。</li>
  *   <li><b>Converter 自声明 key</b>：Registry 不做任何类型匹配逻辑——Converter 通过 {@link Converter#getKey()} 自报身份，
  *       Registry 只负责 put/get。</li>
- *   <li><b>不可变语义</b>：{@link #register} 返回新实例（构建新 Map → new ConverterRegistry），
- *       不修改原实例。调用方可安全地持有一个 Registry 多次使用。</li>
+ *   <li><b>Builder 模式累积</b>：{@link #register} 原地 put 返回 {@code this} 支持链式调用，
+ *       同一个 Registry 实例可累积多个 converter：{@code registry.register(c1).register(c2)}。</li>
  *   <li><b>与缓存隔离</b>：Registry 不入缓存键——同一类型对在不同业务场景（翻译、Excel 导入、数值截断）
  *       需要不同 converter 配置，缓存后会串场。带 Registry 的调用每次现解析配对计划。</li>
  *   <li><b>多场景隔离靠实例</b>：不同场景维护不同的 Registry 实例，
@@ -30,11 +30,15 @@ public final class ConverterRegistry {
     /** 单 Map：key = fromType + toType 类型对，value = Converter。同 key 后者覆盖前者。 */
     private final Map<ConverterKey, Converter<?, ?>> registry;
 
-    /** 单例空 Registry：Map 为空，BeanCopier 入口层用此判断是否转发到缓存路径。 */
-    private static final ConverterRegistry EMPTY = new ConverterRegistry(Collections.emptyMap());
+    /**
+     * 创建空 Registry。
+     */
+    public ConverterRegistry() {
+        this.registry = new HashMap<>();
+    }
 
     /**
-     * 私有构造器：强制通过 {@link #empty()} 或 {@link #register(Converter)} 创建实例。
+     * 私有构造器：用于 {@link #empty()} 单例。
      *
      * @param registry Map 存储（不可变）
      */
@@ -48,17 +52,17 @@ public final class ConverterRegistry {
      * @return 空 Registry（Map 为空）
      */
     public static ConverterRegistry empty() {
-        return EMPTY;
+        return new ConverterRegistry(Collections.emptyMap());
     }
 
     /**
-     * 注册一个 converter。
+     * 注册一个 converter，原地 put 返回 this 支持链式调用。
      * <p>
      * 从 converter 自声明的 {@link Converter#getKey()} 取 key，put 进 Map。
      * 同 key 已有 converter 会被覆盖（后者覆盖前者，保持幂等）。
      *
      * @param converter 要注册的 converter，非 null
-     * @return 新 Registry 实例（原实例不变）
+     * @return this，支持链式调用
      */
     public ConverterRegistry register(Converter<?, ?> converter) {
         if (converter == null) {
@@ -68,11 +72,8 @@ public final class ConverterRegistry {
         if (key == null || key.fromType() == null || key.toType() == null) {
             throw new IllegalArgumentException("converter.getKey() must return a non-null ConverterKey with non-null fromType/toType");
         }
-
-        // 构建新 Map 副本（不可变语义）。
-        final Map<ConverterKey, Converter<?, ?>> newRegistry = new HashMap<>(this.registry);
-        newRegistry.put(key, converter);
-        return new ConverterRegistry(Collections.unmodifiableMap(newRegistry));
+        registry.put(key, converter);
+        return this;
     }
 
     // ------------------------------------------------------------------------
