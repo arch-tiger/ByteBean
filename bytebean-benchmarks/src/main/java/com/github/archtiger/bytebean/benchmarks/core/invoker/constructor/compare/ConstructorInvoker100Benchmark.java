@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.constructor.compar
 
 import cn.hutool.core.util.ReflectUtil;
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
-import com.github.archtiger.bytebean.benchmarks.core.fixtures.BenchmarkEntityFactory;
+import com.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Constructor100Entity;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit;
  *   <li>MethodHandle 使用预先生成的 {@code asSpreader} + {@code invokeExact}，
  *       不用 {@code invokeWithArguments} 这种带数组解包开销的最慢调用形式。</li>
  * </ol>
- * 被测实体由 ByteBuddy 按参数个数动态生成，直接调用路径通过生成类内部的静态工厂进入构造器。
+ * 被测实体使用 benchmarks 自维护的手写夹具，直接调用路径由 Java 编译器静态绑定到构造器。
  * 参数数组、构造器对象、方法句柄与索引都在 {@code @Setup} 中准备一次，基准方法内不做准备工作。
  */
 @BenchmarkMode(Mode.AverageTime)
@@ -52,7 +52,7 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class ConstructorInvoker100Benchmark {
 
-    /** 基准参数个数，与动态生成实体的构造器参数数量一致。 */
+    /** 基准参数个数，与手写实体的构造器参数数量一致。 */
     private static final int PARAMETER_COUNT = 100;
 
     /** 100 个 int.class 组成的参数类型数组，用于反射 / MethodHandle / ByteBean 定位唯一构造器。 */
@@ -65,11 +65,8 @@ public class ConstructorInvoker100Benchmark {
     /** 1..100 的装箱参数数组，在 Setup 中创建一次，所有路径共用同一份输入。 */
     private Object[] arguments;
 
-    /** 动态生成的实体 Class，Hutool 路径按 Class 实例化时复用。 */
+    /** 手写实体的 Class，Hutool 路径按 Class 实例化时复用。 */
     private Class<?> entityClass;
-
-    /** 绑定生成类静态工厂的直调句柄，供直接调用路径使用。 */
-    private BenchmarkEntityFactory.DirectConstructor directConstructor;
 
     /** 所有路径共用的 sum 字段句柄，保证实例状态消费口径一致。 */
     private VarHandle sumHandle;
@@ -98,9 +95,7 @@ public class ConstructorInvoker100Benchmark {
             arguments[i] = i + 1;
         }
 
-        // 被测实体按参数个数动态生成；静态工厂内部以静态绑定方式调用构造器
-        entityClass = BenchmarkEntityFactory.constructorEntityClass(PARAMETER_COUNT);
-        directConstructor = BenchmarkEntityFactory.directConstructor(entityClass);
+        entityClass = Constructor100Entity.class;
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
         sumHandle = entityLookup.findVarHandle(entityClass, "sum", int.class);
@@ -112,7 +107,7 @@ public class ConstructorInvoker100Benchmark {
                 entityClass, MethodType.methodType(void.class, PARAMETER_TYPES));
         // 构造器原型的 100 个 int 先 asType 成 100 个 Object（由句柄负责拆箱），
         // 再 asSpreader 成单个 Object[] 入参，避免每次 invokeWithArguments 的动态解包开销；
-        // 返回类型统一为 Object，使 invokeExact 调用点与动态类的具体类型解耦。
+        // 返回类型统一为 Object，使 invokeExact 调用点与实体具体类型解耦。
         final MethodType boxedParameterTypes = MethodType.methodType(
                 Object.class, Collections.nCopies(PARAMETER_COUNT, Object.class));
         constructorSpreader = constructorHandle.asType(boxedParameterTypes)
@@ -128,14 +123,33 @@ public class ConstructorInvoker100Benchmark {
     }
 
     /**
-     * 直接调用：通过生成类静态工厂进入真正的构造器调用，与其他路径共用同一个 Object[]。
+     * 直接调用：逐项拆箱后调用手写实体构造器，与其他路径共用同一个 Object[]。
      *
      * @param blackhole 消费实例字段，阻止 JIT 消除对象构造
      */
     @Benchmark
     public void direct(Blackhole blackhole) {
-        // 直接调用路径进入生成类静态工厂，工厂内部逐项拆箱后调用构造器
-        final Object instance = directConstructor.create(arguments);
+        final Object instance = new Constructor100Entity(
+                (int) arguments[0], (int) arguments[1], (int) arguments[2], (int) arguments[3], (int) arguments[4],
+                (int) arguments[5], (int) arguments[6], (int) arguments[7], (int) arguments[8], (int) arguments[9],
+                (int) arguments[10], (int) arguments[11], (int) arguments[12], (int) arguments[13], (int) arguments[14],
+                (int) arguments[15], (int) arguments[16], (int) arguments[17], (int) arguments[18], (int) arguments[19],
+                (int) arguments[20], (int) arguments[21], (int) arguments[22], (int) arguments[23], (int) arguments[24],
+                (int) arguments[25], (int) arguments[26], (int) arguments[27], (int) arguments[28], (int) arguments[29],
+                (int) arguments[30], (int) arguments[31], (int) arguments[32], (int) arguments[33], (int) arguments[34],
+                (int) arguments[35], (int) arguments[36], (int) arguments[37], (int) arguments[38], (int) arguments[39],
+                (int) arguments[40], (int) arguments[41], (int) arguments[42], (int) arguments[43], (int) arguments[44],
+                (int) arguments[45], (int) arguments[46], (int) arguments[47], (int) arguments[48], (int) arguments[49],
+                (int) arguments[50], (int) arguments[51], (int) arguments[52], (int) arguments[53], (int) arguments[54],
+                (int) arguments[55], (int) arguments[56], (int) arguments[57], (int) arguments[58], (int) arguments[59],
+                (int) arguments[60], (int) arguments[61], (int) arguments[62], (int) arguments[63], (int) arguments[64],
+                (int) arguments[65], (int) arguments[66], (int) arguments[67], (int) arguments[68], (int) arguments[69],
+                (int) arguments[70], (int) arguments[71], (int) arguments[72], (int) arguments[73], (int) arguments[74],
+                (int) arguments[75], (int) arguments[76], (int) arguments[77], (int) arguments[78], (int) arguments[79],
+                (int) arguments[80], (int) arguments[81], (int) arguments[82], (int) arguments[83], (int) arguments[84],
+                (int) arguments[85], (int) arguments[86], (int) arguments[87], (int) arguments[88], (int) arguments[89],
+                (int) arguments[90], (int) arguments[91], (int) arguments[92], (int) arguments[93], (int) arguments[94],
+                (int) arguments[95], (int) arguments[96], (int) arguments[97], (int) arguments[98], (int) arguments[99]);
         blackhole.consume((int) sumHandle.get(instance));
     }
 

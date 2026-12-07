@@ -46,7 +46,7 @@
 | :--- | :--- |
 | 编号 / 被测点 | `PF-003`：N 参数构造器实例化（N = 10 / 100 / 200 / 250），五类方式横向对比 |
 | 对照基线 | `DIRECT`（直接 `new`）为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | ByteBuddy 按 N 动态生成的构造器实体，构造器接收 N 个 `int` 参数 |
+| 输入与规模 | benchmarks 自维护的手写构造器实体，构造器接收 N 个 `int` 参数 |
 | 指标 | 平均耗时（ns/op），主指标 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(3)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |
@@ -58,7 +58,7 @@
 
 | 编号 | 场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| PF-003-01 | N 参数直接构造 | `DIRECT` 从共用 `Object[]` 逐项取参并强转，调用动态实体构造器，`Blackhole` 消费 `sum` | 实例创建成功，不抛异常 | `【用户约定】` |
+| PF-003-01 | N 参数直接构造 | `DIRECT` 从共用 `Object[]` 逐项取参并强转，调用手写实体构造器，`Blackhole` 消费 `sum` | 实例创建成功，不抛异常 | `【用户约定】` |
 | PF-003-02 | 传统反射构造 | `REFLECT` 用预解析的 `Constructor.newInstance(arguments)` | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 | PF-003-03 | Hutool 构造 | `HUTOOL` 用 `ReflectUtil.newInstance(Class, arguments)` | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 | PF-003-04 | MethodHandle 构造 | `METHODHANDLE` 用预生成的 `asSpreader` + `invokeExact` 调用 | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |

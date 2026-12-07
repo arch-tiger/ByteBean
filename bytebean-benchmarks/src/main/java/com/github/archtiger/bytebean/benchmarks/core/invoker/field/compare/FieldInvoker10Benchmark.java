@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.field.compare;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.github.archtiger.bytebean.core.FieldAccessors;
-import com.github.archtiger.bytebean.benchmarks.core.fixtures.BenchmarkEntityFactory;
+import com.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entity;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -16,9 +16,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
-import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
 import java.util.Objects;
@@ -27,9 +25,9 @@ import java.util.concurrent.TimeUnit;
 /**
  * 单字段读 / 写性能基准（JMH 用例 PF-001，规模 N = 10）。
  * <p>
- * 六种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
- * HUTOOL（ReflectUtil）、VARHANDLE（JDK 原生 VarHandle）、METHODHANDLE（invokeExact）、
- * BYTEBEAN（FieldAccessors）。被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
+ * 五种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
+ * HUTOOL（ReflectUtil）、VARHANDLE（JDK 原生 VarHandle）、BYTEBEAN（FieldAccessors）。
+ * 被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
  * <p>
  * 规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/测试规范.md 4.2.1。原 465 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
  * 写入路径统一消费实体状态字段，避免 JIT 将写操作消除；用例定义与判定标准见
@@ -45,30 +43,20 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class FieldInvoker10Benchmark {
 
-    /** 六种方式共同读写的字段名。 */
+    /** 五种方式共同读写的字段名。 */
     private static final String FIELD_NAME = "field5";
 
     /** 预先装箱的写入值，避免基准方法内构造临时对象。 */
     private static final Integer WRITE_VALUE = 999;
 
-    /** 六种方式共用的实体实例。 */
-    private Object entity;
-
-    /** 绑定动态实体 getter 的直调句柄，作为不经过反射的读取基线。 */
-    private BenchmarkEntityFactory.DirectGetter directGetter;
-
-    /** 绑定动态实体 setter 的直调句柄，作为不经过反射的写入基线。 */
-    private BenchmarkEntityFactory.DirectSetter directSetter;
+    /** 五种方式共用的实体实例。 */
+    private Field10Entity entity;
 
     /** 预热后的反射字段对象。 */
     private Field reflectField;
 
     /** JDK 原生 VarHandle，由 privateLookupIn 取得实体 nest 权限后创建。 */
     private VarHandle varHandle;
-
-    /** field5 的 getter / setter 句柄，调用点使用 invokeExact 精确匹配。 */
-    private MethodHandle getterHandle;
-    private MethodHandle setterHandle;
 
     /** 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。 */
     private Object[] setterArgs;
@@ -78,17 +66,15 @@ public class FieldInvoker10Benchmark {
     private int fieldIndex;
 
     /**
-     * 一次性生成实体并准备反射字段、JDK 句柄与 ByteBean 索引，基准方法内不做准备工作。
+     * 一次性准备实体并解析反射字段、JDK 句柄与 ByteBean 索引，基准方法内不做准备工作。
      *
      * @throws ReflectiveOperationException 字段或方法解析失败时抛出
      */
     @Setup(Level.Trial)
     public void setup() throws ReflectiveOperationException {
-        // 被测实体按规模动态生成；所有访问路径共用同一个 Class 与实例
-        final Class<?> entityClass = BenchmarkEntityFactory.fieldEntityClass(10);
-        entity = entityClass.getDeclaredConstructor().newInstance();
-        directGetter = BenchmarkEntityFactory.directGetter(entityClass, "getField5", Integer.class);
-        directSetter = BenchmarkEntityFactory.directSetter(entityClass, "setField5", Integer.class);
+        // 所有访问路径共用同一个手写实体 Class 与实例
+        final Class<?> entityClass = Field10Entity.class;
+        entity = new Field10Entity();
 
         reflectField = entityClass.getDeclaredField(FIELD_NAME);
         reflectField.setAccessible(true);
@@ -97,13 +83,6 @@ public class FieldInvoker10Benchmark {
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
         varHandle = entityLookup
                 .findVarHandle(entityClass, FIELD_NAME, Integer.class);
-        // 句柄接收者适配为 Object，与基准 state 中保存的实体类型解耦
-        getterHandle = entityLookup.findVirtual(entityClass, "getField5",
-                MethodType.methodType(Integer.class))
-                .asType(MethodType.methodType(Integer.class, Object.class));
-        setterHandle = entityLookup.findVirtual(entityClass, "setField5",
-                MethodType.methodType(void.class, Integer.class))
-                .asType(MethodType.methodType(void.class, Object.class, Integer.class));
         setterArgs = new Object[]{WRITE_VALUE};
 
         fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
@@ -121,7 +100,7 @@ public class FieldInvoker10Benchmark {
      */
     @Benchmark
     public Object directGet() {
-        return directGetter.get(entity);
+        return entity.getField5();
     }
 
     /**
@@ -131,8 +110,8 @@ public class FieldInvoker10Benchmark {
      */
     @Benchmark
     public void directSet(Blackhole blackhole) {
-        directSetter.set(entity, WRITE_VALUE);
-        blackhole.consume(directGetter.get(entity));
+        entity.setField5(WRITE_VALUE);
+        blackhole.consume(entity.getField5());
     }
 
     /**
@@ -155,7 +134,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void reflectSet(Blackhole blackhole) throws IllegalAccessException {
         reflectField.set(entity, WRITE_VALUE);
-        blackhole.consume(directGetter.get(entity));
+        blackhole.consume(entity.getField5());
     }
 
     /**
@@ -176,7 +155,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void hutoolSet(Blackhole blackhole) {
         ReflectUtil.setFieldValue(entity, FIELD_NAME, WRITE_VALUE);
-        blackhole.consume(directGetter.get(entity));
+        blackhole.consume(entity.getField5());
     }
 
     /**
@@ -197,30 +176,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void varHandleSet(Blackhole blackhole) {
         varHandle.set(entity, WRITE_VALUE);
-        blackhole.consume(directGetter.get(entity));
-    }
-
-    /**
-     * PF-001-06：MethodHandle 用 invokeExact 调用 getter，调用点返回类型与句柄精确匹配。
-     *
-     * @return 字段当前值
-     * @throws Throwable 句柄调用失败时抛出
-     */
-    @Benchmark
-    public Object methodHandleGet() throws Throwable {
-        return (Integer) getterHandle.invokeExact(entity);
-    }
-
-    /**
-     * PF-001-06：MethodHandle 用 invokeExact 调用 setter。
-     *
-     * @param blackhole 消费写入后的字段值
-     * @throws Throwable 句柄调用失败时抛出
-     */
-    @Benchmark
-    public void methodHandleSet(Blackhole blackhole) throws Throwable {
-        setterHandle.invokeExact(entity, WRITE_VALUE);
-        blackhole.consume(directGetter.get(entity));
+        blackhole.consume(entity.getField5());
     }
 
     /**
@@ -241,7 +197,7 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void byteBeanSet(Blackhole blackhole) {
         fieldAccessors.set(fieldIndex, entity, WRITE_VALUE);
-        blackhole.consume(directGetter.get(entity));
+        blackhole.consume(entity.getField5());
     }
 
     /**

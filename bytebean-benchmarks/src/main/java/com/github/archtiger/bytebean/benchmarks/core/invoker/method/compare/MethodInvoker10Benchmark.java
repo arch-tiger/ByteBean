@@ -2,7 +2,7 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import cn.hutool.core.util.ReflectUtil;
 import com.github.archtiger.bytebean.core.MethodAccessors;
-import com.github.archtiger.bytebean.benchmarks.core.fixtures.BenchmarkEntityFactory;
+import com.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entity;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -30,8 +30,7 @@ import java.util.concurrent.TimeUnit;
  * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 10）。
  * <p>
  * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、HUTOOL（ReflectUtil.invoke）、
- * METHODHANDLE（invokeExact）、BYTEBEAN（MethodAccessors）；VARHANDLE 仅作字段直读参考值，
- * 不参与方法调用方式的比值判定（用例文档已登记该例外）。被测实体由 ByteBuddy 按规模动态生成，遍历其全部
+ * METHODHANDLE（invokeExact）、BYTEBEAN（MethodAccessors）。被测实体为 benchmarks 自维护的手写夹具，遍历其全部
  * getFieldX / setFieldX 方法，规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与字段域、构造器域共用字段数 N（见 docs/测试规范.md 4.2.1）；250 的 score≈0.137 位于回退区，阈值附近的密集扫描由 method.degrade 下的 MethodInvokerDegradeScoreBenchmark 覆盖。
  * <p>
  * 所有 setter 路径在遍历后统一读回全部字段交给 Blackhole，保证写操作不会被 JIT 消除，
@@ -63,13 +62,7 @@ public class MethodInvoker10Benchmark {
     private static final Byte WRITE_VALUE_BYTE = (byte) 100;
 
     /** 六种方式共用的实体实例。 */
-    private Object entity;
-
-    /** 动态实体 getter 的直调句柄数组，供直接调用基线按字段遍历。 */
-    private BenchmarkEntityFactory.DirectGetter[] directGetters;
-
-    /** 动态实体 setter 的直调句柄数组，供直接调用基线按字段遍历。 */
-    private BenchmarkEntityFactory.DirectSetter[] directSetters;
+    private Field10Entity entity;
 
     /** 预热后的 getter / setter MethodHandle 列表。 */
     private List<MethodHandle> getterHandles;
@@ -79,7 +72,7 @@ public class MethodInvoker10Benchmark {
     private List<Method> reflectGetters;
     private List<Method> reflectSetters;
 
-    /** 字段直读参考基线使用的 VarHandle 列表，同时用于 setter 路径的状态读回。 */
+    /** setter 路径状态读回使用的 VarHandle 列表，保证所有路径消费同一份状态。 */
     private List<VarHandle> fieldVarHandles;
 
     /** ByteBean 方法访问器与全部 getter / setter 的统一索引。 */
@@ -100,9 +93,9 @@ public class MethodInvoker10Benchmark {
      */
     @Setup(Level.Trial)
     public void setup() throws ReflectiveOperationException {
-        // 被测实体按规模动态生成；反射、句柄与 ByteBean 索引均绑定到同一个 Class
-        final Class<?> entityClass = BenchmarkEntityFactory.fieldEntityClass(FIELD_COUNT);
-        entity = entityClass.getDeclaredConstructor().newInstance();
+        // 反射、句柄与 ByteBean 索引均绑定到手写实体的同一个 Class
+        final Class<?> entityClass = Field10Entity.class;
+        entity = new Field10Entity();
         getterHandles = new ArrayList<>(FIELD_COUNT);
         setterHandles = new ArrayList<>(FIELD_COUNT);
         reflectGetters = new ArrayList<>(FIELD_COUNT);
@@ -112,8 +105,6 @@ public class MethodInvoker10Benchmark {
         setterIndexes = new int[FIELD_COUNT];
         setterValues = new Object[FIELD_COUNT];
         setterArgs = new Object[FIELD_COUNT][];
-        directGetters = new BenchmarkEntityFactory.DirectGetter[FIELD_COUNT];
-        directSetters = new BenchmarkEntityFactory.DirectSetter[FIELD_COUNT];
 
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
@@ -125,7 +116,6 @@ public class MethodInvoker10Benchmark {
             final String getterName = "get" + capitalizedName;
             final String setterName = "set" + capitalizedName;
 
-            // 按动态实体字段类型定位方法：N=1000 的夹具由九种对象类型分段组成，不能统一按 Integer 定位
             final Class<?> fieldType = entityClass.getDeclaredField(fieldName).getType();
             final Method getter = entityClass.getMethod(getterName);
             final Method setter = entityClass.getMethod(setterName, fieldType);
@@ -139,8 +129,6 @@ public class MethodInvoker10Benchmark {
             fieldVarHandles.add(entityLookup.findVarHandle(entityClass, fieldName, fieldType));
             setterValues[i - 1] = valueForType(fieldType);
             setterArgs[i - 1] = new Object[]{setterValues[i - 1]};
-            directGetters[i - 1] = BenchmarkEntityFactory.directGetter(entityClass, getterName, fieldType);
-            directSetters[i - 1] = BenchmarkEntityFactory.directSetter(entityClass, setterName, fieldType);
 
             getterIndexes[i - 1] = methodAccessors.getMethodIndex(getterName);
             setterIndexes[i - 1] = methodAccessors.getMethodIndex(setterName, fieldType);
@@ -207,9 +195,16 @@ public class MethodInvoker10Benchmark {
      */
     @Benchmark
     public void directGet(Blackhole blackhole) {
-        for (int i = 0; i < FIELD_COUNT; i++) {
-            blackhole.consume(directGetters[i].get(entity));
-        }
+            blackhole.consume(entity.getField1());
+            blackhole.consume(entity.getField2());
+            blackhole.consume(entity.getField3());
+            blackhole.consume(entity.getField4());
+            blackhole.consume(entity.getField5());
+            blackhole.consume(entity.getField6());
+            blackhole.consume(entity.getField7());
+            blackhole.consume(entity.getField8());
+            blackhole.consume(entity.getField9());
+            blackhole.consume(entity.getField10());
     }
 
     /**
@@ -219,9 +214,16 @@ public class MethodInvoker10Benchmark {
      */
     @Benchmark
     public void directSet(Blackhole blackhole) {
-        for (int i = 0; i < FIELD_COUNT; i++) {
-            directSetters[i].set(entity, setterValues[i]);
-        }
+            entity.setField1((Integer) setterValues[1 - 1]);
+            entity.setField2((Integer) setterValues[2 - 1]);
+            entity.setField3((Integer) setterValues[3 - 1]);
+            entity.setField4((Integer) setterValues[4 - 1]);
+            entity.setField5((Integer) setterValues[5 - 1]);
+            entity.setField6((Integer) setterValues[6 - 1]);
+            entity.setField7((Integer) setterValues[7 - 1]);
+            entity.setField8((Integer) setterValues[8 - 1]);
+            entity.setField9((Integer) setterValues[9 - 1]);
+            entity.setField10((Integer) setterValues[10 - 1]);
         consumeAllFields(blackhole);
     }
 
@@ -326,31 +328,6 @@ public class MethodInvoker10Benchmark {
     public void byteBeanSet(Blackhole blackhole) {
         for (int i = 0; i < FIELD_COUNT; i++) {
             methodAccessors.invoke1(setterIndexes[i], entity, setterValues[i]);
-        }
-        consumeAllFields(blackhole);
-    }
-
-    /**
-     * PF-002-06：VarHandle 字段直读参考值，不参与方法调用方式的比值判定。
-     *
-     * @param blackhole 消费每个字段值
-     */
-    @Benchmark
-    public void varHandleGet(Blackhole blackhole) {
-        for (int i = 0; i < FIELD_COUNT; i++) {
-            blackhole.consume(fieldVarHandles.get(i).get(entity));
-        }
-    }
-
-    /**
-     * PF-002-06：VarHandle 字段直写参考值，不参与方法调用方式的比值判定。
-     *
-     * @param blackhole 消费读回的字段值
-     */
-    @Benchmark
-    public void varHandleSet(Blackhole blackhole) {
-        for (int i = 0; i < FIELD_COUNT; i++) {
-            fieldVarHandles.get(i).set(entity, setterValues[i]);
         }
         consumeAllFields(blackhole);
     }

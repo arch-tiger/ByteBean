@@ -25,9 +25,8 @@
 | `METHODHANDLE` | JDK 9+ `MethodHandle.invokeExact` | ✅ | `@Setup` 用 `lookup.unreflect` 创建句柄 |
 | `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | ✅ | `@Setup` 用 `MethodAccess.get` 创建并缓存索引 |
 | `BYTEBEAN` | ByteBean `MethodAccessors` | ✅ | `@Setup` 由 `of(Class)` 创建并缓存索引 |
-| `VARHANDLE` | JDK 9+ `VarHandle.get`（字段直读参考） | ❌ 仅作参考值 | `@Setup` 用 `privateLookupIn` + `findVarHandle` 创建句柄 |
 
-> **例外登记**：`VARHANDLE` 只能读写字段，不能调用方法；本域的 `VARHANDLE` 行是「字段直读」基线，用于说明方法调用与字段访问的开销差异，不参与方法调用方式的比值判定。`【测试规范】`允许的间接覆盖方式。
+> **用例废弃登记**：`PF-002-06`（VarHandle 字段直读参考）已废弃，不再复用该编号。理由是 VarHandle 只能读写字段，不能调用方法，与被测点不同线；字段访问对照由 `PF-001` 覆盖。`【测试规范》9.8】`
 >
 > **覆盖说明**：`REFLECTASM` 对照由多参数代表点 `MethodInvoker100ManyParameterBenchmark` 提供，主规模分区基准不重复实现。`【测试规范》4.4】`
 
@@ -53,7 +52,7 @@
 | 指标 | 平均耗时（ns/op），主指标 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |
-| 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；`VARHANDLE` 作为字段直读参考值单独记录，不参与方法调用方式的比值判定 |
+| 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记 |
 
 ---
 
@@ -66,7 +65,6 @@
 | PF-002-03 | 批量 Hutool 调用 | `HUTOOL` 用 `ReflectUtil.invoke` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-04 | 批量 MethodHandle 调用 | `METHODHANDLE` 用 `invokeExact` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-05 | 批量 ByteBean Accessor 调用 | `BYTEBEAN` 用 `MethodAccessors` 按索引遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
-| PF-002-06 | VarHandle 字段直读参考 | `VARHANDLE` 按字段名直读全部字段 | 与 `DIRECT` 读到相同值，单独记录不参与方法调用比值 | `【用户约定】` |
 | PF-002-07 | ReflectASM 方法调用 | `REFLECTASM` 由独立基准用 `MethodAccess` 按索引调用 | 与 `DIRECT` 行为一致 | `【测试规范》4.4】` |
 
 ---

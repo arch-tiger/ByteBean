@@ -3,7 +3,7 @@ package com.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import com.github.archtiger.bytebean.core.MethodAccessors;
-import com.github.archtiger.bytebean.benchmarks.core.fixtures.BenchmarkEntityFactory;
+import com.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
 
@@ -15,9 +15,10 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
- * MethodInvoker性能测试 - 100字段5参数版本
- * 所有方法都测试5参数，对比5种方式的性能
- * 所有字段均为对象类型（Integer）
+ * 五参数方法调用性能基准（JMH 用例 PF-002 的多参数代表点，规模 N = 100）。
+ * <p>
+ * 对比 MethodHandle、传统反射、ReflectASM、ByteBean MethodAccessors 与 Hutool 五种方式，
+ * 被测方法固定为手写夹具 {@code Field100Entity#setFiveFields}，所有字段均为 {@code Integer}。
  *
  * @author ZIJIDELU
  * @datetime 2026/1/16
@@ -30,9 +31,10 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class MethodInvoker100ManyParameterBenchmark {
 
+    /** 每轮基准内重复调用次数，与夹具字段数一致。 */
     private static final int TEST_COUNT = 100;
 
-    private Object entity;
+    private Field100Entity entity;
 
     // ========== MethodHandle ==========
     private MethodHandle methodHandleSetter;
@@ -59,37 +61,31 @@ public class MethodInvoker100ManyParameterBenchmark {
 
     @Setup(Level.Trial)
     public void setup() throws Throwable {
-        // 被测实体按规模动态生成，五参数方法由工厂保证存在
-        final Class<?> entityClass = BenchmarkEntityFactory.fieldEntityClass(TEST_COUNT);
-        entity = entityClass.getDeclaredConstructor().newInstance();
+        // 五参数方法由手写夹具 Field100Entity 直接提供
+        final Class<?> entityClass = Field100Entity.class;
+        entity = new Field100Entity();
 
         // 初始化 MethodHandle
         MethodHandles.Lookup lookup = MethodHandles.lookup();
 
-        // 使用5参数方法进行测试
         String methodName = "setFiveFields";
 
-        // 获取反射方法 - 参数类型为 5个 Integer.class
         reflectionSetter = entityClass.getMethod(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
-        // 获取 MethodHandle
-        // 接收者适配为 Object，invokeExact 调用点与动态实体类型解耦
+        // 接收者适配为 Object，invokeExact 调用点与实体具体类型解耦
         methodHandleSetter = lookup.unreflect(reflectionSetter).asType(
                 MethodType.methodType(void.class, Object.class,
                         Integer.class, Integer.class, Integer.class, Integer.class, Integer.class));
 
-        // 获取 ReflectASM 索引 - 参数类型为 5个 Integer.class
         reflectasmMethodAccess = MethodAccess.get(entityClass);
         reflectasmSetterIndex = reflectasmMethodAccess.getIndex(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
-        // 获取 MethodInvokerFactory 索引 - 参数类型为 5个 Integer.class
         methodAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
         methodInvokerHelperSetterIndex = methodAccessors.getMethodIndex(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
-        // 获取 Hutool ReflectUtil 方法
         hutoolSetter = reflectionSetter;
     }
 

@@ -33,8 +33,9 @@
 | `VARHANDLE` | `FieldVarHandleInvoker` 的 `get` / `set` | ✅ 降级基线 | `@Setup(Level.Trial)` 由同一动态类直接创建 |
 
 > **例外登记**：本基准只回答「字节码路径 vs VarHandle 回退路径谁更快」，不纳入直接调用 / 传统反射 /
-> Hutool / MethodHandle 四类对照；它们已由 `PF-001`（`FieldInvokerJMH性能基准用例.md`）覆盖，
-> 且不影响策略选择结论。`【测试规范》4.4 例外机制】`
+> Hutool 三类字段域对照；它们已由 `PF-001`（`FieldInvokerJMH性能基准用例.md`）覆盖。MethodHandle
+> 测的是方法调用路径，由 `PF-002`（`MethodInvokerJMH性能基准用例.md`）覆盖，不影响本基准的策略选择结论。
+> `【测试规范》4.4 例外机制】`
 
 ### 0.3 输入与规模
 
@@ -47,12 +48,14 @@
 | 字段类型 | primitive `int`，覆盖 setter 拆箱路径的较宽指令剖面 |
 | 规模上限 | N ≤ 465：core 的 `FIELD_SHARDING_THRESHOLD_VALUE = 465` 之上字节码路径直接返回 `null`，不可测。拐点另一侧（470 / 475 / 500）的数据来自阈值下调前的实测，已在报告登记 |
 
+规模点 N = 300 另在 `fixtures/entity` 下落静态夹具 `Field300Entity`，字段形态沿用 Field 域静态夹具（public `Integer` 字段与 getter / setter）；本基准仍用 `@Setup` 动态生成的 `int` 字段类执行，静态夹具不参与本基准比值计算。
+
 ### 0.4 基准编写约束
 
 - 两条路径共用同一实体实例、同一字段索引与同一写入值，基准方法内不做准备工作。`【测试规范】`
 - 结果由 `Blackhole` 消费，写入路径读回字段值后再消费，避免 JIT 消除写操作。`【测试规范】`
 - 基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造；类生成放在 `@Setup`。`【测试规范】`
-- 动态生成类作为本基准专用夹具，类名带序号避免重复注入；不在 `fixtures/entity` 下落静态文件。`【测试规范》8 例外：规模矩阵无法用固定夹具枚举】`
+- 动态生成类作为本基准专用夹具，类名带序号避免重复注入；规模点 300 同时以静态文件 `Field300Entity` 落在 `fixtures/entity`。`【测试规范》8 例外：规模矩阵无法全部用固定夹具枚举】`
 
 ---
 

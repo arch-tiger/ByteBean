@@ -11,7 +11,7 @@
 
 | 标注 | 含义 |
 | :--- | :--- |
-| `【用户约定】` | 本次明确要求纳入对比的六种访问方式 |
+| `【用户约定】` | 本次明确要求纳入对比的五种访问方式 |
 | `【测试规范】` | `../../测试规范.md` 第 4 节对 jmh 基准的约束 |
 | `【README·架构】` | README 中的策略阈值与缓存机制说明 |
 
@@ -23,11 +23,12 @@
 | `REFLECT` | 传统反射 `Field.get` / `Field.set` | `@Setup(Level.Trial)` 一次性 `setAccessible(true)` |
 | `HUTOOL` | Hutool `ReflectUtil.getFieldValue` / `setFieldValue` | `@Setup` 准备字段名或字段对象 |
 | `VARHANDLE` | JDK 9+ `VarHandle.get` / `set` | `@Setup` 用 `privateLookupIn` + `findVarHandle` 创建句柄 |
-| `METHODHANDLE` | JDK 9+ `MethodHandle` 调用 getter / setter | `@Setup` 用 `lookup.unreflect` 或 `findVirtual` 创建句柄 |
 | `BYTEBEAN` | ByteBean `FieldAccessors` | `@Setup` 由 `of(Class)` 创建并缓存索引 |
 | `REFLECTASM` | ReflectASM `FieldAccess` 字段读写 | 本域暂未接入，见下方例外登记 |
 
-> **例外登记**：规范要求 ByteBean 性能对比基准覆盖六类对照，其中 ReflectASM 字段访问（`FieldAccess`）本域暂未接入；PF-001 规模分区基准仍按前六类对比，ReflectASM 对照由方法域多参数代表点 `MethodInvoker100ManyParameterBenchmark` 覆盖。待字段域接入 `FieldAccess` 后补测并移除本例外。`【测试规范》4.4】`
+> **例外登记**：规范要求 ByteBean 性能对比基准覆盖六类对照，其中 ReflectASM 字段访问（`FieldAccess`）本域暂未接入；PF-001 规模分区基准按可直接对比的五类执行，ReflectASM 对照由方法域多参数代表点 `MethodInvoker100ManyParameterBenchmark` 覆盖。待字段域接入 `FieldAccess` 后补测并移除本例外。`【测试规范》4.4】`
+>
+> **用例废弃登记**：`PF-001-06`（MethodHandle 调用 getter / setter）已废弃，不再复用该编号。理由是 MethodHandle 测的是方法调用路径，与字段读写的被测点不同线，方法调用对照由 `PF-002` 覆盖。`【测试规范》9.8】`
 
 ### 0.3 规模维度
 
@@ -36,7 +37,7 @@
 ### 0.4 基准编写约束
 
 - 输入数据通过 `@State` 承载，结果用 `Blackhole.consume` 消费，避免 JIT 常量折叠与死代码消除。`【测试规范】`
-- 一次只变一个变量：同一基准点内，六种方式的输入字段、规模、JMH 配置完全相同。`【测试规范】`
+- 一次只变一个变量：同一基准点内，五种方式的输入字段、规模、JMH 配置完全相同。`【测试规范】`
 - 基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造；准备与清理放入 `@Setup` / `@TearDown`。`【测试规范】`
 - 有返回值的基准直接返回由 JMH 消费；无返回值的基准接收 `Blackhole` 参数消费写入结果。
 
@@ -46,7 +47,7 @@
 
 | 项目 | 内容 |
 | :--- | :--- |
-| 编号 / 被测点 | `PF-001`：单字段读 / 写，六种访问方式横向对比 |
+| 编号 / 被测点 | `PF-001`：单字段读 / 写，五种访问方式横向对比 |
 | 对照基线 | `DIRECT`（直接调用）为主基线；`REFLECT` 为传统基线 |
 | 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 200 / 250），字段名 `field5`；单字段读、单字段写 |
 | 指标 | 平均耗时（ns/op），主指标；吞吐仅作辅助 |
@@ -65,9 +66,8 @@
 | PF-001-03 | 传统反射读 / 写 | `REFLECT` 用预热后的 `Field` 实例读写 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
 | PF-001-04 | Hutool 反射读 / 写 | `HUTOOL` 用 `ReflectUtil` 按字段名读写 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
 | PF-001-05 | VarHandle 读 / 写 | `VARHANDLE` 用 `@Setup` 创建的句柄读写 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
-| PF-001-06 | MethodHandle 读 / 写 | `METHODHANDLE` 用 `invokeExact` 调用 getter / setter | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
 | PF-001-07 | ByteBean Accessor 读 / 写 | `BYTEBEAN` 用 `FieldAccessors` 按索引读写 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
-| PF-001-08 | 规模区间边界一致 | 同一基准方法在 N = 200（方法域字节码上沿）与 N = 250（方法域回退区，构造器逼近 JVM 参数槽上限）下各跑一轮 | 六种方式均正常完成，无异常，索引不越界 | `【测试规范》4.2.1】` |
+| PF-001-08 | 规模区间边界一致 | 同一基准方法在 N = 200（方法域字节码上沿）与 N = 250（方法域回退区，构造器逼近 JVM 参数槽上限）下各跑一轮 | 五种方式均正常完成，无异常，索引不越界 | `【测试规范》4.2.1】` |
 
 ---
 
