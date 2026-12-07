@@ -40,9 +40,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 本基准接受 generator 的降级结果，BYTECODE 路径在阈值以上自动不可测，
  * 曲线直接展示：阈值左侧 BYTECODE 平缓、阈值以上 BYTECODE 不可测、Handle 路径全程稳定。
  * <p>
- * 参数数 K 仅取 0 / 5：K=0 让所有规模点 score 较低（N=600 时 score≈0.11），全不降级；
- * K=5 让 N≥150 跨过阈值（score≈0.16），直接展示阈值两侧的性能变化。
- * K > 10 当前回退路径有 WrongMethodTypeException（core 既有缺陷），暂不使用。
+ * 参数数 K 取 0 / 5 / 20：K=0 让所有规模点 score 较低（N=600 时 score≈0.11），全不降级；
+ * K=5 让 N≥150 跨过阈值（score≈0.16），直接展示阈值两侧的性能变化；
+ * K=20 覆盖 MethodHandle 路径超过 10 参时 invokeWithArguments 的扁平数组分支，该历史问题已修复。
  * <p>
  * 判定标准见 {@code docs/core/性能基准/MethodInvokerDegradeScoreJMH性能基准用例.md}。
  *
@@ -65,10 +65,11 @@ public class MethodInvokerDegradeScoreBenchmark {
      * 规模点，格式为 {@code NxK}。
      * N 取 10~1000 的密集连续区间，每档配 K=0 和 K=5 两组：
      * K=0 让 score 较低（N=1000 时 score≈0.19），K=5 推高 score（N=1000 时 score≈1.03，接近预算边界）。
+     * 另补 {@code 10x20} 覆盖超过 10 参的回退分支；该规模点体积估算远低于 64KB，不会产生 MethodTooLargeException。
      * 跑完后两条曲线的拐点位置直接给出阈值决策依据。
      */
     @Param({
-            "10x0", "10x5",
+            "10x0", "10x5", "10x20",
             "20x0", "20x5",
             "30x0", "30x5",
             "40x0", "40x5",
