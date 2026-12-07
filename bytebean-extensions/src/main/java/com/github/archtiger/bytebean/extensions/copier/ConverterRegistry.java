@@ -76,6 +76,22 @@ public final class ConverterRegistry {
         return this;
     }
 
+    /**
+     * 批量注册 converter，原地 put 返回 this 支持链式调用。
+     *
+     * @param converters 要注册的 converter 列表，非 null；元素非 null
+     * @return this，支持链式调用
+     */
+    public ConverterRegistry registerAll(Converter<?, ?>... converters) {
+        if (converters == null) {
+            throw new NullPointerException("converters must not be null");
+        }
+        for (Converter<?, ?> converter : converters) {
+            register(converter);
+        }
+        return this;
+    }
+
     // ------------------------------------------------------------------------
     // 暴露给 CopyPlanBuilder 的内部 API
     // ------------------------------------------------------------------------
