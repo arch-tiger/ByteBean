@@ -2,6 +2,7 @@ package com.github.archtiger.bytebean.extensions.copier;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -82,7 +83,7 @@ public final class ConverterRegistry {
      * @param converters 要注册的 converter 列表，非 null；元素非 null
      * @return this，支持链式调用
      */
-    public ConverterRegistry registerAll(Converter<?, ?>... converters) {
+    public ConverterRegistry registerAll(List<Converter<?, ?>> converters) {
         if (converters == null) {
             throw new NullPointerException("converters must not be null");
         }
