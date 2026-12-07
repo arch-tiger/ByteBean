@@ -17,6 +17,9 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
+    /** 无参调用的共享空数组；接口允许 null 参数数组表示无参，零长数组可安全共享。 */
+    private static final Object[] EMPTY_ARGUMENTS = new Object[0];
+
     private final MethodHandle[] methodHandles;
 
     private MethodHandleInvoker(MethodHandle[] methodHandles) {
@@ -59,20 +62,29 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     private Object call(int index, Object instance, Object... arguments) {
         checkIndex(index);
+        // 接口约定 null 参数数组表示无参方法，先归一为空数组，避免读取 length 时 NPE。
+        final Object[] actualArguments = arguments == null ? EMPTY_ARGUMENTS : arguments;
         try {
-            return switch (arguments.length) {
+            return switch (actualArguments.length) {
                 case 0 -> methodHandles[index].invokeExact(instance);
-                case 1 -> methodHandles[index].invokeExact(instance, arguments[0]);
-                case 2 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1]);
-                case 3 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2]);
-                case 4 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3]);
-                case 5 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]);
-                case 6 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5]);
-                case 7 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6]);
-                case 8 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7]);
-                case 9 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8]);
-                case 10 -> methodHandles[index].invokeExact(instance, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8], arguments[9]);
-                default -> methodHandles[index].invokeWithArguments(instance, arguments);
+                case 1 -> methodHandles[index].invokeExact(instance, actualArguments[0]);
+                case 2 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1]);
+                case 3 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2]);
+                case 4 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3]);
+                case 5 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4]);
+                case 6 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5]);
+                case 7 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6]);
+                case 8 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7]);
+                case 9 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7], actualArguments[8]);
+                case 10 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7], actualArguments[8], actualArguments[9]);
+                default -> {
+                    // invokeWithArguments 只展开一层数组，接收者与实参必须放在同一个扁平数组中。
+                    // 若写成 (instance, arguments)，整个 arguments 会被当作第二个实参，实参数量与句柄类型不符。
+                    Object[] allArguments = new Object[actualArguments.length + 1];
+                    allArguments[0] = instance;
+                    System.arraycopy(actualArguments, 0, allArguments, 1, actualArguments.length);
+                    yield methodHandles[index].invokeWithArguments(allArguments);
+                }
             };
         } catch (RuntimeException e) {
             throw e;

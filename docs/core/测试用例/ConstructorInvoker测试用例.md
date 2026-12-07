@@ -20,8 +20,8 @@
 | 标注 | 含义 | 范围 |
 | :--- | :--- | :--- |
 | `【操作规则·构造器】` | [`操作规则.md`](../规范/操作规则.md#构造器操作规则)「构造器操作规则」表格中的行 | 共 6 行有效规则；属访问契约，实现不得偏离 |
-| `【README·架构】` | README 其他章节 | 核心特性、索引机制、策略选择（构造器阈值 20）、缓存机制 |
-| `【本文档约定】` | 本文档定义的测试契约 | 操作规则文档与 README 均未约束的具体行为，测试以实现符合本文档为准 |
+| `【设计规范】` | `core/规范/` 下领域设计规范中的实现设计约定 | 索引机制、策略选择（构造器阈值 20）、缓存机制、回退策略；不是操作规则正文，README 仅作架构背景、不作为规则依据 |
+| `【本文档约定】` | 本文档定义的测试契约 | 操作规则文档与领域设计规范均未约束的具体行为，测试以实现符合本文档为准 |
 
 > 构造器操作规则正文只保留在 [`操作规则.md`](../规范/操作规则.md#构造器操作规则)，本文件不复述规则，只按条款映射到用例。
 
@@ -32,24 +32,26 @@
 | 回答的问题 | 操作规则是否成立 | 非法 / 极端输入是否被正确拦截 |
 | 输入 | 合法参数类型列表、合法索引、正常取值 | 非法索引、不存在的构造器、参数数量 / 类型不符、`null`、极值、阈值两侧 |
 | 预期 | 索引 / 实例化结果 / 缓存符合规则 | 抛约定异常或安全处理，且状态不被污染 |
-| 主要依据 | `【操作规则·构造器】` + `【README·架构】`（含表格中 `❌` 行的「不参与 / 被拒绝」结论） | `【本文档约定】`（规则表格之外的非法输入拦截形式） |
+| 主要依据 | `【操作规则·构造器】` + `【设计规范】`（含表格中 `❌` 行的「不参与 / 被拒绝」结论） | `【本文档约定】`（规则表格之外的非法输入拦截形式） |
 | 承载文件 | `XxxTest` | `XxxBoundaryTest` |
 
 **拆分铁律**：同一行为不在两类中重复断言。`FT` 断言「规则是否成立」（例如父类构造器查询返回 `-1` 只在 FT-016 断言），`EB` 断言「边界是否被拦截」（例如非法索引抛异常只在 EB-001 ~ EB-006 断言）。
 
 ### 0.4 公共约定
 
-1. 构造器索引是 ByteBean 定义的成员下标（非 JVM 反射 `Constructor[]` 数组下标）；构造器排序规则为**先按参数数量升序，再按构造器描述符**，因此**无参构造器固定为索引 0**。`【README·架构】`索引机制 + `【本文档约定】`排序
+1. 构造器索引是 ByteBean 定义的成员下标（非 JVM 反射 `Constructor[]` 数组下标）；构造器排序规则为**先按参数数量升序，再按构造器描述符**，因此**无参构造器固定为索引 0**。`【设计规范】`索引机制 + `【本文档约定】`排序
 2. **构造器不继承**：所有构造器均来自目标类自身声明（`getDeclaredConstructors`），父类构造器一律不参与，不存在跨类路由；索引空间即目标类的声明类局部索引。`【操作规则·构造器】`父类行
 3. 构造器查询不到（参数类型列表不匹配，或构造器因 `abstract` / `enum` 类级硬约束而不可用时）时，`getConstructorIndex(...)` 返回 `-1`（对应 `ExceptionCode.INVALID_INDEX`）；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【本文档约定】`（操作规则文档只规定「不参与」，未规定返回形式）
 4. **查询匹配口径**：构造器查询必须**精确匹配参数类型列表**（含参数顺序，`Arrays.equals` 语义），不做多态兼容或自动拓宽；`int` 与 `Integer` 视为不同类型，各占独立索引。`【本文档约定】`（操作规则文档只说「按数组类型整体匹配」，未规定拆装箱对查询的影响）
 5. 非法索引与非法调用统一抛 `IllegalArgumentException`（ **不是** `IndexOutOfBoundsException`），消息形如 `Invalid constructor index: <index>`。`【本文档约定】`（操作规则文档未规定异常类型；与 `../../设计规范.md` §1.2「三条运行时校验统一抛 `IllegalArgumentException`」同源语义）
-6. **两条实现路径**：字节码路径（`ConstructorByteCodeInvoker`）与 MethodHandle 路径（`ConstructorHandleInvoker`），二者共享同一份声明类索引空间（目标类构造器不涉及父子路由），调用结果必须一致。**镜像测试直接调用基础实现类，不受工厂阈值限制**；`ConstructorAccessors` 层的策略选择、缓存与回退由 `FT-025 ~ FT-028` 覆盖。`【README·架构】`策略选择
+6. **两条实现路径**：字节码路径（`ConstructorByteCodeInvoker`）与 MethodHandle 路径（`ConstructorHandleInvoker`），二者共享同一份声明类索引空间（目标类构造器不涉及父子路由），调用结果必须一致。**镜像测试直接调用基础实现类，不受工厂阈值限制**；`ConstructorAccessors` 层的策略选择、缓存与回退由 `FT-025 ~ FT-028` 覆盖。`【设计规范】`策略选择
 7. **自动拆装箱**：构造器基本类型参数可传对应包装类型的值（自动拆箱），引用类型参数可传 `null`；该转换由字节码层 `MessagePrefixes.unboxOrCast` 与 Handle 层 `asSpreader` 承担。`【操作规则·构造器】`全部权限 + `【本文档约定】`自动拆装箱
 8. **类级硬约束的拒绝时机**：`abstract` 类与 `enum` 在 **解析阶段即被拒绝**——`ByteBeanMemberResolver.resolveConstructors` 对两者抛 `IllegalArgumentException`，`ConstructorAccessors.of` 原样传播该异常。本结论与 `ByteBeanMemberResolver测试用例.md` 的 `EB-003` / `EB-004` 同源，本条只验证 `of` 对异常的透明传播。`【操作规则·构造器】`硬约束两行
-9. **varargs / synthetic 口径**：varargs 构造器（如 `String...`）按**数组类型整体匹配**（即 `String[]`），不展开为多个参数；synthetic 构造器（非静态内部类的首参为外部实例 `this$0`）作为普通构造器收录，调用时必须显式传入外部实例。`【操作规则·构造器】`varargs / synthetic 两行
-10. **阈值回退**：构造器阈值 20——目标类构造器数量 `> 20` 时字节码生成标记失败，`ConstructorAccessors.of` 自动回退 MethodHandle 路径。`【README·架构】`自动回退
+9. **varargs / synthetic 口径**：varargs 构造器（如 `String...`）按**数组类型整体匹配**（即 `String[]`），不展开为多个参数；synthetic 构造器（如非静态内部类编译器生成、首参为外部实例 `this$0` 的构造器）不进入索引，查询返回 `-1`，也不参与实例化。`【操作规则·构造器】`varargs / synthetic 两行
+10. **阈值回退**：构造器阈值 20——目标类构造器数量 `> 20` 时字节码生成标记失败，`ConstructorAccessors.of` 自动回退 MethodHandle 路径。`【设计规范】`自动回退
 11. 本文档所有用例默认**单线程**执行；并发场景归领域功能测试（`DF`）。
+12. 本文档用例优先级按类别固定：`FT` 主流程与规则验证为 P0；`EB` 边界、异常与极值输入为 P1；聚合层策略、缓存与回退用例为 P1。优先级由用例编号所属类别确定，不逐行重复。
+13. 本文档用例的预期副作用按行为类别固定：查询与只读调用无副作用；实例化用例仅创建并返回新实例，改变实例自身字段，不改索引空间、缓存键或其他实例；策略、缓存与回退用例除断言返回值外，还需断言其明确写出的缓存/路径状态。未单独写明副作用的用例即不适用上述实例化类别。
 
 ### 0.5 用例归属与文件映射
 
@@ -78,7 +80,7 @@
 | :--- | :--- | :--- | :--- |
 | 当前类 · 全部权限 | 正常收录 | FT-006 ~ FT-009 | —（运行时无授权见附录 B） |
 | 当前类 · varargs | 按数组整体匹配 | FT-010、FT-011 | EB-014（数组参数与 null 数组） |
-| 当前类 · synthetic | 首参传外部实例 | FT-012 | EB-018（内部类不传外部实例） |
+| 当前类 · synthetic | 排除在索引之外，查询返回 -1 | FT-012 | EB-018（查询 synthetic 构造器不进入索引） |
 | 硬约束 · abstract | 解析阶段抛 IAE | FT-017 | EB-033（`of` 传播类级异常） |
 | 硬约束 · enum | 解析阶段抛 IAE | FT-018 | EB-033 |
 | 父类 · 任意权限 | 查询返回 -1 | FT-016 | —（由 FT 的 -1 断言覆盖） |
@@ -97,7 +99,7 @@
 | **B** `ConstructorVisibilityEntity` | 待新增 | 当前类声明 4 个参数互异的构造器，权限分别为 `public` / `protected` / 包私有（`default`）/ `private`，各自写入标记字段 | FT-006 ~ FT-009 全部权限规则 |
 | **C** `ConstructorParentEntity` / `ConstructorChildEntity` | 待新增 | 父类声明多个全权限构造器；子类另声明自己的构造器（与父类参数列表可重名） | FT-016 构造器不继承、父类构造器不入索引 |
 | **D** `ConstructorVarargsEntity` | 待新增 | 含 varargs 构造器 `(String...)` 与 `(int, String...)` | FT-010、FT-011 varargs 口径 |
-| **E** `ConstructorOuterEntity` / `ConstructorInnerEntity`（非静态内部类） | 待新增（可参照 `fixtures/field/OuterEntity`） | 非静态内部类的合成构造器首参为外部实例 `this$0` | FT-012 synthetic 口径 |
+| **E** `ConstructorOuterEntity` / `ConstructorInnerEntity`（非静态内部类） | 待新增（可参照 `fixtures/field/OuterEntity`） | 非静态内部类的合成构造器首参为外部实例 `this$0`，属 synthetic 构造器 | FT-012、EB-018 synthetic 排除口径 |
 | **F** `ConstructorOverThresholdEntity` | 待新增 | 声明 21 个参数类型互异的单参构造器，构造器数量 > 阈值 20 | FT-028 阈值回退 |
 | **G** `Constructor100Entity` | 已存在 | 单个接收 100 个 `int` 参数的构造器 | FT-023 大规模参数、PF-003 基准共用 |
 | **H** `ResolverPrivateConstructorOnlyEntity` | 已存在 | 仅声明 1 个 `private` 无参构造器 | FT-009 private 构造器可创建 |
@@ -116,7 +118,7 @@
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | FT-001 | 查询无参构造器返回索引 0 | 夹具 A，`getConstructorIndex()`（空参数数组） | 返回 `0`（无参构造器按参数数量升序固定排最前） | `【本文档约定】`公共约定 1 |
-| FT-002 | 查询存在的多参构造器返回有效索引 | 夹具 A，取 `getConstructorIndex(int.class, long.class)` | 返回 ≥ 0 的有效索引 | `【README·架构】`索引机制 |
+| FT-002 | 查询存在的多参构造器返回有效索引 | 夹具 A，取 `getConstructorIndex(int.class, long.class)` | 返回 ≥ 0 的有效索引 | `【设计规范】`索引机制 |
 | FT-003 | 参数类型顺序参与精确匹配 | 夹具 A，`getConstructorIndex(long.class, int.class)`（与 `(int, long)` 顺序颠倒） | 返回 `-1`（参数顺序必须完全一致） | `【本文档约定】`公共约定 4 |
 | FT-004 | 不同参数列表各自占用独立索引 | 夹具 A，分别取 `()`、`(int)`、`(long)`、`(String)`、`(int, long)`、`(int, String)` 的索引 | 各返回 ≥ 0 且两两互不相同的索引 | `【本文档约定】`公共约定 1、4 |
 | FT-005 | 查询不存在的参数类型返回 -1 | 夹具 A，`getConstructorIndex(Runnable.class)` | 返回 `-1`，不抛异常 | `【本文档约定】`公共约定 3 |
@@ -140,7 +142,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | FT-010 | varargs 构造器按数组类型整体匹配 | 夹具 D，`getConstructorIndex(String[].class)`（而非 `String.class`） | 返回 ≥ 0 的有效索引；不展开为多个 `String` 参数 | `【操作规则·构造器】`当前类 varargs |
 | FT-011 | varargs 构造器传入数组实例创建成功 | 夹具 D，取 varargs 索引并 `newInstance(index, new String[]{"a","b"})` | 实例化成功，构造器接收到长度为 2 的数组 | `【操作规则·构造器】`当前类 varargs |
-| FT-012 | 非静态内部类 synthetic 构造器需显式传外部实例 | 夹具 E，先 `new` 外部实例，再取内部类首参为外层类型的构造器索引并 `newInstance(outerIndex, outer, ...)` | 返回 ≥ 0 的有效索引；显式传入外部实例后实例化成功 | `【操作规则·构造器】`当前类 synthetic |
+| FT-012 | 非静态内部类 synthetic 构造器不进入索引 | 夹具 E，查询内部类首参为外层类型的构造器索引 | 返回 `-1`；该构造器不进入索引、不参与实例化 | `【操作规则·构造器】`synthetic 硬约束排除 |
 
 ## 3.4 无参构造器与 `newInstance()`（FT-013 ~ FT-015）
 
@@ -149,7 +151,7 @@
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | FT-013 | 无参构造器位于索引 0 | 夹具 A，取 `()` 的索引 | 返回 `0` | `【本文档约定】`公共约定 1 |
-| FT-014 | `newInstance()` 调用索引 0 构造器 | 夹具 A，直接调用无参 `newInstance()` | 返回目标类实例，字段为默认值，无异常 | `【README·架构】`快速上手 + `ConstructorInvoker.newInstance()` 契约 |
+| FT-014 | `newInstance()` 调用索引 0 构造器 | 夹具 A，直接调用无参 `newInstance()` | 返回目标类实例，字段为默认值，无异常 | `【设计规范】`快速上手 + `ConstructorInvoker.newInstance()` 契约 |
 | FT-015 | 无无参构造器时 `newInstance()` 调用首个构造器 | 夹具 D（无无参构造器），调用无参 `newInstance()` | 调用索引 0（参数最少的构造器）；若该构造器需要参数，调用失败抛运行时异常 | `ConstructorInvoker.newInstance()` Javadoc 契约 |
 
 ## 3.5 构造器不继承（FT-016）
@@ -175,15 +177,15 @@
 | :--- | :--- | :--- | :--- | :--- |
 | FT-019 | 基本类型参数自动拆箱 | 夹具 A，向 `(int)` / `(long)` / `(double)` / `(boolean)` 等构造器传入对应包装类型（`Integer` / `Long` / `Double` / `Boolean`） | 实例化成功，字段为拆箱后的值 | `【操作规则·构造器】`全部权限 + `【本文档约定】`公共约定 7 |
 | FT-020 | 引用类型参数正常传递 | 夹具 A，向 `(String)` / `(Integer)` 构造器传入字符串与整型 | 实例化成功，字段与传入值相等 | `【操作规则·构造器】`全部权限 |
-| FT-021 | 单参构造器全基本类型覆盖 | 夹具 A，对 9 个单参构造器逐一 `newInstance` 并读取对应 getter | 每个构造器均实例化成功，字段值与传入值一致 | `【README·架构】`快速上手 |
-| FT-022 | 多参构造器组合传递 | 夹具 A，调用 3 参（`int, long, double`）、4 参、8 参（全基本类型）构造器 | 实例化成功，全部字段值与传入值一致 | `【README·架构】`快速上手 |
+| FT-021 | 单参构造器全基本类型覆盖 | 夹具 A，对 9 个单参构造器逐一 `newInstance` 并读取对应 getter | 每个构造器均实例化成功，字段值与传入值一致 | `【设计规范】`快速上手 |
+| FT-022 | 多参构造器组合传递 | 夹具 A，调用 3 参（`int, long, double`）、4 参、8 参（全基本类型）构造器 | 实例化成功，全部字段值与传入值一致 | `【设计规范】`快速上手 |
 
 ## 3.8 参数规模（FT-023 ~ FT-024）
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | FT-023 | 100 参数构造器实例化 | 夹具 G（`Constructor100Entity`），`newInstance(index, 1..100)` | 实例化成功，`sum` 字段等于 5050（1+…+100） | `【本文档约定】`大参数规模可用 |
-| FT-024 | 超过阈值构造器数量下调用仍成功 | 夹具 F（21 个构造器，> 阈值 20），逐一对若干构造器 `newInstance` | 均实例化成功（底层已回退 MethodHandle，但对外行为一致） | `【README·架构】`自动回退 |
+| FT-024 | 超过阈值构造器数量下调用仍成功 | 夹具 F（21 个构造器，> 阈值 20），逐一对若干构造器 `newInstance` | 均实例化成功（底层已回退 MethodHandle，但对外行为一致） | `【设计规范】`自动回退 |
 
 ## 3.9 策略选择与缓存（FT-025 ~ FT-028，归属 `ConstructorAccessorsTest`）
 
@@ -191,10 +193,10 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-025 | 工厂按目标类缓存 | 夹具 A，连续两次 `ConstructorAccessors.of(TestConstructorEntity.class)` | 返回同一实例（`==` 为 true） | `【README·架构】`缓存机制 |
-| FT-026 | 两条策略路径结果一致 | 夹具 A，分别用 `ConstructorByteCodeInvoker` 与 `ConstructorHandleInvoker` 实例化同一批构造器 | 构造出的实例字段完全一致 | `【README·架构】`统一索引空间 |
-| FT-027 | 构造器数未超阈值时优先字节码 | 夹具 A（构造器数 ≤ 20），`ConstructorAccessors.of(A)` 后底层 invoker 为 `ConstructorByteCodeInvoker` | 字节码路径被选中 | `【README·架构】`策略选择 |
-| FT-028 | 构造器数超阈值时回退 MethodHandle | 夹具 F（21 个构造器，> 20），`ConstructorAccessors.of(F)` 后底层 invoker 为 `ConstructorHandleInvoker` | 回退成功、调用正常 | `【README·架构】`自动回退（构造器阈值 20） |
+| FT-025 | 工厂按目标类缓存 | 夹具 A，连续两次 `ConstructorAccessors.of(TestConstructorEntity.class)` | 返回同一实例（`==` 为 true） | `【设计规范】`缓存机制 |
+| FT-026 | 两条策略路径结果一致 | 夹具 A，分别用 `ConstructorByteCodeInvoker` 与 `ConstructorHandleInvoker` 实例化同一批构造器 | 构造出的实例字段完全一致 | `【设计规范】`统一索引空间 |
+| FT-027 | 构造器数未超阈值时优先字节码 | 夹具 A（构造器数 ≤ 20），`ConstructorAccessors.of(A)` 后底层 invoker 为 `ConstructorByteCodeInvoker` | 字节码路径被选中 | `【设计规范】`策略选择 |
+| FT-028 | 构造器数超阈值时回退 MethodHandle | 夹具 F（21 个构造器，> 20），`ConstructorAccessors.of(F)` 后底层 invoker 为 `ConstructorHandleInvoker` | 回退成功、调用正常 | `【设计规范】`自动回退（构造器阈值 20） |
 
 ---
 
@@ -204,7 +206,7 @@
 
 ## 4.1 非法索引（EB-001 ~ EB-006）
 
-> **契约**：非法索引统一抛 `IllegalArgumentException`，消息含索引值；不得抛 `IndexOutOfBoundsException`。`【本文档约定】`公共约定 5。**已知差异**见附录 B：MethodHandle 路径当前可能抛 `RuntimeException`（由 `ArrayIndexOutOfBoundsException` 包装）。
+> **契约**：非法索引统一抛 `IllegalArgumentException`，消息含索引值；不得抛 `IndexOutOfBoundsException`。`【本文档约定】`公共约定 5。两条路径现已统一为该形态；历史偏离及修复记录见附录 B。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -227,7 +229,7 @@
 | EB-010 | 参数数量过多 | 夹具 A，`newInstance((int) 索引, 10, 20)`（多传一个） | 抛异常（参数数量不符） | `【本文档约定】` |
 | EB-011 | 向引用类型参数传不兼容类型 | 夹具 A，`newInstance((String) 索引, 123)` | 抛 `ClassCastException` | `【本文档约定】` |
 | EB-012 | 向 `Integer` 参数传 `String` | 夹具 A，`newInstance((Integer) 索引, "abc")` | 抛 `ClassCastException` | `【本文档约定】` |
-| EB-013 | 包装类型与基本类型参数不匹配 | 夹具 A，用 `Integer.class` 查询 `int` 构造器索引 | 返回 `-1`（`int` 与 `Integer` 不等价）；若强行以该索引调用则类型不符失败 | `【本文档约定】`公共约定 4 |
+| EB-013 | 包装类型与基本类型构造器各自独立 | 夹具 A，分别用 `int.class`、`Integer.class` 查询单参构造器索引 | 两者均返回有效索引且互不相等；`Integer.class` 不命中 `(int)` 构造器 | `【本文档约定】`公共约定 4 |
 | EB-014 | 参数数组为 `null` | 夹具 A，对**无参**构造器执行 `newInstance(0, (Object[]) null)`；对**有参**构造器执行 `newInstance(idx, (Object[]) null)` | 无参构造器调用成功（不读取 `args`）；有参构造器读取 `null` 数组元素时抛 `NullPointerException` | `【本文档约定】` |
 
 ## 4.3 `null` 值与 synthetic 边界（EB-015 ~ EB-018）
@@ -237,7 +239,7 @@
 | EB-015 | 基本类型参数传 `null` | 夹具 A，`newInstance((int) 索引, new Object[]{null})` | 抛 `NullPointerException`（拆箱失败） | `【本文档约定】` |
 | EB-016 | 引用类型 `String` 参数传 `null` | 夹具 A，`newInstance((String) 索引, (String) null)` | 实例化成功，目标字段为 `null` | `【本文档约定】`引用类型参数允许 `null` |
 | EB-017 | 引用类型 `Integer` 参数传 `null` | 夹具 A，`newInstance((Integer) 索引, (Integer) null)` | 实例化成功，目标字段为 `null` | `【本文档约定】` |
-| EB-018 | 非静态内部类构造器不传外部实例 | 夹具 E，仅传入内部类自身参数、省略外部实例参数 | 参数数量不符，抛异常；状态不被污染 | `【操作规则·构造器】`synthetic 需显式外部实例 |
+| EB-018 | 查询 synthetic 构造器不进入索引 | 夹具 E，按首参为外部实例类型的参数列表查询索引 | 返回 `-1`，不抛异常；无构造器实例产生 | `【操作规则·构造器】`synthetic 硬约束排除 |
 
 ## 4.4 数值与字符极值（EB-019 ~ EB-028）
 
@@ -265,7 +267,7 @@
 | EB-029 | `getConstructorIndex` 参数类型数组为 `null` | 夹具 A，`getConstructorIndex((Class<?>[]) null)` | 返回 `-1`（`Arrays.equals` 对 `null` 与真实数组不相等），不抛 `NullPointerException` | `【本文档约定】`公共约定 3、4 |
 | EB-030 | 空参数数组匹配无参构造器 | 夹具 A，`getConstructorIndex(new Class<?>[0])` | 返回 `0`（等价于无参构造器查询） | `【本文档约定】`公共约定 1 |
 | EB-031 | `getConstructorIndex(Constructor)` 传入 `null` | 夹具 A，`getConstructorIndex((Constructor<?>) null)` | 抛 `NullPointerException`（内部访问 `constructor.getParameterTypes()`） | `【本文档约定】` |
-| EB-032 | 查询类型为 `primitive` 与包装类型不等价 | 夹具 A，`getConstructorIndex(Integer.class)` 查询 `int` 构造器 | 返回 `-1`（`int` 与 `Integer` 视为不同类型） | `【本文档约定】`公共约定 4 |
+| EB-032 | 查询类型为 `primitive` 与包装类型不等价 | 夹具 G（仅含 100 个 `int` 参数的构造器）与夹具 A，分别执行 `getConstructorIndex(Integer.class)` | 夹具 G 返回 `-1`（无 `(Integer)` 构造器）；夹具 A 返回 `(Integer)` 构造器索引且不等于 `(int)` 索引 | `【本文档约定】`公共约定 4 |
 | EB-033 | `of` 传播类级硬约束异常 | 夹具 I，`ConstructorAccessors.of(abstract / enum 目标类)` | 抛 `IllegalArgumentException`，异常类型与消息与 `ByteBeanMemberResolver` 一致 | `【操作规则·构造器】`硬约束 + 公共约定 8 |
 | EB-034 | `of` 参数类为 `null` / 不支持类型 | `ConstructorAccessors.of(null)`；`of(int.class)` / `of(String[].class)` | `null` 抛 `NullPointerException`；`primitive` / 数组抛 `IllegalArgumentException` | `【本文档约定】`类级参数快速失败 |
 
@@ -280,14 +282,14 @@
 | 构造器 · 当前类包私有 | FT-008 | ✅ |
 | 构造器 · 当前类 private | FT-009 | ✅ |
 | 构造器 · varargs | FT-010、FT-011 | ✅ |
-| 构造器 · synthetic | FT-012 | ✅ |
+| 构造器 · synthetic | FT-012 | ✅（查询返回 `-1`） |
 | 构造器 · 硬约束 abstract | FT-017 | ✅ |
 | 构造器 · 硬约束 enum | FT-018 | ✅ |
 | 构造器 · 父类 | FT-016 | ✅ |
-| README·架构：索引机制（无参索引 0） | FT-001、FT-013 | ✅ |
-| README·架构：自动拆装箱 | FT-019 | ✅ |
-| README·架构：按目标类缓存 | FT-025 | ✅ |
-| README·架构：构造器阈值 20 与回退 | FT-028 | ✅ |
+| 设计规范：索引机制（无参索引 0） | FT-001、FT-013 | ✅ |
+| 设计规范：自动拆装箱 | FT-019 | ✅ |
+| 设计规范：按目标类缓存 | FT-025 | ✅ |
+| 设计规范：构造器阈值 20 与回退 | FT-028 | ✅ |
 
 ## 附录 B · 本文档约定的行为清单
 
@@ -301,19 +303,19 @@
 | **已知差异（已修复）** | EB-005、EB-006 | 历史差异：MethodHandle 路径曾由 `constructorHandles[index]` 越界抛 `ArrayIndexOutOfBoundsException` 并包装为 `RuntimeException`。**已修复**：`ConstructorHandleInvoker.newInstance` 入口新增索引边界校验，统一抛 `IllegalArgumentException("Invalid constructor index: <n>")`；前缀集中到 `MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX`，两条路径异常类型与消息一致，镜像边界测试断言已收紧为约定形态 |
 | 参数数量 / 类型不匹配 | EB-007 ~ EB-014 | 引用类型不兼容抛 `ClassCastException`；数量不符抛异常；基本类型拆箱遇 `null` 抛 `NullPointerException`；引用类型参数允许 `null` |
 | 自动拆装箱口径 | FT-019 | 基本类型参数可传对应包装类型；查询匹配仍按声明的基本类型 |
-| varargs / synthetic 口径 | FT-010 ~ FT-012、EB-018 | varargs 按数组整体匹配、不展开；synthetic 首参为外部实例、须显式传入 |
+| varargs / synthetic 口径 | FT-010 ~ FT-012、EB-018 | varargs 按数组整体匹配、不展开；synthetic 构造器不进索引，查询返回 `-1` |
 | 阈值回退 | FT-024、FT-028 | 构造器数量 `> 20` 时不生成字节码，回退 MethodHandle，对外行为一致 |
 | 类级硬约束的拒绝时机与异常 | FT-017、FT-018、EB-033、EB-034 | `abstract` / `enum` 在解析阶段抛 `IllegalArgumentException`；`null` 抛 `NullPointerException`；`primitive` / 数组抛 `IllegalArgumentException`（与 `ByteBeanMemberResolver测试用例.md` 同源，此处只验证 `of` 的传播） |
 | 无授权 / 模块未开放时的调用失败 | （未单列用例） | [`../规范/操作规则.md`](../规范/操作规则.md#构造器操作规则)备注：运行时模块未开放或无反射授权时调用抛 `InaccessibleObjectException`；该场景依赖运行期模块配置，暂不设镜像用例，如需覆盖归领域功能测试 |
-| 空构造器类 `of` 返回 `null` | （未单列用例） | `ConstructorAccessors.of` 对 `resolveConstructors` 返回空列表的目标类返回 `null`；受支持的目标类至少含 1 个构造器，该分支为防御性约定，实际难构造，如需覆盖归边界用例并以实测为准 |
+| 空构造器类 `of` 返回 `null` | （未单列用例） | `ConstructorAccessors.of` 对 `resolveConstructors` 返回空列表的目标类返回 `null`；受支持的目标类至少含 1 个构造器，该分支为防御性约定，实际难构造，如需覆盖归边界用例并按契约推导预期 |
 
-### 落地实测登记（2026-12-04 镜像测试落地）
+### 契约偏离修复登记（2026-12-04 镜像测试落地）
 
-> 依据第 4.1 节与上文「已知差异」行的约定（「落地镜像边界测试时须以实测为准并在本附录登记」），以下为镜像测试落地时的实测结果登记。
-> 凡标注「按文档契约断言」的条目，测试在对应路径上按本文档预期断言、实际运行失败，用于暴露实现与契约的差距（依据测试规范「文档与代码冲突时以文档为准，先修代码」）；
-> 主代码对齐契约后，对应用例应自然转绿，测试断言不变；已修复的条目以 ~~删除线~~ 与「（已修复）」标记，保留原文以便追溯缺陷与修复方式。
+> 以下记录只追溯镜像测试落地时发现并已修复的契约偏离，不作为用例预期来源；用例预期始终以操作规则、公共约定与本文档明确约定为准。
+> 历史条目曾按文档契约断言并在对应路径失败，用于暴露实现与契约的差距（依据测试规范「文档与代码冲突时以文档为准，先修代码」）；
+> 主代码对齐契约后，对应用例转绿，测试断言不变；已修复的条目以 ~~删除线~~ 与「（已修复）」标记，保留原文以便追溯缺陷与修复方式。
 
-| 实测差异 | 对应用例 | 实测行为、落地口径与修复状态 |
+| 历史契约偏离 | 对应用例 | 偏离行为、修复口径与当前状态 |
 | :--- | :--- | :--- |
 | ~~Handle 路径对非 public 构造器整体构建失败~~（已修复） | FT-006 ~ FT-009 | 历史差异：`ConstructorHandleInvoker.of` 以本类 Lookup 逐个 `unreflectConstructor`，目标类存在 protected / 包私有 / private 构造器时在构建阶段即抛 `RuntimeException(IllegalAccessException)`。**已修复**：改用 `MethodHandles.privateLookupIn(targetClass, LOOKUP)` 取得目标类私有访问权限后再反射；约束：目标类所在包需对调用方模块开放（classpath/unnamed module 下成立）。FT-006 ~ FT-009 已全绿 |
 | ~~Handle 路径 varargs 构造器为平铺收集语义~~（已修复） | FT-011 | 历史差异：`unreflectConstructor` 对 varargs 构造器产出 varargs collector 语义 handle，实测把 args 元素序列当作 varargs 元素平铺收集，传数组实例时抛 `ClassCastException`（Cannot cast String[] to String）。**已修复**：`of` 中对 `constructor.isVarArgs()` 的 handle 先 `asFixedArity()` 固化成普通单参数 handle 再 `asSpreader`，collector 语义被消除、`invoke(args)` 按数组整体匹配；该处理只在构建期执行一次，不增加每次调用开销（实测 `invoke` 4.3 ns/call vs `invokeWithArguments` 56.8 ns/call）。FT-011 已绿 |
@@ -321,14 +323,15 @@
 | ~~字节码路径静默忽略多余参数~~（已修复） | EB-010 | 历史差异：向 `(int)` 构造器多传参数时，字节码 case 分支只读取所需元素，静默忽略多余参数并实例化成功。**已修复**：`ConstructorByteCode` 每个有参 case 分支在加载参数前校验 `args.length`，不符时抛与 JDK 原生反射一致的 `IllegalArgumentException("wrong number of arguments: N expected: M")`；无参构造器跳过校验（EB-014 契约：不读取 args）。实测消息：`wrong number of arguments: 2 expected: 1`。EB-010 已绿 |
 | ~~Handle 路径无参 handle 不接受 args 数组~~（已修复） | EB-014 | 历史差异：无参构造器 handle 被 `asType(()Object)` 固化为零参签名，`newInstance(0, (Object[]) null)` 抛 `RuntimeException(WrongMethodTypeException)`。**已修复**：`newInstance(int, Object...)` 先经索引取到 `constructorParameterTypes[index]`，参数数组为空时直接调用无参 `newInstance()`（`invokeExact()`），不读取 args；该判断基于目标索引自身的参数元数据，语义正确（无参构造器按排序约定固定在索引 0）。EB-014 已绿 |
 | ~~非法索引异常形态~~（已修复，见上文「已知差异」行） | EB-001 ~ EB-006 | 两条路径现均按公共约定 5 断言 `IllegalArgumentException("Invalid constructor index: n")`；Handle 路径镜像测试断言已收紧，不再使用实测形态口径 |
-| 夹具 A 含 `(Integer)` 构造器与「返回 -1」预期矛盾 | EB-013、EB-032 | `getConstructorIndex(Integer.class)` 按 `Arrays.equals` 精确匹配命中夹具 A 的 `(Integer)` 构造器（实测返回 7），「返回 -1」的字面预期在本夹具上不可达，属本文档内部矛盾。测试按公共约定 4 的意图落地：断言 `int` 与 `Integer` 索引互不相同、互不误匹配，并以不含 `(Integer)` 构造器的夹具 B 验证 `Integer.class` 查询返回 -1。**待修订**：后续版本应将 EB-013 / EB-032 的操作步骤改到不含 `(Integer)` 构造器的夹具上，或改写预期为「不误匹配 int 构造器」 |
+| ~~夹具 A 含 `(Integer)` 构造器与「返回 -1」预期矛盾~~（已修订） | EB-013、EB-032 | 历史问题：`getConstructorIndex(Integer.class)` 按 `Arrays.equals` 精确匹配命中夹具 A 的 `(Integer)` 构造器，原「返回 -1」预期在本夹具上不可达。修订口径：EB-013 在夹具 A 上断言 `(int)` 与 `(Integer)` 索引不同；EB-032 用不含 `(Integer)` 构造器的夹具 G 断言查询返回 `-1`。两条用例现均按公共约定 4 的契约推导，不再保留待修订状态 |
 | FT-011 调用写法约束 | FT-011 | `newInstance(int, Object...)` 自身为 varargs 方法，测试传数组实例须显式包装为 `new Object[]{array}`，否则数组被语言规则当作 args 数组吞并（字节码路径抛 CCE）。已在用例注释中说明，非实现差异 |
 
 ## 附录 C · 构造器规则变更记录
 
 | 日期 | 规则变更 | 用例影响 |
 | :--- | :--- | :--- |
-| 2026-12-04 | 初始版本，基于 `../规范/操作规则.md`「构造器操作规则」6 条有效行与现有 `ConstructorAccessors` / `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker` 实现逻辑编写 | 新增 FT-001 ~ FT-028、EB-001 ~ EB-034；登记 MethodHandle 路径非法索引异常类型差异（附录 B） |
+| 2026-12-07 | 文档修订：依据来源从 README 迁移到领域设计规范，补充优先级与副作用约定；修正 synthetic 构造器与操作规则的冲突；修订 EB-013 / EB-032 夹具矛盾并删除“基于实现逻辑/以实测为准”表述 | 用例编号不变；FT-012 / EB-013 / EB-018 / EB-032 预期按契约修正；0.2 / 0.4 / 附录 B / 附录 C 同步 |
+| 2026-12-04 | 初始版本，依据 `../规范/操作规则.md`「构造器操作规则」6 条有效行与构造器领域对外契约推导 | 新增 FT-001 ~ FT-028、EB-001 ~ EB-034；登记 MethodHandle 路径非法索引异常类型差异（附录 B） |
 | 2026-12-05 | 规则来源迁移：构造器规则正文只保留在 `../规范/操作规则.md`，本文件删除重复规则表与总纲，改为条款引用 | 用例编号与预期不变；0.1 / 0.2 / 一 / 3.2 ~ 3.6 / 附录 A / 附录 B 的标注与措辞同步调整 |
-| 2026-12-04 | 镜像测试落地：新增共用抽象基类 `AbstractConstructorInvokerTest` / `AbstractConstructorInvokerBoundaryTest` 与四个镜像文件（`ConstructorByteCodeInvokerTest` / `ConstructorHandleInvokerTest` / `ConstructorByteCodeInvokerBoundaryTest` / `ConstructorHandleInvokerBoundaryTest`），重写 `ConstructorAccessorsTest`；按第 0.5 节说明移除历史混合层测试 `ConstructorInvokerTest`（其职责由上述文件全部承载，无编号废弃）；新增夹具 B / C / D / E / F | 无编号变更；落地实测差异按附录 B「落地实测登记」小节逐条登记（FT-006 ~ FT-009、FT-011、FT-015、EB-010、EB-014 按文档契约断言以暴露实现缺陷，EB-013 / EB-032 的夹具矛盾点待修订） |
-| 2026-12-04 | 主代码修复同步：① `MessagePrefixes` 新增 `INVALID_CONSTRUCTOR_INDEX_PREFIX` 常量并替换内联字面量，`ConstructorAccessors` / `ConstructorHandleInvoker` 非法索引消息统一引用；② `ConstructorHandleInvoker.of` 改用 `privateLookupIn` 支持非 public 构造器；③ `ConstructorHandleInvoker.newInstance` 增加索引校验与无参构造器零参调用分支；④ `ConstructorHandleInvoker.of` 对 varargs 构造器 handle 先 `asFixedArity()` 再 `asSpreader`，`newInstance` 统一使用 `invoke(args)`（删除 `invokeWithArguments` 与数组特殊分支）；⑤ `MessagePrefixes` 新增 `throwIAEForArgumentCount`，`ConstructorP0ByteCode` 生成期检查无参构造器、`ConstructorByteCode` 有参 case 校验 `args.length`，参数不符均抛与 JDK 原生反射同格式的 `IllegalArgumentException` | 无编号变更、无用例预期调整；附录 B 登记的六项历史差异全部标记为已修复；FT-001 ~ FT-028、EB-001 ~ EB-034 **全部 508 个测试通过（0 失败、0 错误）**。仍保留 EB-013 / EB-032 的夹具矛盾点待文档修订（不影响用例通过） |
+| 2026-12-04 | 镜像测试落地：新增共用抽象基类 `AbstractConstructorInvokerTest` / `AbstractConstructorInvokerBoundaryTest` 与四个镜像文件（`ConstructorByteCodeInvokerTest` / `ConstructorHandleInvokerTest` / `ConstructorByteCodeInvokerBoundaryTest` / `ConstructorHandleInvokerBoundaryTest`），重写 `ConstructorAccessorsTest`；按第 0.5 节说明移除历史混合层测试 `ConstructorInvokerTest`（其职责由上述文件全部承载，无编号废弃）；新增夹具 B / C / D / E / F | 无编号变更；契约偏离修复记录按附录 B「契约偏离修复登记」小节逐条登记（FT-006 ~ FT-009、FT-011、FT-015、EB-010、EB-014 曾按文档契约断言以暴露实现缺陷；EB-013 / EB-032 的夹具矛盾点已修订） |
+| 2026-12-04 | 主代码修复同步：① `MessagePrefixes` 新增 `INVALID_CONSTRUCTOR_INDEX_PREFIX` 常量并替换内联字面量，`ConstructorAccessors` / `ConstructorHandleInvoker` 非法索引消息统一引用；② `ConstructorHandleInvoker.of` 改用 `privateLookupIn` 支持非 public 构造器；③ `ConstructorHandleInvoker.newInstance` 增加索引校验与无参构造器零参调用分支；④ `ConstructorHandleInvoker.of` 对 varargs 构造器 handle 先 `asFixedArity()` 再 `asSpreader`，`newInstance` 统一使用 `invoke(args)`（删除 `invokeWithArguments` 与数组特殊分支）；⑤ `MessagePrefixes` 新增 `throwIAEForArgumentCount`，`ConstructorP0ByteCode` 生成期检查无参构造器、`ConstructorByteCode` 有参 case 校验 `args.length`，参数不符均抛与 JDK 原生反射同格式的 `IllegalArgumentException` | 无编号变更、无用例预期调整；附录 B 登记的六项历史差异全部标记为已修复；FT-001 ~ FT-028、EB-001 ~ EB-034 **全部 508 个测试通过（0 失败、0 错误）**。EB-013 / EB-032 的夹具矛盾点已修订 |

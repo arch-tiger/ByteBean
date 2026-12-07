@@ -11,8 +11,8 @@
 
 ### 0.1 编写依据
 
-依据 `../../../README.md`「快速上手」字段访问示例、[`../规范/操作规则.md`](../规范/操作规则.md)「字段操作规则」12 条、以及
-`../规范/FieldInvoker设计规范.md`「体系分层」章节。
+依据 [`../规范/操作规则.md`](../规范/操作规则.md)「字段操作规则」12 条，以及
+`../规范/FieldInvoker设计规范.md`「体系分层 / 字段名查询 / 策略选择 / 缓存」章节。README 仅作架构背景，不作为规则或预期来源。
 
 ### 0.2 聚合层职责
 
@@ -21,10 +21,10 @@
 | 职责 | 依据 |
 | :--- | :--- |
 | 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | 公共约定 3、`../规范/操作规则.md`「字段操作规则」 |
-| 按字段 `declaringClass` 路由到对应基础 `FieldInvoker` 执行读写，内部转换统一索引 → 声明类内局部索引 | 公共约定 4、README 「自动路由」 |
-| 字段数 ≤ 465 优先字节码策略，> 465 自动回退 VarHandle | README「自动回退」阈值 465 |
-| 提供 `getFieldGetterIndex` / `getFieldSetterIndex` 按字段名查询索引 | README「三步即可」示例 |
-| 按目标 Class 缓存实例（Caffeine 弱引用） | README「内置缓存」 |
+| 按字段 `declaringClass` 路由到对应基础 `FieldInvoker` 执行读写，内部转换统一索引 → 声明类内局部索引 | 公共约定 4、`../规范/FieldInvoker设计规范.md`「体系分层」 |
+| 字段数 ≤ 465 优先字节码策略，> 465 自动回退 VarHandle | `../规范/FieldInvoker设计规范.md`「策略选择」 |
+| 提供 `getFieldGetterIndex` / `getFieldSetterIndex` 按字段名查询索引 | `../规范/FieldInvoker设计规范.md`「按名查询」 |
+| 按目标 Class 缓存实例（Caffeine 弱引用） | `../规范/FieldInvoker设计规范.md`「缓存」 |
 | 无可访问字段时 `of()` 返回 `null` | 公共约定 5 |
 
 ### 0.3 公共约定
@@ -41,6 +41,8 @@
    > 465 时字节码策略返回 null，聚合层自动回退 VarHandle 策略，对外行为等价。
 6. 两条策略路径（ByteCode / VarHandle）在同一统一索引上的读回值必须一致（同一份 resolver 计算出的字段清单）。
 7. 本文档所有用例默认**单线程**执行；并发归领域功能测试。
+8. 本文档每条用例均标注优先级；`FT` 主流程与规则验证为 P0，`EB` 边界、异常与极值输入为 P1。
+9. 本文档用例的预期副作用按行为类别固定：查询与只读调用无副作用；写入用例仅更新目标实例指定字段，不改索引空间、缓存键或其他实例；缓存与策略用例除断言返回值外，还需断言其明确写出的缓存/路径状态。未单独写明副作用的用例即不适用上述写入类别。
 
 ---
 
@@ -74,7 +76,7 @@
 | 前置条件 | 同一目标类 `AllTypesFieldTestEntity.class` |
 | 操作步骤 | 连续两次 `FieldAccessors.of(AllTypesFieldTestEntity.class)` |
 | 预期输出 | 两次返回 `assertSame`（同一实例引用） |
-| 依据 | README「内置缓存」 |
+| 依据 | `../规范/FieldInvoker设计规范.md`「缓存」 |
 | 优先级 | P0 |
 
 ### FT-004：字段数 ≤ 465 优先字节码策略
@@ -85,7 +87,7 @@
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 字段数 10 ≤ 465 |
 | 操作步骤 | 先验证 `FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class)` 非 null，再经聚合层 `setInt/getInt` 读写 intField |
 | 预期输出 | 字节码 invoker 可用；聚合层读写正常 |
-| 依据 | README「自动回退」阈值 465 |
+| 依据 | `../规范/FieldInvoker设计规范.md`「策略选择」 |
 | 优先级 | P0 |
 
 ### FT-005：字段数 > 465 自动回退 VarHandle
@@ -96,7 +98,7 @@
 | 前置条件 | 夹具 `LargeFieldsEntity` 字段数 1000 > 465 |
 | 操作步骤 | 先验证 `FieldByteCodeInvoker.of(LargeFieldsEntity.class)` 返回 null，再经聚合层 `set/get` 读写 field1 |
 | 预期输出 | 字节码 invoker null；聚合层自动回退 VarHandle 且读写正常 |
-| 依据 | README「自动回退」阈值 465 |
+| 依据 | `../规范/FieldInvoker设计规范.md`「策略选择」 |
 | 优先级 | P0 |
 
 ### FT-006：getFieldGetterIndex 按字段名精确匹配
@@ -189,7 +191,7 @@
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` |
 | 操作步骤 | 分别用字节码 invoker / VarHandle invoker / 聚合层写入同名字段，读回值两两对比 |
 | 预期输出 | 三条路径读回值完全一致（同一份 resolver 计算字段清单，索引空间相同） |
-| 依据 | README「两条路径等价」 |
+| 依据 | `../规范/FieldInvoker设计规范.md`「不变量」 |
 | 优先级 | P0 |
 
 ---

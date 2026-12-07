@@ -11,8 +11,8 @@
 
 ### 0.1 编写依据
 
-依据 `../../../README.md`「快速上手」方法调用示例、[`../规范/操作规则.md`](../规范/操作规则.md)「方法操作规则」、以及
-`../规范/MethodInvoker设计规范.md`「体系分层」章节。
+依据 [`../规范/操作规则.md`](../规范/操作规则.md)「方法操作规则」，以及
+`../规范/MethodInvoker设计规范.md`「体系分层 / 索引层 / 路由规则 / 缓存策略与失效条件」章节。README 仅作架构背景，不作为规则或预期来源。
 
 ### 0.2 聚合层职责
 
@@ -21,10 +21,10 @@
 | 职责 | 依据 |
 | :--- | :--- |
 | 解析目标类 + 继承链 + 接口默认方法的全部实例方法，分配**统一索引** | `../规范/操作规则.md`「方法操作规则」 |
-| 按方法 `declaringClass` 路由到对应基础 `MethodInvoker` 执行调用，内部转换统一索引 → 声明类内局部索引 | README「自动路由」 |
-| 方法数 ≤ 400 优先字节码策略，> 400 自动回退 MethodHandle | README「自动回退」阈值 400 |
-| 提供 `getMethodIndex(String, Class...)` 与 `getMethodIndex(Method)` 两种查询入口 | README「三步即可」示例 |
-| 按目标 Class 缓存实例（Caffeine 弱引用） | README「内置缓存」 |
+| 按方法 `declaringClass` 路由到对应基础 `MethodInvoker` 执行调用，内部转换统一索引 → 声明类内局部索引 | `../规范/MethodInvoker设计规范.md`「路由规则」 |
+| 方法数 ≤ 400 优先字节码策略，> 400 自动回退 MethodHandle | `../规范/ByteCodeBudgetScore设计规范.md` 与 `../规范/MethodInvoker设计规范.md`「基础 invoker 契约」 |
+| 提供 `getMethodIndex(String, Class...)` 与 `getMethodIndex(Method)` 两种查询入口 | `../规范/MethodInvoker设计规范.md`「全局统一索引」 |
+| 按目标 Class 缓存实例（Caffeine 弱引用） | `../规范/MethodInvoker设计规范.md`「缓存策略与失效条件」 |
 
 ### 0.3 与 FieldAccessors 的实现差异
 
@@ -42,6 +42,8 @@
 4. 两条策略路径（ByteCode / MethodHandle）经同一统一索引调用，返回值必须一致。
 5. 同签名方法**当前类优先、替换父类定义**：子类覆写父类方法时，统一索引只收录子类版本，调用命中子类实现。
 6. 本文档所有用例默认**单线程**执行；并发归领域功能测试。
+7. 本文档每条用例均标注优先级；`FT` 主流程与规则验证为 P0，`EB` 边界、异常与极值输入为 P1。
+8. 本文档用例的预期副作用按行为类别固定：查询与只读调用无副作用；缓存与策略用例除断言返回值外，还需断言其明确写出的缓存/路径状态。未单独写明副作用的用例即不适用上述类别。
 
 ---
 
@@ -64,7 +66,7 @@
 | 被测对象 | `MethodAccessors.of(Class<?>)` |
 | 操作步骤 | 连续两次 `MethodAccessors.of(TestMethodEntity.class)` |
 | 预期输出 | 两次返回 `assertSame`（同一实例引用） |
-| 依据 | README「内置缓存」 |
+| 依据 | `../规范/MethodInvoker设计规范.md`「缓存策略与失效条件」 |
 | 优先级 | P0 |
 
 ### FT-003：getMethodIndex(String, Class...) 精确匹配

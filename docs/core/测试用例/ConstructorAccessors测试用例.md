@@ -11,8 +11,8 @@
 
 ### 0.1 编写依据
 
-依据 `../../../README.md`「快速上手」构造器调用示例、[`../规范/操作规则.md`](../规范/操作规则.md)「构造器操作规则」、以及
-`../规范/ByteBeanMemberResolver设计规范.md`「构造器专属校验」章节。
+依据 [`../规范/操作规则.md`](../规范/操作规则.md)「构造器操作规则」，以及
+`../规范/ConstructorInvoker设计规范.md`「职责边界 / 聚合层 / 策略选择与回退 / 缓存」章节。README 仅作架构背景，不作为规则或预期来源。
 
 ### 0.2 聚合层职责
 
@@ -21,9 +21,9 @@
 | 职责 | 依据 |
 | :--- | :--- |
 | 解析目标类的全部可访问构造器，分配索引（构造器不继承，无父子路由） | `../规范/操作规则.md`「构造器操作规则」 |
-| 构造器数 ≤ 20 优先字节码策略，> 20 自动回退 MethodHandle | README「自动回退」阈值 20 |
-| 提供 `getConstructorIndex(Class...)` 与 `getConstructorIndex(Constructor)` 两种查询入口 | README「三步即可」示例 |
-| 按目标 Class 缓存实例（Caffeine 弱引用） | README「内置缓存」 |
+| 构造器数 ≤ 20 优先字节码策略，> 20 自动回退 MethodHandle | `../规范/ConstructorInvoker设计规范.md`「策略选择与回退」 |
+| 提供 `getConstructorIndex(Class...)` 与 `getConstructorIndex(Constructor)` 两种查询入口 | `../规范/ConstructorInvoker设计规范.md`「索引查询」 |
+| 按目标 Class 缓存实例（Caffeine 弱引用） | `../规范/ConstructorInvoker设计规范.md`「缓存」 |
 | 类级硬约束：abstract / enum 类在解析阶段抛 `IllegalArgumentException`，不返回访问器 | `../规范/操作规则.md`「硬约束排除」 |
 
 ### 0.3 与 FieldAccessors / MethodAccessors 的结构差异
@@ -32,7 +32,7 @@
   整个目标类共享一个基础 `ConstructorInvoker`。
 - **硬约束前置**：abstract / enum 类构造器在 resolver 专属校验阶段直接抛异常，
   聚合层 `of()` 不捕获、透明传播（不返回半初始化状态）。
-- **阈值最小**：构造器阈值 20，字段 500，方法 400。
+- **阈值最小**：构造器阈值 20，字段 465，方法按 `ByteCodeBudgetScore` 分值阈值判定（见 `../规范/ByteCodeBudgetScore设计规范.md`）。
 
 ### 0.4 公共约定
 
@@ -46,6 +46,8 @@
 7. primitive 与包装类型不互相匹配（`int.class` 与 `Integer.class` 查不到对方）。
 8. 空参数类型数组（`new Class<?>[0]`）等价于无参构造器查询。
 9. 本文档所有用例默认**单线程**执行；并发归领域功能测试。
+10. 本文档每条用例均标注优先级；`FT` 主流程与规则验证为 P0，`EB` 边界、异常与极值输入为 P1。
+11. 本文档用例的预期副作用按行为类别固定：查询与只读调用无副作用；实例化用例仅创建并返回新实例，改变实例自身字段，不改索引空间、缓存键或其他实例；缓存与策略用例除断言返回值外，还需断言其明确写出的缓存/路径状态。未单独写明副作用的用例即不适用上述类别。
 
 ---
 
@@ -68,7 +70,7 @@
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` |
 | 操作步骤 | 连续两次 `ConstructorAccessors.of(TestConstructorEntity.class)` |
 | 预期输出 | 两次返回 `assertSame`（同一实例引用） |
-| 依据 | README「内置缓存」 |
+| 依据 | `../规范/ConstructorInvoker设计规范.md`「缓存」 |
 | 优先级 | P0 |
 
 ### FT-003：getConstructorIndex(Class...) 精确匹配
@@ -108,7 +110,7 @@
 | 前置条件 | 夹具 `TestConstructorEntity` 构造器数 ≤ 20 |
 | 操作步骤 | 通过反射读取底层 private 字段 `constructorInvoker` 的运行时类型 |
 | 预期输出 | 底层 invoker 为 `ConstructorByteCodeInvoker` |
-| 依据 | README「自动回退」阈值 20 |
+| 依据 | `../规范/ConstructorInvoker设计规范.md`「策略选择与回退」 |
 | 优先级 | P1 |
 
 ### FT-007：构造器数 > 20 自动回退 MethodHandle
@@ -119,7 +121,7 @@
 | 前置条件 | 夹具 `ConstructorOverThresholdEntity` 构造器数 > 20 |
 | 操作步骤 | 通过反射读取底层 invoker 类型 + 经聚合层调用验证对外行为一致 |
 | 预期输出 | 底层 invoker 为 `ConstructorHandleInvoker`；调用正常 |
-| 依据 | README「自动回退」阈值 20 |
+| 依据 | `../规范/ConstructorInvoker设计规范.md`「策略选择与回退」 |
 | 优先级 | P0 |
 
 ### FT-008：两条策略路径实例化同一批构造器，实例字段一致

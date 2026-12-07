@@ -118,9 +118,9 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 | `args` 为 `null` 且索引非 0 | `arraylength` 抛 `NullPointerException` | spreader 参数强转抛 `ClassCastException` |
 | 构建期访问权限不足 | 生成 / 定义失败 → FAIL → 回退 | `privateLookupIn` 失败直接上抛，**不再二次回退** |
 
-测试用例文档公共约定 8 只约束「参数数量不符必须拦截、不得静默忽略多余参数」，未规定统一消息形态；公共约定 6 同样只固定异常类别而不固定消息与实例类型。全局 `docs/设计规范.md` §1.3「两条实现路径的异常消息必须完全一致」目前只在**字段域**确立（其决策上下文点名的是 `FieldByteCodeInvoker` / `FieldVarHandleInvoker`），构造器域尚未纳入该约束，因此上表差异不构成违规。
+测试用例文档 `EB-007` ~ `EB-014` 只约束「参数数量不符必须拦截、不得静默忽略多余参数」，未规定统一消息形态；公共约定 5 只固定非法索引的异常类型与消息。全局 `docs/设计规范.md` §1.3「两条实现路径的异常消息必须完全一致」目前只在**字段域**确立（其决策上下文点名的是 `FieldByteCodeInvoker` / `FieldVarHandleInvoker`），构造器域尚未纳入该约束，因此上表差异不构成违规。
 
-**待决项**：若要把字段域的「同类型、同格式」原则推广到构造器路径，最小改动是让 `ConstructorHandleInvoker.newInstance` 在调用前自行比对 `args.length` 与 `constructorParameterTypes[index].length`，抛与生成期同格式的 IAE。这属于行为变更，须先在 `../测试用例/ConstructorInvoker测试用例.md` 登记（AGENTS.md 2.1），再由实现跟进，不允许反向以代码现状改写用例。
+**本版处理**：上述差异在 `../测试用例/ConstructorInvoker测试用例.md` 登记为已知差异，并按各自形态断言；本版不对参数数量不符、`args` 为 `null`、构建期权限不足三类场景做跨路径统一承诺。若后续要推广字段域的「同类型、同格式」原则，须先修改用例文档并同步实现，不允许反向以代码现状改写用例。
 
 ---
 
@@ -152,7 +152,8 @@ resolver 对当前类的**全部**构造器（`public` / `protected` / 包私有
 
 | 日期 | 变更 | 来源 |
 | :--- | :--- | :--- |
+| 2026-12-07 | 修正 §4.3 对用例公共约定编号的过期引用，将“待决项”改为本版兼容边界 | 生产级文档审查；不变更操作规则 |
 | 2026-12-05 | 初版：补齐构造器领域的设计规范，覆盖操作规则文档构造器条款 6 行与测试用例文档 11 条公共约定的实现落点 | 缺失文档补齐（AGENTS.md 1.3 文档摆放规则） |
 | 2026-12-05 | 规则来源迁移：操作规则正文只保留在 `docs/core/规范/操作规则.md`，本文件改为链接引用 | 用户要求消除重复规则描述，确立唯一真实来源 |
 | 2026-12-05 | 字节码路径脱离 ByteBuddy DSL：类骨架改由 `ByteCodeSkeleton` 展开，方法体经 `ByteCodeEmitter` 发出，`ConstructorByteCode` / `ConstructorP0ByteCode` 降为包私有；行为与指令序列不变（javap 逐条比对 + 构造器领域用例全绿，全量 reactor 构建通过） | README「主要特性 · 自动回退」未变；实现层重构，见 §4.1 ASM 隔离段 |
-| 2026-12-05 | `MessagePrefixes` 新增 `WRONG_ARGUMENT_COUNT_PREFIX` / `ARG_COUNT_EXPECTED_INFIX` 常量，`throwIAEForArgumentCount` 与本路径的 `AsmEmitter` 共用 | 沿用全局 `docs/设计规范.md` §1.3 确立的「异常消息字面量集中在 MessagePrefixes、禁止手写字符串」原则（该条原文面向字段域，构造器域按同一原则落地，见 §4.3 待决项） |
+| 2026-12-05 | `MessagePrefixes` 新增 `WRONG_ARGUMENT_COUNT_PREFIX` / `ARG_COUNT_EXPECTED_INFIX` 常量，`throwIAEForArgumentCount` 与本路径的 `AsmEmitter` 共用 | 沿用全局 `docs/设计规范.md` §1.3 确立的「异常消息字面量集中在 MessagePrefixes、禁止手写字符串」原则（该条原文面向字段域，构造器域按同一原则落地，见 §4.3 本版处理） |

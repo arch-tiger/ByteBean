@@ -33,9 +33,9 @@
 | 类别 | 组合 | 原因 |
 | :--- | :--- | :--- |
 | PF-004-04 体积上限 | `200x50`、`400x20`、`400x50` | 估算体积 `53 + 11N + 10NK > 65535`，避免生成期 `MethodTooLargeException` 污染测量 |
-| 用例例外 | `1x20`、`1x50`、`10x20`、`10x50`、`50x20`、`50x50`、`100x20`、`100x50`、`200x20` | 当前 `MethodHandleInvoker.call()` 在参数超过 10 个时调用 `invokeWithArguments(instance, arguments)`，把整个数组当成单个实参，抛 `WrongMethodTypeException`；回退基线不可用，暂不参与判定 |
+| 用例例外 | `1x20`、`1x50`、`10x20`、`10x50`、`50x20`、`50x50`、`100x20`、`100x50`、`200x20` | `MethodHandleInvoker.call()` 对不超过 10 个参数使用 `invokeExact` 特化入口，超过 10 个参数使用 `invokeWithArguments`；历史基准调用点把参数数组作为单个 vararg 元素传入、未展开，抛 `WrongMethodTypeException`，回退基线不可用，未参与判定；调用点现已修正为扁平数组传参，本组数据仍为修复前结果 |
 
-> 例外不改动用例文档的规模定义，仅登记当前实现下的不可测区间；待 core 修复后补测 K &gt; 10 组合。
+> 例外不改动用例文档的规模定义，仅登记历史不可测区间；重跑 K &gt; 10 组合并更新本报告后移除本例外。
 
 ---
 

@@ -9,6 +9,8 @@
 2. 空串原样返回，不抛异常。
 3. 入参为 null 抛 `NullPointerException`，不设 null 容错（调用点保证非空）。
 4. 大小写转换使用 `Character.toUpperCase/toLowerCase`（Unicode 感知，非 ASCII-only）。
+5. 本文档每条用例均标注优先级；`FT` 主流程与规则验证为 P0，`EB` 边界与异常输入为 P1。
+6. 本文档用例的预期副作用固定为无：入口均为纯字符串变换，不修改入参、全局状态或缓存；返回值即全部可观察结果。
 
 ## 一、完整功能测试（FT-xxx）
 

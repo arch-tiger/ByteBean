@@ -105,9 +105,23 @@
 
 两种基础实现都不得假设 owner 一定是普通类；接口 default 方法必须以接口为 owner 并生成 `INVOKEINTERFACE`。若 JDK 内部接口不允许 `privateLookupIn`，由聚合层回退到 MethodHandle 或报告明确的生成失败。
 
+### 4.4 多参数调用的实现约束
+
+方法调用方契约不限制参数个数，两条基础路径必须在同一索引上产出一致结果（INV-06）。MethodHandle 路径按参数数量分流：不超过 10 个参数时使用预置的 `invokeExact` 特化入口降低调用开销；超过 10 个参数时改用 `invokeWithArguments`，该入口本身支持任意参数个数，不构成对外限制。
+
+降级评分基准中参数超过 10 个时出现的 `WrongMethodTypeException`（见 `../性能基准/MethodInvokerDegradeScoreJMH性能报告.md`）来自调用点把参数数组作为单个 vararg 元素传入、未按 `invokeWithArguments` 要求展开；这是调用点用法错误，不是 >10 参路径的设计限制。`invokeWithArguments(Object... arguments)` 只展开传入数组的直接元素，不会递归展开嵌套数组；`invokeWithArguments(a, b, c)` 与 `invokeWithArguments(new Object[]{a, b, c})` 等价，两种写法都受支持。本场景必须构造扁平数组，是因为入口把接收者 `instance` 与方法参数 `args` 分开持有，`(instance, args)` 会被视为两个实参，其中第二个是 `Object[]` 本身。调用点现已改为构造 `[instance, args[0], ..., args[n-1]]` 后调用，并将 `null` 参数数组归一为空数组；`FT-045` 已登记 >10 参覆盖，历史性能例外仍需重测后关闭。
+
 ---
 
-## 5. 不变量
+## 5. 缓存策略与失效条件
+
+`MethodAccessors` 按目标 `Class` 缓存聚合层实例；同一 `Class` 重复 `of` 返回同一实例，不同 `Class`（含不同 ClassLoader 加载的同名类）互不命中。缓存由 `bytebean-shaded` 重定位后的 Caffeine 提供，键与值均使用弱引用，不向调用方传递原始 Caffeine 依赖（见 `../../设计规范.md#21-缓存依赖不得传递到调用方`）。基础 invoker 按声明类共享实例，生命周期随聚合层条目一并结束。
+
+失效条件只有一条：目标 `Class` 不再被强引用时，弱键/弱值条目随 GC 回收，后续 `of` 重新构建。当前不提供手动失效入口，也不设容量或过期策略；缓存命中不应改变索引与调用语义。
+
+---
+
+## 6. 不变量
 
 | 编号 | 约束 |
 | :--- | :--- |
@@ -120,6 +134,14 @@
 
 ---
 
-## 6. 对应用例文档
+## 7. 对应用例文档
 
 功能与边界用例见 `../测试用例/MethodInvoker测试用例.md`。
+
+---
+
+## 8. 变更说明
+
+| 日期 | 变更 | 来源 |
+| :--- | :--- | :--- |
+| 2026-12-07 | 补齐缓存策略与失效条件、MethodHandle 多参数分流与调用点例外说明；同步 >10 参扁平数组修复与 null 参数归一 | 生产级文档审查与调用点修复；不变更操作规则 |
