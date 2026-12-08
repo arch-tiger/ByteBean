@@ -42,7 +42,7 @@
                         <id>default-jar</id>
                         <phase>none</phase>
                     </execution>
-                    <!-- 本模块没有源码，先在 compile 阶段建立空的主 artifact，供 shade 提前执行 -->
+                    <!-- 本模块仅有占位源码，先在 compile 阶段建立主 artifact，供 shade 提前执行 -->
                     <execution>
                         <id>jar-before-shade</id>
                         <phase>compile</phase>
@@ -95,6 +95,14 @@
                         </configuration>
                     </execution>
                 </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <configuration>
+                    <!-- 模块只有 package-info 占位，放开 package 可见性才能生成 javadoc jar -->
+                    <show>package</show>
+                </configuration>
             </plugin>
         </plugins>
     </build>
