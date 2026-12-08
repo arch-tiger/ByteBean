@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
-import com.github.archtiger.bytebean.core.fixtures.method.*;
+import io.github.archtiger.bytebean.core.fixtures.method.*;
 import io.github.archtiger.bytebean.core.fixtures.method.*;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;

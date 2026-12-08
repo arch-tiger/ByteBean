@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
-import com.github.archtiger.bytebean.core.fixtures.constructor.*;
+import io.github.archtiger.bytebean.core.fixtures.constructor.*;
 import io.github.archtiger.bytebean.core.fixtures.constructor.*;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.fixtures.entity.Constructor100Entity;

@@ -297,10 +297,10 @@
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.of(Class<?>)` |
-| 前置条件 | 动态夹具 `DynamicFieldFixtureFactory.fieldEntity(450)` / `fieldEntity(451)` 分别生成含 450 / 451 个 public int 实例字段的实体类，字段名依次为 `field0` ~ `field(N-1)` |
+| 前置条件 | 静态夹具 `Field450Entity` / `Field451Entity` 分别含 450 / 451 个 public int 实例字段，字段名依次为 `field0` ~ `field(N-1)`，由 Lombok `@Data` 生成读写方法 |
 | 操作步骤 | 分别调用 `FieldAccessors.of(clazz)`；对聚合层实例按 `field0` / `field(N-1)` 的统一索引写入并读回 |
 | 预期输出 | 两侧 `of` 均返回非空 Holder，且首 / 末字段写入后读回值一致（阈值两侧读写行为等价） |
-| 备注 | 夹具由 `fixtures/field/DynamicFieldFixtureFactory` 运行时按数量生成，字段清单由数量参数唯一确定，不新增静态夹具文件 |
+| 备注 | 夹具为 `fixtures/field/Field450Entity` / `Field451Entity` 静态手写实体，字段清单固定，不依赖运行时字节码生成 |
 | 优先级 | P2 |
 
 ---
@@ -312,7 +312,7 @@
 | `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-014 |
 | `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-008 |
 
-夹具归属：除 EB-008 使用 `fixtures/field/DynamicFieldFixtureFactory` 运行时生成的阈值夹具外，其余复用 `bytebean-core/src/test/java/.../fixtures/field/` 现有实体，**不新建静态夹具文件**。
+夹具归属：EB-008 使用 `fixtures/field/Field450Entity` / `Field451Entity` 静态手写阈值夹具，其余复用 `bytebean-core/src/test/java/.../fixtures/field/` 现有实体，字段读写方法统一由 Lombok `@Data` 生成。
 
 ---
 
@@ -358,3 +358,4 @@
 | :--- | :--- |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：同名字段遮蔽与临时字段聚合层行为 | 新增 FT-015、FT-016；附录映射同步 |
 | 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；`of` 的「无可访问字段」语义由「返回 null」对齐为「返回空 Holder / `isEmpty()` 为 true」；阈值由 465 对齐为 450 |
+| 2026-12-08 | EB-008 阈值夹具由运行时生成改为静态手写实体，读写方法由 Lombok `@Data` 生成；用例编号与预期不变 |

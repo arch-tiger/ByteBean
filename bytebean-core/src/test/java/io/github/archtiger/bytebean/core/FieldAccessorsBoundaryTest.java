@@ -2,7 +2,8 @@ package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
-import io.github.archtiger.bytebean.core.fixtures.field.DynamicFieldFixtureFactory;
+import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
+import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
 
@@ -110,8 +111,8 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb008_thresholdBoundaryFieldsReadAndWriteEquivalently() throws Exception {
-        Class<?> atThreshold = DynamicFieldFixtureFactory.fieldEntity(450);
-        Class<?> overThreshold = DynamicFieldFixtureFactory.fieldEntity(451);
+        Class<?> atThreshold = Field450Entity.class;
+        Class<?> overThreshold = Field451Entity.class;
 
         Holder<FieldAccessors> atHolder = FieldAccessors.of(atThreshold);
         Holder<FieldAccessors> overHolder = FieldAccessors.of(overThreshold);
@@ -123,12 +124,12 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * 对动态夹具首末字段各写一次再读回，验证统一索引覆盖完整字段区间。
+     * 对静态夹具首末字段各写一次再读回，验证统一索引覆盖完整字段区间。
      *
-     * @param accessors  动态夹具对应的聚合访问器
-     * @param entityClass 动态夹具类型
-     * @param fieldCount  动态夹具字段数
-     * @throws Exception 动态夹具实例化失败时抛出
+     * @param accessors  静态夹具对应的聚合访问器
+     * @param entityClass 静态夹具类型
+     * @param fieldCount  静态夹具字段数
+     * @throws Exception 静态夹具实例化失败时抛出
      */
     private static void verifyFirstAndLastField(FieldAccessors accessors, Class<?> entityClass,
                                                 int fieldCount) throws Exception {

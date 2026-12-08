@@ -95,7 +95,7 @@ public final class ByteBeanMemberResolver {
             result.add(new FieldAccessMeta(field, writable));
         }
 
-        // 描述符统一用模块自带 ASM Type 生成（方法/构造器排序同理），避免主代码依赖 ByteBuddy
+        // 描述符统一用模块自带 ASM Type 生成（方法/构造器排序同理），不依赖外部字节码工具
         result.sort(Comparator
                 .comparingInt((FieldAccessMeta access) ->
                         declaringClassDepth(targetClass, access.field().getDeclaringClass()))

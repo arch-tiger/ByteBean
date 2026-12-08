@@ -2,7 +2,8 @@ package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.fixtures.method.ConcreteModifierEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity;
-import io.github.archtiger.bytebean.core.fixtures.method.DynamicMethodFixtureFactory;
+import io.github.archtiger.bytebean.core.fixtures.method.Method400Entity;
+import io.github.archtiger.bytebean.core.fixtures.method.Method401Entity;
 import io.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
@@ -136,8 +137,8 @@ class MethodAccessorsTest {
      */
     @Test
     void ft010_differentMethodScalesProduceSameResults() throws Exception {
-        Class<?> atCount = DynamicMethodFixtureFactory.methodEntity(400);
-        Class<?> overCount = DynamicMethodFixtureFactory.methodEntity(401);
+        Class<?> atCount = Method400Entity.class;
+        Class<?> overCount = Method401Entity.class;
 
         Holder<MethodAccessors> atHolder = MethodAccessors.of(atCount);
         Holder<MethodAccessors> overHolder = MethodAccessors.of(overCount);
@@ -184,12 +185,12 @@ class MethodAccessorsTest {
     }
 
     /**
-     * 对动态夹具首末方法各调用一次，验证方法清单覆盖完整规模区间。
+     * 对静态夹具首末方法各调用一次，验证方法清单覆盖完整规模区间。
      *
-     * @param accessors   动态夹具对应的聚合访问器
-     * @param entityClass 动态夹具类型
-     * @param methodCount 动态夹具方法数
-     * @throws Exception 动态夹具实例化失败时抛出
+     * @param accessors   静态夹具对应的聚合访问器
+     * @param entityClass 静态夹具类型
+     * @param methodCount 静态夹具方法数
+     * @throws Exception 静态夹具实例化失败时抛出
      */
     private static void verifyFirstAndLastMethod(MethodAccessors accessors, Class<?> entityClass,
                                                  int methodCount) throws Exception {

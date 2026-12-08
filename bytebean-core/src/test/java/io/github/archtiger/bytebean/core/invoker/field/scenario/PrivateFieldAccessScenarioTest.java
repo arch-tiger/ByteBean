@@ -7,21 +7,16 @@ import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import net.bytebuddy.ByteBuddy;
-import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
-import net.bytebuddy.dynamic.scaffold.InstrumentedType;
-import net.bytebuddy.implementation.Implementation;
-import net.bytebuddy.implementation.bytecode.ByteCodeAppender;
-import net.bytebuddy.jar.asm.Opcodes;
-import net.bytebuddy.jar.asm.Type;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Objects;
 
-import static net.bytebuddy.matcher.ElementMatchers.named;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -36,9 +31,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 统一索引中父类字段的下标超出子类基础访问器的局部范围。可观察的读写行为由 FT 覆盖。
  * <p>
  * 数据夹具复用 {@link ParentEntity} / {@link ChildEntity} 共享包，不在测试类内联；
- * 内联的 {@link PrivateFieldGetter} 与 {@link DirectFieldRead} 是字节码生成所需接口与实现，不属于数据夹具。
+ * 内联的 {@link PrivateFieldGetter} 是读取器实现的目标接口，不属于数据夹具；读取器字节码由 ASM 生成。
  */
 class PrivateFieldAccessScenarioTest {
+
+    /** 读取器接口的内部名，供生成的类实现。 */
+    private static final String GETTER_INTERFACE =
+            "io/github/archtiger/bytebean/core/invoker/field/scenario/PrivateFieldAccessScenarioTest$PrivateFieldGetter";
+
+    /** 夹具 B 的内部名，读取器直接访问其私有字段。 */
+    private static final String PARENT_ENTITY = "io/github/archtiger/bytebean/core/fixtures/field/ParentEntity";
+
+    /** 授权 nestmate 隐藏类的内部名，与夹具 B 同包。 */
+    private static final String NESTMATE_GETTER = "io/github/archtiger/bytebean/core/fixtures/field/PrivateFieldNestmateGetter";
+
+    /** 普通注入类的内部名，定义于测试类所在包。 */
+    private static final String UNAUTHORIZED_GETTER =
+            "io/github/archtiger/bytebean/core/invoker/field/scenario/UnauthorizedPrivateFieldGetter";
 
     /**
      * DF-005：普通注入类直接读取目标类私有字段触发 IllegalAccessError。
@@ -49,15 +58,9 @@ class PrivateFieldAccessScenarioTest {
      */
     @Test
     void df005_unauthorizedGeneratedClassCannotReadPrivateField() throws Exception {
-        final PrivateFieldGetter getter = new ByteBuddy()
-                .subclass(Object.class)
-                .implement(PrivateFieldGetter.class)
-                .method(named("get"))
-                .intercept(new DirectFieldRead(ParentEntity.class, "privateField", String.class))
-                .make()
-                .load(getClass().getClassLoader(), ClassLoadingStrategy.Default.INJECTION)
-                .getLoaded()
-                .asSubclass(PrivateFieldGetter.class)
+        final byte[] bytecode = privateFieldReaderBytes(UNAUTHORIZED_GETTER);
+        final Class<?> readerClass = MethodHandles.lookup().defineClass(bytecode);
+        final PrivateFieldGetter getter = (PrivateFieldGetter) readerClass
                 .getDeclaredConstructor()
                 .newInstance();
 
@@ -72,14 +75,7 @@ class PrivateFieldAccessScenarioTest {
      */
     @Test
     void df006_nestmateHiddenClassCanReadPrivateField() throws Exception {
-        final byte[] bytecode = new ByteBuddy()
-                .subclass(Object.class)
-                .name(ParentEntity.class.getPackageName() + ".PrivateFieldNestmateGetter")
-                .implement(PrivateFieldGetter.class)
-                .method(named("get"))
-                .intercept(new DirectFieldRead(ParentEntity.class, "privateField", String.class))
-                .make()
-                .getBytes();
+        final byte[] bytecode = privateFieldReaderBytes(NESTMATE_GETTER);
 
         // privateLookupIn 提供定义 nestmate 隐藏类所需的 lookup 权限
         final MethodHandles.Lookup lookup =
@@ -139,6 +135,41 @@ class PrivateFieldAccessScenarioTest {
     }
 
     /**
+     * 生成 {@code ALOAD 1 -> CHECKCAST -> GETFIELD -> ARETURN} 的读取器类：
+     * 直接从目标对象读取指定字段，不做任何访问检查绕过。
+     *
+     * @param internalClassName 读取器类的内部名，决定其所在包与 nest 归属
+     * @return 可直接交给 {@code defineClass} / {@code defineHiddenClass} 的类字节码
+     */
+    private static byte[] privateFieldReaderBytes(String internalClassName) {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER,
+                internalClassName, null, "java/lang/Object", new String[]{GETTER_INTERFACE});
+
+        final MethodVisitor constructor = writer.visitMethod(
+                Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(0, 0);
+        constructor.visitEnd();
+
+        final MethodVisitor get = writer.visitMethod(
+                Opcodes.ACC_PUBLIC, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", null, null);
+        get.visitCode();
+        get.visitVarInsn(Opcodes.ALOAD, 1);
+        get.visitTypeInsn(Opcodes.CHECKCAST, PARENT_ENTITY);
+        get.visitFieldInsn(Opcodes.GETFIELD, PARENT_ENTITY, "privateField", "Ljava/lang/String;");
+        get.visitInsn(Opcodes.ARETURN);
+        get.visitMaxs(0, 0);
+        get.visitEnd();
+
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /**
      * 生成的字段读取器接口：接收目标对象并返回字段值。
      */
     public interface PrivateFieldGetter {
@@ -149,35 +180,5 @@ class PrivateFieldAccessScenarioTest {
          * @return 字段值
          */
         Object get(Object target);
-    }
-
-    /**
-     * 生成 {@code ALOAD 1 -> CHECKCAST -> GETFIELD -> ARETURN}，
-     * 直接从目标对象读取指定字段，不做任何访问检查绕过。
-     *
-     * @param owner     字段声明类
-     * @param fieldName 字段名
-     * @param fieldType 字段类型
-     */
-    private record DirectFieldRead(Class<?> owner,
-                                   String fieldName,
-                                   Class<?> fieldType) implements Implementation {
-
-        @Override
-        public ByteCodeAppender appender(Target implementationTarget) {
-            return (mv, ctx, md) -> {
-                final String internalName = Type.getInternalName(owner);
-                mv.visitVarInsn(Opcodes.ALOAD, 1);
-                mv.visitTypeInsn(Opcodes.CHECKCAST, internalName);
-                mv.visitFieldInsn(Opcodes.GETFIELD, internalName, fieldName, Type.getDescriptor(fieldType));
-                mv.visitInsn(Opcodes.ARETURN);
-                return new ByteCodeAppender.Size(2, 2);
-            };
-        }
-
-        @Override
-        public InstrumentedType prepare(InstrumentedType instrumentedType) {
-            return instrumentedType;
-        }
     }
 }

@@ -27,12 +27,6 @@
         </dependency>
 
         <!-- 测试依赖 -->
-        <!-- ByteBuddy 仅用于测试场景中生成/校验字节码；主代码描述符计算已统一使用官方 ASM Type -->
-        <dependency>
-            <groupId>net.bytebuddy</groupId>
-            <artifactId>byte-buddy</artifactId>
-            <scope>test</scope>
-        </dependency>
         <dependency>
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-core</artifactId>
@@ -53,10 +47,8 @@
     <build>
         <plugins>
             <!-- 把 ASM repackage 到字节码生成器的私有命名空间后嵌入本模块 jar：
-                 1) 使用方 classpath 上其他库自带的 ASM 版本（含 ByteBuddy 内置的 relocated ASM）
-                    不会与本模块的字节码生成代码冲突，也不受 ASM 大版本升级影响；
-                 2) 仅嵌入 asm，缓存依赖由 bytebean-shaded 以私有命名空间提供，不在此重复打包；byte-buddy 已收敛为 test 作用域，
-                    不参与发布依赖；
+                 1) 避免与使用方 classpath 上其他库自带的 ASM 版本冲突，也不受 ASM 大版本升级影响；
+                 2) 仅嵌入 asm，缓存依赖由 bytebean-shaded 以私有命名空间提供，不在此重复打包；
                  3) relocation 由 shade 在 package 阶段重写常量池完成，源码仍按 org.objectweb.asm 编写，
                     因此 IDE / reactor 编译（target/classes）不受影响；
                  4) 源码层面 ASM 类型出现在 core.bytecode 包内的 ByteCodeSkeleton / AsmEmitter / ByteCodeLabel
@@ -77,7 +69,7 @@
                             <goal>shade</goal>
                         </goals>
                         <configuration>
-                            <!-- 只处理 asm，caffeine 已由独立 shade 模块提供；byte-buddy 为 test 作用域不会进入发布 jar -->
+                            <!-- 只处理 asm，caffeine 已由独立 shade 模块提供 -->
                             <artifactSet>
                                 <includes>
                                     <include>org.ow2.asm:asm</include>

@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
 import io.github.archtiger.bytebean.core.FieldAccessors;
-import com.github.archtiger.bytebean.core.fixtures.field.*;
+import io.github.archtiger.bytebean.core.fixtures.field.*;
 import io.github.archtiger.bytebean.core.fixtures.field.*;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;

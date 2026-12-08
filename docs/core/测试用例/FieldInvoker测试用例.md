@@ -398,8 +398,8 @@
 | DF-002 | 子类同名字段替换父类 private 定义 | `ByteBeanMemberResolver.resolveFields` 与 `FieldAccessors` 按名查询 | 夹具 L：父类 private String 与子类 public int 同名 | `ShadowPrivateChildEntity.class` 与 `dupPrivate` 名称 | 同名条目恰为 1 个，声明类为子类、类型为 int；getter / setter 索引均有效且相等，父类 private 定义不进入索引 | `【操作规则·字段】`父类 private 行「同名时父类定义被替换」 | P0 |
 | DF-003 | 两条基础路径在继承链声明字段上一致 | `FieldByteCodeInvoker` 与 `FieldVarHandleInvoker`，均使用字段声明类 + 局部索引 | 夹具 B / C；子类与父类基础访问器各自独立创建 | 子类 `childField`、父类 `protectedField`、父类 `finalField`；两条路径对同一实例执行相同操作 | 两条路径读写结果一致；父类 final 字段两路径均读得 42 且运行时写入均抛 `IllegalArgumentException` | `【本文档约定】`两路径等价 + `【操作规则·字段】`final 行 | P0 |
 | DF-004 | 重复创建私有字段访问器后状态一致 | 两个独立创建的 `FieldByteCodeInvoker` 与 `FieldAccessors` 按名查询 | 夹具 D 无父类，统一索引与基础局部索引一致 | `name` / `age` 索引；两个访问器交替写入并读取同一实例 | 任一方写入后另一方读到相同值，不出现各自独立的字段副本 | `【操作规则·字段】`当前类 private 可读可写 + `【测试规范】`5.4 过程性场景 | P1 |
-| DF-005 | 普通注入类直接读取私有字段被拒绝 | ByteBuddy 生成的普通注入类字段读取器 | 夹具 B 的 `privateField` 初值为 `"parent-private"`；读取器与目标类不在同一 nest | 读取器实例与新建 `ParentEntity` 实例 | 读取时抛 `IllegalAccessError`，不返回值 | `【本文档约定】`跨 nest 直接读取私有字段由 JVM 拒绝 | P1 |
-| DF-006 | 同 nest 隐藏类可读取私有字段 | 以 `MethodHandles.privateLookupIn` 定义的 NESTMATE 隐藏类读取器 | 夹具 B 的 `privateField` 初值为 `"parent-private"`；已生成读取器字节码 | 隐藏类读取器实例与新建 `ParentEntity` 实例 | 返回 `"parent-private"`，不抛访问异常 | `【本文档约定】`同一 nest 内私有访问由 JVM 允许 | P1 |
+| DF-005 | 普通注入类直接读取私有字段被拒绝 | ASM 生成的普通注入类字段读取器 | 夹具 B 的 `privateField` 初值为 `"parent-private"`；读取器与目标类不在同一 nest | 读取器实例与新建 `ParentEntity` 实例 | 读取时抛 `IllegalAccessError`，不返回值 | `【本文档约定】`跨 nest 直接读取私有字段由 JVM 拒绝 | P1 |
+| DF-006 | 同 nest 隐藏类可读取私有字段 | 以 `MethodHandles.privateLookupIn` 定义的 NESTMATE 隐藏类读取器 | 夹具 B 的 `privateField` 初值为 `"parent-private"`；已由 ASM 生成读取器字节码 | 隐藏类读取器实例与新建 `ParentEntity` 实例 | 返回 `"parent-private"`，不抛访问异常 | `【本文档约定】`同一 nest 内私有访问由 JVM 允许 | P1 |
 | DF-007 | 授权反射作为私有字段读取对照 | `java.lang.reflect.Field#setAccessible` | 夹具 B 的 `privateField` 初值为 `"parent-private"` | `ParentEntity.class.getDeclaredField("privateField")` 与新建实例 | 返回 `"parent-private"`，与 DF-006 对齐，差异仅在授权方式 | `【本文档约定】`授权后可反射读取私有字段 | P2 |
 | DF-008 | 统一索引与基础局部索引不得混用 | `FieldAccessors` 统一索引与两个基础 invoker 的局部索引 | 夹具 C：`protectedField` 的统一索引不小于子类基础访问器字段数；该字段在子类声明层局部索引为 `-1` | `protectedField` 的统一索引分别传给 `FieldByteCodeInvoker.of(ChildEntity.class)` 与 `FieldVarHandleInvoker.of(ChildEntity.class)`；再用 `FieldAccessors` 读取同一字段 | 两个基础访问器均抛 `IllegalArgumentException`；统一索引仍可经 `FieldAccessors` 读到初值 10，目标字段未被误写 | `【本文档约定】`0.4.1 分层契约 + `【测试规范】`5.4 机理验证 + `【操作规则·字段】`父类 protected | P0 |
 
@@ -449,6 +449,7 @@
 | :--- | :--- | :--- |
 | 2026-12-08 | 用户裁决字段名为 `null` 的索引查询抛 `NullPointerException` | `EB-050` 预期由「`null` 返回 `-1`」改为「`null` 抛 NPE，空串仍返回 `-1`」；0.4 约定 2、0.4.1 边界校验、4.7、附录 A / B / C 同步；两条边界镜像测试改用 `assertThrows(NullPointerException.class)` |
 | 2026-12-08 | 补齐字段域领域功能测试并修正夹具 L 初值 | 新增 `DF-001` ~ `DF-008` 与第四部分；业务分析文档新增 `BT-013` ~ `BT-015`；夹具 L 父类同名私有字段初值改为 `"parent-private-dup"`，`FT-048` 改为该初值的字面断言；`0.4` 约定 5 / `0.5` / 第一部分引言 / 3.7 / 3.8 中 `FieldAccessorsTest` 承载说明改为「由 `FieldAccessors` 用例文档等价语义覆盖」，不复用其编号 |
+| 2026-12-08 | DF-005 / DF-006 的读取器字节码生成工具由 ByteBuddy 改为 ASM | 用例编号、前置条件中的 nest 关系与预期均不变 |
 | 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导 | 用例编号、场景集合与覆盖矩阵不变；0.2 依据分层改为「操作规则 / 公开 API / 本文档约定」；0.4 / 0.4.1 / 附录 A / 附录 B 同步；FT-026 / FT-027 / FT-039 ~ FT-043 / EB-048 / EB-051 / EB-055 的预期改为对外等价行为断言 |
 | 2026-12-07 | 文档修订：依据来源统一为操作规则与公开 API 契约，补充优先级与副作用约定 | 用例编号与预期不变；0.2 / 0.4 / 附录 C 同步 |
 | 2026-12-05 | `../规范/操作规则.md`「字段操作规则」取消 synthetic 字段访问（规则正文见规则文档） | `FT-022` 编号保留、预期由「可读且 final 不可写」反转为「getter / setter 索引均 `-1`」；新增 `EB-055` 验证排除后索引空间连续、越界索引被拦截；夹具 G 用途从「验证 synthetic 可读」改为「验证 synthetic 排除」；0.2 / 0.4 / 0.4.1 / 0.5 / 3.4 / 4.7 / 附录 A 同步 |
