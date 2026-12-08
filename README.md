@@ -1,37 +1,84 @@
 # ByteBean
 
-项目仓库: [https://github.com/arch-tiger/ByteBean](https://github.com/arch-tiger/ByteBean)
+ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法、构造器的索引化调用入口，以及基于该入口的 Bean / Record 复制能力。
 
-## 项目介绍
+仓库：[https://github.com/arch-tiger/ByteBean](https://github.com/arch-tiger/ByteBean)
 
-ByteBean 是一个基于 JDK 17 的高性能 Java Bean 访问库。它为字段、方法、构造器预生成字节码调用器并分配索引，用索引直接分派替代反射调用。
+## 模块与能力
 
-### 主要特性
+| 模块 | 公开能力 |
+| :--- | :--- |
+| `bytebean-core` | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors`：索引查询、字段读写、方法调用、实例化 |
+| `bytebean-extensions` | `BeanCopier`、`Converter`、`ConverterRegistry`：Bean / Record 属性复制与类型转换；依赖 `bytebean-core` |
 
-- **字段访问**：按索引读写字段，提供基础类型专用 API（`getInt` / `setInt` 等）；可直接访问 `private` 与包私有字段，无需修改可见性。
-- **方法调用**：按索引调用实例方法，支持重载精确匹配，并提供基础类型返回 / 入参专用 API（如 `intInvoke`、`invokeInt1`）。
-- **构造器调用**：按索引创建实例，支持全部权限构造器与自动拆装箱。
-- **自动回退**：字段数超过阈值（450）时回退 `VarHandle` 路径；方法 / 构造器的体积预算评分超过各自阈值（方法 0.13 / 构造器 0.12）时回退 `MethodHandle` 路径；缺少 `privateLookup` 权限、字节码生成失败时同样自动切换，保证可用性。
-- **内置缓存**：访问器按目标类缓存，使用私有命名空间的 Caffeine 弱引用，目标 Class 卸载时自动清理；不向调用方传递 Caffeine 依赖。
-- **Bean / Record 复制**：`bytebean-extensions` 提供 `BeanCopier`，`copy(source, Target.class)` 创建新实例、`copyInto(source, target)` 就地写入已有 Bean，完成 Bean 与 Record 之间的属性复制，null 值不覆盖目标值。
+核心访问器遵循统一调用模型：`of(目标类)` 取得按类缓存的 `Holder<访问器>` → `holder.value()` 取访问器 → 查询索引 → 按索引访问。索引可由调用方缓存复用；`Holder` 为空表示目标类无可访问成员。
 
-### 场景举例
+设计要点：
 
-- **ORM / 序列化映射**：在结果集与 Bean 之间来回填充字段，用索引读写替代 `Field.set`，热路径更快。
-- **对象复制 / 转换**：DTO、VO、Entity 之间的属性拷贝交给 `BeanCopier`，无需手写 `copyProperties`。
-- **动态属性取值**：规则引擎、表达式求值、报表导出等按属性名动态取值，先用「名称 → 索引」查询一次，再反复读写。
-- **框架底座**：需要统一访问任意对象成员的通用工具，如属性校验、字段审计、缓存 Key 生成等。
+- 覆盖当前类及继承链上的实例成员，不受 `private` / 包私有可见性限制；重载按参数类型精确匹配。
+- 为字段读写与方法调用提供基础类型专用方法，减少装箱。
+- 字节码路径不可用时自动切换到等价实现，调用方 API 不变。
+- 访问器按目标类弱引用缓存；内部依赖已封装，不向调用方传递第三方缓存依赖。
+
+适用场景：
+
+- ORM / 序列化框架：结果集与对象之间的字段填充。
+- 对象转换：DTO / VO / Entity 之间的属性复制。
+- 规则引擎 / 报表导出：按名称解析成员后缓存索引，避免重复查找。
+- 通用框架层：属性校验、字段审计、缓存键生成等需要统一访问对象成员的场景。
+
+## 依赖
+
+要求 JDK 17 或更高版本。
+
+仅使用索引化访问：
+
+```xml
+<dependency>
+    <groupId>com.github.archtiger</groupId>
+    <artifactId>bytebean-core</artifactId>
+    <version>0.3.0</version>
+</dependency>
+```
+
+使用 Bean / Record 复制（已传递引入 `bytebean-core`）：
+
+```xml
+<dependency>
+    <groupId>com.github.archtiger</groupId>
+    <artifactId>bytebean-extensions</artifactId>
+    <version>0.3.0</version>
+</dependency>
+```
+
+## 公共 API
+
+核心访问器：
+
+| 能力 | 工厂入口 | 索引查询 | 执行入口 |
+| :--- | :--- | :--- | :--- |
+| 字段 | `FieldAccessors.of(Class<?>)` | `getFieldGetterIndex(String)` / `getFieldSetterIndex(String)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
+| 方法 | `MethodAccessors.of(Class<?>)` | `getMethodIndex(String, Class<?>...)` / `getMethodIndex(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
+| 构造器 | `ConstructorAccessors.of(Class<?>)` | `getConstructorIndex(Class<?>...)` / `getConstructorIndex(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
+
+复制入口：
+
+| 入口 | 用途 |
+| :--- | :--- |
+| `BeanCopier.copy(O, Class<T>)` | 创建目标实例并复制属性；Bean 目标调无参构造器，Record 目标调规范构造器 |
+| `BeanCopier.copyInto(O, T)` | 就地写入已有 Bean 实例并返回该实例 |
+| `BeanCopier.copy(O, Class<T>, ConverterRegistry)` | 创建实例，按注册表执行类型转换 |
+| `BeanCopier.copyInto(O, T, ConverterRegistry)` | 就地写入，按注册表执行类型转换 |
 
 ## 快速上手
 
-三步即可：`XxxAccessors.of(目标类)` 拿到访问器 → 用名称 / 签名查出索引 → 用索引读写或调用。索引只需查一次，可缓存后反复复用。
-
-示例共用以下类：
+以下示例共用这些类型：
 
 ```java
 class User {
     public int age;
     public String name;
+    private String email;
 }
 
 class UserService {
@@ -56,127 +103,97 @@ class Point {
 
 ```java
 import com.github.archtiger.bytebean.core.FieldAccessors;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 
-FieldAccessors helper = FieldAccessors.of(User.class);
+Holder<FieldAccessors> holder = FieldAccessors.of(User.class);
+FieldAccessors fields = holder.value();
 
-// 字段名 → 索引（查询不到返回 -1）
-int ageIndex = helper.getFieldGetterIndex("age");
-int nameIndex = helper.getFieldSetterIndex("name");
+int ageIndex = fields.getFieldGetterIndex("age");
+int nameIndex = fields.getFieldSetterIndex("name");
+int emailIndex = fields.getFieldSetterIndex("email");
 
 User user = new User();
-// 同一可写字段的 getter / setter 索引一致，下面统一用这两个索引读写
-helper.setInt(ageIndex, user, 18);        // 基础类型专用 API
-helper.set(nameIndex, user, "Alice");    // 通用 API
+fields.setInt(ageIndex, user, 18);
+fields.set(nameIndex, user, "Alice");
+fields.set(emailIndex, user, "a@b.com");
 
-int age = helper.getInt(ageIndex, user);
-String name = (String) helper.get(nameIndex, user);
+int age = fields.getInt(ageIndex, user);
+String name = (String) fields.get(nameIndex, user);
 ```
 
 ### 方法调用
 
 ```java
 import com.github.archtiger.bytebean.core.MethodAccessors;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 
-MethodAccessors helper = MethodAccessors.of(UserService.class);
+Holder<MethodAccessors> holder = MethodAccessors.of(UserService.class);
+MethodAccessors methods = holder.value();
 
-// 重载方法用参数类型精确匹配（查询不到返回 -1）
-int addIndex = helper.getMethodIndex("add", int.class);
-int getIndex = helper.getMethodIndex("getCount");
+int addIndex = methods.getMethodIndex("add", int.class);
+int getIndex = methods.getMethodIndex("getCount");
 
 UserService service = new UserService();
-helper.invokeInt1(addIndex, service, 5);           // 基础类型入参专用 API
-int count = helper.intInvoke(getIndex, service);   // 基础类型返回值专用 API
+methods.invokeInt1(addIndex, service, 5);
+int count = methods.intInvoke(getIndex, service);
 ```
 
 ### 构造器调用
 
 ```java
 import com.github.archtiger.bytebean.core.ConstructorAccessors;
+import com.github.archtiger.bytebean.core.support.model.Holder;
 
-ConstructorAccessors helper = ConstructorAccessors.of(Point.class);
+Holder<ConstructorAccessors> holder = ConstructorAccessors.of(Point.class);
+ConstructorAccessors constructors = holder.value();
 
-int ctorIndex = helper.getConstructorIndex(int.class, int.class);
-Point point = (Point) helper.newInstance(ctorIndex, 1, 2);
+int ctorIndex = constructors.getConstructorIndex(int.class, int.class);
+Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
 ```
 
 ### Bean / Record 复制
 
 ```java
-import com.github.archtiger.bytebean.extensions.BeanCopier;
+import com.github.archtiger.bytebean.extensions.copier.BeanCopier;
+import com.github.archtiger.bytebean.extensions.copier.Converter;
+import com.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
 
-class SourceBean {
+record UserSource(String name, Integer age) {}
+record RawSource(String name, String age) {}
+record UserView(String name, Integer age) {}
+
+class UserForm {
     private String name;
-    private Integer age;
-    // getter / setter 省略
+    private Integer age = 18;
+
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public Integer getAge() { return age; }
+    public void setAge(Integer age) { this.age = age; }
 }
 
-class TargetBean {
-    private String name;
-    private Integer age;
-    private String note;
-    // getter / setter 省略
-}
+// 创建实例并复制属性
+UserForm created = BeanCopier.copy(new UserSource("alice", 20), UserForm.class);
 
-SourceBean source = new SourceBean();
-source.setName("alice");
-source.setAge(null);
-
-TargetBean target = new TargetBean();
+// 就地写入已有实例，返回同一引用
+UserForm target = new UserForm();
 target.setName("old");
-target.setAge(18);
-target.setNote("keep");
+UserForm same = BeanCopier.copyInto(new UserSource("alice", null), target);
+// same == target；name = "alice"，age 保持 18
 
-TargetBean copied = BeanCopier.copyInto(source, target);
-// copied == target（就地写，返回同一引用）
-// name = "alice"   来源非 null，覆盖目标值
-// age  = 18        来源为 null，不覆盖，保留目标值
-// note = "keep"    来源无此属性，保持不变
+// Record 目标按规范构造器重建
+UserView view = BeanCopier.copy(new UserSource("alice", 20), UserView.class);
+
+// 按注册表执行类型转换
+ConverterRegistry registry = new ConverterRegistry()
+        .register(Converter.of(String.class, Integer.class, Integer::parseInt));
+UserForm converted = BeanCopier.copy(new RawSource("alice", "20"), UserForm.class, registry);
+UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 ```
 
-## 环境要求
+## 行为契约
 
-- JDK 17+
-- Maven 3.8+
-
-## 构建与测试
-
-在项目根目录执行：
-
-```bash
-mvn clean test
-```
-
-如果你要把模块安装到本地仓库供其他项目依赖：
-
-```bash
-mvn clean install
-```
-
-## 依赖方式
-
-### 1) 仅使用核心能力
-
-```xml
-<dependency>
-    <groupId>com.github.archtiger</groupId>
-    <artifactId>bytebean-core</artifactId>
-    <version>0.1.3</version>
-</dependency>
-```
-
-### 2) 使用 BeanCopier 扩展
-
-```xml
-<dependency>
-    <groupId>com.github.archtiger</groupId>
-    <artifactId>bytebean-extensions</artifactId>
-    <version>0.1.3</version>
-</dependency>
-```
-
-## 操作规则
-
-字段、方法、构造器的完整操作规则统一收录在 [`docs/core/规范/操作规则.md`](./docs/core/规范/操作规则.md)，该文件是唯一真实来源；本文件只做引用，不再复述规则正文。
+字段、方法、构造器的完整操作规则以 [`docs/core/规范/操作规则.md`](./docs/core/规范/操作规则.md) 为准。复制语义见 [`BeanCopier设计规范.md`](./docs/extensions/规范/BeanCopier设计规范.md)，类型转换见 [`Converter设计规范.md`](./docs/extensions/规范/Converter设计规范.md)。文档索引见 [`docs/文档索引.md`](./docs/文档索引.md)。
 
 ## License
 
