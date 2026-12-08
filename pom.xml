@@ -263,6 +263,8 @@
                 <configuration>
                     <doclint>none</doclint>
                     <encoding>UTF-8</encoding>
+                    <detectJavaApiLink>false</detectJavaApiLink>
+                    <detectOfflineLinks>false</detectOfflineLinks>
                 </configuration>
             </plugin>
             <plugin>
