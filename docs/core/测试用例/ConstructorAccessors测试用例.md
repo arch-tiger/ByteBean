@@ -35,12 +35,12 @@
 
 ### 0.4 公共约定
 
-1. 构造器索引查询失败（参数类型不匹配）时返回 `-1`，**不抛异常**。
+1. 构造器索引查询入参为 `null` 时抛 `NullPointerException`；查询失败（参数类型不匹配）时返回 `-1`，**不抛异常**。`【操作规则·构造器】`
 2. 统一索引非法（负数或越界）时，`newInstance(int, Object...)` 抛 `IllegalArgumentException`，
    消息形如 `Invalid constructor index: <index>`。`【本文档约定】`
 3. `newInstance()`（无参入口）固定调用索引 0 的构造器（通常为无参构造器，否则调用首个构造器、缺参则失败），**不做索引校验**。`【公开API】`
 4. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`。
-5. `getConstructorIndex(Class...)` 的 `paramTypes` 数组为 `null` 时返回 `-1`（`null` 参数类型列表不匹配任何构造器）。`【本文档约定】`
+5. `getConstructorIndex(Class...)` 的 `paramTypes` 数组为 `null` 时抛 `NullPointerException`。`【操作规则·构造器】`
 6. `getConstructorIndex(Constructor)` 传 `null` 时抛 `NullPointerException`。`【本文档约定】`
 7. primitive 与包装类型不互相匹配（`int.class` 与 `Integer.class` 查不到对方）。
 8. 空参数类型数组（`new Class<?>[0]`）等价于无参构造器查询。
@@ -233,13 +233,13 @@
 | 依据 | 公共约定 2 |
 | 优先级 | P0 |
 
-### EB-003：getConstructorIndex(Class...) null 参数类型数组返回 -1
+### EB-003：getConstructorIndex(Class...) 参数类型数组为 null 抛 NPE
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` |
 | 操作步骤 | 调用 `getConstructorIndex((Class<?>[]) null)` |
-| 预期输出 | 返回 `-1`，不抛 NPE |
+| 预期输出 | 抛 `NullPointerException` |
 | 依据 | 公共约定 5 |
 | 优先级 | P1 |
 
@@ -328,7 +328,7 @@
 | BT-008 父类构造器查询落空 | FT-015 | 构造器不继承 |
 | BT-009 无参构造器查询与创建 | FT-005、EB-007 | 无参入口 |
 | BT-010 同一目标类型访问器复用 | FT-002 | 缓存语义 |
-| BT-011 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006、EB-007 | 索引负数/越界、参数数组为空 |
+| BT-011 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006、EB-007 | 索引负数/越界、null 参数数组、空参数数组 |
 | BT-012 不支持的目标类型 | EB-005 | null / 基础类型 / 数组 |
 
 `BT-001 ~ BT-012` 均有对应用例，无覆盖缺口。
@@ -337,6 +337,7 @@
 
 | 日期 | 变更 | 用例影响 |
 | :--- | :--- | :--- |
+| 2026-12-08 | 对齐索引查询 null 入参契约：参数类型数组为 null 抛 NPE | EB-003、BT 映射同步 |
 | 2026-12-08 | 对齐非静态内部类构造器全部排除后的对外结果 | FT-014 前置条件与预期同步为空 Holder / 查询落空 `-1` |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：全权限、varargs、拆装箱、synthetic 排除、父类构造器不参与 | 新增 FT-011 ~ FT-015；归属表与附录映射同步 |
 | 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；依据来源收敛为操作规则、公开 API 与本文档约定 | 用例编号不变；0.1 ~ 0.4、FT-006 ~ FT-009、附录同步；`of` 空结果对齐为返回空 `Holder`（`isEmpty()` 为 true） |

@@ -33,7 +33,7 @@
 
 ### 0.4 公共约定
 
-1. 方法索引查询失败（方法名不存在、参数类型不匹配）时返回 `-1`，**不抛异常**。`【本文档约定】`
+1. 方法索引查询入参为 `null` 时抛 `NullPointerException`；查询失败（方法名不存在、参数类型不匹配）时返回 `-1`，**不抛异常**；空字符串按未命中处理。`【操作规则·方法】`
 2. 统一索引非法（负数或越界）时，聚合层所有调用入口统一抛 `IllegalArgumentException`，消息含非法索引值。`【公开 API】`索引越界 + `【本文档约定】`消息格式
 3. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`。`【公开 API】`（`MethodAccessors.of` 前置校验契约）
 4. 两条实现路径（字节码 / MethodHandle）经同一统一索引调用，返回值必须一致。`【本文档约定】`
@@ -191,22 +191,22 @@
 | 预期输出 | 抛 `IllegalArgumentException`，不抛 `ArrayIndexOutOfBoundsException` |
 | 优先级 | P0 |
 
-### EB-003：getMethodIndex(String, Class...) 参数类型数组 null 返回 -1
+### EB-003：getMethodIndex(String, Class...) 参数类型数组为 null 抛 NPE
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.getMethodIndex(String, Class...)` |
 | 操作步骤 | 调用 `getMethodIndex("getValue", (Class<?>[]) null)` |
-| 预期输出 | 返回 `-1`，不抛 NPE |
+| 预期输出 | 抛 `NullPointerException` |
 | 优先级 | P1 |
 
-### EB-004：getMethodIndex(String) null / 空字符串返回 -1
+### EB-004：getMethodIndex(String) 入参 null 抛 NPE、空字符串返回 -1
 
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `MethodAccessors.getMethodIndex(String, Class...)` |
 | 操作步骤 | 分别调用 `getMethodIndex((String) null)`、`getMethodIndex("")` |
-| 预期输出 | 均返回 `-1` |
+| 预期输出 | `null` 抛 `NullPointerException`；空字符串返回 `-1` |
 | 优先级 | P1 |
 
 ### EB-005：of(null) / of(int.class) / of(String[].class) 抛异常
@@ -263,6 +263,7 @@
 
 | 日期 | 说明 |
 | :--- | :--- |
+| 2026-12-08 | 对齐索引查询 null 入参契约：方法名/参数类型数组为 null 抛 NPE，空字符串仍按未命中返回 -1 | EB-003、EB-004、BT 映射同步 |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：final/abstract/native 方法经统一索引调用、空实例与空取值入参 | 新增 FT-012、EB-007；归属表与附录映射同步 |
 | 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；`of` 无可用方法统一按「返回空 Holder（`isEmpty()` 为 true）」表述；FT-010、EB-003、EB-004、EB-006 删除实现细节说明，改为对外可判定预期 |
 | 2026-12-08 | FT-010 规模夹具由运行时生成改为静态手写实体；用例编号与预期不变 |
@@ -290,7 +291,7 @@
 | BT-007 基础类型专用入口调用 | FT-009 | 特化 API 经统一索引 |
 | BT-008 大规模方法集等价调用 | FT-010 | 不同规模下调用正确 |
 | BT-009 同一目标类型访问器复用 | FT-002 | 缓存语义 |
-| BT-010 非法位置编号与参数不符 | EB-001 ~ EB-003、EB-006 | 索引负数/越界、名称为空 |
+| BT-010 非法位置编号与参数不符 | EB-001 ~ EB-003、EB-006 | 索引负数/越界、null 入参、空名称 |
 | BT-011 空实例与空取值处理 | EB-007 | 空实例拒绝、空取值按方法语义处理 |
 | BT-012 不支持的目标类型 | EB-005 | null / 基础类型 / 数组 |
 

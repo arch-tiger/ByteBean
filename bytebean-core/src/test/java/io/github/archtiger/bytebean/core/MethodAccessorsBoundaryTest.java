@@ -43,21 +43,21 @@ class MethodAccessorsBoundaryTest {
     }
 
     /**
-     * EB-003：参数类型数组为 null 时返回 -1。
+     * EB-003：参数类型数组为 null 时抛 NullPointerException。
      */
     @Test
-    void eb003_nullParamTypeArrayReturnsMinusOne() {
+    void eb003_nullParamTypeArrayThrowsNpe() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        assertEquals(-1, accessors.getMethodIndex("getValue", (Class<?>[]) null));
+        assertThrows(NullPointerException.class, () -> accessors.getMethodIndex("getValue", (Class<?>[]) null));
     }
 
     /**
-     * EB-004：方法名为 null 或空字符串时返回 -1。
+     * EB-004：方法名为 null 抛 NPE，空字符串返回 -1。
      */
     @Test
-    void eb004_nullOrEmptyMethodNameReturnsMinusOne() {
+    void eb004_nullMethodNameThrowsNpeEmptyNameReturnsMinusOne() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        assertEquals(-1, accessors.getMethodIndex((String) null));
+        assertThrows(NullPointerException.class, () -> accessors.getMethodIndex((String) null));
         assertEquals(-1, accessors.getMethodIndex(""));
     }
 

@@ -59,8 +59,8 @@ public final class CopyResolver {
 
     /**
      * 为来源/目标类型对解析复制函数：先推导模型，再分派到对应的独立解析器。
-     * 统一入口：产出的 CopyFunction 缓存在 BeanCopier 的 CopyKey 级别复用，
-     * converter 效果由执行期 registry 参数动态驱动，所有调用场景共享同一条缓存条目。
+     * 统一入口：无 Registry 调用的结果缓存在 BeanCopier 的 CopyKey 级别复用；
+     * registry 非空的调用由 BeanCopier 每次现解析，不写入缓存。
      *
      * @param key 复制键（来源类 + 目标类）
      * @param <O> 来源类型

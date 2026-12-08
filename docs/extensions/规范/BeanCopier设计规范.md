@@ -46,7 +46,7 @@ com.github.archtiger.bytebean.extensions
 | `copy(origin, Class<T>, ConverterRegistry)` | 同 `copy` | 同 `copy`，执行期 converter 转换 | ✅ 正常返回新实例 |
 | `copyInto(origin, T target, ConverterRegistry)` | 同 `copyInto` | 同 `copyInto`，执行期 converter 转换 | ❌ **抛 `IllegalArgumentException`** |
 
-带 Registry 的入口与基础入口共享同一缓存条目（Registry 不入键）；registry 为 null 或空时退化为严格匹配快路径。
+registry 为 null 或空时走缓存中的严格匹配计划；registry 非空时每次调用现解析计划、不命中缓存，避免不同 Registry 配置串场。
 
 ### 3.2 四种复制模型
 
@@ -73,10 +73,10 @@ com.github.archtiger.bytebean.extensions
 
 ## 4. 核心流程
 
-所有入口统一采用「compile once, run many」三段式：
+无 Registry 入口采用「compile once, run many」三段式；registry 非空的入口跳过缓存查询，每次现解析后执行：
 
-1. **缓存查询**：按 `CopyKey(originClass, targetClass)` 查 Caffeine 缓存，命中直接执行。
-2. **计划解析**（缓存 miss）：由 `CopyResolver` 按模型分派到解析器 → 选来源 getter 视图（Bean 走 `getXxx/isXxx`、Record 走分量同名）→ 调 `CopyPlanBuilder` 配对 → 产出不可变 `CopyAction[]`（就地写）或重建计划（`int[]` getterIndexArray + 构造器索引）。
+1. **缓存查询**（仅无 Registry 路径）：按 `CopyKey(originClass, targetClass)` 查 Caffeine 缓存，命中直接执行。
+2. **计划解析**（缓存 miss 或带 Registry 调用）：由 `CopyResolver` 按模型分派到解析器 → 选来源 getter 视图（Bean 走 `getXxx/isXxx`、Record 走分量同名）→ 调 `CopyPlanBuilder` 配对 → 产出不可变 `CopyAction[]`（就地写）或重建计划（`int[]` getterIndexArray + 构造器索引）。
 3. **执行**（热路径）：按计划循环调用索引化 API，零反射、零 Map 查找。
 
 去重要求：就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`；四个解析器内部不得复制配对逻辑。
@@ -121,9 +121,9 @@ com.github.archtiger.bytebean.extensions
 ## 7. 缓存设计
 
 - **键**：`CopyKey(originClass, targetClass)`，每次调用新建 Record；Caffeine `weakValues()` 回收值时释放键侧 Class 引用，支持 ClassLoader 卸载。
-- **值**：三参数 `CopyFunction(origin, target, registry)`，Lambda 捕获 MethodAccessors 持有 Class 强引用。
-- **Registry 不入键**：同一类型对共享同一条缓存条目，Registry 效果逐次调用即时生效，不同 Registry 不串场。
-- **Record 目标缓存行为**：`copyInto` 在入口层拦截 Record 目标抛异常，不产生缓存；`copy` 入口的 BEAN_TO_RECORD / RECORD_TO_RECORD 命中重建计划缓存。
+- **值**：`CopyFunction(origin, target, registry)`，缓存条目固定以 null registry 执行；Lambda 捕获 MethodAccessors 持有 Class 强引用。
+- **Registry 不入键**：registry 为 null 或空时命中缓存；registry 非空时每次调用现解析计划，不写入也不读取缓存，不同 Registry 不串场。
+- **Record 目标缓存行为**：`copyInto` 在入口层拦截 Record 目标抛异常，不产生缓存；`copy` 入口的 BEAN_TO_RECORD / RECORD_TO_RECORD 在无 Registry 路径命中重建计划缓存。
 
 ---
 
@@ -144,6 +144,6 @@ com.github.archtiger.bytebean.extensions
 | 阶段 | 内容 | 状态 |
 | :--- | :--- | :--- |
 | 一 | 包结构迁移、四场景 resolver 分派、重载消歧、Record 组件化、`copy(origin, Class<T>)` 创建入口 | ✅ 已完成 |
-| 二-1 | Converter 类型转换器：四个带 Registry 重载入口、Registry 不入键、执行期驱动 | ✅ 已完成 |
+| 二-1 | Converter 类型转换器：四个带 Registry 重载入口、Registry 不入键且非空时现解析、执行期驱动 | ✅ 已完成 |
 | 二-2 | `CopierOptions`：null 覆盖策略、字段忽略、名称映射、拆装箱宽松匹配 | 候选 |
 | 三 | 嵌套对象复制、Map↔Bean 复制，以新 feature 包落地 | 候选 |

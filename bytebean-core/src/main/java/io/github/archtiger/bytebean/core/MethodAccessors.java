@@ -85,7 +85,7 @@ public final class MethodAccessors implements MethodInvoker {
      * 为目标类创建 MethodAccessors 实例（有缓存）。
      *
      * @param targetClass 目标类，不能为 null
-     * @return MethodAccessors 实例；无可用方法时返回 null
+     * @return MethodAccessors 实例；无可用方法时返回空 Holder（Holder.empty()）
      */
     public static Holder<MethodAccessors> of(Class<?> targetClass) {
         return METHOD_ACCESSORS_CACHE.get(targetClass, k -> {
@@ -152,11 +152,14 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 按方法名与参数类型精确匹配统一索引。
      *
-     * @param methodName 方法名；为 null 或未收录时不会命中
-     * @param paramTypes 参数类型列表，按声明顺序精确匹配
+     * @param methodName 方法名，非 null
+     * @param paramTypes 参数类型列表，非 null，按声明顺序精确匹配
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException methodName 或 paramTypes 为 null
      */
     public int getMethodIndex(String methodName, Class<?>... paramTypes) {
+        Objects.requireNonNull(methodName, "methodName must not be null");
+        Objects.requireNonNull(paramTypes, "paramTypes must not be null");
         for (int i = 0, n = methodNames.length; i < n; i++) {
             if (methodNames[i].equals(methodName) && Arrays.equals(paramTypes, methodParamTypes[i])) {
                 return i;
@@ -168,10 +171,12 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 按反射方法对象精确匹配统一索引。
      *
-     * @param method 目标方法，不能为 null
+     * @param method 目标方法，非 null
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException method 为 null
      */
     public int getMethodIndex(Method method) {
+        Objects.requireNonNull(method, "method must not be null");
         for (int i = 0, n = methodNames.length; i < n; i++) {
             if (methodNames[i].equals(method.getName()) && Arrays.equals(method.getParameterTypes(), methodParamTypes[i])) {
                 return i;

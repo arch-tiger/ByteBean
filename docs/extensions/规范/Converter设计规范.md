@@ -14,8 +14,8 @@
 
 ### 1.2 硬约束（架构选择）
 
-- **Registry 不入缓存键**：缓存键只有 `CopyKey(originClass, targetClass)`；converter 效果由执行期传入的 Registry 动态驱动，同一条缓存条目可服务「有 Registry」与「无 Registry」调用，不会串场。
-- **所有入口统一走缓存**：带 Registry 的调用与基础入口共用按类型对缓存的复制函数；Registry 仅作为执行期参数即时消费，不进入缓存键，也不改变计划解析方式。
+- **Registry 不入缓存键**：缓存键只有 `CopyKey(originClass, targetClass)`，仅服务无 Registry 的严格匹配调用；带 Registry 的调用不进入缓存，避免不同场景配置串场。
+- **带 Registry 调用现解析**：registry 为 null 或空时按严格匹配走缓存；registry 非空时每次调用由 `CopyResolver` 重新解析计划，Registry 作为执行期参数即时消费。
 - **extensions 层零 ASM**：converter 以虚调用形式嵌入复制函数，不引入额外字节码生成。
 - **严格匹配路径零影响**：不传 Registry 或 Registry 为空时，走与基础入口完全一致的严格匹配语义。
 
@@ -28,7 +28,6 @@
 ```java
 public record ConverterKey(Class<?> fromType, Class<?> toType) {}
 
-@FunctionalInterface
 public interface Converter<F, T> {
     ConverterKey getKey();
     T convert(F from);
@@ -53,7 +52,7 @@ public final class ConverterRegistry {
 }
 ```
 
-- **单 Map 存储**：key 为 `ConverterKey(fromType, toType)`，value 为 Converter。
+- **单 Map 存储**：内部使用 `ConcurrentHashMap`，支持并发注册与查找；key 为 `ConverterKey(fromType, toType)`，value 为 Converter。
 - **Builder 模式**：`register` 原地 put 并返回 `this`，支持 `registry.register(c1).register(c2)` 链式调用；同 key 再次注册**后者覆盖前者**，保持幂等。
 - **无 fieldName 维度**：Converter 只解决「这个类型的值怎么转成那个类型」；不同业务场景各自维护独立 Registry 实例，不在一个 Registry 内用 fieldName 分流。
 - **空 Registry**：`empty()` 返回不可变空单例；在其上调用 `register` 抛 `UnsupportedOperationException`。`BeanCopier` 入口层用 `registry == null || registry.isEmpty()` 判断是否退化为严格匹配。
@@ -123,19 +122,19 @@ public static <O, T> T copyInto(O origin, T target, ConverterRegistry registry);
 - 两个入口均要求 `origin` 非 null；`copy` 还要求 `targetClass` 非 null。
 - `copyInto` 传入 Record 实例时抛 `IllegalArgumentException`，不受 Registry 影响。
 - `registry == null || registry.isEmpty()` 时退化为无 Registry 的严格匹配语义。
-- Registry 非空时仍按 `CopyKey` 取缓存中的复制函数，Registry 作为执行期参数传入，converter 效果逐次调用即时生效。
+- Registry 非空时每次调用现解析计划，不命中缓存；Registry 作为执行期参数传入，converter 效果逐次调用即时生效。
 
 ### 5.3 四种模型的 converter 入口行为
 
 | 模型 | 无 Registry | 有 Registry |
 |---|---|---|
-| `copy(origin, Class<T>)` + BEAN_TO_BEAN | 缓存，严格匹配 | 同一缓存条目，converter 执行期生效 |
-| `copyInto(origin, target)` + BEAN_TO_BEAN | 缓存，严格匹配 | 同一缓存条目，converter 执行期生效 |
-| `copy(origin, Class<T>)` + RECORD_TO_BEAN | 缓存，严格匹配 | 同一缓存条目，converter 执行期生效 |
-| `copyInto(origin, target)` + RECORD_TO_BEAN | 缓存，严格匹配 | 同一缓存条目，converter 执行期生效 |
-| `copy(origin, Class<T>)` + BEAN_TO_RECORD | 缓存，严格匹配 | 同一缓存条目，converter 执行期生效 |
+| `copy(origin, Class<T>)` + BEAN_TO_BEAN | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
+| `copyInto(origin, target)` + BEAN_TO_BEAN | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
+| `copy(origin, Class<T>)` + RECORD_TO_BEAN | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
+| `copyInto(origin, target)` + RECORD_TO_BEAN | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
+| `copy(origin, Class<T>)` + BEAN_TO_RECORD | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
 | `copyInto(origin, target)` + BEAN_TO_RECORD | 入口拦截抛异常 | 入口拦截抛异常，Registry 不改变拦截 |
-| `copy(origin, Class<T>)` + RECORD_TO_RECORD | 缓存，严格匹配 | 同一缓存条目，converter 执行期生效 |
+| `copy(origin, Class<T>)` + RECORD_TO_RECORD | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
 | `copyInto(origin, target)` + RECORD_TO_RECORD | 入口拦截抛异常 | 入口拦截抛异常，Registry 不改变拦截 |
 
 ---
@@ -144,14 +143,14 @@ public static <O, T> T copyInto(O origin, T target, ConverterRegistry registry);
 
 | 文件 | 职责 |
 |---|---|
-| `copier/Converter.java` | Converter 函数式接口与 `of` 工厂 |
+| `copier/Converter.java` | Converter 类型对转换接口与 `of` 工厂（不使用 lambda） |
 | `copier/ConverterKey.java` | `(fromType, toType)` 匹配键 |
 | `copier/ConverterRegistry.java` | 单 Map Builder 容器与查表 |
 | `copier/BeanCopier.java` | 四个公开入口、registry 规范化与缓存命中 |
 | `copier/internal/resolver/CopyResolver.java` | 模型判定与分派 |
 | `copier/internal/builder/CopyPlanBuilder.java` | 配对、converter 查表与执行函数生成 |
 
-缓存层与 `CopyKey` 布局不因 converter 改变。
+缓存层仅服务无 Registry 路径；带 Registry 路径绕开缓存，`CopyKey` 布局不变。
 
 ---
 
@@ -161,7 +160,7 @@ BeanCopier 设计规范第 8 节演进路线中阶段二-1 更新为：
 
 | 阶段 | 内容 | 兼容性 |
 |---|---|---|
-| 二-1 | `Converter` + `ConverterKey` + Builder 模式 `ConverterRegistry`；BeanCopier 新增 2 个带 Registry 的重载；所有入口统一走缓存，Registry 不入键、执行期驱动；严格匹配路径行为不变 | 新增 API，默认行为完全不变 |
+| 二-1 | `Converter` + `ConverterKey` + Builder 模式 `ConverterRegistry`；BeanCopier 新增 2 个带 Registry 的重载；无 Registry 入口走缓存，Registry 非空时现解析、执行期驱动；严格匹配路径行为不变 | 新增 API，默认行为完全不变 |
 
 ---
 
@@ -169,7 +168,7 @@ BeanCopier 设计规范第 8 节演进路线中阶段二-1 更新为：
 
 | 能力 | 理由 |
 |---|---|
-| 按 Registry 内容建缓存键或缓存转换结果 | 同一类型对不同场景的配置靠独立实例隔离；Registry 不入键，效果逐次调用即时生效 |
+| 按 Registry 内容建缓存键或缓存转换结果 | 带 Registry 的调用直接绕开缓存、逐次现解析；同一类型对不同场景的配置靠独立实例隔离 |
 | 全局静态 ConverterRegistry | 调用方通过参数传入，无全局状态污染 |
 | 就地写路径用 converter 覆盖 null 值 | 就地写保持「null 不覆盖」契约；重建路径允许 converter 处理 null |
 | Converter 做父类/子类兼容 | Registry 类型匹配用 `equals`，特殊逻辑由 converter 内部实现 |

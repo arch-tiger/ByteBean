@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * 类型转换器：纯函数式接口，负责一对类型间的值转换。
+ * 类型转换器：负责一对类型间的值转换。
  * <p>
  * 核心职责：
  * <ul>

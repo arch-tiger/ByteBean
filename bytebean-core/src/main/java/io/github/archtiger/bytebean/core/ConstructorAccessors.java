@@ -14,6 +14,7 @@ import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import java.lang.reflect.Constructor;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 构造器访问器集合，聚合目标类的全部可访问构造器，
@@ -61,7 +62,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * 为目标类创建 ConstructorAccessors 实例（有缓存）。
      *
      * @param targetClass 目标类，不能为 null
-     * @return ConstructorAccessors 实例；目标类无可访问构造器时返回 null
+     * @return ConstructorAccessors 实例；目标类无可访问构造器时返回空 Holder（Holder.empty()）
      */
     public static Holder<ConstructorAccessors> of(Class<?> targetClass) {
         return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass, k -> {
@@ -89,10 +90,12 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     /**
      * 获取构造器索引
      *
-     * @param paramTypes 构造器参数类型
-     * @return 构造器索引
+     * @param paramTypes 构造器参数类型，非 null
+     * @return 构造器索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException paramTypes 为 null
      */
     public int getConstructorIndex(Class<?>... paramTypes) {
+        Objects.requireNonNull(paramTypes, "paramTypes must not be null");
         for (int i = 0, n = constructorParameterTypes.length; i < n; i++) {
             if (Arrays.equals(paramTypes, constructorParameterTypes[i])) {
                 return i;
@@ -105,10 +108,12 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     /**
      * 获取构造器索引
      *
-     * @param constructor 构造器对象
+     * @param constructor 构造器对象，非 null
      * @return 构造器索引，若不存在则返回 -1
+     * @throws NullPointerException constructor 为 null
      */
     public int getConstructorIndex(Constructor<?> constructor) {
+        Objects.requireNonNull(constructor, "constructor must not be null");
         return getConstructorIndex(constructor.getParameterTypes());
     }
 

@@ -1,9 +1,8 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Converter 管理容器：按类型对累积注册 converter，内部就是一张 Map。
@@ -28,8 +27,10 @@ import java.util.Map;
  */
 public final class ConverterRegistry {
 
+    private static final ConverterRegistry EMPTY = new ConverterRegistry(Collections.emptyMap());
+
     /**
-     * 单 Map：key = fromType + toType 类型对，value = Converter。同 key 后者覆盖前者。
+     * 单 Map：key = fromType + toType 类型对，value = Converter。同 key 后者覆盖前者；支持并发注册与查找。
      */
     private final Map<ConverterKey, Converter<?, ?>> registry;
 
@@ -37,7 +38,7 @@ public final class ConverterRegistry {
      * 创建空 Registry。
      */
     public ConverterRegistry() {
-        this.registry = new HashMap<>();
+        this.registry = new ConcurrentHashMap<>();
     }
 
     /**
@@ -50,12 +51,12 @@ public final class ConverterRegistry {
     }
 
     /**
-     * 获取空 Registry 单例。
+     * 获取不可变空 Registry 单例；在其上调用 {@link #register} 抛 {@link UnsupportedOperationException}。
      *
-     * @return 空 Registry（Map 为空）
+     * @return 空 Registry 单例
      */
     public static ConverterRegistry empty() {
-        return new ConverterRegistry(Collections.emptyMap());
+        return EMPTY;
     }
 
     /**
@@ -66,11 +67,10 @@ public final class ConverterRegistry {
      *
      * @param converter 要注册的 converter，非 null
      * @return this，支持链式调用
+     * @throws UnsupportedOperationException 在 {@link #empty()} 返回的不可变单例上注册时抛出
      */
     public ConverterRegistry register(Converter<?, ?> converter) {
-        if (converter == null) {
-            throw new NullPointerException("converter must not be null");
-        }
+        Objects.requireNonNull(converter, "converter must not be null");
         final ConverterKey key = converter.getKey();
         if (key == null || key.fromType() == null || key.toType() == null) {
             throw new IllegalArgumentException("converter.getKey() must return a non-null ConverterKey with non-null fromType/toType");
@@ -86,9 +86,7 @@ public final class ConverterRegistry {
      * @return this，支持链式调用
      */
     public ConverterRegistry registerAll(List<Converter<?, ?>> converters) {
-        if (converters == null) {
-            throw new NullPointerException("converters must not be null");
-        }
+        Objects.requireNonNull(converters, "converters must not be null");
         for (Converter<?, ?> converter : converters) {
             register(converter);
         }
@@ -114,7 +112,7 @@ public final class ConverterRegistry {
 
     /**
      * Registry 是否为空（Map 无任何 converter）。
-     * BeanCopier 入口层用 {@code registry == null || registry.isEmpty()} 判断是否转发到缓存路径。
+     * BeanCopier 入口层用 {@code registry == null || registry.isEmpty()} 判断是否退化为无 Registry 的缓存快路径。
      *
      * @return true 表示无任何 converter
      */

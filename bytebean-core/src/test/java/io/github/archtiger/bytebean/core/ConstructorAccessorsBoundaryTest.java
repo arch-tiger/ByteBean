@@ -44,13 +44,13 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-003：getConstructorIndex(Class...) 参数类型数组为 null 时返回 -1。
+     * EB-003：getConstructorIndex(Class...) 参数类型数组为 null 时抛 NullPointerException。
      */
     @Test
-    void eb003_nullParamTypesArrayReturnsMinusOne() {
+    void eb003_nullParamTypesArrayThrowsNpe() {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(TestConstructorEntity.class).value());
-        assertEquals(-1, accessors.getConstructorIndex((Class<?>[]) null));
+        assertThrows(NullPointerException.class, () -> accessors.getConstructorIndex((Class<?>[]) null));
     }
 
     /**

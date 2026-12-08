@@ -27,9 +27,8 @@ import java.util.Objects;
  * 统一语义契约：来源值 null <b>不覆盖</b>Bean 目标已有值；Record 重建场景缺失组件传 null；
  * 复制为<b>浅拷贝</b>：只搬运 getter 返回值引用，不克隆可变对象。
  * <p>
- * 设计说明：所有入口统一走 CopyKey 缓存——converter 效果由执行期传入的 registry 参数
- * 动态驱动，不再绕开缓存。同一对 (originClass, targetClass) 无论调用方有没有 registry，
- * 都复用同一条缓存的 CopyFunction，彻底消除 converter 路径重复解析配对的开销。
+ * 设计说明：无 Registry 入口复用 CopyKey 缓存中的 CopyFunction；registry 非空的入口每次调用
+ * 由 CopyResolver 现解析计划，不写入也不读取缓存，避免不同 Registry 配置串场。
  * <p>
  * 实现说明：属性配对与计划执行收敛在 {@link CopyPlanBuilder}，
  * {@link CopyResolver} 负责模型判定与分派；本类负责入口校验、registry 规范化与缓存命中。
@@ -46,7 +45,7 @@ public final class BeanCopier {
      * 复制函数被回收时对应条目会被移除，从而释放键中的 Class 引用。
      * <p>
      * 缓存条目承载的 CopyFunction 是三参数形式（origin, target, registry），
-     * 同一个条目可同时服务「有 registry」与「无 registry」两种调用场景。
+     * 仅服务无 Registry 的严格匹配路径，执行时 registry 固定为 null。
      */
     private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_COPIER_CACHE =
             Caffeine.newBuilder()
@@ -98,8 +97,8 @@ public final class BeanCopier {
      * 带 ConverterRegistry 的 Class 参数入口：自动创建目标实例 + 属性填充，支持类型转换。
      * <p>
      * 与 {@link #copy(Object, Class)} 的差异：执行期传入 registry，
-     * lambda 内部动态查表救回类型 mismatch、覆盖严格匹配。同一类型对共享同一条缓存，
-     * registry 是本次调用内即时消费，不入缓存键。
+     * lambda 内部动态查表救回类型 mismatch、覆盖严格匹配。registry 非空时每次调用现解析计划，
+     * 不复用缓存；registry 为 null 或空时与基础入口共用缓存。
      * <p>
      * Registry 为 null 或 entries 为空时，内部转为 {@code null} 传 lambda，
      * 直接走严格匹配快路径，零额外开销。
@@ -121,13 +120,17 @@ public final class BeanCopier {
         final ConverterRegistry effectiveRegistry = (registry == null || registry.isEmpty()) ? null : registry;
 
         if (targetClass.isRecord()) {
-            final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
+            final CopyFunction<O, T> plan = effectiveRegistry == null
+                    ? resolveCopier(origin.getClass(), targetClass)
+                    : resolveCopierFresh(origin.getClass(), targetClass);
             return plan.copy(origin, null, effectiveRegistry);
         }
 
         // Bean 目标：先校验并创建实例，再解析计划（同无 registry 入口顺序一致）。
         final T target = resolveNoArgConstructor(targetClass);
-        final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
+        final CopyFunction<O, T> plan = effectiveRegistry == null
+                ? resolveCopier(origin.getClass(), targetClass)
+                : resolveCopierFresh(origin.getClass(), targetClass);
         return plan.copy(origin, target, effectiveRegistry);
     }
 
@@ -169,7 +172,7 @@ public final class BeanCopier {
      * 带 ConverterRegistry 的就地写入口：写入已有 Bean 实例，支持类型转换。
      * <p>
      * 与 {@link #copyInto(Object, Object)} 的差异：执行期传入 registry 动态查表。
-     * 同一类型对共享同一条缓存，registry 不入缓存键。
+     * registry 非空时每次调用现解析计划、不复用缓存；registry 为 null 或空时与基础入口共用缓存。
      * <p>
      * Record 目标仍然抛 {@link IllegalArgumentException}——converter 不能让 Record 变成可就地写的类型，
      * 物理不可能（Record 是 final + 组件字段 final + 无 setter）。
@@ -197,7 +200,9 @@ public final class BeanCopier {
 
         // 规范化：null 或空 → 传 null 走快路径。
         final ConverterRegistry effectiveRegistry = (registry == null || registry.isEmpty()) ? null : registry;
-        final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), target.getClass());
+        final CopyFunction<O, T> plan = effectiveRegistry == null
+                ? resolveCopier(origin.getClass(), target.getClass())
+                : resolveCopierFresh(origin.getClass(), target.getClass());
         return plan.copy(origin, target, effectiveRegistry);
     }
 
@@ -206,10 +211,7 @@ public final class BeanCopier {
     // ------------------------------------------------------------------------
 
     /**
-     * 按类型对查询缓存的执行计划，未命中时由 {@link CopyResolver} 解析。
-     * <p>
-     * 所有入口统一走缓存——CopyFunction 是三参数形式，registry 不入缓存键，
-     * converter 效果由执行期 lambda 的 registry 参数即时决定。
+     * 按类型对查询缓存的执行计划，未命中时由 {@link CopyResolver} 解析；仅服务无 Registry 路径。
      *
      * @param originClass 来源类型
      * @param targetClass 目标类型
@@ -221,6 +223,19 @@ public final class BeanCopier {
     private static <O, T> CopyFunction<O, T> resolveCopier(Class<?> originClass, Class<?> targetClass) {
         final CopyKey key = new CopyKey(originClass, targetClass);
         return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+    }
+
+    /**
+     * 每次调用现解析执行计划，不读写缓存；供 registry 非空的入口使用。
+     *
+     * @param originClass 来源类型
+     * @param targetClass 目标类型
+     * @param <O>         来源类型
+     * @param <T>         目标类型
+     * @return 本次调用专用的复制函数
+     */
+    private static <O, T> CopyFunction<O, T> resolveCopierFresh(Class<?> originClass, Class<?> targetClass) {
+        return CopyResolver.resolve(new CopyKey(originClass, targetClass));
     }
 
     /**

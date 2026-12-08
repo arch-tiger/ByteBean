@@ -86,7 +86,7 @@ public final class FieldAccessors implements FieldInvoker {
      * 按字段的声明类路由到对应的基础 FieldInvoker，记录每个统一索引在该声明类内的局部索引。
      *
      * @param targetClass 目标类，不能为 null
-     * @return FieldAccessors 实例；目标类无可访问字段时返回 null
+     * @return FieldAccessors 实例；目标类无可访问字段时返回空 Holder（Holder.empty()）
      */
     public static Holder<FieldAccessors> of(Class<?> targetClass) {
         return FIELD_ACCESSORS_CACHE.get(targetClass, k -> {
