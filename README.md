@@ -37,7 +37,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-core</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
 </dependency>
 ```
 
@@ -47,7 +47,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-extensions</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
 </dependency>
 ```
 
