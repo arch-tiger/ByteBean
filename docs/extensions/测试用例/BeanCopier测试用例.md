@@ -27,6 +27,7 @@
 | BT-013 | FT-006 / EB-010 / EB-024 |
 | BT-014 | FT-013 / FT-016 / FT-027 |
 | BT-015 | FT-017 |
+| BT-016 | 领域功能测试，见 `BeanCopier场景测试用例.md` DF-001 ~ DF-004 |
 | BT-017 | FT-005 |
 
 ### 0.2 公共约定
@@ -921,6 +922,34 @@
 | 副作用 | 无 |
 | 优先级 | P1 |
 
+### EB-036：Registry.register 时 converter.getKey() 返回 null 或内部字段为 null
+
+| 项 | 内容 |
+| :--- | :--- |
+| 业务来源 | Converter 设计规范 §2.3 |
+| 边界维度 | 空与缺失 |
+| 触发条件 | 手动构造 Converter 使 `getKey()` 返回 null，或 `getKey()` 返回的 ConverterKey 内部 fromType/toType 为 null |
+| 被测对象 | `ConverterRegistry.register(Converter)` |
+| 输入 | ① `getKey() == null`；② `ConverterKey(null, Integer.class)`；③ `ConverterKey(String.class, null)` |
+| 预期输出 | 三种情况均抛 `IllegalArgumentException`，消息指明 key 为空或 fromType/toType 为空 |
+| 拦截层级 | 注册入口对 converter.getKey() 与 ConverterKey 字段做非空校验 |
+| 副作用 | Registry 无变化 |
+| 优先级 | P1 |
+
+### EB-037：Registry.registerAll 列表含 null 元素
+
+| 项 | 内容 |
+| :--- | :--- |
+| 业务来源 | Converter 设计规范 §2.4 |
+| 边界维度 | 空与缺失 |
+| 触发条件 | `registerAll(List)` 列表中存在 null 元素 |
+| 被测对象 | `ConverterRegistry.registerAll(List<Converter>)` |
+| 输入 | `Arrays.asList(Converter.of(String.class, Integer.class, Integer::parseInt), null)` |
+| 预期输出 | 抛 `NullPointerException`，消息含 "converter must not be null" |
+| 拦截层级 | 逐个注册时复用 register() 的 null 校验 |
+| 副作用 | Registry 保留之前注册的元素，新列表前半部分已注册，后半部分因异常未注册 |
+| 优先级 | P1 |
+
 ### EB-038：is-getter 与 get-getter 并存时 is 优先
 
 | 项 | 内容 |
@@ -942,7 +971,7 @@
 | 文件 | 承载用例 |
 | :--- | :--- |
 | `BeanCopierTest.java` | FT-001 ~ FT-031 |
-| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-035、EB-038 |
+| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-038（EB-009 / EB-017 已废弃，见例外登记） |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
 例外登记：
