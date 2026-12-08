@@ -153,7 +153,7 @@ resolver 对当前类按规则准入的构造器（`public` / `protected` / 包�
 | 日期 | 变更 | 来源 |
 | :--- | :--- | :--- |
 | 2026-12-07 | 修正 §4.3 对用例公共约定编号的过期引用，将“待决项”改为本版兼容边界 | 生产级文档审查；不变更操作规则 |
-| 2026-12-05 | 初版：补齐构造器领域的设计规范，覆盖操作规则文档构造器条款 6 行与测试用例文档 11 条公共约定的实现落点 | 缺失文档补齐（AGENTS.md 1.3 文档摆放规则） |
+| 2026-12-05 | 初版：补齐构造器领域的设计规范，覆盖操作规则文档构造器条款 6 行与测试用例文档 11 条公共约定的实现落点 | 缺失文档补齐（文档摆放规则见 `docs/文档索引.md`） |
 | 2026-12-05 | 规则来源迁移：操作规则正文只保留在 `docs/core/规范/操作规则.md`，本文件改为链接引用 | 用户要求消除重复规则描述，确立唯一真实来源 |
 | 2026-12-05 | 字节码路径脱离 ByteBuddy DSL：类骨架改由 `ByteCodeSkeleton` 展开，方法体经 `ByteCodeEmitter` 发出，`ConstructorByteCode` / `ConstructorP0ByteCode` 降为包私有；行为与指令序列不变（javap 逐条比对 + 构造器领域用例全绿，全量 reactor 构建通过） | README「主要特性 · 自动回退」未变；实现层重构，见 §4.1 ASM 隔离段 |
 | 2026-12-05 | `MessagePrefixes` 新增 `WRONG_ARGUMENT_COUNT_PREFIX` / `ARG_COUNT_EXPECTED_INFIX` 常量，`throwIAEForArgumentCount` 与本路径的 `AsmEmitter` 共用 | 沿用全局 `docs/设计规范.md` §1.3 确立的「异常消息字面量集中在 MessagePrefixes、禁止手写字符串」原则（该条原文面向字段域，构造器域按同一原则落地，见 §4.3 本版处理） |
