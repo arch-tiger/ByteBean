@@ -103,7 +103,7 @@ class Point {
 
 ```java
 import io.github.archtiger.bytebean.core.FieldAccessors;
-import model.support.io.github.archtiger.bytebean.core.Holder;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 
 Holder<FieldAccessors> holder = FieldAccessors.of(User.class);
 FieldAccessors fields = holder.value();
@@ -125,7 +125,7 @@ String name = (String) fields.get(nameIndex, user);
 
 ```java
 import io.github.archtiger.bytebean.core.MethodAccessors;
-import model.support.io.github.archtiger.bytebean.core.Holder;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 
 Holder<MethodAccessors> holder = MethodAccessors.of(UserService.class);
 MethodAccessors methods = holder.value();
@@ -142,7 +142,7 @@ int count = methods.intInvoke(getIndex, service);
 
 ```java
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
-import model.support.io.github.archtiger.bytebean.core.Holder;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 
 Holder<ConstructorAccessors> holder = ConstructorAccessors.of(Point.class);
 ConstructorAccessors constructors = holder.value();
@@ -154,9 +154,9 @@ Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
 ### Bean / Record 复制
 
 ```java
-import copier.io.github.archtiger.bytebean.extensions.BeanCopier;
-import copier.io.github.archtiger.bytebean.extensions.Converter;
-import copier.io.github.archtiger.bytebean.extensions.ConverterRegistry;
+import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
+import io.github.archtiger.bytebean.extensions.copier.Converter;
+import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
 
 record UserSource(String name, Integer age) {}
 record RawSource(String name, String age) {}
