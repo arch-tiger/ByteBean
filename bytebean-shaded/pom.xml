@@ -74,7 +74,7 @@
                             <relocations>
                                 <relocation>
                                     <pattern>com.github.benmanes.caffeine</pattern>
-                                    <shadedPattern>com.github.archtiger.bytebean.shaded.caffeine</shadedPattern>
+                                    <shadedPattern>io.github.archtiger.bytebean.shaded.caffeine</shadedPattern>
                                 </relocation>
                             </relocations>
                             <filters>

@@ -166,7 +166,7 @@ public class FieldInvokerDegradeScoreBenchmark {
      * @return 新生成的 Class 对象
      */
     private static Class<?> generateFieldClass(int fieldCount) {
-        final String className = "com.github.archtiger.bytebean.benchmarks.gen.DegradeField"
+        final String className = "io.github.archtiger.bytebean.benchmarks.gen.DegradeField"
                 + fieldCount + "$" + CLASS_SEQ.incrementAndGet();
 
         DynamicType.Builder<?> builder = new ByteBuddy().subclass(Object.class).name(className);

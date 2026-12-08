@@ -1,6 +1,6 @@
 # Converter 类型转换器设计规范（bytebean-extensions 模块）
 
-本文档定义 `BeanCopier` 阶段二核心能力——类型转换器的设计契约、接口形态与与现有缓存/配对机制的协作边界。依据 `BeanCopier设计规范.md` 第 8 节演进路线"阶段二引入 CopierOptions / 类型转换器"。
+本文档定义 `BeanCopier` 阶段二核心能力——类型转换器的设计契约、接口形态与与现有缓存/配对机制的协作边界。依据 `BeanCopier设计规范.md` 演进路线"阶段二引入 CopierOptions / 类型转换器"。
 
 > 本文档只描述 extensions 层的 converter 策略与语义，不描述 core 层的类型处理。converter 路径**不修改任何 core API**，完全在 extensions 层闭环。
 
@@ -156,7 +156,7 @@ public static <O, T> T copyInto(O origin, T target, ConverterRegistry registry);
 
 ## 7. 演进路线更新
 
-BeanCopier 设计规范第 8 节演进路线中阶段二-1 更新为：
+BeanCopier 设计规范演进路线中阶段二-1 更新为：
 
 | 阶段 | 内容 | 兼容性 |
 |---|---|---|

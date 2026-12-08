@@ -9,8 +9,8 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;

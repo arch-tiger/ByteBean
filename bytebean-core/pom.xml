@@ -78,7 +78,7 @@
                             <relocations>
                                 <relocation>
                                     <pattern>org.objectweb.asm</pattern>
-                                    <shadedPattern>com.github.archtiger.bytebean.shaded.asm</shadedPattern>
+                                    <shadedPattern>io.github.archtiger.bytebean.shaded.asm</shadedPattern>
                                 </relocation>
                             </relocations>
                             <!-- ASM jar 内不含 LICENSE 文件，relocation 后再分发需自带署名，

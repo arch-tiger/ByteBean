@@ -16,7 +16,7 @@ Converter 类型转换器的接口与语义见 `Converter设计规范.md`，本�
 ## 2. 包结构
 
 ```
-com.github.archtiger.bytebean.extensions
+io.github.archtiger.bytebean.extensions
 ├── copier/                              # 公开 API
 │   ├── BeanCopier.java                  # 门面：四个静态入口
 │   ├── Converter.java / ConverterKey.java

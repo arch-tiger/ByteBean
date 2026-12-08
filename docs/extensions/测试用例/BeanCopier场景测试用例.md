@@ -1,7 +1,7 @@
 # BeanCopier 场景测试用例（DF-xxx）
 
 > 本文档是领域功能测试中并发场景的用例来源，逐条映射 `BeanCopier业务测试分析文档.md` 的 BT-016（多线程并发复制的隔离性）。
-> 镜像测试文件：`scenario/BeanCopierConcurrencyScenarioTest.java`（包 `com.github.archtiger.bytebean.extensions.copier.scenario`）。
+> 镜像测试文件：`scenario/BeanCopierConcurrencyScenarioTest.java`（包 `io.github.archtiger.bytebean.extensions.copier.scenario`）。
 
 ---
 

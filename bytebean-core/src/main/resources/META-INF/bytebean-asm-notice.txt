@@ -1,5 +1,5 @@
 ByteBean repackages the ASM library into the private package
-com.github.archtiger.bytebean.shaded.asm (via maven-shade-plugin relocation),
+io.github.archtiger.bytebean.shaded.asm (via maven-shade-plugin relocation),
 so that ByteBean's bytecode generators do not conflict with an ASM version
 already present on the consumer classpath.
 

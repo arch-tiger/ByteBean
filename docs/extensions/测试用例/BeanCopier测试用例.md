@@ -1,7 +1,7 @@
 # BeanCopier 测试用例
 
 > 本文档是 `BeanCopier` 完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`）的用例来源，逐条映射 `BeanCopier业务测试分析文档.md` 的 BT 点。
-> 镜像测试文件：`BeanCopierTest`（包 `com.github.archtiger.bytebean.extensions.copier`）承载 FT，`BeanCopierBoundaryTest` 承载 EB。
+> 镜像测试文件：`BeanCopierTest`（包 `io.github.archtiger.bytebean.extensions.copier`）承载 FT，`BeanCopierBoundaryTest` 承载 EB。
 > 领域功能测试（并发场景）见 `BeanCopier场景测试用例.md`。
 
 ---
@@ -43,7 +43,7 @@
 9. 重载消歧：按方法名建 Map 前先按参数过滤；同键冲突保留首个声明（子类优先）。
 10. 复制是浅拷贝：只搬运 getter 返回值引用。
 
-### 0.3 夹具清单（包 `com.github.archtiger.bytebean.extensions.fixtures.entity`）
+### 0.3 夹具清单（包 `io.github.archtiger.bytebean.extensions.fixtures.entity`）
 
 | 夹具 | 形态 | 用途 |
 | :--- | :--- | :--- |

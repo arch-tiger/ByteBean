@@ -7,8 +7,8 @@ import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunctio
 import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
 import io.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder;
 import io.github.archtiger.bytebean.extensions.copier.internal.resolver.CopyResolver;
-import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.util.Objects;
 

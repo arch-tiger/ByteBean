@@ -1,6 +1,6 @@
 # ByteCodeBudgetScore 测试用例
 
-本文档是 `ByteCodeBudgetScore` 评分算法的**唯一用例来源**，仅依据 [`../规范/操作规则.md`](../规范/操作规则.md) 与 `ByteCodeBudgetScore` 公开入口 Javadoc 契约推导预期，不参考实现代码、调用链或现有测试。
+本文档是 `ByteCodeBudgetScore` 评分算法的**唯一用例来源**，仅依据 [`../../../README.md`](../../../README.md) 与 `ByteCodeBudgetScore` 公开入口 Javadoc 契约推导预期，不参考实现代码、调用链或现有测试。
 
 测试代码组织遵循 [`../../测试规范.md`](../../测试规范.md)：本类为 `support/algo` 镜像测试，完整功能测试由 `ByteCodeBudgetScoreTest` 承载，极端边界测试由 `ByteCodeBudgetScoreBoundaryTest` 承载。
 
@@ -8,7 +8,7 @@
 
 ## 一、公共约定
 
-被测对象：`com.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore`
+被测对象：`io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore`
 
 公开入口仅 2 个：
 
@@ -239,4 +239,4 @@
 | :--- | :--- | :--- |
 | 2026-12-08 | 修正 EB-003 预期：按公开估算模型推导 int 上界输入约为 4.005×10^5，删除不可达的「远大于 1e18」 | 仅 EB-003 预期与规则依据；FT-001/002/003 固定数值不变 |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：评分不承载策略决策 | 新增 FT-009；附录映射同步；FT-008 保留已废弃占位 |
-| 2026-12-07 | 去除对实现代码/调用链/实现细节/现有测试的引用，预期改以操作规则与公开 API 契约推导 | 用例编号与场景集合不变；FT-008 登记为已废弃占位 |
+| 2026-12-07 | 去除对实现代码/调用链/实现细节/现有测试的引用，预期改以成员访问范围说明与公开 API 契约推导 | 用例编号与场景集合不变；FT-008 登记为已废弃占位 |

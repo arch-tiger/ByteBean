@@ -182,7 +182,7 @@ public class ConstructorInvokerDegradeScoreBenchmark {
             throw new IllegalArgumentException("构造器数量不得超过签名唯一性类型池大小 "
                     + PARAM_TYPE_POOL.length + ": " + constructorCount);
         }
-        final String className = "com.github.archtiger.bytebean.benchmarks.gen.DegradeConstructor"
+        final String className = "io.github.archtiger.bytebean.benchmarks.gen.DegradeConstructor"
                 + constructorCount + "x" + paramCount + "$" + CLASS_SEQ.incrementAndGet();
 
         DynamicType.Builder<?> builder = new ByteBuddy()

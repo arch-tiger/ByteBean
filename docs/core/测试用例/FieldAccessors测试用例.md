@@ -11,7 +11,7 @@
 
 ### 0.1 编写依据
 
-依据 [`../规范/操作规则.md`](../规范/操作规则.md)「字段操作规则」12 条，以及 `FieldAccessors` / `FieldInvoker` 的公开 API 签名与 Javadoc。预期只来自这两类来源与本文档显式约定；操作规则与公开 API 未覆盖的测试层约定一律标注 `【本文档约定】`。
+依据 [`../../../README.md`](../../../README.md)「字段访问范围」12 条，以及 `FieldAccessors` / `FieldInvoker` 的公开 API 签名与 Javadoc。预期只来自这两类来源与本文档显式约定；成员访问范围说明与公开 API 未覆盖的测试层约定一律标注 `【本文档约定】`。
 
 ### 0.2 聚合层职责
 
@@ -19,7 +19,7 @@
 
 | 职责 | 依据 |
 | :--- | :--- |
-| 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | `../规范/操作规则.md`「字段操作规则」+ `【本文档约定】` |
+| 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | `../../../README.md`「字段访问范围」+ `【本文档约定】` |
 | 对外只接受继承链统一索引，调用方无需感知类内局部索引差异 | `【公开 API】``FieldAccessors` Javadoc |
 | 在字段数 ≤ 450 与 > 450 两种规模下均提供等价的读写行为 | `【本文档约定】` |
 | 提供 `getFieldGetterIndex` / `getFieldSetterIndex` 按字段名查询索引 | `【公开 API】`Javadoc |
@@ -128,7 +128,7 @@
 | 前置条件 | 夹具 `FinalFieldEntity` 含 `finalValue` 字段（final 修饰） |
 | 操作步骤 | 分别调用 `getFieldGetterIndex("finalValue")` 与 `getFieldSetterIndex("finalValue")` |
 | 预期输出 | getter 索引 ≥ 0；setter 索引 = -1 |
-| 依据 | `../规范/操作规则.md`「final 条款」 |
+| 依据 | `../../../README.md`「final 条款」 |
 | 优先级 | P0 |
 
 ### FT-009：getFieldSetterIndex 对可写字段返回 ≥ 0
@@ -159,7 +159,7 @@
 | 前置条件 | 夹具 `ChildEntity extends ParentEntity`，父类声明 `parentPublic` / `parentProtected` / `parentPrivate` |
 | 操作步骤 | 经聚合层查出父类三个字段的统一索引，分别读取 |
 | 预期输出 | 三个字段都能正确读回（统一索引在聚合层内正确映射到各字段） |
-| 依据 | `../规范/操作规则.md`「父类 private 条款」 |
+| 依据 | `../../../README.md`「父类 private 条款」 |
 | 优先级 | P0 |
 
 ### FT-012：统一索引写入子类字段后读回正确
@@ -201,7 +201,7 @@
 | 前置条件 | 夹具 `ChildEntity extends ParentEntity`，父子均声明 `publicField`（子类 `"child-public"`、父类 `"parent-public"`） |
 | 操作步骤 | 按 `publicField` 查 getter / setter 索引 → 写入新值 → 读回 → 检查子类与父类字段各自状态 |
 | 预期输出 | 查询命中当前类字段；读写只影响当前类字段，父类同名字段保持 `"parent-public"` 不被改写 |
-| 依据 | `../规范/操作规则.md`「父子同名字段当前类优先、替换父类定义」 |
+| 依据 | `../../../README.md`「父子同名字段当前类优先、替换父类定义」 |
 | 优先级 | P0 |
 
 ### FT-016：临时字段按普通字段读写
@@ -212,7 +212,7 @@
 | 前置条件 | 夹具 `ModifierFieldEntity` 含 `transient int transientField` |
 | 操作步骤 | 按 `transientField` 查 getter / setter 索引 → 写入新值 → 读回 |
 | 预期输出 | 临时字段进入索引，查询返回有效索引，写入后读回值与写入值一致 |
-| 依据 | `../规范/操作规则.md`「transient 不做限制，按普通字段处理」 |
+| 依据 | `../../../README.md`「transient 不做限制，按普通字段处理」 |
 | 优先级 | P1 |
 
 ---
@@ -357,5 +357,5 @@
 | 日期 | 说明 |
 | :--- | :--- |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：同名字段遮蔽与临时字段聚合层行为 | 新增 FT-015、FT-016；附录映射同步 |
-| 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；`of` 的「无可访问字段」语义由「返回 null」对齐为「返回空 Holder / `isEmpty()` 为 true」；阈值由 465 对齐为 450 |
+| 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以成员访问范围说明与公开 API 契约推导；`of` 的「无可访问字段」语义由「返回 null」对齐为「返回空 Holder / `isEmpty()` 为 true」；阈值由 465 对齐为 450 |
 | 2026-12-08 | EB-008 阈值夹具由运行时生成改为静态手写实体，读写方法由 Lombok `@Data` 生成；用例编号与预期不变 |

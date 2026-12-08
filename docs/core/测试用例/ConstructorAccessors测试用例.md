@@ -11,7 +11,7 @@
 
 ### 0.1 编写依据
 
-依据 [`../规范/操作规则.md`](../规范/操作规则.md)「构造器操作规则」，以及 `ConstructorAccessors` 的**公开 API 签名与 Javadoc**。预期只从上述两类对外契约推导，不参考任何实现代码、调用链或实现细节。
+依据 [`../../../README.md`](../../../README.md)「构造器访问范围」，以及 `ConstructorAccessors` 的**公开 API 签名与 Javadoc**。预期只从上述两类对外契约推导，不参考任何实现代码、调用链或实现细节。
 
 ### 0.2 聚合层职责
 
@@ -19,10 +19,10 @@
 
 | 职责 | 依据 |
 | :--- | :--- |
-| 解析目标类的全部可访问构造器，分配索引（构造器不继承，无父子路由） | `../规范/操作规则.md`「构造器操作规则」 |
+| 解析目标类的全部可访问构造器，分配索引（构造器不继承，无父子路由） | `../../../README.md`「构造器访问范围」 |
 | 提供 `getConstructorIndex(Class...)` 与 `getConstructorIndex(Constructor)` 两种查询入口 | 公开 API 签名 |
 | 提供按目标类获取访问器的入口，并对同一目标类复用其聚合结果 | `【本文档约定】`缓存语义 |
-| 类级硬约束：abstract / enum 类抛出 `IllegalArgumentException`，不返回访问器 | `../规范/操作规则.md`「硬约束排除」 |
+| 类级硬约束：abstract / enum 类抛出 `IllegalArgumentException`，不返回访问器 | `../../../README.md`「硬约束排除」 |
 
 > 聚合层内部的策略选择属实现细节，不作为用例预期或断言目标；相关用例只断言对外可见的实例化行为。
 
@@ -35,12 +35,12 @@
 
 ### 0.4 公共约定
 
-1. 构造器索引查询入参为 `null` 时抛 `NullPointerException`；查询失败（参数类型不匹配）时返回 `-1`，**不抛异常**。`【操作规则·构造器】`
+1. 构造器索引查询入参为 `null` 时抛 `NullPointerException`；查询失败（参数类型不匹配）时返回 `-1`，**不抛异常**。`【成员访问范围·构造器】`
 2. 统一索引非法（负数或越界）时，`newInstance(int, Object...)` 抛 `IllegalArgumentException`，
    消息形如 `Invalid constructor index: <index>`。`【本文档约定】`
 3. `newInstance()`（无参入口）固定调用索引 0 的构造器（通常为无参构造器，否则调用首个构造器、缺参则失败），**不做索引校验**。`【公开API】`
 4. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`。
-5. `getConstructorIndex(Class...)` 的 `paramTypes` 数组为 `null` 时抛 `NullPointerException`。`【操作规则·构造器】`
+5. `getConstructorIndex(Class...)` 的 `paramTypes` 数组为 `null` 时抛 `NullPointerException`。`【成员访问范围·构造器】`
 6. `getConstructorIndex(Constructor)` 传 `null` 时抛 `NullPointerException`。`【本文档约定】`
 7. primitive 与包装类型不互相匹配（`int.class` 与 `Integer.class` 查不到对方）。
 8. 空参数类型数组（`new Class<?>[0]`）等价于无参构造器查询。
@@ -141,7 +141,7 @@
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` |
 | 操作步骤 | 调用 `ConstructorAccessors.of(ResolverAbstractEntity.class)` |
 | 预期输出 | 抛 `IllegalArgumentException` |
-| 依据 | `../规范/操作规则.md`「硬约束 · abstract」 |
+| 依据 | `../../../README.md`「硬约束 · abstract」 |
 | 优先级 | P0 |
 
 ### FT-010：enum 类 of() 抛 IllegalArgumentException
@@ -151,7 +151,7 @@
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` |
 | 操作步骤 | 调用 `ConstructorAccessors.of(ResolverEnumFixture.class)` |
 | 预期输出 | 抛 `IllegalArgumentException` |
-| 依据 | `../规范/操作规则.md`「硬约束 · enum」 |
+| 依据 | `../../../README.md`「硬约束 · enum」 |
 | 优先级 | P0 |
 
 ### FT-011：当前类各权限构造器均可查询并实例化
@@ -162,7 +162,7 @@
 | 前置条件 | 夹具 `ConstructorVisibilityEntity`，声明 public / protected / 包私有 / private 四种可见性构造器 |
 | 操作步骤 | 按各构造器参数类型分别查索引 → 经统一索引实例化 |
 | 预期输出 | 四种可见性构造器均返回有效索引并成功创建实例；实例字段由所选构造器逻辑决定 |
-| 依据 | `../规范/操作规则.md`「当前类全部权限收录、可创建」 |
+| 依据 | `../../../README.md`「当前类全部权限收录、可创建」 |
 | 优先级 | P0 |
 
 ### FT-012：可变参数构造器按数组整体匹配
@@ -173,7 +173,7 @@
 | 前置条件 | 夹具 `ConstructorVarargsEntity`，含 `String...` 构造器 |
 | 操作步骤 | 按 `String[].class` 查询索引 → 传入字符串数组实例化 → 另按展开后的多个 `String.class` 查询 |
 | 预期输出 | 数组类型查询命中有效索引并成功创建实例，可变参数内容正确；按展开的多个类型查询返回 `-1` |
-| 依据 | `../规范/操作规则.md`「varargs 按数组类型整体匹配」 |
+| 依据 | `../../../README.md`「varargs 按数组类型整体匹配」 |
 | 优先级 | P0 |
 
 ### FT-013：参数自动拆装箱
@@ -184,7 +184,7 @@
 | 前置条件 | 夹具 `TestConstructorEntity`，含基础类型参数与包装类型参数构造器 |
 | 操作步骤 | 向基础类型参数构造器传对应包装类型取值 → 向包装类型参数构造器传基础类型取值 |
 | 预期输出 | 两种方向均成功创建实例，字段值与传入值一致 |
-| 依据 | `../规范/操作规则.md`「全部权限可创建」+ 对外行为契约「自动拆装箱」 |
+| 依据 | `../../../README.md`「全部权限可创建」+ 对外行为契约「自动拆装箱」 |
 | 优先级 | P0 |
 
 ### FT-014：编译器生成构造器不参与
@@ -195,7 +195,7 @@
 | 前置条件 | 夹具 `ConstructorOuterEntity` / `ConstructorInnerEntity`（非静态内部类，其构造器首参为外部实例，按硬约束全部排除，目标类索引空间为空） |
 | 操作步骤 | 取得目标类访问器；按编译器生成构造器的参数类型列表查询索引（空索引空间按查询落空计） |
 | 预期输出 | `of` 返回空 `Holder`（`isEmpty()` 为 true）；查询返回 `-1`，不抛异常；该构造器不进入聚合清单 |
-| 依据 | `../规范/操作规则.md`「synthetic 构造器排除」；`【本文档约定】`空 Holder 与查询落空口径 |
+| 依据 | `../../../README.md`「synthetic 构造器排除」；`【本文档约定】`空 Holder 与查询落空口径 |
 | 优先级 | P1 |
 
 ### FT-015：父类构造器不参与
@@ -206,7 +206,7 @@
 | 前置条件 | 夹具 `ConstructorParentEntity` / `ConstructorChildEntity`，父类声明多个构造器 |
 | 操作步骤 | 对子类访问器按父类构造器的参数类型列表查询索引 |
 | 预期输出 | 返回 `-1`；子类清单只含当前类声明的构造器 |
-| 依据 | `../规范/操作规则.md`「构造器不继承，父类构造器不参与」 |
+| 依据 | `../../../README.md`「构造器不继承，父类构造器不参与」 |
 | 优先级 | P0 |
 
 ---
@@ -340,4 +340,4 @@
 | 2026-12-08 | 对齐索引查询 null 入参契约：参数类型数组为 null 抛 NPE | EB-003、BT 映射同步 |
 | 2026-12-08 | 对齐非静态内部类构造器全部排除后的对外结果 | FT-014 前置条件与预期同步为空 Holder / 查询落空 `-1` |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：全权限、varargs、拆装箱、synthetic 排除、父类构造器不参与 | 新增 FT-011 ~ FT-015；归属表与附录映射同步 |
-| 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以操作规则与公开 API 契约推导；依据来源收敛为操作规则、公开 API 与本文档约定 | 用例编号不变；0.1 ~ 0.4、FT-006 ~ FT-009、附录同步；`of` 空结果对齐为返回空 `Holder`（`isEmpty()` 为 true） |
+| 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以成员访问范围说明与公开 API 契约推导；依据来源收敛为成员访问范围说明、公开 API 与本文档约定 | 用例编号不变；0.1 ~ 0.4、FT-006 ~ FT-009、附录同步；`of` 空结果对齐为返回空 `Holder`（`isEmpty()` 为 true） |

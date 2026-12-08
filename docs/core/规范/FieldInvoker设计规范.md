@@ -192,11 +192,11 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 > 字段侧保留三级排序以稳定统一索引，但局部索引改为与基础 invoker 同源重建显式映射；这样父类字段被子类的同名字段遮蔽、统一列表缺项时也不会错位。对应实现见 `FieldAccessors` 类注释。
 
-### 3.4 字段操作规则
+### 3.4 字段访问范围
 
-`FieldAccessors` 严格对齐 [`操作规则.md`](./操作规则.md#字段操作规则) 的全部条款，规则正文不在本文件复述；下表只列 `FieldAccessors` 的落实点：
+`FieldAccessors` 严格对齐 [`../../../README.md`](../../../README.md#字段访问范围) 的全部条款，规则正文不在本文件复述；下表只列 `FieldAccessors` 的落实点：
 
-| 规则条目（详见操作规则文档） | `FieldAccessors` 如何保证 |
+| 规则条目（详见成员访问范围说明） | `FieldAccessors` 如何保证 |
 | :--- | :--- |
 | 实例字段可访问性 | `ByteBeanMemberResolver.resolveFields` 已做过滤，`FieldAccessors` 只消费结果 |
 | static 排除 | resolver 层排除，`FieldAccessors` 的 `fieldAccessMetaList` 不含 static |
@@ -269,7 +269,7 @@ String privateValue = (String) accessors.get(privateIndex, child);
 | :--- | :--- | :--- |
 | 基础层（镜像测试） | FT-001 ~ FT-038、FT-045 ~ FT-048、EB-001 ~ EB-053 | `FieldByteCodeInvokerTest` / `FieldVarHandleInvokerTest` 及 Boundary |
 | 聚合层（工厂职责） | FT-039 ~ FT-043、FT-049、EB-054 | `FieldAccessorsTest` |
-| 规则覆盖矩阵 | 测试用例文档「操作规则 · 字段 → 用例覆盖矩阵」 | 统一由基础层镜像测试 + 工厂职责测试共同覆盖 |
+| 规则覆盖矩阵 | 测试用例文档「成员访问范围说明 · 字段 → 用例覆盖矩阵」 | 统一由基础层镜像测试 + 工厂职责测试共同覆盖 |
 
 ---
 

@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.support.utils;
 
-import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import com.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;

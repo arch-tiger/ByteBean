@@ -14,7 +14,7 @@ public class ClassNameUtil {
 
     /**
      * 计算调用器名称。
-     * example: com.github.archtiger.User$ByteBean$FieldInvoker
+     * example: io.github.archtiger.User$ByteBean$FieldInvoker
      *
      * @param targetClass  目标类
      * @param invokerClass 调用器类

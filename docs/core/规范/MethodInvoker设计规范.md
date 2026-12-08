@@ -2,7 +2,7 @@
 
 本文档定义 `MethodInvoker` 与 `MethodAccessors` 的职责边界、索引语义与调用契约，是 `../测试用例/MethodInvoker测试用例.md` 的设计依据。
 
-> 规则来源：[`操作规则.md`](./操作规则.md#方法操作规则)（唯一真实来源）。本文件只描述“方法如何被索引、路由与调用”，不描述解析器如何过滤成员（见 `ByteBeanMemberResolver` 设计规范），也不复述规则正文。
+> 规则来源：[`../../../README.md`](../../../README.md#方法访问范围)（唯一真实来源）。本文件只描述“方法如何被索引、路由与调用”，不描述解析器如何过滤成员（见 `ByteBeanMemberResolver` 设计规范），也不复述规则正文。
 
 ---
 
@@ -65,7 +65,7 @@
 
 ## 3. 路由规则
 
-路由范围以 [`操作规则.md`](./操作规则.md#方法操作规则) 为准，本节只描述已进入索引的方法如何路由，不复述规则正文。
+路由范围以 [`../../../README.md`](../../../README.md#方法访问范围) 为准，本节只描述已进入索引的方法如何路由，不复述规则正文。
 
 | 场景 | 全局列表归属 | 路由目标 |
 | :--- | :--- | :--- |
@@ -109,7 +109,7 @@
 
 方法调用方契约不限制参数个数，两条基础路径必须在同一索引上产出一致结果（INV-06）。MethodHandle 路径按参数数量分流：不超过 10 个参数时使用预置的 `invokeExact` 特化入口降低调用开销；超过 10 个参数时改用 `invokeWithArguments`，该入口本身支持任意参数个数，不构成对外限制。
 
-降级评分基准中参数超过 10 个时出现的 `WrongMethodTypeException`（见 `../性能基准/MethodInvokerDegradeScoreJMH性能报告.md`）来自调用点把参数数组作为单个 vararg 元素传入、未按 `invokeWithArguments` 要求展开；这是调用点用法错误，不是 >10 参路径的设计限制。`invokeWithArguments(Object... arguments)` 只展开传入数组的直接元素，不会递归展开嵌套数组；`invokeWithArguments(a, b, c)` 与 `invokeWithArguments(new Object[]{a, b, c})` 等价，两种写法都受支持。本场景必须构造扁平数组，是因为入口把接收者 `instance` 与方法参数 `args` 分开持有，`(instance, args)` 会被视为两个实参，其中第二个是 `Object[]` 本身。调用点现已改为构造 `[instance, args[0], ..., args[n-1]]` 后调用，并将 `null` 参数数组归一为空数组；`EB-052` 已登记 >10 参覆盖；历史性能例外是否关闭以该用例重测结果为准。
+降级评分基准中参数超过 10 个时曾出现的 `WrongMethodTypeException`（见 `../性能基准/MethodInvokerDegradeScoreJMH性能报告.md`）来自调用点把参数数组作为单个 vararg 元素传入、未按 `invokeWithArguments` 要求展开；这是调用点用法错误，不是 >10 参路径的设计限制。`invokeWithArguments(Object... arguments)` 只展开传入数组的直接元素，不会递归展开嵌套数组；`invokeWithArguments(a, b, c)` 与 `invokeWithArguments(new Object[]{a, b, c})` 等价，两种写法都受支持。本场景必须构造扁平数组，是因为入口把接收者 `instance` 与方法参数 `args` 分开持有，`(instance, args)` 会被视为两个实参，其中第二个是 `Object[]` 本身。调用点现已改为构造 `[instance, args[0], ..., args[n-1]]` 后调用，并将 `null` 参数数组归一为空数组；`EB-052` 已在测试代码中覆盖 >10 参分支，该分支不再进入 JMH 规模矩阵。
 
 ---
 
@@ -144,4 +144,4 @@
 
 | 日期 | 变更 | 来源 |
 | :--- | :--- | :--- |
-| 2026-12-07 | 补齐缓存策略与失效条件、MethodHandle 多参数分流与调用点例外说明；同步 >10 参扁平数组修复与 null 参数归一 | 生产级文档审查与调用点修复；不变更操作规则 |
+| 2026-12-07 | 补齐缓存策略与失效条件、MethodHandle 多参数分流与调用点例外说明；同步 >10 参扁平数组修复与 null 参数归一 | 生产级文档审查与调用点修复；不变更成员访问范围说明 |
