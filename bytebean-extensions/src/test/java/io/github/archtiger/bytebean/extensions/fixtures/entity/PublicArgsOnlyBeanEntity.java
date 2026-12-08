@@ -1,5 +1,10 @@
 package io.github.archtiger.bytebean.extensions.fixtures.entity;
 
+import lombok.Getter;
+import lombok.Setter;
+
+@Setter
+@Getter
 public class PublicArgsOnlyBeanEntity {
 
     private String name;
@@ -8,11 +13,4 @@ public class PublicArgsOnlyBeanEntity {
         this.name = name;
     }
 
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
 }

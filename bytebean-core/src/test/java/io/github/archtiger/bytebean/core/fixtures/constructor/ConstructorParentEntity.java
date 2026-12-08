@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.core.fixtures.constructor;
 
+import lombok.Getter;
+
 /**
  * 夹具 C（父类半）：父类声明全部权限的构造器，用于 FT-016 验证
  * 「构造器不继承，父类构造器一律不参与」的 README 规则。
@@ -7,9 +9,16 @@ package io.github.archtiger.bytebean.core.fixtures.constructor;
  * 父类独有构造器的参数类型（int / long / boolean）在子类上查询必须返回 -1；
  * String 构造器与子类声明重名，但构造器不继承，子类只索引自身声明。
  */
+@Getter
 public class ConstructorParentEntity {
 
-    /** 记录父类构造器收到的参数值。 */
+    /**
+     * 记录父类构造器收到的参数值。
+     * -- GETTER --
+     * 读取父类构造器收到的参数值。
+     *
+     * @return 构造时传入的值
+     */
     private final Object marker;
 
     /**
@@ -49,12 +58,4 @@ public class ConstructorParentEntity {
         this.marker = marker;
     }
 
-    /**
-     * 读取父类构造器收到的参数值。
-     *
-     * @return 构造时传入的值
-     */
-    public Object getMarker() {
-        return marker;
-    }
 }

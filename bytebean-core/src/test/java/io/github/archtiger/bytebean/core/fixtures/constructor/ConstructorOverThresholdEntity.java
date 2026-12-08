@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.core.fixtures.constructor;
 
+import lombok.Getter;
+
 /**
  * 夹具 F：超阈值构造器实体，声明 21 个参数类型互异的单参构造器，
  * 构造器数量超过阈值 20（{@code ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE}）。
@@ -10,12 +12,25 @@ package io.github.archtiger.bytebean.core.fixtures.constructor;
  * 构造器数量恰好 21（8 个基本类型 + 8 个包装类型 + 5 个引用类型），无辅助构造器，
  * 保证「参数类型数组 → 索引」映射按类型逐一可查。
  */
+@Getter
 public class ConstructorOverThresholdEntity {
 
-    /** 记录构造器在 21 个单参构造器中的声明序号，用于确认索引路由到正确构造器。 */
+    /**
+     * 记录构造器在 21 个单参构造器中的声明序号，用于确认索引路由到正确构造器。
+     * -- GETTER --
+     * 读取构造器的声明序号。
+     *
+     * @return 0 ~ 20，与 21 个构造器的声明顺序一致
+     */
     private final int typeOrdinal;
 
-    /** 记录构造器收到的参数值。 */
+    /**
+     * 记录构造器收到的参数值。
+     * -- GETTER --
+     * 读取构造器收到的参数值。
+     *
+     * @return 构造时传入的值
+     */
     private final Object value;
 
     /**
@@ -228,21 +243,4 @@ public class ConstructorOverThresholdEntity {
         this.value = value;
     }
 
-    /**
-     * 读取构造器的声明序号。
-     *
-     * @return 0 ~ 20，与 21 个构造器的声明顺序一致
-     */
-    public int getTypeOrdinal() {
-        return typeOrdinal;
-    }
-
-    /**
-     * 读取构造器收到的参数值。
-     *
-     * @return 构造时传入的值
-     */
-    public Object getValue() {
-        return value;
-    }
 }

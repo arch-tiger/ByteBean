@@ -1,14 +1,22 @@
 package io.github.archtiger.bytebean.core.fixtures.constructor;
 
+import lombok.Getter;
+
 /**
  * 夹具 C（子类半）：只声明自身构造器，父类构造器全部来自 {@link ConstructorParentEntity}。
  * <p>
  * 子类声明的 {@code (String)} 构造器与父类同名构造器参数列表重名，
  * 用于验证「构造器不继承」下同签名也不产生跨类路由：子类索引空间只含自身声明。
  */
+@Getter
 public class ConstructorChildEntity extends ConstructorParentEntity {
 
-    /** 记录子类构造器收到的参数值。 */
+    /** 记录子类构造器收到的参数值。
+     * -- GETTER --
+     *  读取子类构造器收到的参数值。
+     *
+     * @return 构造时传入的值
+     */
     private final String childMarker;
 
     /**
@@ -22,12 +30,4 @@ public class ConstructorChildEntity extends ConstructorParentEntity {
         this.childMarker = marker;
     }
 
-    /**
-     * 读取子类构造器收到的参数值。
-     *
-     * @return 构造时传入的值
-     */
-    public String getChildMarker() {
-        return childMarker;
-    }
 }

@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.core.fixtures.constructor;
 
+import lombok.Getter;
+
 /**
  * 夹具 B：四权限构造器实体，用于 FT-006 ~ FT-009 验证
  * 「当前类全部权限构造器均可索引、可创建」的 README 规则。
@@ -8,12 +10,25 @@ package io.github.archtiger.bytebean.core.fixtures.constructor;
  * 避免按参数类型查询时相互混淆；每个构造器将「权限标记」与「参数值」
  * 写入实例字段，供测试断言「实例化成功且标记字段为传入值」。
  */
+@Getter
 public class ConstructorVisibilityEntity {
 
-    /** 记录实例化所经构造器的权限标记：public / protected / default / private。 */
+    /**
+     * 记录实例化所经构造器的权限标记：public / protected / default / private。
+     * -- GETTER --
+     * 读取实例化所经构造器的权限标记。
+     *
+     * @return public / protected / default / private 之一
+     */
     private final String visibilityMarker;
 
-    /** 记录构造器收到的参数值，供断言「标记字段为传入值」。 */
+    /**
+     * 记录构造器收到的参数值，供断言「标记字段为传入值」。
+     * -- GETTER --
+     * 读取构造器收到的参数值。
+     *
+     * @return 构造时传入的值
+     */
     private final Object markerValue;
 
     /**
@@ -56,21 +71,4 @@ public class ConstructorVisibilityEntity {
         this.markerValue = marker;
     }
 
-    /**
-     * 读取实例化所经构造器的权限标记。
-     *
-     * @return public / protected / default / private 之一
-     */
-    public String getVisibilityMarker() {
-        return visibilityMarker;
-    }
-
-    /**
-     * 读取构造器收到的参数值。
-     *
-     * @return 构造时传入的值
-     */
-    public Object getMarkerValue() {
-        return markerValue;
-    }
 }

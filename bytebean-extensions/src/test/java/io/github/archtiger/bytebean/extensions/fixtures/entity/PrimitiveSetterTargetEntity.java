@@ -1,14 +1,12 @@
 package io.github.archtiger.bytebean.extensions.fixtures.entity;
 
+import lombok.Getter;
+import lombok.Setter;
+
+@Setter
+@Getter
 public class PrimitiveSetterTargetEntity {
 
     private int value;
 
-    public int getValue() {
-        return value;
-    }
-
-    public void setValue(int value) {
-        this.value = value;
-    }
 }

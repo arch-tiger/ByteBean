@@ -1,9 +1,13 @@
 package io.github.archtiger.bytebean.core.fixtures.constructor;
 
+import lombok.Getter;
+
 /**
  * 测试构造器实体类，包含多个构造器用于测试 ConstructorAccess
  */
+@Getter
 public class TestConstructorEntity {
+    // Getter 方法
     private int intValue;
     private long longValue;
     private float floatValue;
@@ -96,7 +100,7 @@ public class TestConstructorEntity {
         this.charValue = charValue;
     }
 
-    public TestConstructorEntity(byte byteValue, short shortValue, int intValue, long longValue, 
+    public TestConstructorEntity(byte byteValue, short shortValue, int intValue, long longValue,
                                  float floatValue, double doubleValue, boolean booleanValue, char charValue) {
         this.byteValue = byteValue;
         this.shortValue = shortValue;
@@ -108,44 +112,4 @@ public class TestConstructorEntity {
         this.charValue = charValue;
     }
 
-    // Getter 方法
-    public int getIntValue() {
-        return intValue;
-    }
-
-    public long getLongValue() {
-        return longValue;
-    }
-
-    public float getFloatValue() {
-        return floatValue;
-    }
-
-    public double getDoubleValue() {
-        return doubleValue;
-    }
-
-    public boolean isBooleanValue() {
-        return booleanValue;
-    }
-
-    public byte getByteValue() {
-        return byteValue;
-    }
-
-    public short getShortValue() {
-        return shortValue;
-    }
-
-    public char getCharValue() {
-        return charValue;
-    }
-
-    public String getStringValue() {
-        return stringValue;
-    }
-
-    public Integer getIntegerValue() {
-        return integerValue;
-    }
 }

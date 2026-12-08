@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.core.fixtures.constructor;
 
+import lombok.Getter;
+
 /**
  * 夹具 D：varargs 构造器实体，用于 FT-010、FT-011 验证
  * 「varargs 构造器按数组类型整体匹配」的 README 规则。
@@ -8,15 +10,37 @@ package io.github.archtiger.bytebean.core.fixtures.constructor;
  * 无无参构造器时 {@code newInstance()} 固定调用索引 0
  * （参数数量最少的 {@code (String...)} 构造器），因缺参调用必然失败。
  */
+@Getter
 public class ConstructorVarargsEntity {
 
-    /** {@code (String...)} 构造器收到的数组（按数组类型整体传递，不展开）。 */
+    /**
+     * {@code (String...)} 构造器收到的数组（按数组类型整体传递，不展开）。
+     * -- GETTER --
+     * 读取
+     * 构造器收到的数组。
+     *
+     * @return varargs 数组；另一构造器实例化时为 null
+     */
     private final String[] values;
 
-    /** {@code (int, String...)} 构造器收到的 count 值，varargs 未选中时为 -1。 */
+    /**
+     * {@code (int, String...)} 构造器收到的 count 值，varargs 未选中时为 -1。
+     * -- GETTER --
+     * 读取
+     * 构造器的 count 值。
+     *
+     * @return count 值；另一构造器实例化时为 -1
+     */
     private final int count;
 
-    /** {@code (int, String...)} 构造器收到的数组；仅该构造器赋值。 */
+    /**
+     * {@code (int, String...)} 构造器收到的数组；仅该构造器赋值。
+     * -- GETTER --
+     * 读取
+     * 构造器收到的数组。
+     *
+     * @return varargs 数组；另一构造器实例化时为 null
+     */
     private final String[] mixed;
 
     /**
@@ -42,30 +66,4 @@ public class ConstructorVarargsEntity {
         this.mixed = values;
     }
 
-    /**
-     * 读取 {@code (String...)} 构造器收到的数组。
-     *
-     * @return varargs 数组；另一构造器实例化时为 null
-     */
-    public String[] getValues() {
-        return values;
-    }
-
-    /**
-     * 读取 {@code (int, String...)} 构造器的 count 值。
-     *
-     * @return count 值；另一构造器实例化时为 -1
-     */
-    public int getCount() {
-        return count;
-    }
-
-    /**
-     * 读取 {@code (int, String...)} 构造器收到的数组。
-     *
-     * @return varargs 数组；另一构造器实例化时为 null
-     */
-    public String[] getMixed() {
-        return mixed;
-    }
 }

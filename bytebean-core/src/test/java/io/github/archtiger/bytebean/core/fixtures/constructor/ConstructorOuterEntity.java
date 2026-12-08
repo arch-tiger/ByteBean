@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.core.fixtures.constructor;
 
+import lombok.Getter;
+
 /**
  * 夹具 E：外部类，含非静态内部类 {@link ConstructorInnerEntity}。
  * <p>
@@ -7,9 +9,16 @@ package io.github.archtiger.bytebean.core.fixtures.constructor;
  * {@code (ConstructorOuterEntity, int)}；按操作规则该构造器被排除，
  * 目标类索引空间为空，FT-012 / FT-014 / EB-018 据此断言空 Holder 与查询返回 -1。
  */
+@Getter
 public class ConstructorOuterEntity {
 
-    /** 外部类构造器收到的参数值，供断言外部实例正常创建。 */
+    /**
+     * 外部类构造器收到的参数值，供断言外部实例正常创建。
+     * -- GETTER --
+     * 读取外部类构造器收到的参数值。
+     *
+     * @return 构造时传入的值
+     */
     private final int outerValue;
 
     /**
@@ -23,21 +32,19 @@ public class ConstructorOuterEntity {
     }
 
     /**
-     * 读取外部类构造器收到的参数值。
-     *
-     * @return 构造时传入的值
-     */
-    public int getOuterValue() {
-        return outerValue;
-    }
-
-    /**
      * 非静态内部类：构造器源码声明为 {@code (int)}，
      * 编译后实际参数列表为 {@code (ConstructorOuterEntity, int)}（首参为外部实例）。
      */
+    @Getter
     public class ConstructorInnerEntity {
 
-        /** 内部类构造器收到的参数值（不含编译器插入的外部实例首参）。 */
+        /**
+         * 内部类构造器收到的参数值（不含编译器插入的外部实例首参）。
+         * -- GETTER --
+         * 读取内部类构造器收到的参数值。
+         *
+         * @return 构造时传入的值
+         */
         private final int innerValue;
 
         /**
@@ -50,13 +57,5 @@ public class ConstructorOuterEntity {
             this.innerValue = innerValue;
         }
 
-        /**
-         * 读取内部类构造器收到的参数值。
-         *
-         * @return 构造时传入的值
-         */
-        public int getInnerValue() {
-            return innerValue;
-        }
     }
 }

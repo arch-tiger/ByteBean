@@ -1,19 +1,16 @@
 package io.github.archtiger.bytebean.extensions.fixtures.entity;
 
+import lombok.Getter;
+import lombok.Setter;
+
 /**
  * 命名规则边界夹具：覆盖 get/is/set 前缀长度、返回类型、参数数量、可见性与 static 维度。
  */
+@Setter
+@Getter
 public class NamingBoundaryEntity {
 
     private String x;
-
-    public String getX() {
-        return x;
-    }
-
-    public void setX(String value) {
-        this.x = value;
-    }
 
     // 长度恰为 3，不符合 getXxx 规则
     public String get() {
