@@ -101,6 +101,15 @@
                     </execution>
                 </executions>
             </plugin>
+
+            <!-- 仅用于本地 JMH 基准，不发布到 Maven Central -->
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+                <configuration>
+                    <skipPublishing>true</skipPublishing>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>
