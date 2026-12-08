@@ -1,0 +1,71 @@
+package io.github.archtiger.bytebean.core.bytecode;
+
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+
+/**
+ * 生成类的骨架展开器：类声明、默认构造器、public 方法与最终字节数组。
+ * 封装 ClassWriter，组件生成器只需给出类名、接口、方法签名和 {@link MethodBodyWriter}，拿回 byte[]。
+ * 版本 V17，flags public final，COMPUTE_FRAMES | COMPUTE_MAXS。
+ */
+public final class ByteCodeSkeleton {
+
+    private final ClassWriter classWriter;
+
+    public ByteCodeSkeleton(String className, Class<?>... interfaces) {
+        this.classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        String[] internalInterfaces = new String[interfaces.length];
+        for (int i = 0; i < interfaces.length; i++) {
+            internalInterfaces[i] = Type.getInternalName(interfaces[i]);
+        }
+        classWriter.visit(Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
+                className.replace('.', '/'),
+                null,
+                "java/lang/Object",
+                internalInterfaces);
+    }
+
+    public void defineDefaultConstructor() {
+        MethodVisitor init = classWriter.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+    }
+
+    /**
+     * @param name           方法名
+     * @param returnType     返回类型，{@code void.class} 表示无返回值
+     * @param parameterTypes 参数类型，按声明顺序
+     * @param body           方法体写入器
+     */
+    public void defineMethod(String name, Class<?> returnType, Class<?>[] parameterTypes, MethodBodyWriter body) {
+        MethodVisitor mv = classWriter.visitMethod(Opcodes.ACC_PUBLIC, name,
+                descriptor(returnType, parameterTypes), null, null);
+        mv.visitCode();
+        body.write(new AsmEmitter(mv));
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    /**
+     * @return class 文件字节内容
+     */
+    public byte[] toBytes() {
+        classWriter.visitEnd();
+        return classWriter.toByteArray();
+    }
+
+    private static String descriptor(Class<?> returnType, Class<?>... parameterTypes) {
+        StringBuilder sb = new StringBuilder("(");
+        for (Class<?> parameterType : parameterTypes) {
+            sb.append(Type.getDescriptor(parameterType));
+        }
+        return sb.append(')').append(Type.getDescriptor(returnType)).toString();
+    }
+}

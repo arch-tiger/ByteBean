@@ -2,7 +2,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.github.archtiger</groupId>
+    <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean</artifactId>
     <version>0.3.0</version>
     <packaging>pom</packaging>
@@ -52,17 +52,17 @@
         <dependencies>
             <!-- ========== 内部子模块 ========== -->
             <dependency>
-                <groupId>com.github.archtiger</groupId>
+                <groupId>io.github.arch-tiger</groupId>
                 <artifactId>bytebean-shaded</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.github.archtiger</groupId>
+                <groupId>io.github.arch-tiger</groupId>
                 <artifactId>bytebean-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>com.github.archtiger</groupId>
+                <groupId>io.github.arch-tiger</groupId>
                 <artifactId>bytebean-extensions</artifactId>
                 <version>${project.version}</version>
             </dependency>

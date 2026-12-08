@@ -1,0 +1,257 @@
+package io.github.archtiger.bytebean.extensions.copier;
+
+import io.github.archtiger.bytebean.core.ConstructorAccessors;
+import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
+import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
+import io.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder;
+import io.github.archtiger.bytebean.extensions.copier.internal.resolver.CopyResolver;
+import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+
+import java.util.Objects;
+
+/**
+ * Bean/Record 属性复制器门面，基于 bytebean-core 的索引化访问提供高性能对象复制。
+ * <p>
+ * 四个公开入口（docs/extensions/规范/BeanCopier设计规范.md 第 3 节、Converter设计规范）：
+ * <ul>
+ *   <li>{@link #copy(Object, Class)}：创建入口，自动创建目标实例 + 属性填充；
+ *       Bean 目标调无参构造器（可见性不限），Record 目标调规范构造器重建。</li>
+ *   <li>{@link #copyInto(Object, Object)}：就地写入口，写入已有 Bean 实例并原样返回；
+ *       Record 目标直接抛异常，引导调用方改用创建入口重建新实例。</li>
+ *   <li>{@link #copy(Object, Class, ConverterRegistry)}：带类型转换器的创建入口。</li>
+ *   <li>{@link #copyInto(Object, Object, ConverterRegistry)}：带类型转换器的就地写入口。</li>
+ * </ul>
+ * 统一语义契约：来源值 null <b>不覆盖</b>Bean 目标已有值；Record 重建场景缺失组件传 null；
+ * 复制为<b>浅拷贝</b>：只搬运 getter 返回值引用，不克隆可变对象。
+ * <p>
+ * 设计说明：所有入口统一走 CopyKey 缓存——converter 效果由执行期传入的 registry 参数
+ * 动态驱动，不再绕开缓存。同一对 (originClass, targetClass) 无论调用方有没有 registry，
+ * 都复用同一条缓存的 CopyFunction，彻底消除 converter 路径重复解析配对的开销。
+ * <p>
+ * 实现说明：属性配对与计划执行收敛在 {@link CopyPlanBuilder}，
+ * {@link CopyResolver} 负责模型判定与分派；本类负责入口校验、registry 规范化与缓存命中。
+ *
+ * @author ZIJIDELU
+ */
+public final class BeanCopier {
+
+    /**
+     * 复制函数缓存，按来源/目标类型组合索引。
+     * <p>
+     * 键是每次调用新建的 Record，而 Caffeine 的 weakKeys() 使用引用相等，
+     * 会导致缓存永远无法命中，因此这里只使用 weakValues()。
+     * 复制函数被回收时对应条目会被移除，从而释放键中的 Class 引用。
+     * <p>
+     * 缓存条目承载的 CopyFunction 是三参数形式（origin, target, registry），
+     * 同一个条目可同时服务「有 registry」与「无 registry」两种调用场景。
+     */
+    private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_COPIER_CACHE =
+            Caffeine.newBuilder()
+                    .weakValues()
+                    .build();
+
+    private BeanCopier() {
+        // 工具类不允许实例化。
+    }
+
+    // ------------------------------------------------------------------------
+    // 创建入口
+    // ------------------------------------------------------------------------
+
+    /**
+     * Class 参数入口：自动创建目标实例 + 属性填充。
+     * <p>
+     * 目标 Bean：调用无参构造器创建（可见性不限），然后 setter 填充；
+     * 目标 Record：调用规范构造器重建新实例（jls 8.10，按组件类型序列精确匹配）。
+     * <p>
+     * 同一类型对仅在首次调用时解析执行计划，后续调用命中缓存的复制函数。
+     *
+     * @param origin      来源对象，非 null
+     * @param targetClass 目标类型，非 null
+     * @param <O>         来源类型
+     * @param <T>         目标类型
+     * @return 新建并填充好的目标实例（Bean 和 Record 均为新实例）
+     * @throws NullPointerException     origin 或 targetClass 为 null
+     * @throws IllegalArgumentException Bean 目标不可实例化（abstract/interface/enum），或缺少无参构造器时抛出
+     */
+    public static <O, T> T copy(O origin, Class<T> targetClass) {
+        Objects.requireNonNull(origin, "origin must not be null");
+        Objects.requireNonNull(targetClass, "targetClass must not be null");
+
+        if (targetClass.isRecord()) {
+            // Record 目标：lambda 内部以规范构造器重建，不读 target 参数，传 null 占位。
+            final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
+            return plan.copy(origin, null, null);
+        }
+
+        // Bean 目标：先校验并创建实例，失败即抛（不可实例化/缺少无参构造器）。
+        // 计划解析排在实例创建之后——实例创建失败时不做多余解析。
+        final T target = resolveNoArgConstructor(targetClass);
+        final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
+        return plan.copy(origin, target, null);
+    }
+
+    /**
+     * 带 ConverterRegistry 的 Class 参数入口：自动创建目标实例 + 属性填充，支持类型转换。
+     * <p>
+     * 与 {@link #copy(Object, Class)} 的差异：执行期传入 registry，
+     * lambda 内部动态查表救回类型 mismatch、覆盖严格匹配。同一类型对共享同一条缓存，
+     * registry 是本次调用内即时消费，不入缓存键。
+     * <p>
+     * Registry 为 null 或 entries 为空时，内部转为 {@code null} 传 lambda，
+     * 直接走严格匹配快路径，零额外开销。
+     *
+     * @param origin      来源对象，非 null
+     * @param targetClass 目标类型，非 null
+     * @param registry    类型转换器注册表；为 null 或 entries 为空时退化为严格匹配快路径
+     * @param <O>         来源类型
+     * @param <T>         目标类型
+     * @return 新建并填充好的目标实例
+     * @throws NullPointerException     origin 或 targetClass 为 null
+     * @throws IllegalArgumentException Bean 目标不可实例化或缺少无参构造器
+     */
+    public static <O, T> T copy(O origin, Class<T> targetClass, ConverterRegistry registry) {
+        Objects.requireNonNull(origin, "origin must not be null");
+        Objects.requireNonNull(targetClass, "targetClass must not be null");
+
+        // 规范化：null 或空 → 传 null 走快路径，避免空 registry 每次 lookup 白费。
+        final ConverterRegistry effectiveRegistry = (registry == null || registry.isEmpty()) ? null : registry;
+
+        if (targetClass.isRecord()) {
+            final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
+            return plan.copy(origin, null, effectiveRegistry);
+        }
+
+        // Bean 目标：先校验并创建实例，再解析计划（同无 registry 入口顺序一致）。
+        final T target = resolveNoArgConstructor(targetClass);
+        final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
+        return plan.copy(origin, target, effectiveRegistry);
+    }
+
+    // ------------------------------------------------------------------------
+    // 就地写入口
+    // ------------------------------------------------------------------------
+
+    /**
+     * 实例参数入口：就地写入已有 Bean 实例。
+     * <p>
+     * 契约是「写入并入参的那个 target、返回同一个引用」，不创建新对象，因此只适用于可变 Bean 目标。
+     * 目标是 Record 时直接抛异常——Record 是 jls 8.10 定义的不可变类，组件字段 final、无 setter，
+     * 无法就地写入；Record 目标的复制只能走创建入口 {@link #copy(Object, Class)} 的规范构造器重建路径。
+     *
+     * @param origin 来源对象，非 null
+     * @param target 目标 Bean 实例，非 null，且不得是 Record 实例
+     * @param <O>    来源类型
+     * @param <T>    目标类型
+     * @return 返回原 target 实例（已就地写入）
+     * @throws NullPointerException     origin 或 target 为 null
+     * @throws IllegalArgumentException target 是 Record 实例时抛出
+     */
+    public static <O, T> T copyInto(O origin, T target) {
+        Objects.requireNonNull(origin, "origin must not be null");
+        Objects.requireNonNull(target, "target must not be null");
+
+        if (target.getClass().isRecord()) {
+            throw new IllegalArgumentException(
+                    "Cannot copy in-place to Record target " + target.getClass().getName()
+                            + ". Record is immutable and has no setter. "
+                            + "Use BeanCopier.copy(origin, " + target.getClass().getSimpleName() + ".class) to create a new instance.");
+        }
+
+        final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), target.getClass());
+        return plan.copy(origin, target, null);
+    }
+
+    /**
+     * 带 ConverterRegistry 的就地写入口：写入已有 Bean 实例，支持类型转换。
+     * <p>
+     * 与 {@link #copyInto(Object, Object)} 的差异：执行期传入 registry 动态查表。
+     * 同一类型对共享同一条缓存，registry 不入缓存键。
+     * <p>
+     * Record 目标仍然抛 {@link IllegalArgumentException}——converter 不能让 Record 变成可就地写的类型，
+     * 物理不可能（Record 是 final + 组件字段 final + 无 setter）。
+     * Registry 为 null 或 entries 为空时退化为严格匹配快路径（同 {@link #copyInto(Object, Object)} 语义）。
+     *
+     * @param origin   来源对象，非 null
+     * @param target   目标 Bean 实例，非 null，且不得是 Record 实例
+     * @param registry 类型转换器注册表；为 null 或 entries 为空时退化为严格匹配快路径
+     * @param <O>      来源类型
+     * @param <T>      目标类型
+     * @return 返回原 target 实例（已就地写入）
+     * @throws NullPointerException     origin 或 target 为 null
+     * @throws IllegalArgumentException target 是 Record 实例时抛出
+     */
+    public static <O, T> T copyInto(O origin, T target, ConverterRegistry registry) {
+        Objects.requireNonNull(origin, "origin must not be null");
+        Objects.requireNonNull(target, "target must not be null");
+
+        if (target.getClass().isRecord()) {
+            throw new IllegalArgumentException(
+                    "Cannot copy in-place to Record target " + target.getClass().getName()
+                            + ". Record is immutable and has no setter. "
+                            + "Use BeanCopier.copy(origin, " + target.getClass().getSimpleName() + ".class) to create a new instance.");
+        }
+
+        // 规范化：null 或空 → 传 null 走快路径。
+        final ConverterRegistry effectiveRegistry = (registry == null || registry.isEmpty()) ? null : registry;
+        final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), target.getClass());
+        return plan.copy(origin, target, effectiveRegistry);
+    }
+
+    // ------------------------------------------------------------------------
+    // 计划解析辅助方法
+    // ------------------------------------------------------------------------
+
+    /**
+     * 按类型对查询缓存的执行计划，未命中时由 {@link CopyResolver} 解析。
+     * <p>
+     * 所有入口统一走缓存——CopyFunction 是三参数形式，registry 不入缓存键，
+     * converter 效果由执行期 lambda 的 registry 参数即时决定。
+     *
+     * @param originClass 来源类型
+     * @param targetClass 目标类型
+     * @param <O>         来源类型
+     * @param <T>         目标类型
+     * @return 复制函数
+     */
+    @SuppressWarnings("unchecked")
+    private static <O, T> CopyFunction<O, T> resolveCopier(Class<?> originClass, Class<?> targetClass) {
+        final CopyKey key = new CopyKey(originClass, targetClass);
+        return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+    }
+
+    /**
+     * 创建 Bean 目标实例：经 core {@link ConstructorAccessors} 索引定位无参构造器并调用。
+     * <p>
+     * 无参构造器是 Bean 自动创建的唯一途径，可见性不限：core 的构造器索引收录全部权限，
+     * 并通过受控访问执行。缺失时直接抛异常，不做反射绕过或静默降级，
+     * 让不满足创建前提的类型在调用点立即失败，而不是拖到后续 setter 填充阶段才暴露问题。
+     *
+     * @param beanClass 目标 Bean 类，须为可变 Bean，不含 Record
+     * @param <T>       Bean 类型
+     * @return 通过无参构造器创建的新实例
+     * @throws IllegalArgumentException 目标类不可实例化（abstract/interface/enum）、未找到任何可访问构造器，或缺少无参构造器
+     */
+    @SuppressWarnings("unchecked")
+    private static <T> T resolveNoArgConstructor(Class<T> beanClass) {
+        final Holder<ConstructorAccessors> holder = ConstructorAccessors.of(beanClass);
+        if (holder.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Cannot create instance of " + beanClass.getName() + ": no accessible constructor found.");
+        }
+
+        final ConstructorAccessors accessors = holder.value();
+        final int noArgIndex = accessors.getConstructorIndex(new Class<?>[0]);
+        if (noArgIndex == ExceptionCode.INVALID_INDEX) {
+            throw new IllegalArgumentException(
+                    "Cannot create instance of " + beanClass.getName()
+                            + ": no no-arg constructor. Bean target requires a no-arg constructor for auto-creation.");
+        }
+
+        return (T) accessors.newInstance();
+    }
+
+}

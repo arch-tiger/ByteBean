@@ -1,0 +1,305 @@
+package io.github.archtiger.bytebean.core;
+
+import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
+import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
+import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import com.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import com.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+
+import java.lang.reflect.Field;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * 字段访问器集合，聚合目标类及其父类的所有可访问字段，
+ * 维护统一索引空间并委托给对应声明类的 {@link FieldInvoker} 执行读写。
+ * <p>
+ * 内部将统一索引映射到具体声明类的基础 invoker（优先字节码、失败回退 VarHandle），
+ * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
+ * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
+ * <p>
+ * 使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除。
+ *
+ * @author archtiger
+ */
+public final class FieldAccessors implements FieldInvoker {
+
+    /**
+     * 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。
+     */
+    private static final Cache<Class<?>, Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
+
+    /**
+     * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
+     */
+    private final FieldInvoker[] fieldInvokers;
+
+    /**
+     * 字段名称数组，按统一索引顺序排列。
+     */
+    private final String[] fieldNames;
+
+    /**
+     * 字段可写标记数组，与 {@link #fieldNames} 一一对应。
+     */
+    private final boolean[] writable;
+
+    /**
+     * 统一索引对应的声明类内局部索引数组，与 {@link #fieldInvokers} 配套使用。
+     */
+    private final int[] localIndexes;
+
+    /**
+     * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
+     * 四份并行数组下标必须严格对齐。
+     *
+     * @param fieldInvokers 按字段声明类路由的基础访问器数组
+     * @param fieldNames    字段名称数组，按统一索引空间排列
+     * @param writable      字段可写标记数组
+     * @param localIndexes  声明类内局部索引数组
+     */
+    private FieldAccessors(FieldInvoker[] fieldInvokers,
+                           String[] fieldNames,
+                           boolean[] writable,
+                           int[] localIndexes) {
+        this.fieldInvokers = fieldInvokers;
+        this.fieldNames = fieldNames;
+        this.writable = writable;
+        this.localIndexes = localIndexes;
+    }
+
+    /**
+     * 为目标类创建 FieldAccessors 实例（有缓存）。
+     * <p>
+     * 解析目标类及其父类的全部可访问字段，分配统一索引空间；
+     * 按字段的声明类路由到对应的基础 FieldInvoker，记录每个统一索引在该声明类内的局部索引。
+     *
+     * @param targetClass 目标类，不能为 null
+     * @return FieldAccessors 实例；目标类无可访问字段时返回 null
+     */
+    public static Holder<FieldAccessors> of(Class<?> targetClass) {
+        return FIELD_ACCESSORS_CACHE.get(targetClass, k -> {
+            final List<FieldAccessMeta> fieldAccessMetaList = ByteBeanMemberResolver.resolveFields(targetClass);
+            if (fieldAccessMetaList.isEmpty()) {
+                return Holder.empty();
+            }
+
+            final String[] fieldNames = new String[fieldAccessMetaList.size()];
+            final boolean[] writable = new boolean[fieldAccessMetaList.size()];
+            final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessMetaList.size()];
+            final int[] localIndexes = new int[fieldAccessMetaList.size()];
+            final Map<Class<?>, Map<String, Integer>> localIndexMaps = new HashMap<>();
+
+            Class<?> currentClass = targetClass;
+            FieldInvoker currentInvoker = invokerFor(targetClass);
+
+            for (int i = 0; i < fieldAccessMetaList.size(); i++) {
+                final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
+                final Field field = fieldAccessMeta.field();
+                final Class<?> declaringClass = field.getDeclaringClass();
+
+                if (declaringClass != currentClass) {
+                    currentClass = declaringClass;
+                    currentInvoker = invokerFor(currentClass);
+                }
+
+                final Integer localIndex = localIndexMaps
+                        .computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
+                        .get(field.getName());
+                if (localIndex == null) {
+                    throw new IllegalStateException("无法定位字段 " + declaringClass.getName()
+                            + "#" + field.getName() + " 的声明类内局部索引");
+                }
+
+                writable[i] = fieldAccessMeta.writable();
+                fieldNames[i] = field.getName();
+                fieldInvokers[i] = currentInvoker;
+                localIndexes[i] = localIndex;
+            }
+
+            return Holder.of(new FieldAccessors(fieldInvokers, fieldNames, writable, localIndexes));
+        });
+    }
+
+    // 建立声明类内「字段名 → 局部索引」映射，口径必须与基础 invoker 一致
+    private static Map<String, Integer> localIndexMapFor(Class<?> declaringClass) {
+        final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(declaringClass)
+                .stream()
+                .filter(meta -> meta.field().getDeclaringClass() == declaringClass)
+                .toList();
+
+        final Map<String, Integer> localIndexMap = new HashMap<>(fields.size());
+        for (int i = 0; i < fields.size(); i++) {
+            localIndexMap.put(fields.get(i).field().getName(), i);
+        }
+        return Map.copyOf(localIndexMap);
+    }
+
+    // 优先 ByteCode，生成失败回退 VarHandle
+    private static FieldInvoker invokerFor(Class<?> declaringClass) {
+        final FieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
+        return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));
+    }
+
+    /**
+     * 获取字段索引
+     *
+     * @param fieldName 字段名，不能为 null
+     * @return 字段索引，若不存在则返回 -1
+     * @throws NullPointerException fieldName 为 null
+     */
+    public int getFieldGetterIndex(String fieldName) {
+        Objects.requireNonNull(fieldName, "fieldName must not be null");
+        for (int i = 0; i < fieldNames.length; i++) {
+            if (fieldNames[i].equals(fieldName)) {
+                return i;
+            }
+        }
+
+        return ExceptionCode.INVALID_INDEX;
+    }
+
+    /**
+     * 获取字段设置器索引
+     *
+     * @param fieldName 字段名，不能为 null
+     * @return 字段设置器索引，若不存在则返回 -1
+     * @throws NullPointerException fieldName 为 null
+     */
+    public int getFieldSetterIndex(String fieldName) {
+        Objects.requireNonNull(fieldName, "fieldName must not be null");
+        for (int i = 0; i < fieldNames.length; i++) {
+            if (writable[i] && fieldNames[i].equals(fieldName)) {
+                return i;
+            }
+        }
+
+        return ExceptionCode.INVALID_INDEX;
+    }
+
+    // 校验统一索引边界
+    private void checkIndex(int index) {
+        if (index < 0 || index >= fieldNames.length) {
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
+        }
+    }
+
+    @Override
+    public Object get(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].get(localIndexes[index], instance);
+    }
+
+    @Override
+    public void set(int index, Object instance, Object value) {
+        checkIndex(index);
+        fieldInvokers[index].set(localIndexes[index], instance, value);
+    }
+
+    @Override
+    public byte getByte(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].getByte(localIndexes[index], instance);
+    }
+
+    @Override
+    public short getShort(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].getShort(localIndexes[index], instance);
+    }
+
+    @Override
+    public int getInt(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].getInt(localIndexes[index], instance);
+    }
+
+    @Override
+    public long getLong(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].getLong(localIndexes[index], instance);
+    }
+
+    @Override
+    public float getFloat(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].getFloat(localIndexes[index], instance);
+    }
+
+    @Override
+    public double getDouble(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].getDouble(localIndexes[index], instance);
+    }
+
+    @Override
+    public boolean getBoolean(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].getBoolean(localIndexes[index], instance);
+    }
+
+    @Override
+    public char getChar(int index, Object instance) {
+        checkIndex(index);
+        return fieldInvokers[index].getChar(localIndexes[index], instance);
+    }
+
+    @Override
+    public void setByte(int index, Object instance, byte value) {
+        checkIndex(index);
+        fieldInvokers[index].setByte(localIndexes[index], instance, value);
+    }
+
+    @Override
+    public void setShort(int index, Object instance, short value) {
+        checkIndex(index);
+        fieldInvokers[index].setShort(localIndexes[index], instance, value);
+    }
+
+    @Override
+    public void setInt(int index, Object instance, int value) {
+        checkIndex(index);
+        fieldInvokers[index].setInt(localIndexes[index], instance, value);
+    }
+
+    @Override
+    public void setLong(int index, Object instance, long value) {
+        checkIndex(index);
+        fieldInvokers[index].setLong(localIndexes[index], instance, value);
+    }
+
+    @Override
+    public void setFloat(int index, Object instance, float value) {
+        checkIndex(index);
+        fieldInvokers[index].setFloat(localIndexes[index], instance, value);
+    }
+
+    @Override
+    public void setDouble(int index, Object instance, double value) {
+        checkIndex(index);
+        fieldInvokers[index].setDouble(localIndexes[index], instance, value);
+    }
+
+    @Override
+    public void setBoolean(int index, Object instance, boolean value) {
+        checkIndex(index);
+        fieldInvokers[index].setBoolean(localIndexes[index], instance, value);
+    }
+
+    @Override
+    public void setChar(int index, Object instance, char value) {
+        checkIndex(index);
+        fieldInvokers[index].setChar(localIndexes[index], instance, value);
+    }
+}

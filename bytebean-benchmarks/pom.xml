@@ -2,7 +2,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>com.github.archtiger</groupId>
+        <groupId>io.github.arch-tiger</groupId>
         <artifactId>bytebean</artifactId>
         <version>0.3.0</version>
     </parent>
@@ -22,12 +22,12 @@
         <!-- 正常依赖：本模块无显式测试作用域依赖 -->
         <!-- 核心 API -->
         <dependency>
-            <groupId>com.github.archtiger</groupId>
+            <groupId>io.github.arch-tiger</groupId>
             <artifactId>bytebean-core</artifactId>
         </dependency>
         <!-- 扩展模块 -->
         <dependency>
-            <groupId>com.github.archtiger</groupId>
+            <groupId>io.github.arch-tiger</groupId>
             <artifactId>bytebean-extensions</artifactId>
         </dependency>
         <dependency>
@@ -76,7 +76,7 @@
                             <transformers>
                                 <transformer
                                         implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>com.github.archtiger.bytebean.benchmarks.AllBenchmarksRunner</mainClass>
+                                    <mainClass>io.github.archtiger.bytebean.benchmarks.AllBenchmarksRunner</mainClass>
                                 </transformer>
                                 <!-- 合并 JMH 的 services（org.openjdk.jmh.runner.Runner 等 SPI 发现点） -->
                                 <transformer

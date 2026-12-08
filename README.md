@@ -35,7 +35,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 ```xml
 <dependency>
-    <groupId>com.github.archtiger</groupId>
+    <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-core</artifactId>
     <version>0.3.0</version>
 </dependency>
@@ -45,7 +45,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 ```xml
 <dependency>
-    <groupId>com.github.archtiger</groupId>
+    <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-extensions</artifactId>
     <version>0.3.0</version>
 </dependency>
@@ -102,8 +102,8 @@ class Point {
 ### 字段访问
 
 ```java
-import com.github.archtiger.bytebean.core.FieldAccessors;
-import com.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.FieldAccessors;
+import model.support.io.github.archtiger.bytebean.core.Holder;
 
 Holder<FieldAccessors> holder = FieldAccessors.of(User.class);
 FieldAccessors fields = holder.value();
@@ -124,8 +124,8 @@ String name = (String) fields.get(nameIndex, user);
 ### 方法调用
 
 ```java
-import com.github.archtiger.bytebean.core.MethodAccessors;
-import com.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.MethodAccessors;
+import model.support.io.github.archtiger.bytebean.core.Holder;
 
 Holder<MethodAccessors> holder = MethodAccessors.of(UserService.class);
 MethodAccessors methods = holder.value();
@@ -141,8 +141,8 @@ int count = methods.intInvoke(getIndex, service);
 ### 构造器调用
 
 ```java
-import com.github.archtiger.bytebean.core.ConstructorAccessors;
-import com.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.ConstructorAccessors;
+import model.support.io.github.archtiger.bytebean.core.Holder;
 
 Holder<ConstructorAccessors> holder = ConstructorAccessors.of(Point.class);
 ConstructorAccessors constructors = holder.value();
@@ -154,9 +154,9 @@ Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
 ### Bean / Record 复制
 
 ```java
-import com.github.archtiger.bytebean.extensions.copier.BeanCopier;
-import com.github.archtiger.bytebean.extensions.copier.Converter;
-import com.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
+import copier.io.github.archtiger.bytebean.extensions.BeanCopier;
+import copier.io.github.archtiger.bytebean.extensions.Converter;
+import copier.io.github.archtiger.bytebean.extensions.ConverterRegistry;
 
 record UserSource(String name, Integer age) {}
 record RawSource(String name, String age) {}
