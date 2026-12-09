@@ -260,6 +260,13 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | **字段** |  |  |
 | 索引查询 | 字段名为 `null` | 抛 `NullPointerException` |
 | 索引查询 | 未匹配 | 返回 `-1` |
+| 索引查询 | 字段存在但不可写（`final`），且用 `getFieldSetterIndex` | 返回 `-1`；`getFieldGetterIndex` 仍返回有效索引 |
+| 调用 | 索引越界 | 抛 `IllegalArgumentException` |
+| 调用 | 写入不可写字段（`final`） | 抛 `IllegalArgumentException` |
+| 调用（基本类型特化入口） | 字段类型与特化类型不符 | 抛 `IllegalArgumentException` |
+| 调用 | 实例为 `null` | 抛 `NullPointerException` |
+| 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` |
+| 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` |
 | **方法** |  |  |
 | 索引查询 | 入参为 `null`（方法名或反射方法对象） | 抛 `NullPointerException` |
 | 索引查询 | 未命中 | 返回 `-1` |

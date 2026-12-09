@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-010）。
  * <p>
  * 依据 docs/core/测试用例/ByteBeanMemberResolver测试用例.md 逐条验证字段、方法与构造器的准入、
- * 过滤、去重、排序与元数据标记；规则来源为 docs/core/规范/操作规则.md。
+ * 过滤、去重、排序与元数据标记；规则来源为 README.md「成员访问范围说明」。
  */
 class ByteBeanMemberResolverTest {
 

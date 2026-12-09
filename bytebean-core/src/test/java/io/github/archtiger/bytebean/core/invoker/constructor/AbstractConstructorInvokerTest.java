@@ -164,7 +164,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-006：{@code public} 构造器可索引、可创建，标记字段为传入值。
      * <p>
-     * 依据：【操作规则·构造器】当前类全部权限。
+     * 依据：【成员访问范围·构造器】当前类全部权限。
      */
     @Test
     void ft006_publicConstructorIndexableAndCreatable() {
@@ -181,7 +181,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-007：{@code protected} 构造器可索引、可创建，标记字段为传入值。
      * <p>
-     * 依据：【操作规则·构造器】当前类全部权限。
+     * 依据：【成员访问范围·构造器】当前类全部权限。
      */
     @Test
     void ft007_protectedConstructorIndexableAndCreatable() {
@@ -198,7 +198,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-008：包私有（{@code default}）构造器可索引、可创建，标记字段为传入值。
      * <p>
-     * 依据：【操作规则·构造器】当前类全部权限。
+     * 依据：【成员访问范围·构造器】当前类全部权限。
      */
     @Test
     void ft008_defaultConstructorIndexableAndCreatable() {
@@ -217,7 +217,7 @@ abstract class AbstractConstructorInvokerTest {
      * <p>
      * 夹具 B 验证 {@code private (boolean)} 构造器，夹具 H 验证仅声明 private 无参构造器的情形。
      * <p>
-     * 依据：【操作规则·构造器】当前类全部权限。
+     * 依据：【成员访问范围·构造器】当前类全部权限。
      */
     @Test
     void ft009_privateConstructorIndexableAndCreatable() {
@@ -246,7 +246,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-010：varargs 构造器按数组类型整体匹配，不展开为多个参数。
      * <p>
-     * 依据：【操作规则·构造器】当前类 varargs。
+     * 依据：【成员访问范围·构造器】当前类 varargs。
      */
     @Test
     void ft010_varargsConstructorMatchedByArrayTypeAsWhole() {
@@ -261,7 +261,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-011：varargs 构造器传入数组实例创建成功，构造器接收到长度为 2 的数组。
      * <p>
-     * 依据：【操作规则·构造器】当前类 varargs。
+     * 依据：【成员访问范围·构造器】当前类 varargs。
      * <p>
      * {@code String[]} 需包装为 {@code new Object[]{...}}，否则会被
      * {@code newInstance(int, Object...)} 当作外层 args 数组吞并。
@@ -283,7 +283,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-012：非静态内部类构造器全部被排除，聚合层返回空 Holder，按首参为外部类型的参数列表查询返回 -1。
      * <p>
-     * 依据：【操作规则·构造器】synthetic 硬约束排除。
+     * 依据：【成员访问范围·构造器】不入索引之 synthetic 构造器行。
      */
     @Test
     void ft012_innerClassSyntheticConstructorExcludedFromIndex() {
@@ -348,7 +348,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-016：父类构造器不进子类索引，查询返回 -1；子类自身声明照常可索引。
      * <p>
-     * 依据：【操作规则·构造器】父类构造器一律不参与。
+     * 依据：【成员访问范围·构造器】父类构造器一律不参与。
      */
     @Test
     void ft016_parentConstructorsExcludedFromChildIndex() {
@@ -370,7 +370,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-019：基本类型参数可传对应包装类型（自动拆箱），字段为拆箱后的值。
      * <p>
-     * 依据：【操作规则·构造器】当前类全部权限 + 公共约定 7。
+     * 依据：【成员访问范围·构造器】当前类全部权限 + 公共约定 7。
      */
     @Test
     void ft019_boxedValuesUnboxedForPrimitiveParameters() {
@@ -394,7 +394,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-020：引用类型参数正常传递，字段与传入值相等（含 null 值回读）。
      * <p>
-     * 依据：【操作规则·构造器】当前类全部权限。
+     * 依据：【成员访问范围·构造器】当前类全部权限。
      */
     @Test
     void ft020_referenceTypeParametersPassedThrough() {
@@ -410,7 +410,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-021：单参构造器全覆盖（8 个基本类型 + String，共 9 个），字段值与传入值一致。
      * <p>
-     * 依据：【操作规则·构造器】当前类全部权限。
+     * 依据：【成员访问范围·构造器】当前类全部权限。
      */
     @Test
     void ft021_allSingleParamConstructorsPassValues() {
@@ -454,7 +454,7 @@ abstract class AbstractConstructorInvokerTest {
     /**
      * FT-022：多参构造器组合传递（3 参、4 参 ×2、8 参），全部字段值与传入值一致。
      * <p>
-     * 依据：【操作规则·构造器】当前类全部权限。
+     * 依据：【成员访问范围·构造器】当前类全部权限。
      */
     @Test
     void ft022_multiParamConstructorsPassAllValues() {

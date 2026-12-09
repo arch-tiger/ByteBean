@@ -5,29 +5,40 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
 /**
  * 字段访问器接口，提供高性能的字段读写能力。
  * 实现类通过字节码生成或 VarHandle 技术优化访问性能。
- * 字段索引由 {@link FieldAccessors} 提供。
+ * <p>
+ * 索引分层：聚合层 {@link FieldAccessors} 对外暴露覆盖继承链的统一索引，基础层实现
+ * （{@code FieldByteCodeInvoker} / {@code FieldVarHandleInvoker}）只接受声明类内的局部索引。
+ * 两层下标不可混用，混用会静默读到错误字段。
+ * <p>
+ * 所有入口的共同异常行为：
+ * <ul>
+ *   <li>{@code instance} 为 {@code null} 抛 {@link NullPointerException}。</li>
+ *   <li>{@code instance} 的类型与索引所属声明类不符抛 {@link ClassCastException}。</li>
+ *   <li>索引越界、写入不可写字段、特化入口类型不符统一抛 {@link IllegalArgumentException}。</li>
+ *   <li>通用入口 {@code get / set} 不做值类型校验，类型不符由 JVM 的
+ *       {@link ClassCastException} 兜底；写入基本类型字段时 {@code value} 为 {@code null}
+ *       抛 {@link NullPointerException}。</li>
+ * </ul>
  */
 public interface FieldInvoker {
 
     /**
      * 读取指定索引的字段值（引用类型）。
      *
-     * @param index    字段索引，通过 {@code FieldInvokerFactory} 获取
+     * @param index    字段索引，由 {@link FieldAccessors#getFieldGetterIndex(String)} 查询
      * @param instance 目标对象实例，非null
      * @return 字段值，如果字段为null则返回null
      * @throws IllegalArgumentException 如果索引超出范围
-     * @throws RuntimeException       如果字段访问失败
      */
     Object get(int index, Object instance);
 
     /**
      * 设置指定索引的字段值（引用类型）。
      *
-     * @param index    字段索引，通过 {@code FieldInvokerFactory} 获取
+     * @param index    字段索引，由 {@link FieldAccessors#getFieldSetterIndex(String)} 查询
      * @param instance 目标对象实例，非null
      * @param value    要设置的值，可为null
-     * @throws IllegalArgumentException 如果索引超出范围或字段为final
-     * @throws RuntimeException       如果字段写入失败
+     * @throws IllegalArgumentException 如果索引超出范围或字段不可写
      */
     void set(int index, Object instance, Object value);
 

@@ -42,18 +42,21 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         e.load(1, int.class);
 
         ByteCodeLabel defaultLabel = e.newLabel();
+        ByteCodeLabel notWritableLabel = e.newLabel();
         ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
 
         e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
 
+        boolean hasNotWritable = false;
         for (int i = 0; i < fields.size(); i++) {
             FieldAccessMeta access = fields.get(i);
             e.mark(labels[i]);
 
-            // 拒绝写入不可写字段（如 final）
+            // 拒绝写入不可写字段（如 final）：跳到独立兜底，与索引越界区分消息
             if (!access.writable()) {
-                e.gotoLabel(defaultLabel);
+                e.gotoLabel(notWritableLabel);
+                hasNotWritable = true;
                 continue;
             }
 
@@ -64,8 +67,14 @@ final class FieldSetterByteCode implements MethodBodyWriter {
             e.returnValue(void.class);
         }
 
-        // 索引越界 / 写不可写字段兜底
+        // 索引越界兜底
         e.mark(defaultLabel);
         e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+
+        // 仅在确实存在不可写字段时发出，无 final 字段的类不增加字节码体积
+        if (hasNotWritable) {
+            e.mark(notWritableLabel);
+            e.throwInvalidIndex(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX);
+        }
     }
 }

@@ -78,7 +78,8 @@ final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClas
 | :--- | :--- |
 | 异常消息一致 | 消息前缀统一在 `MessagePrefixes` 常量中，禁止手写字符串 |
 | 运行时三类校验 | 索引边界、特化类型匹配、可写性 |
-| 校验顺序 | 先 boundary，再 type（特化入口），最后 writable（写入时） |
+| 校验顺序 | 先 boundary，再 writable（写入时），最后 type（特化入口） |
+| 校验与消息对应 | 越界 / 特化类型不符 → `INVALID_FIELD_INDEX_PREFIX`；不可写 → `CANNOT_WRITE_FIELD_PREFIX` |
 | 统一抛 `IllegalArgumentException` | 不引入自定义异常子类 |
 | 通用入口不做类型校验 | `get` / `set` 由 JVM ClassCastException 兜底 |
 
@@ -129,11 +130,12 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
     }
 
     // 局部索引从声明类自身的字段表查得，不用统一列表游标推算
-    int localIndex = localIndexMaps
+    Integer localIndex = localIndexMaps
             .computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
             .get(field.getName());
-    if (localIndex < 0) {
-        throw new IllegalStateException("无法定位字段的声明类内局部索引");
+    if (localIndex == null) {
+        throw new IllegalStateException("无法定位字段 " + declaringClass.getName()
+                + "#" + field.getName() + " 的声明类内局部索引");
     }
 
     fieldInvokers[i] = currentInvoker;
@@ -220,7 +222,7 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 `FieldAccessors` 按目标 Class 缓存，使用 Caffeine 弱引用（由 `bytebean-shaded` 提供私有命名空间，不向调用方传递原始依赖）：
 
 ```java
-private static final Cache<Class<?>, FieldAccessors> FIELD_ACCESSORS_CACHE =
+private static final Cache<Class<?>, Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
         Caffeine.newBuilder()
                 .weakKeys()      // 目标 Class 不再被强引用时条目可回收
                 .weakValues()    // 聚合实例无外部强引用时可被回收，Class 仍存活也可能重建
@@ -231,7 +233,9 @@ private static final Cache<Class<?>, FieldAccessors> FIELD_ACCESSORS_CACHE =
 
 ### 3.7 无可访问字段
 
-当目标类（含父类）没有任何可访问实例字段时，`fieldAccessMetaList.isEmpty()`，`FieldAccessors` 返回 `null`。
+当目标类（含父类）没有任何可访问实例字段时，`fieldAccessMetaList.isEmpty()`，`FieldAccessors.of` 返回 `Holder.empty()`。
+
+该空 Holder 与基础层 `FieldByteCodeInvoker.of` 返回 `null` 语义不同：前者表示目标类没有可访问字段，后者表示字节码生成失败、由聚合层回退到 VarHandle 路径。
 
 ---
 
@@ -240,7 +244,7 @@ private static final Cache<Class<?>, FieldAccessors> FIELD_ACCESSORS_CACHE =
 ```java
 ChildEntity child = new ChildEntity();
 
-FieldAccessors accessors = FieldAccessors.of(ChildEntity.class);
+FieldAccessors accessors = FieldAccessors.of(ChildEntity.class).value();
 
 // 1. 访问子类自己的字段
 int childIndex = accessors.getFieldGetterIndex("childField");

@@ -49,18 +49,27 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
         e.load(1, int.class);
 
         ByteCodeLabel defaultLabel = e.newLabel();
+        ByteCodeLabel notWritableLabel = e.newLabel();
         ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
 
         e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
 
+        boolean hasNotWritable = false;
         for (int i = 0; i < fields.size(); i++) {
             FieldAccessMeta access = fields.get(i);
             Field f = access.field();
             e.mark(labels[i]);
 
-            // 拒绝处理：类型不匹配或不可写字段
-            if (f.getType() != primitiveType || !access.writable()) {
+            // 拒绝处理：不可写字段优先于类型不匹配，与 VarHandle 路径校验顺序一致
+            if (!access.writable()) {
+                e.gotoLabel(notWritableLabel);
+                hasNotWritable = true;
+                continue;
+            }
+
+            // 类型校验：只处理指定基本类型的字段
+            if (f.getType() != primitiveType) {
                 e.gotoLabel(defaultLabel);
                 continue;
             }
@@ -71,8 +80,14 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
             e.returnValue(void.class);
         }
 
-        // 索引越界 / 类型不匹配 / 写 final 兜底
+        // 索引越界 / 类型不匹配兜底
         e.mark(defaultLabel);
         e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+
+        // 仅在确实存在不可写字段时发出，无 final 字段的类不增加字节码体积
+        if (hasNotWritable) {
+            e.mark(notWritableLabel);
+            e.throwInvalidIndex(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX);
+        }
     }
 }

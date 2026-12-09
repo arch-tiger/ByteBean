@@ -46,7 +46,7 @@
 5. 非法索引与非法调用统一抛 `IllegalArgumentException`（ **不是** `IndexOutOfBoundsException`），消息形如 `Invalid constructor index: <index>`。`【本文档约定】`（成员访问范围说明未规定异常类型）
 6. **两条实现路径**：字节码路径与 MethodHandle 路径，二者共享同一份声明类索引空间（目标类构造器不涉及父子路由），调用结果必须一致。**镜像测试在各自文件中直接调用对应的基础实现，不受聚合层策略限制**；聚合层的策略选择与缓存由 `FT-025 ~ FT-028` 覆盖。`【本文档约定】`
 7. **自动拆装箱**：构造器基本类型参数可传对应包装类型的值（自动拆箱），引用类型参数可传 `null`。`【成员访问范围·构造器】`全部权限 + `【本文档约定】`自动拆装箱
-8. **类级硬约束**：`abstract` 类与 `enum` 不可用，`ConstructorAccessors.of` 对其抛出 `IllegalArgumentException`。`【成员访问范围·构造器】`硬约束两行
+8. **类级硬约束**：`abstract` 类与 `enum` 不可用，`ConstructorAccessors.of` 对其抛出 `IllegalArgumentException`。`【成员访问范围·构造器】`不入索引之 abstract / enum 两行
 9. **varargs / synthetic 口径**：varargs 构造器（如 `String...`）按**数组类型整体匹配**（即 `String[]`），不展开为多个参数；synthetic 构造器（如非静态内部类编译器生成、首参为外部实例 `this$0` 的构造器）不进入索引，查询返回 `-1`，也不参与实例化。`【成员访问范围·构造器】`varargs / synthetic 两行
 10. **评分阈值背景**：构造器域存在评分阈值（当前 0.12）作为实现选择的前置背景；文档不对「选中哪条实现路径」作断言，仅约定不论阈值取何值，对外实例化行为一致。`【本文档约定】`评分阈值背景
 11. 本文档所有用例默认**单线程**执行；并发场景归领域功能测试（`DF`）。
@@ -69,7 +69,7 @@
 
 - 用例编号一经登记**不再变更、不复用**；新增用例在所属分组末尾顺延（如 `FT-029`、`EB-035`）。
 - 编号写入测试方法 Javadoc，与本文档逐条对照。
-- 删除或废弃的编号保留占位并标注「已废弃」，不得直接抹除；变更原因与替代编号登记在附录 C。
+- 删除或废弃的编号在本文档保留占位并标注「已废弃」，不得直接抹除；变更原因与替代编号登记在附录 C；测试代码不保留废弃用例，对应测试方法与其注释一并删除。
 
 ---
 
@@ -82,8 +82,8 @@
 | 当前类 · 全部权限 | 正常收录 | FT-006 ~ FT-009 | —（运行时无授权见附录 B） |
 | 当前类 · varargs | 按数组整体匹配 | FT-010、FT-011 | EB-014（数组参数与 null 数组） |
 | 当前类 · synthetic | 排除在索引之外，查询返回 -1 | FT-012 | EB-018（查询 synthetic 构造器不进入索引） |
-| 硬约束 · abstract | 不可用，`of` 抛 IAE | FT-017 | EB-033（`of` 拦截类级异常） |
-| 硬约束 · enum | 不可用，`of` 抛 IAE | FT-018 | EB-033 |
+| 不入索引 · abstract 类构造器 | 不可用，`of` 抛 IAE | FT-017 | EB-033（`of` 拦截类级异常） |
+| 不入索引 · enum 构造器 | 不可用，`of` 抛 IAE | FT-018 | EB-033 |
 | 父类 · 任意权限 | 查询返回 -1 | FT-016 | —（由 FT 的 -1 断言覆盖） |
 
 > `—` 表示该规则行没有独立的极端边界用例：表格只给出「不参与 / 可索引」的规则结论，其边界由 FT 中的 `-1` 或实例化成功断言验证；`EB` 只覆盖表格之外的非法输入（非法索引、参数数量 / 类型不符、`null`、极值、阈值等）。
@@ -143,7 +143,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | FT-010 | varargs 构造器按数组类型整体匹配 | 夹具 D，`getConstructorIndex(String[].class)`（而非 `String.class`） | 返回 ≥ 0 的有效索引；不展开为多个 `String` 参数 | `【成员访问范围·构造器】`当前类 varargs |
 | FT-011 | varargs 构造器传入数组实例创建成功 | 夹具 D，取 varargs 索引并 `newInstance(index, new String[]{"a","b"})` | 实例化成功，构造器接收到长度为 2 的数组 | `【成员访问范围·构造器】`当前类 varargs |
-| FT-012 | 非静态内部类 synthetic 构造器不进入索引 | 夹具 E，查询内部类首参为外层类型的构造器索引 | 返回 `-1`；该构造器不进入索引、不参与实例化 | `【成员访问范围·构造器】`synthetic 硬约束排除 |
+| FT-012 | 非静态内部类 synthetic 构造器不进入索引 | 夹具 E，查询内部类首参为外层类型的构造器索引 | 返回 `-1`；该构造器不进入索引、不参与实例化 | `【成员访问范围·构造器】`不入索引之 `synthetic` 构造器行 |
 
 ## 3.4 无参构造器与 `newInstance()`（FT-013 ~ FT-015）
 
@@ -165,12 +165,12 @@
 
 ## 3.6 类级硬约束拒绝（FT-017 ~ FT-018，归属 `ConstructorAccessorsTest`）
 
-对应 [`../../../README.md`](../../../README.md#构造器访问范围)「硬约束排除」两行。
+对应 [`../../../README.md`](../../../README.md#构造器访问范围)「不入索引」两行。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-017 | `abstract` 类构造器不可用 | 夹具 I，`ConstructorAccessors.of(ResolverAbstractEntity.class)` | 抛 `IllegalArgumentException`；不返回访问器、不产生半初始化状态 | `【成员访问范围·构造器】`硬约束 abstract |
-| FT-018 | `enum` 构造器不可用 | 夹具 I，`ConstructorAccessors.of(ResolverEnumFixture.class)` | 抛 `IllegalArgumentException` | `【成员访问范围·构造器】`硬约束 enum |
+| FT-017 | `abstract` 类构造器不可用 | 夹具 I，`ConstructorAccessors.of(ResolverAbstractEntity.class)` | 抛 `IllegalArgumentException`；不返回访问器、不产生半初始化状态 | `【成员访问范围·构造器】`不入索引之 abstract 类构造器行 |
+| FT-018 | `enum` 构造器不可用 | 夹具 I，`ConstructorAccessors.of(ResolverEnumFixture.class)` | 抛 `IllegalArgumentException` | `【成员访问范围·构造器】`不入索引之 enum 构造器行 |
 
 ## 3.7 自动拆装箱与参数传递（FT-019 ~ FT-022）
 
@@ -248,7 +248,7 @@
 | EB-015 | 基本类型参数传 `null` | 夹具 A，`newInstance((int) 索引, new Object[]{null})` | 抛 `NullPointerException`（拆箱失败） | `【本文档约定】` |
 | EB-016 | 引用类型 `String` 参数传 `null` | 夹具 A，`newInstance((String) 索引, (String) null)` | 实例化成功，目标字段为 `null` | `【本文档约定】`引用类型参数允许 `null` |
 | EB-017 | 引用类型 `Integer` 参数传 `null` | 夹具 A，`newInstance((Integer) 索引, (Integer) null)` | 实例化成功，目标字段为 `null` | `【本文档约定】` |
-| EB-018 | 查询 synthetic 构造器不进入索引 | 夹具 E，按首参为外部实例类型的参数列表查询索引 | 返回 `-1`，不抛异常；无构造器实例产生 | `【成员访问范围·构造器】`synthetic 硬约束排除 |
+| EB-018 | 查询 synthetic 构造器不进入索引 | 夹具 E，按首参为外部实例类型的参数列表查询索引 | 返回 `-1`，不抛异常；无构造器实例产生 | `【成员访问范围·构造器】`不入索引之 `synthetic` 构造器行 |
 
 ## 4.4 数值与字符极值（EB-019 ~ EB-028）
 
@@ -277,7 +277,7 @@
 | EB-030 | 空参数数组匹配无参构造器 | 夹具 A，`getConstructorIndex(new Class<?>[0])` | 返回 `0`（等价于无参构造器查询） | `【本文档约定】`公共约定 1 |
 | EB-031 | `getConstructorIndex(Constructor)` 传入 `null` | 夹具 A，`getConstructorIndex((Constructor<?>) null)` | 抛 `NullPointerException` | `【本文档约定】` |
 | EB-032 | 查询类型为 `primitive` 与包装类型不等价 | 夹具 G（仅含 100 个 `int` 参数的构造器）与夹具 A，分别执行 `getConstructorIndex(Integer.class)` | 夹具 G 返回 `-1`（无 `(Integer)` 构造器）；夹具 A 返回 `(Integer)` 构造器索引且不等于 `(int)` 索引 | `【本文档约定】`公共约定 4 |
-| EB-033 | `of` 拦截类级硬约束异常 | 夹具 I，`ConstructorAccessors.of(abstract / enum 目标类)` | 抛 `IllegalArgumentException` | `【成员访问范围·构造器】`硬约束 + 公共约定 8 |
+| EB-033 | `of` 拦截类级硬约束异常 | 夹具 I，`ConstructorAccessors.of(abstract / enum 目标类)` | 抛 `IllegalArgumentException` | `【成员访问范围·构造器】`不入索引 + 公共约定 8 |
 | EB-034 | `of` 参数类为 `null` / 不支持类型 | `ConstructorAccessors.of(null)`；`of(int.class)` / `of(String[].class)` | `null` 抛 `NullPointerException`；`primitive` / 数组抛 `IllegalArgumentException` | `【本文档约定】`类级参数快速失败 |
 | EB-035 | 模块未开放时调用抛访问受限异常 | 夹具 I 中的不可访问目标类，或无反射授权的目标类，取得索引后调用 `newInstance(int, Object...)` | 构造器仍进入索引；实际调用抛 `InaccessibleObjectException`（无反射授权时）或约定异常，不产生实例；后续对普通目标类的创建不受影响 | `【成员访问范围·构造器】`当前类「全部权限」行的运行时限制说明 |
 
@@ -323,8 +323,8 @@
 | 构造器 · 当前类 private | FT-009 | ✅ |
 | 构造器 · varargs | FT-010、FT-011 | ✅ |
 | 构造器 · synthetic | FT-012 | ✅（查询返回 `-1`） |
-| 构造器 · 硬约束 abstract | FT-017 | ✅ |
-| 构造器 · 硬约束 enum | FT-018 | ✅ |
+| 构造器 · 不入索引 abstract 类构造器 | FT-017 | ✅ |
+| 构造器 · 不入索引 enum 构造器 | FT-018 | ✅ |
 | 构造器 · 父类 | FT-016 | ✅ |
 | 本文档约定：索引机制（无参索引 0） | FT-001、FT-013 | ✅ |
 | 本文档约定：自动拆装箱 | FT-019 | ✅ |
@@ -354,6 +354,8 @@
 
 | 日期 | 规则变更 | 用例影响 |
 | :--- | :--- | :--- |
+| 2026-12-09 | 编号维护约定补充：测试代码不保留废弃用例 | 0.6 同步；占位编号只保留在本文档侧 |
+| 2026-12-09 | 同步 README 分组改名：构造器规则中的「硬约束排除」分组现名「不入索引」 | 0.4 约定 8、覆盖矩阵、3.3、3.6、4.3、4.5、附录 A 的条款引用措辞同步；用例编号与预期不变 |
 | 2026-12-08 | 对齐索引查询 null 入参契约：参数类型数组/反射构造器为 null 抛 NPE | EB-029、附录 B 同步 |
 | 2026-12-08 | 补齐跨入口 / 过程性领域功能测试 | 新增 DF-001 ~ DF-009；0.5、第三部分与 BT 映射同步 |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：运行时访问受限与重复创建实例独立性 | 新增 FT-029、EB-035；0.5 / 附录 B / 附录 D 同步 |
