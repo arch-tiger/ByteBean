@@ -204,12 +204,14 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 | 父子同名字段替换 | resolver 层已替换，`fieldAccessMetaList` 不含被遮蔽的父类字段 |
 | 父类 private 可访问 | 路由到父类的基础 invoker 间接访问，父类 invoker 因是 nestmate 而能访问 private |
 
-### 2.6 字段名查询表
+### 2.6 索引查询表
 
-| 方法 | 返回 | 写入拦截层级 |
-| :--- | :--- | :--- |
-| `getFieldGetterIndex(name)` | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
-| `getFieldSetterIndex(name)` | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
+| 方法 | 匹配口径 | 返回 | 写入拦截层级 |
+| :--- | :--- | :--- | :--- |
+| `getFieldGetterIndex(name)` | 按字段名，统一索引首个匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
+| `getFieldSetterIndex(name)` | 按字段名，统一索引首个匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
+| `getFieldGetterIndex(field)` | 按 `Field.equals`（声明类、名字、类型）精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
+| `getFieldSetterIndex(field)` | 按 `Field.equals` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
 
 `-1` 即 `ExceptionCode.INVALID_INDEX`。
 
@@ -247,6 +249,7 @@ String privateValue = (String) accessors.get(privateIndex, child);
 | F-INV-04 | 基础 invoker 失败时聚合层必须有回退路径（字节码失败回退 VarHandle） | 目标类无法被访问 |
 | F-INV-05 | 两条路径的异常消息必须由 `MessagePrefixes` 常量统一 | 相同错误产生不同消息，上层难以统一处理 |
 | F-INV-06 | `FieldAccessors` 与 `FieldInvoker` 接口解耦 | 上层依赖具体类而非接口，替换实现困难 |
+| F-INV-07 | 字段索引查询保留按名入口，并提供按 `Field.equals` 精确匹配的反射对象入口；两者未命中返回 -1 | 按名入口歧义或反射对象入口模糊匹配导致取错索引 |
 
 ---
 
@@ -262,7 +265,7 @@ String privateValue = (String) accessors.get(privateIndex, child);
 
 **全局统一索引**由 `MethodGroup.of(targetClass)` 生成，范围是 `ByteBeanMemberResolver.resolveMethods(targetClass)` 的结果。上游已按「方法名 → 描述符」排序并完成同签名去重（子类优先），`MethodGroup` 再做 0/1 参重排与分桶。
 
-`getMethodIndex(name, paramTypes)` / `getMethodIndex(method)` 查询不到时返回 `-1`（`ExceptionCode.INVALID_INDEX`）。
+`getMethodIndex(name, paramTypes)` 按「方法名 + 参数类型」匹配；`getMethodIndex(method)` 按 `Method.equals`（声明类、名字、参数类型、返回类型）精确匹配。两者查询不到时返回 `-1`（`ExceptionCode.INVALID_INDEX`）。
 
 **声明类局部索引**由基础 invoker 对 `MethodGroup.of(declaringClass)` 调用 `filterDeclared(declaringClass)` 得到，只保留 `method().getDeclaringClass() == declaringClass` 的方法并重新连续编号；它只用于基础 invoker 的 `tableswitch` / MethodHandle 数组下标。
 
@@ -309,6 +312,7 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 | M-INV-04 | 父类方法不会被重新注册到子类基础 invoker |
 | M-INV-05 | override 去重只发生在全局视图；局部视图不负责去重 |
 | M-INV-06 | 两条实现路径共享相同的局部索引空间，调用结果必须一致 |
+| M-INV-07 | `getMethodIndex(Method)` 按 `Method.equals` 精确匹配，不得退化为 name + paramTypes 模糊比较；否则同签名不同声明类或仅返回类型不同的方法会命中错误索引 |
 
 ---
 
