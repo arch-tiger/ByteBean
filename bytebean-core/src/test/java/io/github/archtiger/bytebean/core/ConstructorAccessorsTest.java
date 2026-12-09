@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-015）。
+ * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-016）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/ConstructorAccessors测试用例.md}，逐条验证聚合层的
  * 工厂、缓存、索引查询、实例化、两条路径等价性与类级硬约束。
@@ -298,5 +298,21 @@ class ConstructorAccessorsTest {
         int childIndex = accessors.getConstructorIndex(String.class);
         assertTrue(childIndex >= 0, "子类自身构造器应进入索引");
         assertEquals("child", ((ConstructorChildEntity) accessors.newInstance(childIndex, "child")).getChildMarker());
+    }
+
+    /**
+     * FT-016：按反射构造器对象精确匹配，声明类不同则落空。
+     */
+    @Test
+    void ft016_getConstructorIndexByReflectConstructorMatchesExactly() throws Exception {
+        ConstructorAccessors accessors = Objects.requireNonNull(
+                ConstructorAccessors.of(TestConstructorEntity.class).value());
+        java.lang.reflect.Constructor<?> own = TestConstructorEntity.class.getDeclaredConstructor(int.class);
+        java.lang.reflect.Constructor<?> foreign =
+                ConstructorVisibilityEntity.class.getDeclaredConstructor(int.class);
+        int byType = accessors.getConstructorIndex(int.class);
+        assertTrue(byType >= 0);
+        assertEquals(byType, accessors.getConstructorIndex(own));
+        assertEquals(-1, accessors.getConstructorIndex(foreign));
     }
 }

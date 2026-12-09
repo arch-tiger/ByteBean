@@ -210,8 +210,8 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 | :--- | :--- | :--- | :--- |
 | `getFieldGetterIndex(name)` | 按字段名，统一索引首个匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
 | `getFieldSetterIndex(name)` | 按字段名，统一索引首个匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
-| `getFieldGetterIndex(field)` | 按 `Field.equals`（声明类、名字、类型）精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
-| `getFieldSetterIndex(field)` | 按 `Field.equals` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
+| `getFieldGetterIndexByField(field)` | 按 `Field.equals`（声明类、名字、类型）精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
+| `getFieldSetterIndexByField(field)` | 按 `Field.equals` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
 
 `-1` 即 `ExceptionCode.INVALID_INDEX`。
 
@@ -335,7 +335,7 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 
 > 该约定被 `newInstance()`（无参入口）直接依赖：聚合层与基础层的「索引 0 语义」必须一致，任何排序调整都要同步修改 §4.4 的 P0 生成逻辑与 §4.5 的 Handle 默认句柄。
 
-**查询**：`getConstructorIndex(Class...)` / `getConstructorIndex(Constructor)` 以 `Arrays.equals` 精确匹配参数类型列表（含顺序）；查不到返回 `ExceptionCode.INVALID_INDEX`（`-1`）。非静态内部类的例外（索引 0 是参数最少者而非 0 参）见 §4.7 C-INV-02，`newInstance()` 走 §4.4 的 P0 参数数量异常分支。
+**查询**：`getConstructorIndex(Class...)` 以 `Arrays.equals` 精确匹配参数类型列表（含顺序）；`getConstructorIndex(Constructor)` 按 `Constructor.equals`（声明类、参数类型）精确匹配。两者查不到返回 `ExceptionCode.INVALID_INDEX`（`-1`）。非静态内部类的例外（索引 0 是参数最少者而非 0 参）见 §4.7 C-INV-02，`newInstance()` 走 §4.4 的 P0 参数数量异常分支。
 
 ### 4.3 聚合层契约表
 
@@ -398,6 +398,7 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 | C-INV-07 | 生成类必须以 NESTMATE 隐藏类定义，owner 取目标类自身 | private 构造器调用失败 |
 | C-INV-08 | 构造器体积预算评分 `> 0.12`（`ByteBeanConstant.CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD`）或生成 / 定义失败时返回失败结果，由聚合层回退 MethodHandle；变更须先同步实现与用例 | 超阈值生成超大 switch；或可用性下降 |
 | C-INV-09 | ASM 类型只出现在 `core.bytecode` 包内；`bytecode.constructor` 子包不得 import ASM，也不得因封装而与其它组件子包合并 | shaded 类型进入对外 API，或组件分层被破坏 |
+| C-INV-10 | `getConstructorIndex(Constructor)` 按 `Constructor.equals` 精确匹配，不得退化为仅按参数类型匹配 | 同参数类型但声明类不同的构造器命中错误索引 |
 
 ---
 

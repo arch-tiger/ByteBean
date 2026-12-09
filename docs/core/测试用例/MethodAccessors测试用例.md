@@ -168,6 +168,17 @@
 | 依据 | `../../../README.md`「final / abstract / native 不做额外过滤」条款 |
 | 优先级 | P1 |
 
+### FT-013：getMethodIndex(Method) 按方法对象精确匹配
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `MethodAccessors.getMethodIndex(Method)` |
+| 前置条件 | 夹具 `SameSignatureChildEntity extends MethodParentEntity`，两者均声明 `parentPublic()` |
+| 操作步骤 | 分别以子类与父类的 `parentPublic` 方法对象查询 `SameSignatureChildEntity` 的访问器 |
+| 预期输出 | 子类方法对象返回 ≥ 0 且等于 `getMethodIndex("parentPublic")`；父类方法对象返回 `-1` |
+| 依据 | `../../../README.md`「按反射方法对象精确匹配」「同签名当前类优先、替换父类定义」；BT-013 |
+| 优先级 | P0 |
+
 ---
 
 ## 二、极端边界测试（EB-xxx）
@@ -245,7 +256,7 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-012 |
+| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-013 |
 | `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-007 |
 
 夹具归属：FT-010 使用 `fixtures/method/Method400Entity` / `Method401Entity` 静态手写规模夹具，其余复用 `bytebean-core/src/test/java/.../fixtures/method/` 现有实体。
@@ -267,12 +278,13 @@
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：final/abstract/native 方法经统一索引调用、空实例与空取值入参 | 新增 FT-012、EB-007；归属表与附录映射同步 |
 | 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以成员访问范围说明与公开 API 契约推导；`of` 无可用方法统一按「返回空 Holder（`isEmpty()` 为 true）」表述；FT-010、EB-003、EB-004、EB-006 删除实现细节说明，改为对外可判定预期 |
 | 2026-12-08 | FT-010 规模夹具由运行时生成改为静态手写实体；用例编号与预期不变 |
+| 2026-12-09 | 新增 FT-013，覆盖按反射方法对象精确查询索引 |
 
 ## 附录：业务场景映射
 
 | 业务场景 | 对应用例 | 覆盖的对外契约 |
 | :--- | :--- | :--- |
-| 按方法名或反射 Method 定位调用点 | FT-003 ~ FT-005、FT-011 | 精确匹配；同签名当前类优先替换父类定义 |
+| 按方法名或反射 Method 定位调用点 | FT-003 ~ FT-005、FT-011、FT-013 | 精确匹配；同签名当前类优先替换父类定义 |
 | 父类 private 与接口 default 方法调用 | FT-007、FT-008 | 按声明类路由到对应 owner |
 | 框架重复获取访问器与不同规模调用 | FT-002、FT-010 | 重复获取访问器不改变语义；不同方法规模下调用结果正确 |
 
@@ -294,5 +306,6 @@
 | BT-010 非法位置编号与参数不符 | EB-001 ~ EB-003、EB-006 | 索引负数/越界、null 入参、空名称 |
 | BT-011 空实例与空取值处理 | EB-007 | 空实例拒绝、空取值按方法语义处理 |
 | BT-012 不支持的目标类型 | EB-005 | null / 基础类型 / 数组 |
+| BT-013 按方法对象本身精确查询位置 | FT-013、EB-006 | 反射对象查询与按名查询一致；被覆写方法对象落空 |
 
-`BT-001 ~ BT-012` 均有对应用例，无覆盖缺口。
+`BT-001 ~ BT-013` 均有对应用例，无覆盖缺口。

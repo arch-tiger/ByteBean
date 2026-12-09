@@ -12,9 +12,7 @@ import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Constructor;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * 构造器访问器集合，聚合目标类的全部可访问构造器，
@@ -48,14 +46,22 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     private final Class<?>[][] constructorParameterTypes;
 
     /**
+     * 反射构造器对象到索引的精确映射，键为 Constructor.equals 语义。
+     */
+    private final Map<Constructor<?>, Integer> constructorIndexes;
+
+    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
      * @param constructorInvoker        底层构造器调用器
      * @param constructorParameterTypes 构造器参数类型数组
+     * @param constructorIndexes        反射构造器对象到索引的映射
      */
-    private ConstructorAccessors(ConstructorInvoker constructorInvoker, Class<?>[][] constructorParameterTypes) {
+    private ConstructorAccessors(ConstructorInvoker constructorInvoker, Class<?>[][] constructorParameterTypes,
+                                 Map<Constructor<?>, Integer> constructorIndexes) {
         this.constructorInvoker = constructorInvoker;
         this.constructorParameterTypes = constructorParameterTypes;
+        this.constructorIndexes = constructorIndexes;
     }
 
     /**
@@ -77,13 +83,19 @@ public final class ConstructorAccessors implements ConstructorInvoker {
                     .map(Constructor::getParameterTypes)
                     .toArray(Class[][]::new);
 
+            final Map<Constructor<?>, Integer> constructorIndexes = new HashMap<>(constructors.size());
+            for (int i = 0; i < constructors.size(); i++) {
+                constructorIndexes.put(constructors.get(i).constructor(), i);
+            }
+            final Map<Constructor<?>, Integer> indexes = Map.copyOf(constructorIndexes);
+
             final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
             if (constructorByteCodeInvoker != null) {
-                return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, constructorParameterTypes));
+                return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, constructorParameterTypes, indexes));
             }
 
             final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
-            return Holder.of(new ConstructorAccessors(constructorHandleInvoker, constructorParameterTypes));
+            return Holder.of(new ConstructorAccessors(constructorHandleInvoker, constructorParameterTypes, indexes));
         });
     }
 
@@ -106,15 +118,16 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     }
 
     /**
-     * 获取构造器索引
+     * 按反射构造器对象（Constructor.equals）精确匹配统一索引。
      *
      * @param constructor 构造器对象，非 null
-     * @return 构造器索引，若不存在则返回 -1
+     * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException constructor 为 null
      */
     public int getConstructorIndex(Constructor<?> constructor) {
         Objects.requireNonNull(constructor, "constructor must not be null");
-        return getConstructorIndex(constructor.getParameterTypes());
+        final Integer index = constructorIndexes.get(constructor);
+        return index == null ? ExceptionCode.INVALID_INDEX : index;
     }
 
     @Override

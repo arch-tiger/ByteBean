@@ -57,7 +57,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 | 能力 | 工厂入口 | 索引查询 | 执行入口 |
 | :--- | :--- | :--- | :--- |
-| 字段 | `FieldAccessors.of(Class<?>)` | `getFieldGetterIndex(String)` / `getFieldSetterIndex(String)` / `getFieldGetterIndex(Field)` / `getFieldSetterIndex(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
+| 字段 | `FieldAccessors.of(Class<?>)` | `getFieldGetterIndex(String)` / `getFieldSetterIndex(String)` / `getFieldGetterIndexByField(Field)` / `getFieldSetterIndexByField(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
 | 方法 | `MethodAccessors.of(Class<?>)` | `getMethodIndex(String, Class<?>...)` / `getMethodIndex(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
 | 构造器 | `ConstructorAccessors.of(Class<?>)` | `getConstructorIndex(Class<?>...)` / `getConstructorIndex(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
@@ -240,6 +240,8 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 ### 构造器访问范围
 
 当前类**所有构造器**全进索引，不管权限；构造器不继承，父类构造器一律不参与。不入索引的三类：abstract 类与 enum 类由 JVM 禁止实例化；`synthetic` 构造器是编译器生成的实现细节；非静态成员内部类的外部实例首参构造器同样由编译器生成，但 javac 不打 `synthetic` 标记，按声明类与外部类显式识别。
+
+构造器索引查询保留按参数类型入口，另提供按反射构造器入口：按参数类型入口按声明类型精确匹配；按反射对象入口以构造器自身（声明类、参数类型）精确匹配。两者未命中均返回 `-1`，不抛异常，也不提供抛异常的严格模式入口。
 
 | 构造器归属 | 构造器权限 | 可索引 | 可创建 | 说明 |
 | :--------- | :--------- | :----- | :----- | :--- |
