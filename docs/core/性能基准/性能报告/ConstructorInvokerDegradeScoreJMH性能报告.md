@@ -1,7 +1,7 @@
 # ConstructorInvoker 降级评分 JMH 性能报告
 
 > 本报告记录构造器域降级评分校准基准（`PF-005`）的实测结果与结论，与用例文档
-> `ConstructorInvokerDegradeScoreJMH性能基准用例.md` 分离。用例编号、规模矩阵与判定标准以用例文档为准。
+> `../ConstructorInvokerDegradeScoreJMH性能基准用例.md` 分离。用例编号、规模矩阵与判定标准以用例文档为准。
 
 **⚠️ 使用约束（仅内部决策支撑，非对外发布报告）**
 

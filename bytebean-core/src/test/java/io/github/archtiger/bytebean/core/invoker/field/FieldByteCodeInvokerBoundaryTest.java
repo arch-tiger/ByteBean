@@ -4,6 +4,7 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.EmptyFieldEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.OuterEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ThresholdFieldsEntity;
@@ -27,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * 依据 {@code docs/core/测试用例/FieldInvoker测试用例.md} 第二部分（用例编号 {@code EB-xxx}），
  * 覆盖非法索引、特化入口类型不匹配、通用入口值类型不兼容、数值与字符极值、
  * null 实例 / null 值、极端访问序列、阈值与索引空间边界。
- * 本文件与 Handle 路径镜像文件承载同一组 EB-001 ~ EB-055 用例。
+ * 本文件与 Handle 路径镜像文件承载同一组 EB-001 ~ EB-056 用例。
  * <p>
  * 字节码路径在类型不匹配、非法索引、final 写入时统一抛 {@link IllegalArgumentException}，
  * 因此本文件全部用例均按文档契约断言异常类型。
@@ -272,6 +273,26 @@ class FieldByteCodeInvokerBoundaryTest {
         assertInvalidFieldIndex(() -> invoker.setDouble(intFieldIndex, entity, 1.0), intFieldIndex);
         assertInvalidFieldIndex(() -> invoker.setBoolean(intFieldIndex, entity, true), intFieldIndex);
         assertInvalidFieldIndex(() -> invoker.setChar(intFieldIndex, entity, 'A'), intFieldIndex);
+    }
+
+    /**
+     * EB-056：特化入口写入不可写字段且类型不符时，不可写优先。
+     * <p>
+     * 夹具 E 的 {@code finalField} 为 final int，用 {@code setLong} 写入同时命中
+     * 「字段不可写」与「特化类型不符」，按校验顺序（boundary → 不可写 → 特化类型）
+     * 应报不可写消息。
+     */
+    @Test
+    void eb056_notWritableTakesPrecedenceOverTypeMismatch() {
+        FieldByteCodeInvoker finalInvoker = FieldByteCodeInvoker.of(FinalFieldEntity.class);
+        FinalFieldEntity finalEntity = new FinalFieldEntity();
+        int index = Objects.requireNonNull(FieldAccessors.of(FinalFieldEntity.class)).value()
+                .getFieldGetterIndex("finalField");
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> finalInvoker.setLong(index, finalEntity, 1L));
+        assertEquals("Cannot write field at index: " + index, ex.getMessage(), "不可写应优先于类型不符");
+        assertEquals(100, finalInvoker.getInt(index, finalEntity), "写入被拒后字段值应保持 100");
     }
 
     // ==================== 4.3 通用入口的值类型不兼容（EB-052 ~ EB-053） ====================

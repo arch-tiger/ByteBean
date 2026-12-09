@@ -12,6 +12,7 @@ import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-016）。
+ * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-019）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，逐条验证聚合层的
  * 工厂、缓存、索引查询、统一索引读写与规模等价性。边界用例见 {@link FieldAccessorsBoundaryTest}。
@@ -288,5 +289,46 @@ class FieldAccessorsTest {
         ModifierFieldEntity entity = new ModifierFieldEntity();
         accessors.setInt(setterIndex, entity, 33);
         assertEquals(33, accessors.getInt(getterIndex, entity));
+    }
+
+    /**
+     * FT-017：按反射字段对象查询与按名查询一致。
+     */
+    @Test
+    void ft017_getFieldGetterIndexByFieldMatchesNameQuery() throws Exception {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        Field field = AllTypesFieldTestEntity.class.getDeclaredField("intField");
+        int index = accessors.getFieldGetterIndexByField(field);
+        assertTrue(index >= 0);
+        assertEquals(accessors.getFieldGetterIndex("intField"), index);
+        assertEquals(0, accessors.getInt(index, new AllTypesFieldTestEntity()));
+    }
+
+    /**
+     * FT-018：按反射字段对象查询可写字段 setter 索引并写入读回。
+     */
+    @Test
+    void ft018_getFieldSetterIndexByFieldMatchesNameQuery() throws Exception {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        Field field = AllTypesFieldTestEntity.class.getDeclaredField("stringField");
+        int index = accessors.getFieldSetterIndexByField(field);
+        assertTrue(index >= 0);
+        assertEquals(accessors.getFieldSetterIndex("stringField"), index);
+        AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
+        accessors.set(index, entity, "by-field");
+        assertEquals("by-field", accessors.get(index, entity));
+    }
+
+    /**
+     * FT-019：反射字段对象精确匹配区分遮蔽字段。
+     */
+    @Test
+    void ft019_getFieldGetterIndexByFieldDistinguishesShadowedField() throws Exception {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
+        Field childField = ChildEntity.class.getDeclaredField("publicField");
+        Field parentField = ParentEntity.class.getDeclaredField("publicField");
+        assertTrue(accessors.getFieldGetterIndexByField(childField) >= 0);
+        assertEquals(accessors.getFieldGetterIndex("publicField"), accessors.getFieldGetterIndexByField(childField));
+        assertEquals(-1, accessors.getFieldGetterIndexByField(parentField));
     }
 }

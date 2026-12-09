@@ -57,7 +57,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 | 能力 | 工厂入口 | 索引查询 | 执行入口 |
 | :--- | :--- | :--- | :--- |
-| 字段 | `FieldAccessors.of(Class<?>)` | `getFieldGetterIndex(String)` / `getFieldSetterIndex(String)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
+| 字段 | `FieldAccessors.of(Class<?>)` | `getFieldGetterIndex(String)` / `getFieldSetterIndex(String)` / `getFieldGetterIndexByField(Field)` / `getFieldSetterIndexByField(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
 | 方法 | `MethodAccessors.of(Class<?>)` | `getMethodIndex(String, Class<?>...)` / `getMethodIndex(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
 | 构造器 | `ConstructorAccessors.of(Class<?>)` | `getConstructorIndex(Class<?>...)` / `getConstructorIndex(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
@@ -199,6 +199,8 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 可访问当前类和父类的全部实例字段；`static`、`synthetic` 不参与，`final` 只读；父子同名字段**当前类优先、替换父类定义**。
 
+字段索引查询保留按名入口，另提供按反射字段对象入口：按名入口按统一索引顺序取首个匹配；按反射对象入口以字段自身（声明类、名字、类型）精确匹配。两者未命中均返回 `-1`，不抛异常，也不提供抛异常的严格模式入口。
+
 | 字段归属 | 字段权限 | 可读 | 可写 | 说明 |
 | :------- | :------- | :--- | :--- | :--- |
 | **当前类** |  |  |  |  |
@@ -219,7 +221,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 ### 方法访问范围
 
-所有实例方法（当前类 + 继承链 + 接口默认方法）全进索引，不管权限；同签名方法**当前类优先、替换父类定义**。索引以「方法名 + 参数类型」为签名，以下四类不入索引，原因各不相同：
+所有实例方法（当前类 + 继承链 + 接口默认方法）全进索引，不管权限；同签名方法**当前类优先、替换父类定义**。索引以「方法名 + 参数类型」为签名；按反射方法对象查询以方法自身（声明类、参数类型、返回类型）精确匹配。以下四类不入索引，原因各不相同：
 
 | 方法归属 | 方法权限 | 可索引 | 可调用 | 说明 |
 | :------- | :------- | :----- | :----- | :--- |
@@ -238,6 +240,8 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 ### 构造器访问范围
 
 当前类**所有构造器**全进索引，不管权限；构造器不继承，父类构造器一律不参与。不入索引的三类：abstract 类与 enum 类由 JVM 禁止实例化；`synthetic` 构造器是编译器生成的实现细节；非静态成员内部类的外部实例首参构造器同样由编译器生成，但 javac 不打 `synthetic` 标记，按声明类与外部类显式识别。
+
+构造器索引查询保留按参数类型入口，另提供按反射构造器入口：按参数类型入口按声明类型精确匹配；按反射对象入口以构造器自身（声明类、参数类型）精确匹配。两者未命中均返回 `-1`，不抛异常，也不提供抛异常的严格模式入口。
 
 | 构造器归属 | 构造器权限 | 可索引 | 可创建 | 说明 |
 | :--------- | :--------- | :----- | :----- | :--- |
@@ -258,8 +262,15 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 访问入口 | 触发条件 | 结果 |
 | :------- | :------- | :--- |
 | **字段** |  |  |
-| 索引查询 | 字段名为 `null` | 抛 `NullPointerException` |
+| 索引查询 | 字段名或反射字段对象为 `null` | 抛 `NullPointerException` |
 | 索引查询 | 未匹配 | 返回 `-1` |
+| 索引查询 | 字段存在但不可写（`final`），且用 `getFieldSetterIndex` | 返回 `-1`；`getFieldGetterIndex` 仍返回有效索引 |
+| 调用 | 索引越界 | 抛 `IllegalArgumentException` |
+| 调用 | 写入不可写字段（`final`） | 抛 `IllegalArgumentException` |
+| 调用（基本类型特化入口） | 字段类型与特化类型不符 | 抛 `IllegalArgumentException` |
+| 调用 | 实例为 `null` | 抛 `NullPointerException` |
+| 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` |
+| 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` |
 | **方法** |  |  |
 | 索引查询 | 入参为 `null`（方法名或反射方法对象） | 抛 `NullPointerException` |
 | 索引查询 | 未命中 | 返回 `-1` |

@@ -46,12 +46,7 @@ public final class FieldAccessors implements FieldInvoker {
     private final FieldInvoker[] fieldInvokers;
 
     /**
-     * 字段名称数组，按统一索引顺序排列。
-     */
-    private final String[] fieldNames;
-
-    /**
-     * 字段可写标记数组，与 {@link #fieldNames} 一一对应。
+     * 字段可写标记数组，按统一索引顺序排列。
      */
     private final boolean[] writable;
 
@@ -61,22 +56,27 @@ public final class FieldAccessors implements FieldInvoker {
     private final int[] localIndexes;
 
     /**
+     * 反射字段对象到统一索引的精确映射，键为 Field.equals 语义。
+     */
+    private final Map<Field, Integer> fieldIndexes;
+
+    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
-     * 四份并行数组下标必须严格对齐。
+     * 三份并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
      *
      * @param fieldInvokers 按字段声明类路由的基础访问器数组
-     * @param fieldNames    字段名称数组，按统一索引空间排列
      * @param writable      字段可写标记数组
      * @param localIndexes  声明类内局部索引数组
+     * @param fieldIndexes  反射字段对象到统一索引的映射
      */
     private FieldAccessors(FieldInvoker[] fieldInvokers,
-                           String[] fieldNames,
                            boolean[] writable,
-                           int[] localIndexes) {
+                           int[] localIndexes,
+                           Map<Field, Integer> fieldIndexes) {
         this.fieldInvokers = fieldInvokers;
-        this.fieldNames = fieldNames;
         this.writable = writable;
         this.localIndexes = localIndexes;
+        this.fieldIndexes = fieldIndexes;
     }
 
     /**
@@ -95,10 +95,10 @@ public final class FieldAccessors implements FieldInvoker {
                 return Holder.empty();
             }
 
-            final String[] fieldNames = new String[fieldAccessMetaList.size()];
             final boolean[] writable = new boolean[fieldAccessMetaList.size()];
             final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessMetaList.size()];
             final int[] localIndexes = new int[fieldAccessMetaList.size()];
+            final Map<Field, Integer> fieldIndexes = new HashMap<>(fieldAccessMetaList.size());
             final Map<Class<?>, Map<String, Integer>> localIndexMaps = new HashMap<>();
 
             Class<?> currentClass = targetClass;
@@ -123,12 +123,13 @@ public final class FieldAccessors implements FieldInvoker {
                 }
 
                 writable[i] = fieldAccessMeta.writable();
-                fieldNames[i] = field.getName();
                 fieldInvokers[i] = currentInvoker;
                 localIndexes[i] = localIndex;
+                fieldIndexes.put(field, i);
             }
 
-            return Holder.of(new FieldAccessors(fieldInvokers, fieldNames, writable, localIndexes));
+            return Holder.of(new FieldAccessors(fieldInvokers, writable, localIndexes,
+                    Map.copyOf(fieldIndexes)));
         });
     }
 
@@ -161,9 +162,10 @@ public final class FieldAccessors implements FieldInvoker {
      */
     public int getFieldGetterIndex(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
-        for (int i = 0; i < fieldNames.length; i++) {
-            if (fieldNames[i].equals(fieldName)) {
-                return i;
+
+        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
+            if (entry.getKey().getName().equals(fieldName)) {
+                return entry.getValue();
             }
         }
 
@@ -179,18 +181,47 @@ public final class FieldAccessors implements FieldInvoker {
      */
     public int getFieldSetterIndex(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
-        for (int i = 0; i < fieldNames.length; i++) {
-            if (writable[i] && fieldNames[i].equals(fieldName)) {
-                return i;
+        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
+            if (writable[entry.getValue()] && entry.getKey().getName().equals(fieldName)) {
+                return entry.getValue();
             }
         }
 
         return ExceptionCode.INVALID_INDEX;
     }
 
+    /**
+     * 按反射字段对象精确获取字段索引。
+     *
+     * @param field 目标字段，不能为 null
+     * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException field 为 null
+     */
+    public int getFieldGetterIndexByField(Field field) {
+        Objects.requireNonNull(field, "field must not be null");
+        final Integer index = fieldIndexes.get(field);
+        return index == null ? ExceptionCode.INVALID_INDEX : index;
+    }
+
+    /**
+     * 按反射字段对象精确获取可写字段索引。
+     *
+     * @param field 目标字段，不能为 null
+     * @return 匹配的统一索引；字段不存在或不可写时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException field 为 null
+     */
+    public int getFieldSetterIndexByField(Field field) {
+        Objects.requireNonNull(field, "field must not be null");
+        final Integer index = fieldIndexes.get(field);
+        if (index == null || !writable[index]) {
+            return ExceptionCode.INVALID_INDEX;
+        }
+        return index;
+    }
+
     // 校验统一索引边界
     private void checkIndex(int index) {
-        if (index < 0 || index >= fieldNames.length) {
+        if (index < 0 || index >= fieldIndexes.size()) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
         }
     }

@@ -90,7 +90,7 @@ class MethodDiscoveryConsistencyTest {
     }
 
     /**
-     * 反射逐层收集并去重后的基准方法集合，按操作规则过滤硬约束排除项。
+     * 反射逐层收集并去重后的基准方法集合，按成员访问范围说明过滤不入索引项。
      *
      * @param target 目标类
      * @return 「名称 + 参数类型」键集合

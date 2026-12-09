@@ -4,6 +4,7 @@ import io.github.archtiger.bytebean.core.fixtures.method.ConcreteModifierEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.Method400Entity;
 import io.github.archtiger.bytebean.core.fixtures.method.Method401Entity;
+import io.github.archtiger.bytebean.core.fixtures.method.MethodParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 完整功能测试（FT-001 ~ FT-012）。
+ * {@link MethodAccessors} 完整功能测试（FT-001 ~ FT-013）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md}，逐条验证聚合层的
  * 工厂、缓存、索引查询、统一索引调用与不同方法规模下的等价行为。
@@ -182,6 +183,20 @@ class MethodAccessorsTest {
 
         assertEquals("final", accessors.invoke(finalIndex, entity));
         assertEquals("concrete-abstract", accessors.invoke(abstractIndex, entity));
+    }
+
+    /**
+     * FT-013：按反射方法对象精确匹配，被覆写的父类方法对象不命中。
+     */
+    @Test
+    void ft013_getMethodIndexByReflectMethodMatchesExactly() throws Exception {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(SameSignatureChildEntity.class).value());
+        Method childMethod = SameSignatureChildEntity.class.getDeclaredMethod("parentPublic");
+        Method parentMethod = MethodParentEntity.class.getDeclaredMethod("parentPublic");
+        int byName = accessors.getMethodIndex("parentPublic");
+        assertTrue(byName >= 0);
+        assertEquals(byName, accessors.getMethodIndex(childMethod));
+        assertEquals(-1, accessors.getMethodIndex(parentMethod));
     }
 
     /**

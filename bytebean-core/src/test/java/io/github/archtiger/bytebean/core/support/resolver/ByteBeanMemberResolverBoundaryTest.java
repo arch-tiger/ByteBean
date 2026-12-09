@@ -56,7 +56,7 @@ class ByteBeanMemberResolverBoundaryTest {
     }
 
     /**
-     * EB-005：Object 无实例字段，且其声明方法被硬约束排除，两个入口返回空列表。
+     * EB-005：Object 无实例字段，且其声明方法不入索引，两个入口返回空列表。
      */
     @Test
     void eb005NoInstanceMembersReturnsEmptyList() {

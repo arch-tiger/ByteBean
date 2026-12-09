@@ -215,6 +215,39 @@
 | 依据 | `../../../README.md`「transient 不做限制，按普通字段处理」 |
 | 优先级 | P1 |
 
+### FT-017：getFieldGetterIndexByField 与按名查询一致
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `FieldAccessors.getFieldGetterIndexByField(Field)` |
+| 前置条件 | 夹具 `AllTypesFieldTestEntity` 含 `intField` |
+| 操作步骤 | 取 `intField` 的反射字段对象 → 调用 `getFieldGetterIndexByField(field)` |
+| 预期输出 | 返回值等于 `getFieldGetterIndex("intField")` 且 ≥ 0；用该索引读回初始值 |
+| 依据 | `../../../README.md`「按反射字段对象精确匹配」；BT-013 |
+| 优先级 | P0 |
+
+### FT-018：getFieldSetterIndexByField 对可写字段返回有效索引
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `FieldAccessors.getFieldSetterIndexByField(Field)` |
+| 前置条件 | 夹具 `AllTypesFieldTestEntity` 含可写字段 `stringField` |
+| 操作步骤 | 取 `stringField` 的反射字段对象 → 调用 `getFieldSetterIndexByField(field)` |
+| 预期输出 | 返回值等于 `getFieldSetterIndex("stringField")` 且 ≥ 0；写入后读回一致 |
+| 依据 | `../../../README.md`「按反射字段对象精确匹配」；BT-013 |
+| 优先级 | P0 |
+
+### FT-019：反射字段对象精确匹配区分遮蔽字段
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `FieldAccessors.getFieldGetterIndexByField(Field)` |
+| 前置条件 | 夹具 `ChildEntity extends ParentEntity`，两者均声明 `publicField` |
+| 操作步骤 | 以 `ChildEntity` 与 `ParentEntity` 的同名字段对象分别查询 `ChildEntity` 的访问器 |
+| 预期输出 | 子类字段对象返回 ≥ 0 且等于按名查询；父类字段对象返回 `-1` |
+| 依据 | `../../../README.md`「父子同名字段当前类优先、替换父类定义」；BT-013 |
+| 优先级 | P0 |
+
 ---
 
 ## 二、极端边界测试（EB-xxx）
@@ -303,14 +336,36 @@
 | 备注 | 夹具为 `fixtures/field/Field450Entity` / `Field451Entity` 静态手写实体，字段清单固定，不依赖运行时字节码生成 |
 | 优先级 | P2 |
 
+### EB-009：按反射字段对象查询传 null 抛 NPE
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `FieldAccessors.getFieldGetterIndexByField(Field)` / `getFieldSetterIndexByField(Field)` |
+| 前置条件 | 任意有效聚合层实例 |
+| 操作步骤 | 分别以 `null` 调用两个反射对象查询入口 |
+| 预期输出 | 均抛 `NullPointerException` |
+| 依据 | `../../../README.md`「字段名为 null 抛 NPE」扩展至反射字段对象；BT-013 |
+| 优先级 | P1 |
+
+### EB-010：final 字段的反射对象查询无写入位置
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `FieldAccessors.getFieldSetterIndexByField(Field)` |
+| 前置条件 | 夹具 `FinalFieldEntity` 含 `finalField` |
+| 操作步骤 | 取 `finalField` 的反射字段对象 → 调用 `getFieldSetterIndexByField(field)` |
+| 预期输出 | 返回 `-1`；同一对象的 getter 查询返回 ≥ 0 |
+| 依据 | `../../../README.md`「final 只读」；BT-013 |
+| 优先级 | P1 |
+
 ---
 
 ## 三、用例归属与测试文件
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-014 |
-| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-008 |
+| `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-019 |
+| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-010 |
 
 夹具归属：EB-008 使用 `fixtures/field/Field450Entity` / `Field451Entity` 静态手写阈值夹具，其余复用 `bytebean-core/src/test/java/.../fixtures/field/` 现有实体，字段读写方法统一由 Lombok `@Data` 生成。
 
@@ -329,6 +384,7 @@
 | :--- | :--- | :--- |
 | ORM 跨继承层实体字段读写 | FT-010 ~ FT-014 | 统一索引可访问父类字段；两条实现路径结果一致 |
 | 按字段名绑定配置或 JSON 属性 | FT-006 ~ FT-009、EB-004 | 名称查询返回索引或 -1；final 字段 setter 索引为 -1 |
+| 框架已持有字段对象时绑定读写 | FT-017 ~ FT-019、EB-009、EB-010 | 反射对象精确查询；遮蔽与只读字段落空 |
 | 框架重复获取访问器 | FT-003 | 缓存不承诺同一实例，但索引与读写语义不变 |
 
 ### 业务测试点映射（BT → 用例）
@@ -349,8 +405,9 @@
 | BT-010 无可访问字段目标类型 | FT-002 | 返回空 Holder |
 | BT-011 非法位置编号与类型不符 | EB-001 ~ EB-004 | 索引负数/越界、名称为空 |
 | BT-012 不支持的目标类型 | EB-005、EB-006 | null / 基础类型 / 数组 |
+| BT-013 按字段对象本身定位位置 | FT-017 ~ FT-019、EB-009、EB-010 | 反射对象查询与按名查询一致；遮蔽与只读字段精确落空 |
 
-`BT-001 ~ BT-012` 均有对应用例，无覆盖缺口。
+`BT-001 ~ BT-013` 均有对应用例，无覆盖缺口。
 
 ## 附录：变更记录
 
@@ -359,3 +416,4 @@
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：同名字段遮蔽与临时字段聚合层行为 | 新增 FT-015、FT-016；附录映射同步 |
 | 2026-12-07 | 去除对实现代码 / 调用链 / 实现细节 / 现有测试的引用，预期改以成员访问范围说明与公开 API 契约推导；`of` 的「无可访问字段」语义由「返回 null」对齐为「返回空 Holder / `isEmpty()` 为 true」；阈值由 465 对齐为 450 |
 | 2026-12-08 | EB-008 阈值夹具由运行时生成改为静态手写实体，读写方法由 Lombok `@Data` 生成；用例编号与预期不变 |
+| 2026-12-09 | 新增 FT-017 ~ FT-019、EB-009、EB-010，覆盖按反射字段对象精确查询索引 |

@@ -327,7 +327,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /**
      * EB-018：非静态内部类构造器全部被排除，聚合层返回空 Holder，查询返回 -1。
      * <p>
-     * 依据：【操作规则·构造器】synthetic 硬约束排除。
+     * 依据：【成员访问范围·构造器】不入索引之 synthetic 构造器行。
      */
     @Test
     void eb018_syntheticConstructorNotInIndex() {

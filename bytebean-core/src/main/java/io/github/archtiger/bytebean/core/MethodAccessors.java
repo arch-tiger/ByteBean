@@ -49,36 +49,28 @@ public final class MethodAccessors implements MethodInvoker {
     private final MethodInvoker[] methodInvokers;
 
     /**
-     * 方法名称数组，按统一索引顺序排列。
-     */
-    private final String[] methodNames;
-
-    /**
-     * 方法参数类型数组，按统一索引顺序排列，与 methodNames 一一对应。
-     */
-    private final Class<?>[][] methodParamTypes;
-
-    /**
      * 统一索引对应的声明类内局部索引数组。
      */
     private final int[] localIndexes;
 
     /**
+     * 反射方法对象到统一索引的精确映射，键为 Method.equals 语义。
+     */
+    private final Map<Method, Integer> methodIndexes;
+
+    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
-     * @param methodInvokers   按声明类路由的基础访问器数组
-     * @param methodNames      方法名称数组
-     * @param methodParamTypes 方法参数类型数组
-     * @param localIndexes     声明类内局部索引数组
+     * @param methodInvokers 按声明类路由的基础访问器数组
+     * @param localIndexes   声明类内局部索引数组
+     * @param methodIndexes  反射方法对象到统一索引的映射
      */
     private MethodAccessors(MethodInvoker[] methodInvokers,
-                            String[] methodNames,
-                            Class<?>[][] methodParamTypes,
-                            int[] localIndexes) {
+                            int[] localIndexes,
+                            Map<Method, Integer> methodIndexes) {
         this.methodInvokers = methodInvokers;
-        this.methodNames = methodNames;
-        this.methodParamTypes = methodParamTypes;
         this.localIndexes = localIndexes;
+        this.methodIndexes = methodIndexes;
     }
 
     /**
@@ -95,10 +87,9 @@ public final class MethodAccessors implements MethodInvoker {
             }
             final int methodCount = methodGroup.methodAllList().size();
 
-            final String[] methodNames = new String[methodCount];
-            final Class<?>[][] methodParamTypes = new Class<?>[methodCount][];
             final MethodInvoker[] methodInvokers = new MethodInvoker[methodCount];
             final int[] localIndexes = new int[methodCount];
+            final Map<Method, Integer> methodIndexes = new HashMap<>(methodCount);
 
             final Map<Class<?>, MethodInvoker> invokerCache = new HashMap<>();
             final Map<Class<?>, Map<Method, Integer>> localIndexCache = new HashMap<>();
@@ -117,13 +108,13 @@ public final class MethodAccessors implements MethodInvoker {
                     throw new IllegalStateException("Method not found in declared group: " + method);
                 }
 
-                methodNames[i] = method.getName();
-                methodParamTypes[i] = method.getParameterTypes();
                 methodInvokers[i] = invoker;
                 localIndexes[i] = localIndex;
+                methodIndexes.put(method, i);
             }
 
-            return Holder.of(new MethodAccessors(methodInvokers, methodNames, methodParamTypes, localIndexes));
+            return Holder.of(new MethodAccessors(methodInvokers, localIndexes,
+                    Map.copyOf(methodIndexes)));
         });
     }
 
@@ -144,7 +135,7 @@ public final class MethodAccessors implements MethodInvoker {
 
     // 校验统一索引边界
     private void checkIndex(int index) {
-        if (index < 0 || index >= methodNames.length) {
+        if (index < 0 || index >= methodIndexes.size()) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
         }
     }
@@ -160,16 +151,20 @@ public final class MethodAccessors implements MethodInvoker {
     public int getMethodIndex(String methodName, Class<?>... paramTypes) {
         Objects.requireNonNull(methodName, "methodName must not be null");
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
-        for (int i = 0, n = methodNames.length; i < n; i++) {
-            if (methodNames[i].equals(methodName) && Arrays.equals(paramTypes, methodParamTypes[i])) {
-                return i;
+
+        for (Map.Entry<Method, Integer> entry : methodIndexes.entrySet()) {
+            final Method method = entry.getKey();
+            final Integer index = entry.getValue();
+            if (method.getName().equals(methodName) && Arrays.equals(paramTypes, method.getParameterTypes())) {
+                return index;
             }
         }
+
         return ExceptionCode.INVALID_INDEX;
     }
 
     /**
-     * 按反射方法对象精确匹配统一索引。
+     * 按反射方法对象（Method.equals）精确匹配统一索引。
      *
      * @param method 目标方法，非 null
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
@@ -177,12 +172,8 @@ public final class MethodAccessors implements MethodInvoker {
      */
     public int getMethodIndex(Method method) {
         Objects.requireNonNull(method, "method must not be null");
-        for (int i = 0, n = methodNames.length; i < n; i++) {
-            if (methodNames[i].equals(method.getName()) && Arrays.equals(method.getParameterTypes(), methodParamTypes[i])) {
-                return i;
-            }
-        }
-        return ExceptionCode.INVALID_INDEX;
+        final Integer index = methodIndexes.get(method);
+        return index == null ? ExceptionCode.INVALID_INDEX : index;
     }
 
     @Override

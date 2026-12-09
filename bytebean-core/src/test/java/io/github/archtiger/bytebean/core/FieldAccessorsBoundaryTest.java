@@ -4,9 +4,11 @@ import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
+import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-008）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-010）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，覆盖非法索引、
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
@@ -121,6 +123,27 @@ class FieldAccessorsBoundaryTest {
 
         verifyFirstAndLastField(Objects.requireNonNull(atHolder.value()), atThreshold, 450);
         verifyFirstAndLastField(Objects.requireNonNull(overHolder.value()), overThreshold, 451);
+    }
+
+    /**
+     * EB-009：按反射字段对象查询传 null 抛 NPE。
+     */
+    @Test
+    void eb009_byFieldQueryWithNullThrowsNpe() {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        assertThrows(NullPointerException.class, () -> accessors.getFieldGetterIndexByField(null));
+        assertThrows(NullPointerException.class, () -> accessors.getFieldSetterIndexByField(null));
+    }
+
+    /**
+     * EB-010：final 字段的反射对象查询无写入位置。
+     */
+    @Test
+    void eb010_finalFieldSetterByFieldReturnsMinusOne() throws Exception {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(FinalFieldEntity.class).value());
+        Field field = FinalFieldEntity.class.getDeclaredField("finalField");
+        assertEquals(-1, accessors.getFieldSetterIndexByField(field));
+        assertTrue(accessors.getFieldGetterIndexByField(field) >= 0);
     }
 
     /**

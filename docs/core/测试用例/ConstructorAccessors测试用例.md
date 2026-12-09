@@ -22,7 +22,7 @@
 | 解析目标类的全部可访问构造器，分配索引（构造器不继承，无父子路由） | `../../../README.md`「构造器访问范围」 |
 | 提供 `getConstructorIndex(Class...)` 与 `getConstructorIndex(Constructor)` 两种查询入口 | 公开 API 签名 |
 | 提供按目标类获取访问器的入口，并对同一目标类复用其聚合结果 | `【本文档约定】`缓存语义 |
-| 类级硬约束：abstract / enum 类抛出 `IllegalArgumentException`，不返回访问器 | `../../../README.md`「硬约束排除」 |
+| 类级硬约束：abstract / enum 类抛出 `IllegalArgumentException`，不返回访问器 | `../../../README.md`「不入索引」 |
 
 > 聚合层内部的策略选择属实现细节，不作为用例预期或断言目标；相关用例只断言对外可见的实例化行为。
 
@@ -141,7 +141,7 @@
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` |
 | 操作步骤 | 调用 `ConstructorAccessors.of(ResolverAbstractEntity.class)` |
 | 预期输出 | 抛 `IllegalArgumentException` |
-| 依据 | `../../../README.md`「硬约束 · abstract」 |
+| 依据 | `../../../README.md`「不入索引 · abstract 类构造器」 |
 | 优先级 | P0 |
 
 ### FT-010：enum 类 of() 抛 IllegalArgumentException
@@ -151,7 +151,7 @@
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` |
 | 操作步骤 | 调用 `ConstructorAccessors.of(ResolverEnumFixture.class)` |
 | 预期输出 | 抛 `IllegalArgumentException` |
-| 依据 | `../../../README.md`「硬约束 · enum」 |
+| 依据 | `../../../README.md`「不入索引 · enum 构造器」 |
 | 优先级 | P0 |
 
 ### FT-011：当前类各权限构造器均可查询并实例化
@@ -192,7 +192,7 @@
 | 项 | 内容 |
 | :--- | :--- |
 | 被测对象 | `ConstructorAccessors.of(Class<?>)` + `getConstructorIndex(Class...)` |
-| 前置条件 | 夹具 `ConstructorOuterEntity` / `ConstructorInnerEntity`（非静态内部类，其构造器首参为外部实例，按硬约束全部排除，目标类索引空间为空） |
+| 前置条件 | 夹具 `ConstructorOuterEntity` / `ConstructorInnerEntity`（非静态内部类，其构造器首参为外部实例，按不入索引规则全部排除，目标类索引空间为空） |
 | 操作步骤 | 取得目标类访问器；按编译器生成构造器的参数类型列表查询索引（空索引空间按查询落空计） |
 | 预期输出 | `of` 返回空 `Holder`（`isEmpty()` 为 true）；查询返回 `-1`，不抛异常；该构造器不进入聚合清单 |
 | 依据 | `../../../README.md`「synthetic 构造器排除」；`【本文档约定】`空 Holder 与查询落空口径 |
@@ -207,6 +207,17 @@
 | 操作步骤 | 对子类访问器按父类构造器的参数类型列表查询索引 |
 | 预期输出 | 返回 `-1`；子类清单只含当前类声明的构造器 |
 | 依据 | `../../../README.md`「构造器不继承，父类构造器不参与」 |
+| 优先级 | P0 |
+
+### FT-016：getConstructorIndex(Constructor) 按构造器对象精确匹配
+
+| 项 | 内容 |
+| :--- | :--- |
+| 被测对象 | `ConstructorAccessors.getConstructorIndex(Constructor)` |
+| 前置条件 | 夹具 `TestConstructorEntity` 与 `ConstructorVisibilityEntity` 均声明单参 `int` 构造器 |
+| 操作步骤 | 分别以两个类的 `int` 构造器对象查询 `TestConstructorEntity` 的访问器 |
+| 预期输出 | 目标类自身构造器返回 ≥ 0 且等于 `getConstructorIndex(int.class)`；外部类构造器返回 `-1` |
+| 依据 | `../../../README.md`「按反射构造器精确匹配」；BT-013 |
 | 优先级 | P0 |
 
 ---
@@ -290,7 +301,7 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-015 |
+| `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-016 |
 | `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-007 |
 
 夹具归属：全部复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 现有实体，**不新建夹具**。
@@ -308,7 +319,7 @@
 
 | 业务场景 | 对应用例 | 覆盖的对外契约 |
 | :--- | :--- | :--- |
-| 按参数类型或反射 Constructor 查找构造器 | FT-003、FT-004、EB-006、EB-007 | 精确匹配；primitive 与包装类型不互通 |
+| 按参数类型或反射 Constructor 查找构造器 | FT-003、FT-004、FT-016、EB-006、EB-007 | 精确匹配；primitive 与包装类型不互通 |
 | 容器重复获取访问器与规模差异 | FT-002、FT-006 ~ FT-008 | 缓存重建不改变语义；评分阈值规模下对外行为一致 |
 | 配置校验 abstract / enum 类 | FT-009、FT-010 | 类级硬约束拒绝，不进入索引 |
 
@@ -330,13 +341,16 @@
 | BT-010 同一目标类型访问器复用 | FT-002 | 缓存语义 |
 | BT-011 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006、EB-007 | 索引负数/越界、null 参数数组、空参数数组 |
 | BT-012 不支持的目标类型 | EB-005 | null / 基础类型 / 数组 |
+| BT-013 按构造器对象本身精确查询位置 | FT-016、EB-004 | 反射对象查询与按参数类型查询一致；声明类不同则落空 |
 
-`BT-001 ~ BT-012` 均有对应用例，无覆盖缺口。
+`BT-001 ~ BT-013` 均有对应用例，无覆盖缺口。
 
 ## 附录：变更记录
 
 | 日期 | 变更 | 用例影响 |
 | :--- | :--- | :--- |
+| 2026-12-09 | 新增 FT-016，覆盖按反射构造器对象精确查询索引 | 新增 FT-016；归属表与 BT 映射同步 |
+| 2026-12-09 | 同步 README 分组改名：构造器规则中的「硬约束排除」分组现名「不入索引」 | 0.2 职责表、FT-009、FT-010、FT-014 的条款引用措辞同步；用例编号与预期不变 |
 | 2026-12-08 | 对齐索引查询 null 入参契约：参数类型数组为 null 抛 NPE | EB-003、BT 映射同步 |
 | 2026-12-08 | 对齐非静态内部类构造器全部排除后的对外结果 | FT-014 前置条件与预期同步为空 Holder / 查询落空 `-1` |
 | 2026-12-07 | 按业务测试分析文档补齐覆盖缺口：全权限、varargs、拆装箱、synthetic 排除、父类构造器不参与 | 新增 FT-011 ~ FT-015；归属表与附录映射同步 |

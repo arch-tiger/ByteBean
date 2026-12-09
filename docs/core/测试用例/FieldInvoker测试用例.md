@@ -62,7 +62,7 @@
 | 按名查询 | **不提供** | `getFieldGetterIndex` / `getFieldSetterIndex`，查询不到返回 `-1` |
 | 父类字段 | **不在职责内**；传入统一索引会越界或被误判 | 唯一能通过统一索引访问父类字段的入口 |
 | 边界校验 | 越界 / 特化类型不匹配 / 不可写，运行时统一抛 `IllegalArgumentException` | 字段名查不到返回 `-1`；字段名为 `null` 抛 `NullPointerException` |
-| 承载用例 | FT-008 ~ FT-014、FT-018 / FT-019、FT-021、FT-024、FT-026 ~ FT-035、FT-044 / FT-045 / FT-046 / FT-048 的**读写段**；EB-001 ~ EB-047、EB-051 ~ EB-053 | FT-001 ~ FT-004、FT-020、FT-022、FT-023、FT-025、FT-036 ~ FT-043、FT-049 的**查询 / 策略段**；EB-048 ~ EB-050、EB-054、EB-055 |
+| 承载用例 | FT-008 ~ FT-014、FT-018 / FT-019、FT-021、FT-024、FT-026 ~ FT-035、FT-044 / FT-045 / FT-046 / FT-048 的**读写段**；EB-001 ~ EB-047、EB-051 ~ EB-053、EB-056 | FT-001 ~ FT-004、FT-020、FT-022、FT-023、FT-025、FT-036 ~ FT-043、FT-049 的**查询 / 策略段**；EB-048 ~ EB-050、EB-054、EB-055 |
 
 **索引不可混用**：外部调用方不能把统一索引直接传给基础 invoker（会把父类字段索引当成子类局部索引而越界）；基础局部索引也不能用于 `FieldAccessors` 的查询。以统一索引访问父类字段只经 `FieldAccessors`，该路径由 FT-049 覆盖；混用被拦截的机理验证由 DF-008 覆盖。
 
@@ -78,7 +78,7 @@
 | 类型 | 编号 | 承载测试文件 | 被测层 / 执行入口 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | 完整功能测试 | `FT-xxx` | `invoker/field/FieldByteCodeInvokerTest`、`invoker/field/FieldVarHandleInvokerTest` | 按 0.4.1 分层：查询 / 策略用例经 `FieldAccessors`；读写 / 特化 API 用例经基础 invoker（声明类 + 局部索引） | 镜像测试，同一条用例在两文件各写一次、编号相同 |
-| 极端边界测试 | `EB-xxx` | `invoker/field/FieldByteCodeInvokerBoundaryTest`、`invoker/field/FieldVarHandleInvokerBoundaryTest` | 基础层边界 EB-001 ~ EB-047 / EB-051 ~ EB-053；聚合层边界 EB-048 ~ EB-050、EB-054、EB-055 | 同上 |
+| 极端边界测试 | `EB-xxx` | `invoker/field/FieldByteCodeInvokerBoundaryTest`、`invoker/field/FieldVarHandleInvokerBoundaryTest` | 基础层边界 EB-001 ~ EB-047 / EB-051 ~ EB-053 / EB-056；聚合层边界 EB-048 ~ EB-050、EB-054、EB-055 | 同上 |
 | 工厂职责用例 | `FT-039` ~ `FT-043`、`FT-049` | 由 `FieldAccessors` 用例文档等价语义覆盖 | 仅 `FieldAccessors` | 阈值规模下的读写、缓存、空结果与统一索引读写父类字段；`FieldAccessorsTest` 使用自身编号，不复用本组编号，也不写入两条路径的镜像文件 |
 | 领域功能测试 | `DF-xxx` | `invoker/field/scenario/FieldInheritanceRulesTest`、`FieldPrivateAccessRulesTest`、`PrivateFieldAccessScenarioTest` | 规则组合、私有访问与跨实现 / 层级机理 | 编号见第四部分；单次读写由 `FT` 覆盖，此处只验证 `DF` 独有断言 |
 
@@ -88,7 +88,7 @@
 
 - 用例编号一经登记**不再变更、不复用**；新增用例在所属分组末尾顺延（如 `FT-049`、`EB-054`）。
 - 编号写入测试方法 Javadoc，与本文档逐条对照。
-- 删除或废弃的编号保留占位并标注「已废弃」，不得直接抹除；变更原因与替代编号登记在附录 C。
+- 删除或废弃的编号在本文档保留占位并标注「已废弃」，不得直接抹除；变更原因与替代编号登记在附录 C；测试代码不保留废弃用例，对应测试方法与其注释一并删除。
 
 ---
 
@@ -159,7 +159,7 @@
 
 # 第一部分 · 完整功能测试（`FT-xxx`）
 
-覆盖 成员访问范围说明「字段访问范围」的全部 12 行，以及正常 API 路径、索引分配、缓存与统一索引读写父类字段。用例编号 `FT-xxx`；`FT-001 ~ FT-038`、`FT-045 ~ FT-048` 写入两条路径的镜像文件；`FT-039 ~ FT-043`、`FT-049` 由 `FieldAccessors` 用例文档等价语义覆盖，不在 `FieldAccessorsTest` 中复用本组编号；`FT-005 ~ FT-007`、`FT-015 ~ FT-017`、`FT-047` 已废弃、仅保留占位。
+覆盖 成员访问范围说明「字段访问范围」的全部 12 行，以及正常 API 路径、索引分配、缓存与统一索引读写父类字段。用例编号 `FT-xxx`；`FT-001 ~ FT-038`、`FT-045 ~ FT-048` 写入两条路径的镜像文件；`FT-039 ~ FT-043`、`FT-049` 由 `FieldAccessors` 用例文档等价语义覆盖，不在 `FieldAccessorsTest` 中复用本组编号；`FT-005 ~ FT-007`、`FT-015 ~ FT-017`、`FT-047` 已废弃，编号仅在本文档保留占位，测试代码不保留。
 
 ## 3.1 统一索引空间与查询契约（FT-001 ~ FT-007；FT-005 ~ FT-007 已废弃）
 
@@ -218,9 +218,9 @@
 | FT-044 | 父类 `static` 不参与、`transient` 可读可写 | 夹具 C，查询 `parentStaticField` / `parentTransientField` 的 getter 与 setter 索引，并读写 `parentTransientField` | `parentStaticField` 的 getter / setter 索引均 `-1`；`parentTransientField` 的 getter / setter 索引均 ≥ 0，写入后读回新值 | `【成员访问范围·字段】`（static / transient 行不区分声明类） |
 | FT-024 | `final` 字段可读 | 夹具 E，用 `finalField` 的 getter 索引调用 `getInt` | 返回初值 100 | `【成员访问范围·字段】`final 可读 |
 | FT-025 | `final` 字段 setter 索引为 -1 | 夹具 E，`getFieldSetterIndex("finalField")` | 返回 `-1`（写入被拒绝的查询侧表现） | `【成员访问范围·字段】`final 不可写 + `【公开 API】`Javadoc |
-| FT-026 | `final` 字段运行时写被拦截 | 夹具 E，用 **getter 索引**调用 `setInt` | 抛 `IllegalArgumentException`，字段值保持 100 | `【成员访问范围·字段】`final 写被拒绝 + `【公开 API】``setX` Javadoc（字段为 `final` 时抛 `IllegalArgumentException`） |
-| FT-027 | `final` 字段运行时写被拦截（两条实现路径一致） | 夹具 E，同一写操作在两条实现路径的镜像测试中各执行一次 | 两条路径均抛 `IllegalArgumentException`，字段值保持 100 | `【成员访问范围·字段】`final 写被拒绝 + `【本文档约定】`两路径等价 |
-| FT-028 | 父类 `final` 字段可读不可写 | 夹具 C，读 `finalField` 后尝试写 | 读得 42；setter 索引 `-1`；用 getter 索引写入抛 `IllegalArgumentException` | `【成员访问范围·字段】`final 行（含父类声明字段） |
+| FT-026 | `final` 字段运行时写被拦截 | 夹具 E，用 **getter 索引**调用 `setInt` | 抛 `IllegalArgumentException`（消息 `Cannot write field at index: <index>`），字段值保持 100 | `【成员访问范围·字段】`final 写被拒绝 + `【公开 API】``setX` Javadoc（字段为 `final` 时抛 `IllegalArgumentException`）+ `【本文档约定】`消息格式 |
+| FT-027 | `final` 字段运行时写被拦截（两条实现路径一致） | 夹具 E，同一写操作在两条实现路径的镜像测试中各执行一次 | 两条路径均抛 `IllegalArgumentException`，消息均为 `Cannot write field at index: <index>`，字段值保持 100 | `【成员访问范围·字段】`final 写被拒绝 + `【本文档约定】`两路径等价与消息格式 |
+| FT-028 | 父类 `final` 字段可读不可写 | 夹具 C，读 `finalField` 后尝试写 | 读得 42；setter 索引 `-1`；用 getter 索引写入抛 `IllegalArgumentException`（消息 `Cannot write field at index: <index>`） | `【成员访问范围·字段】`final 行（含父类声明字段） |
 
 ## 3.5 同名字段与索引分配（FT-018、FT-019、FT-036 ~ FT-038）
 
@@ -278,7 +278,7 @@
 
 覆盖 成员访问范围说明「字段访问范围」**之外**的非法输入与极端条件，验证「被正确拦截 / 处理后状态不被污染」。用例编号 `EB-xxx`，写入两条路径的镜像边界文件。
 
-**分层**：EB-001 ~ EB-047 与 EB-051 ~ EB-053 验证基础 `FieldInvoker` 的运行时拦截（越界、类型不符、`null`、极值、访问序列、空访问器、通用入口值类型不兼容）；EB-048 ~ EB-050、EB-054、EB-055 验证 `FieldAccessors` 的聚合层边界（阈值、同名去重、字段名查询、非法统一索引、synthetic 排除后的索引空间）。两层的索引与执行入口不得混用（见 0.4.1）。
+**分层**：EB-001 ~ EB-047、EB-051 ~ EB-053 与 EB-056 验证基础 `FieldInvoker` 的运行时拦截（越界、类型不符、不可写优先、`null`、极值、访问序列、空访问器、通用入口值类型不兼容）；EB-048 ~ EB-050、EB-054、EB-055 验证 `FieldAccessors` 的聚合层边界（阈值、同名去重、字段名查询、非法统一索引、synthetic 排除后的索引空间）。两层的索引与执行入口不得混用（见 0.4.1）。
 
 ## 4.1 非法索引（EB-001 ~ EB-006，两路径一致）
 
@@ -293,9 +293,11 @@
 | EB-005 | 异常类型不是 `IndexOutOfBoundsException` | 夹具 A，触发越界访问并断言异常类型 | 异常为 `IllegalArgumentException`，**不是** `IndexOutOfBoundsException` | `【本文档约定】`统一异常类型 |
 | EB-006 | 异常消息可读 | 夹具 A，触发越界访问并捕获异常 | 消息非空且包含索引值（格式 `Invalid field index: <index>`） | `【本文档约定】`异常消息格式 |
 
-## 4.2 特化入口的字段类型不匹配（EB-007 ~ EB-018）
+## 4.2 特化入口的字段类型不匹配（EB-007 ~ EB-018、EB-056）
 
 > **契约**：特化入口（`getInt` / `setInt` / `getBoolean`…）以「索引对应字段的类型」为前提；字段类型与特化类型不一致时属**非法索引类错误**，统一抛 `IllegalArgumentException`（消息为 `Invalid field index: <index>`）。`【公开 API】`（`getX` / `setX` Javadoc 声明「字段类型不是 X」抛 `IllegalArgumentException`）+ `【本文档约定】`（消息格式）
+>
+> 写入入口同时命中「字段不可写」与「特化类型不符」时，**不可写优先**：消息为 `Cannot write field at index: <index>`，两条路径一致（`EB-056`）。`【本文档约定】`
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -311,6 +313,7 @@
 | EB-016 | `setInt` 访问非 int 字段 | 夹具 A，对 `byteField` / `stringField` 索引调用 `setInt` | 抛 `IllegalArgumentException` | `【公开 API】` |
 | EB-017 | `setByte` 访问非 byte 字段 | 夹具 A，对 `intField` / `stringField` 索引调用 `setByte` | 抛 `IllegalArgumentException` | `【公开 API】` |
 | EB-018 | 各基本类型 `setX` 类型不匹配 | 夹具 A，对 `intField` 逐一用 `setShort` / `setLong` / `setFloat` / `setDouble` / `setBoolean` / `setChar` 访问 | 抛 `IllegalArgumentException` | `【公开 API】` |
+| EB-056 | 特化入口写入不可写字段且类型不符 | 夹具 E，用 `finalField`（`final int`）的 getter 索引调用 `setLong` | 抛 `IllegalArgumentException`，消息 `Cannot write field at index: <index>`（不可写优先于类型不符），字段值保持 100；两条路径一致 | `【本文档约定】`写入校验顺序（boundary → 不可写 → 特化类型） |
 
 ## 4.3 通用入口的值类型不兼容（EB-052 ~ EB-053，两路径一致）
 
@@ -412,7 +415,7 @@
 | 字段 · 当前类（public / protected / 包私有 / private） | FT-008 ~ FT-011、DF-001、DF-004 | ✅ |
 | 字段 · 父类（public / protected / 包私有） | FT-012 ~ FT-014、FT-023、DF-001、DF-003、DF-008 | ✅ |
 | 字段 · 父类 private 与同名替换 | FT-045、FT-046、FT-048（FT-015 ~ FT-017、FT-047 已废弃）、DF-001、DF-002 | ✅ |
-| 字段 · final | FT-024 ~ FT-028、DF-001、DF-003 | ✅ |
+| 字段 · final | FT-024 ~ FT-028、DF-001、DF-003、EB-056 | ✅ |
 | 字段 · static | FT-020、FT-044、DF-001 | ✅ |
 | 字段 · transient | FT-021、FT-044、DF-001 | ✅ |
 | 字段 · synthetic | FT-022、EB-055 | ✅ |
@@ -429,7 +432,8 @@
 
 | 行为 | 对应用例 | 约定要点 |
 | :--- | :--- | :--- |
-| 非法索引 / 非法写入的异常类型 | EB-001 ~ EB-006、EB-051、EB-054、FT-026、FT-027 | 统一 `IllegalArgumentException`，不用 `IndexOutOfBoundsException`；消息 `Invalid field index: <index>`；聚合层在读写的统一索引边界上直接拦截 |
+| 非法索引 / 非法写入的异常类型 | EB-001 ~ EB-006、EB-051、EB-054、FT-026、FT-027 | 统一 `IllegalArgumentException`，不用 `IndexOutOfBoundsException`；越界与特化类型不符消息 `Invalid field index: <index>`，字段不可写消息 `Cannot write field at index: <index>`；聚合层在读写的统一索引边界上直接拦截 |
+| 写入校验顺序 | EB-056 | 写入入口依次校验 boundary → 不可写 → 特化类型；不可写与类型不符同时命中时报不可写 |
 | 索引查询返回值 | FT-004、EB-050 | 查询不到返回 `-1`；不提供抛异常的严格查询入口，由调用方处理 `-1` |
 | 字段名为 `null` 的查询 | EB-050 | 按成员访问范围说明抛 `NullPointerException`；空串仍按查询不到返回 `-1` |
 | 写入被拒绝的两层表现 | FT-003、FT-025、FT-026、FT-027 | 第 1 层索引查询返回 `-1`，第 2 层运行时抛 IAE |
@@ -447,6 +451,8 @@
 
 | 日期 | 规则变更 | 用例影响 |
 | :--- | :--- | :--- |
+| 2026-12-09 | 编号维护约定补充：测试代码不保留废弃用例 | 0.6 与第一部分引言同步；`FT-005` ~ `FT-007`、`FT-015` ~ `FT-017`、`FT-047` 的占位只在本文档保留，两条镜像测试文件删除对应占位方法与注释 |
+| 2026-12-09 | 两条实现路径的不可写写入消息统一为 `Cannot write field at index: <index>`，写入校验顺序固定为 boundary → 不可写 → 特化类型 | `FT-026` / `FT-027` / `FT-028` 预期补消息断言；新增 `EB-056` 覆盖不可写优先于类型不符；4.2 契约段、0.4.1、0.5、附录 B 同步 |
 | 2026-12-08 | 用户裁决字段名为 `null` 的索引查询抛 `NullPointerException` | `EB-050` 预期由「`null` 返回 `-1`」改为「`null` 抛 NPE，空串仍返回 `-1`」；0.4 约定 2、0.4.1 边界校验、4.7、附录 A / B / C 同步；两条边界镜像测试改用 `assertThrows(NullPointerException.class)` |
 | 2026-12-08 | 补齐字段域领域功能测试并修正夹具 L 初值 | 新增 `DF-001` ~ `DF-008` 与第四部分；业务分析文档新增 `BT-013` ~ `BT-015`；夹具 L 父类同名私有字段初值改为 `"parent-private-dup"`，`FT-048` 改为该初值的字面断言；`0.4` 约定 5 / `0.5` / 第一部分引言 / 3.7 / 3.8 中 `FieldAccessorsTest` 承载说明改为「由 `FieldAccessors` 用例文档等价语义覆盖」，不复用其编号 |
 | 2026-12-08 | DF-005 / DF-006 的读取器字节码生成工具由 ByteBuddy 改为 ASM | 用例编号、前置条件中的 nest 关系与预期均不变 |
