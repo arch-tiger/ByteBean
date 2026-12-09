@@ -1,7 +1,7 @@
 # MethodInvoker 降级评分 JMH 性能报告
 
 > 本报告记录方法域降级评分校准基准（`PF-004`）的实测结果与结论，与用例文档
-> `MethodInvokerDegradeScoreJMH性能基准用例.md` 分离。用例编号、规模矩阵与判定标准以用例文档为准。
+> `../MethodInvokerDegradeScoreJMH性能基准用例.md` 分离。用例编号、规模矩阵与判定标准以用例文档为准。
 
 **⚠️ 使用约束（仅内部决策支撑，非对外发布报告）**
 

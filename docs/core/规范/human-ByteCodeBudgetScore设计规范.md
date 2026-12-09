@@ -30,4 +30,4 @@
 - score 超过各自域阈值后，分派方法体过大无法被 JIT 编译，调用退化为解释执行，耗时比回退路径高一个数量级以上；`1.0` 兜底与性能阈值是两个独立口径。
 - 字段域写路径实测拐点约 470 字段（对应 score ≈ 0.136），与另两域降级线一致；按木桶理论取写路径，字段数量阈值已下调到 450；字段读路径在 N ≤ 500 内无拐点。
 
-原始数据见 `../性能基准/` 下 MethodInvoker / ConstructorInvoker / FieldInvoker 三份 `DegradeScoreJMH性能报告.md`。以上属阈值校准结论，不改变第 2 节的 score 判定契约。
+原始数据见 `../性能基准/性能报告/` 下 MethodInvoker / ConstructorInvoker / FieldInvoker 三份 `DegradeScoreJMH性能报告.md`。以上属阈值校准结论，不改变第 2 节的 score 判定契约。

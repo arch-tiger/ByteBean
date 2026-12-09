@@ -85,5 +85,5 @@
 
 ## 三、结果报告
 
-实测数据与结论不在本文档记录，见独立的性能测试报告 `FieldInvokerDegradeScoreJMH性能报告.md`。
+实测数据与结论不在本文档记录，见独立的性能测试报告 `性能报告/FieldInvokerDegradeScoreJMH性能报告.md`。
 本文档只维护用例定义与判定标准。

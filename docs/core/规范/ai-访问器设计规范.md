@@ -86,7 +86,7 @@ final List<FieldAccess> fields = ByteBeanMemberResolver.resolveFields(targetClas
 
 - 通过 ASM `ClassWriter` 直接展开类骨架、`MethodBodyWriter` 实现类写入方法体，每个方法内部用 `tableswitch` 按索引分支（管线见 §1.4）。
 - 索引 0..N-1 对应当前类的 N 个字段。
-- 生成失败（字段数 > 阈值 450、或 nestmate 定义失败）返回 `null`；阈值按木桶理论取读写中最先触性能拐点的**写路径**，实测依据见 `../性能基准/FieldInvokerDegradeScoreJMH性能报告.md`。
+- 生成失败（字段数 > 阈值 450、或 nestmate 定义失败）返回 `null`；阈值按木桶理论取读写中最先触性能拐点的 **写路径**，实测依据见 `../性能基准/性能报告/FieldInvokerDegradeScoreJMH性能报告.md`。
 
 **`FieldVarHandleInvoker`**
 

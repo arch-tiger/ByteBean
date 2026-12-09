@@ -1,7 +1,7 @@
 # FieldInvoker 字段数量拐点 JMH 性能报告
 
 > 本报告记录字段数量拐点基准（`PF-006`）的实测结果与结论，与用例文档
-> `FieldInvokerDegradeScoreJMH性能基准用例.md` 分离。用例编号、规模点与判定标准以用例文档为准。
+> `../FieldInvokerDegradeScoreJMH性能基准用例.md` 分离。用例编号、规模点与判定标准以用例文档为准。
 
 **⚠️ 使用约束（仅内部决策支撑，非对外发布报告）**
 
