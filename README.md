@@ -197,7 +197,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 ### 字段访问范围
 
-可访问当前类和父类的全部实例字段；`static`、`synthetic` 不参与，`final` 只读；父子同名字段**当前类优先、替换父类定义**。按字段名查询索引时，字段名为 `null` 抛 `NullPointerException`，未匹配返回 `-1`。
+可访问当前类和父类的全部实例字段；`static`、`synthetic` 不参与，`final` 只读；父子同名字段**当前类优先、替换父类定义**。
 
 | 字段归属 | 字段权限 | 可读 | 可写 | 说明 |
 | :------- | :------- | :--- | :--- | :--- |
@@ -213,13 +213,13 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | └ | `private` | ✅ | ✅ | 随继承获得，可访问；若子类有同名字段，父类定义被替换、不进入索引 |
 | **修饰符** |  |  |  |  |
 | └ | `final` | ✅ | ❌ | 只读不可改，读有效、写被拒绝 |
-| └ | `static` | ❌ | ❌ | 属于类而非实例，不参与 |
+| └ | `static` | ❌ | ❌ | 执行入口统一以实例为接收者，静态字段没有接收者位；属调用模型限制 |
 | └ | `transient` | ✅ | ✅ | 不做限制，按普通字段处理 |
-| └ | `synthetic` | ❌ | ❌ | 编译器生成的合成字段，不进入索引，不参与读写 |
+| └ | `synthetic` | ❌ | ❌ | 编译器生成的实现细节（如 `this$0`、`val$xxx`），源码无对应声明；排除同时避免合成字段名占用同名字段去重 |
 
 ### 方法访问范围
 
-所有实例方法（当前类 + 继承链 + 接口默认方法）全进索引，不管权限；仅排除 `static` 方法、`Object` 类声明的方法和编译器合成（`synthetic` / 桥接）方法（JVM / 编译器硬约束）；同签名方法**当前类优先、替换父类定义**。方法参数类型不符、基本类型返回值特化入口返回类型不符时抛 `IllegalArgumentException`；基本类型参数为 `null` 与目标实例为 `null` 仍抛 `NullPointerException`。按方法名或反射方法对象查询索引时，入参为 `null` 抛 `NullPointerException`，未命中返回 `-1`；目标方法自身抛出的异常由目标方法负责，本库不改写为 `IllegalArgumentException`。
+所有实例方法（当前类 + 继承链 + 接口默认方法）全进索引，不管权限；同签名方法**当前类优先、替换父类定义**。索引以「方法名 + 参数类型」为签名，以下四类不入索引，原因各不相同：
 
 | 方法归属 | 方法权限 | 可索引 | 可调用 | 说明 |
 | :------- | :------- | :----- | :----- | :--- |
@@ -227,28 +227,54 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | └ | 实例方法（全部权限） | ✅ | ✅ | 全部收录；若与父类同签名，当前类定义优先、替换父类方法 |
 | **父类** |  |  |  |  |
 | └ | 实例方法（全部权限） | ✅ | ✅ | 随继承获得；若子类有同签名方法，父类定义被替换、不进入索引 |
-| **硬约束排除** |  |  |  |  |
-| └ | `static` 方法 | ❌ | ❌ | 属于类而非实例，不参与 |
-| └ | `Object` 声明的方法 | ❌ | ❌ | JVM 限制无法有效处理，如 `toString()`、`hashCode()`、`equals()`、`getClass()`；子类自行覆写的按普通方法处理 |
-| └ | `synthetic` 方法 | ❌ | ❌ | 编译器生成的合成方法，不进索引 |
-| └ | 桥接方法 | ❌ | ❌ | 泛型擦除生成的桥接方法，不进索引 |
-| └ | `final` / `abstract` / `native` | ✅ | ✅ | 不做额外过滤，只要是实例方法一律收录 |
+| **不入索引** |  |  |  |  |
+| └ | `static` 方法 | ❌ | ❌ | 执行入口统一以实例为接收者（`(index, instance, args…)`），静态成员没有接收者位，两条基础路径都无法表达；属调用模型限制 |
+| └ | `Object` 声明的方法 | ❌ | ❌ | 如 `toString()`、`hashCode()`、`equals()`、`getClass()`；基础 invoker 对每个声明类统一用 `MethodHandles.privateLookupIn` 取访问权，`java.base` 未开放 `java.lang.Object`，构建必然失败；子类自行覆写的按普通方法处理 |
+| └ | `synthetic` 方法 | ❌ | ❌ | 编译器生成的实现细节（如 `lambda$…`、`access$…`），源码无对应声明；排除同时避免合成成员占用索引名字空间 |
+| └ | 桥接方法 | ❌ | ❌ | 索引签名为「方法名 + 参数类型」，桥接方法与真实方法同名同参、仅返回类型不同，同时入索引会让按签名查询的命中结果不确定 |
+| **不做额外过滤** |  |  |  |  |
+| └ | `final` / `abstract` / `native` | ✅ | ✅ | 只要是实例方法一律收录 |
 
 ### 构造器访问范围
 
-当前类**所有构造器**全进索引，不管权限；仅排除 abstract 类构造器、enum 构造器和 `synthetic` 构造器（JVM / 编译器硬约束）；构造器不继承，父类构造器一律不参与。非静态成员内部类编译器生成的外部实例首参构造器不进索引；调用构造器时参数数量不符抛 `IllegalArgumentException`，引用类型不兼容与基本类型参数为 `null` 的异常语义不变。按参数类型数组或反射构造器查询索引时，入参为 `null` 抛 `NullPointerException`，未命中返回 `-1`。
+当前类**所有构造器**全进索引，不管权限；构造器不继承，父类构造器一律不参与。不入索引的三类：abstract 类与 enum 类由 JVM 禁止实例化；`synthetic` 构造器是编译器生成的实现细节；非静态成员内部类的外部实例首参构造器同样由编译器生成，但 javac 不打 `synthetic` 标记，按声明类与外部类显式识别。
 
 | 构造器归属 | 构造器权限 | 可索引 | 可创建 | 说明 |
 | :--------- | :--------- | :----- | :----- | :--- |
 | **当前类** |  |  |  |  |
-| └ | 全部权限 | ✅ | ✅ | `public` / `protected` / 包私有 / `private` 全收录；运行时模块未开放或无反射授权时调用会抛 `InaccessibleObjectException` |
+| └ | 全部权限 | ✅ | ✅ | `public` / `protected` / 包私有 / `private` 全收录 |
 | └ | varargs 构造器 | ✅ | ✅ | 按数组类型整体匹配，如 `String...` 对应 `String[]`，不展开为多个参数 |
-| **硬约束排除** |  |  |  |  |
-| └ | abstract 类构造器 | ❌ | ❌ | 不可实例化，必然抛 `InstantiationException` |
+| **不入索引** |  |  |  |  |
+| └ | abstract 类构造器 | ❌ | ❌ | 类不可实例化，由 JVM 禁止 |
 | └ | enum 构造器 | ❌ | ❌ | JVM 禁止通过构造器创建枚举实例 |
-| └ | `synthetic` 构造器 | ❌ | ❌ | 编译器生成的合成构造器（如非静态内部类的外部实例首参），不进索引 |
+| └ | `synthetic` 构造器 | ❌ | ❌ | 编译器生成的合成构造器，源码无对应声明；非静态成员内部类的外部实例首参构造器由 javac 生成但不打 `synthetic` 标记，按声明类与外部类显式识别 |
 | **父类** |  |  |  |  |
 | └ | 任意权限 | ❌ | ❌ | 构造器不继承，父类构造器一律不参与 |
+
+### 异常访问
+
+索引查询与成员访问入口的异常行为统一如下。
+
+| 访问入口 | 触发条件 | 结果 |
+| :------- | :------- | :--- |
+| **字段** |  |  |
+| 索引查询 | 字段名为 `null` | 抛 `NullPointerException` |
+| 索引查询 | 未匹配 | 返回 `-1` |
+| **方法** |  |  |
+| 索引查询 | 入参为 `null`（方法名或反射方法对象） | 抛 `NullPointerException` |
+| 索引查询 | 未命中 | 返回 `-1` |
+| 调用 | 参数类型不符 | 抛 `IllegalArgumentException` |
+| 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` |
+| 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` |
+| 调用 | 目标实例为 `null` | 抛 `NullPointerException` |
+| 调用 | 目标方法自身抛出异常 | 由目标方法负责，本库不改写为 `IllegalArgumentException` |
+| **构造器** |  |  |
+| 索引查询 | 入参为 `null`（参数类型数组或反射构造器） | 抛 `NullPointerException` |
+| 索引查询 | 未命中 | 返回 `-1` |
+| 调用 | 参数数量不符 | 抛 `IllegalArgumentException` |
+| 调用 | 引用类型不兼容 | 异常语义不变 |
+| 调用 | 基本类型参数为 `null` | 异常语义不变 |
+| 调用 | 运行时模块未开放或无反射授权 | 抛 `InaccessibleObjectException` |
 
 Bean / Record 复制语义见 [`BeanCopier设计规范.md`](./docs/extensions/规范/BeanCopier设计规范.md)，类型转换见 [`Converter设计规范.md`](./docs/extensions/规范/Converter设计规范.md)。文档索引见 [`docs/文档索引.md`](./docs/文档索引.md)。
 
