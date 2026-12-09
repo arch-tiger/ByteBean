@@ -327,7 +327,7 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 | 基础 | `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker` | 按索引实例化目标类的构造器 | 仅目标类**自身声明**的构造器 |
 | 聚合 | `ConstructorAccessors` | 参数类型 → 索引查询、策略选择与回退、按目标类缓存 | 同上（无跨类扩展） |
 
-`ConstructorAccessors` 只持两份状态：`constructorInvoker`（选定的基础实现）与 `constructorParameterTypes[]`（与索引空间平行的参数类型表，供查询用）。
+`ConstructorAccessors` 只持两份状态：`constructorInvoker`（选定的基础实现）与 `constructorIndexes`（反射 `Constructor` 对象到索引的映射，供两种查询入口与 `newInstance` 边界校验用）。
 
 ### 4.2 索引分配与查询实现
 
@@ -335,15 +335,15 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 
 > 该约定被 `newInstance()`（无参入口）直接依赖：聚合层与基础层的「索引 0 语义」必须一致，任何排序调整都要同步修改 §4.4 的 P0 生成逻辑与 §4.5 的 Handle 默认句柄。
 
-**查询**：`getConstructorIndex(Class...)` 以 `Arrays.equals` 精确匹配参数类型列表（含顺序）；`getConstructorIndex(Constructor)` 按 `Constructor.equals`（声明类、参数类型）精确匹配。两者查不到返回 `ExceptionCode.INVALID_INDEX`（`-1`）。非静态内部类的例外（索引 0 是参数最少者而非 0 参）见 §4.7 C-INV-02，`newInstance()` 走 §4.4 的 P0 参数数量异常分支。
+**查询**：`getConstructorIndex(Class...)` 遍历 `constructorIndexes` 的键，以 `Arrays.equals` 精确匹配 `Constructor.getParameterTypes()`（含顺序），命中返回该键的 value；`getConstructorIndex(Constructor)` 按 `Constructor.equals`（声明类、参数类型）从 `constructorIndexes` 取值。两者查不到返回 `ExceptionCode.INVALID_INDEX`（`-1`）。非静态内部类的例外（索引 0 是参数最少者而非 0 参）见 §4.7 C-INV-02，`newInstance()` 走 §4.4 的 P0 参数数量异常分支。
 
 ### 4.3 聚合层契约表
 
 | 入口 | 行为 |
 | :--- | :--- |
-| `of(Class)` | 解析 → 构造参数类型表 → 优先 `ConstructorByteCodeInvoker.of(targetClass)`，返回 `null` 时回退 `ConstructorHandleInvoker.of(targetClass)`；结果按目标类进 Caffeine 弱引用缓存（§1.5） |
-| `of(Class)` 空列表 | `resolveConstructors` 返回空列表时返回 `null`（防御分支：受支持的目标类至少含 1 个构造器） |
-| `newInstance(int, Object...)` | 先校验索引边界，越界抛 `IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index)`；再取 `constructorParameterTypes[index]`，**参数列表为空时短路调用 `newInstance()`**，不向基础层透传 `args` |
+| `of(Class)` | 解析 → 构造构造器索引映射 → 优先 `ConstructorByteCodeInvoker.of(targetClass)`，返回 `null` 时回退 `ConstructorHandleInvoker.of(targetClass)`；结果按目标类进 Caffeine 弱引用缓存（§1.5） |
+| `of(Class)` 空列表 | `resolveConstructors` 返回空列表时返回 `Holder.empty()`（防御分支：受支持的目标类至少含 1 个构造器） |
+| `newInstance(int, Object...)` | 先校验索引边界（`index >= constructorIndexes.size()`），越界抛 `IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index)`；通过后直接把 `index` 与 `args` 透传给基础层，零参短路由基础层处理 |
 | `newInstance()` | 直接转发基础层的无参入口（调索引 0 构造器） |
 
 索引校验必须发生在路由之前。

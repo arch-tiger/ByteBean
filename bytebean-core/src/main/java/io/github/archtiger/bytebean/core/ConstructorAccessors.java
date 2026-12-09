@@ -16,7 +16,7 @@ import java.util.*;
 
 /**
  * 构造器访问器集合，聚合目标类的全部可访问构造器，
- * 维护参数类型 → 索引的映射并委托给底层 {@link ConstructorInvoker} 执行实例化。
+ * 维护构造器对象 → 索引的映射并委托给底层 {@link ConstructorInvoker} 执行实例化。
  * <p>
  * 构造器不涉及继承链路由，整个目标类共享一个底层 invoker；
  * 优先字节码生成策略，失败时自动回退 MethodHandle。
@@ -41,11 +41,6 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     private final ConstructorInvoker constructorInvoker;
 
     /**
-     * 构造器参数类型数组，与 {@link #constructorInvoker} 的索引空间一一对应。
-     */
-    private final Class<?>[][] constructorParameterTypes;
-
-    /**
      * 反射构造器对象到索引的精确映射，键为 Constructor.equals 语义。
      */
     private final Map<Constructor<?>, Integer> constructorIndexes;
@@ -53,14 +48,12 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
-     * @param constructorInvoker        底层构造器调用器
-     * @param constructorParameterTypes 构造器参数类型数组
-     * @param constructorIndexes        反射构造器对象到索引的映射
+     * @param constructorInvoker 底层构造器调用器
+     * @param constructorIndexes 反射构造器对象到索引的映射
      */
-    private ConstructorAccessors(ConstructorInvoker constructorInvoker, Class<?>[][] constructorParameterTypes,
+    private ConstructorAccessors(ConstructorInvoker constructorInvoker,
                                  Map<Constructor<?>, Integer> constructorIndexes) {
         this.constructorInvoker = constructorInvoker;
-        this.constructorParameterTypes = constructorParameterTypes;
         this.constructorIndexes = constructorIndexes;
     }
 
@@ -77,12 +70,6 @@ public final class ConstructorAccessors implements ConstructorInvoker {
                 return Holder.empty();
             }
 
-            final Class<?>[][] constructorParameterTypes = constructors
-                    .stream()
-                    .map(ConstructorAccessMeta::constructor)
-                    .map(Constructor::getParameterTypes)
-                    .toArray(Class[][]::new);
-
             final Map<Constructor<?>, Integer> constructorIndexes = new HashMap<>(constructors.size());
             for (int i = 0; i < constructors.size(); i++) {
                 constructorIndexes.put(constructors.get(i).constructor(), i);
@@ -91,11 +78,11 @@ public final class ConstructorAccessors implements ConstructorInvoker {
 
             final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
             if (constructorByteCodeInvoker != null) {
-                return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, constructorParameterTypes, indexes));
+                return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
             }
 
             final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
-            return Holder.of(new ConstructorAccessors(constructorHandleInvoker, constructorParameterTypes, indexes));
+            return Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
         });
     }
 
@@ -108,9 +95,10 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      */
     public int getConstructorIndex(Class<?>... paramTypes) {
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
-        for (int i = 0, n = constructorParameterTypes.length; i < n; i++) {
-            if (Arrays.equals(paramTypes, constructorParameterTypes[i])) {
-                return i;
+
+        for (Map.Entry<Constructor<?>, Integer> entry : constructorIndexes.entrySet()) {
+            if (Arrays.equals(paramTypes, entry.getKey().getParameterTypes())) {
+                return entry.getValue();
             }
         }
 
@@ -132,13 +120,8 @@ public final class ConstructorAccessors implements ConstructorInvoker {
 
     @Override
     public Object newInstance(int index, Object... args) {
-        if (index < 0 || index >= constructorParameterTypes.length) {
+        if (index < 0 || index >= constructorIndexes.size()) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
-        }
-
-        final Class<?>[] paramTypes = constructorParameterTypes[index];
-        if (paramTypes.length == 0) {
-            return constructorInvoker.newInstance();
         }
 
         return constructorInvoker.newInstance(index, args);
