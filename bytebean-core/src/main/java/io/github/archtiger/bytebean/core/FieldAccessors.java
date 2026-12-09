@@ -46,12 +46,7 @@ public final class FieldAccessors implements FieldInvoker {
     private final FieldInvoker[] fieldInvokers;
 
     /**
-     * 字段名称数组，按统一索引顺序排列。
-     */
-    private final String[] fieldNames;
-
-    /**
-     * 字段可写标记数组，与 {@link #fieldNames} 一一对应。
+     * 字段可写标记数组，按统一索引顺序排列。
      */
     private final boolean[] writable;
 
@@ -67,21 +62,18 @@ public final class FieldAccessors implements FieldInvoker {
 
     /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
-     * 四份并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
+     * 三份并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
      *
      * @param fieldInvokers 按字段声明类路由的基础访问器数组
-     * @param fieldNames    字段名称数组，按统一索引空间排列
      * @param writable      字段可写标记数组
      * @param localIndexes  声明类内局部索引数组
      * @param fieldIndexes  反射字段对象到统一索引的映射
      */
     private FieldAccessors(FieldInvoker[] fieldInvokers,
-                           String[] fieldNames,
                            boolean[] writable,
                            int[] localIndexes,
                            Map<Field, Integer> fieldIndexes) {
         this.fieldInvokers = fieldInvokers;
-        this.fieldNames = fieldNames;
         this.writable = writable;
         this.localIndexes = localIndexes;
         this.fieldIndexes = fieldIndexes;
@@ -103,7 +95,6 @@ public final class FieldAccessors implements FieldInvoker {
                 return Holder.empty();
             }
 
-            final String[] fieldNames = new String[fieldAccessMetaList.size()];
             final boolean[] writable = new boolean[fieldAccessMetaList.size()];
             final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessMetaList.size()];
             final int[] localIndexes = new int[fieldAccessMetaList.size()];
@@ -132,13 +123,12 @@ public final class FieldAccessors implements FieldInvoker {
                 }
 
                 writable[i] = fieldAccessMeta.writable();
-                fieldNames[i] = field.getName();
                 fieldInvokers[i] = currentInvoker;
                 localIndexes[i] = localIndex;
                 fieldIndexes.put(field, i);
             }
 
-            return Holder.of(new FieldAccessors(fieldInvokers, fieldNames, writable, localIndexes,
+            return Holder.of(new FieldAccessors(fieldInvokers, writable, localIndexes,
                     Map.copyOf(fieldIndexes)));
         });
     }
@@ -172,9 +162,10 @@ public final class FieldAccessors implements FieldInvoker {
      */
     public int getFieldGetterIndex(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
-        for (int i = 0; i < fieldNames.length; i++) {
-            if (fieldNames[i].equals(fieldName)) {
-                return i;
+
+        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
+            if (entry.getKey().getName().equals(fieldName)) {
+                return entry.getValue();
             }
         }
 
@@ -190,9 +181,9 @@ public final class FieldAccessors implements FieldInvoker {
      */
     public int getFieldSetterIndex(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
-        for (int i = 0; i < fieldNames.length; i++) {
-            if (writable[i] && fieldNames[i].equals(fieldName)) {
-                return i;
+        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
+            if (writable[entry.getValue()] && entry.getKey().getName().equals(fieldName)) {
+                return entry.getValue();
             }
         }
 
@@ -230,7 +221,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     // 校验统一索引边界
     private void checkIndex(int index) {
-        if (index < 0 || index >= fieldNames.length) {
+        if (index < 0 || index >= fieldIndexes.size()) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
         }
     }

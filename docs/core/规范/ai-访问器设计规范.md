@@ -127,13 +127,13 @@ public static final String CANNOT_WRITE_FIELD_PREFIX   = "Cannot write field at 
 3. **路由到正确的基础 invoker**：每个字段根据 `declaringClass` 决定走哪个基础 invoker。
 4. **转换索引层**：记录每个统一索引在声明类内的局部索引，转发时使用局部索引，不能直接透传统一索引。
 
-核心数据结构是四份并行数组：
+核心数据结构是三份并行数组与一份字段对象映射：
 
 ```java
 private final FieldInvoker[] fieldInvokers;  // 每个索引对应的基础访问器实例
-private final String[] fieldNames;            // 每个索引对应的字段名
 private final boolean[] writable;             // 每个索引是否可写
 private final int[] localIndexes;             // 每个索引在声明类内的局部索引
+private final Map<Field, Integer> fieldIndexes; // 字段对象到统一索引的精确映射
 ```
 
 路由与局部索引建立：
@@ -166,9 +166,9 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
     }
 
     fieldInvokers[i] = currentInvoker;
-    fieldNames[i] = field.getName();
     writable[i] = fieldAccessMeta.writable();
     localIndexes[i] = localIndex;
+    fieldIndexes.put(field, i);
 }
 ```
 
@@ -208,8 +208,8 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 | 方法 | 匹配口径 | 返回 | 写入拦截层级 |
 | :--- | :--- | :--- | :--- |
-| `getFieldGetterIndex(name)` | 按字段名，统一索引首个匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
-| `getFieldSetterIndex(name)` | 按字段名，统一索引首个匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
+| `getFieldGetterIndex(name)` | 遍历 `fieldIndexes`，按 `Field.getName()` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
+| `getFieldSetterIndex(name)` | 遍历 `fieldIndexes`，按 `Field.getName()` 精确匹配且对应索引可写 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
 | `getFieldGetterIndexByField(field)` | 按 `Field.equals`（声明类、名字、类型）精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
 | `getFieldSetterIndexByField(field)` | 按 `Field.equals` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
 
