@@ -15,7 +15,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 设计要点：
 
-- 覆盖当前类及继承链上的实例成员，不受 `private` / 包私有可见性限制；重载按参数类型精确匹配。
+- 重载按参数类型精确匹配。
 - 为字段读写与方法调用提供基础类型专用方法，减少装箱。
 - 字节码路径不可用时自动切换到等价实现：`FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；调用方 API 不变。
 - 访问器按目标类弱引用缓存；内部依赖已封装，不向调用方传递第三方缓存依赖。
@@ -187,9 +187,15 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 ## ByteBean 成员访问范围说明
 
-本节是 core 访问底座的准入与访问视图：字段、方法、构造器分别按下列范围建立索引。
-
-调用模型见「模块与能力」。索引按类结构排序：子类声明在前，父类声明在后，同类内按声明顺序。
+- core 只负责访问实例成员，具体过滤由上层库自行决定。
+- 统一规则：除 `static` 成员外，凡是可以通过反射对象取得的实例成员均可访问。
+- `Object` / `Record` 声明的方法，以及 JDK 私有访问机制无法调用的成员，不进入 core 索引，且不随 `--add-opens` 等运行参数改变。
+- 该规则覆盖 synthetic 字段、synthetic 方法、bridge 方法、synthetic 构造器与非 `static` 内部类构造器。
+- 非 `static` 内部类构造器调用时要多传一个外部类实例。
+- 子类自行覆写的 `Object` / `Record` 同名方法按普通实例方法处理。
+- 构造器不继承，父类构造器不进入索引。
+- 索引按类结构排序：子类声明在前，父类声明在后，同类内按声明顺序。
+- 调用模型见「模块与能力」。
 
 ### 字段访问范围
 
@@ -232,7 +238,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | └ | synthetic（编译器合成）方法 | ✅ | ✅ |
 | └ | 桥接（bridge）方法 | ✅ | ✅ |
 
-`Object` / `Record` 声明的方法因 `java.base` 未开放包、拿不到 `privateLookupIn` 访问权而不入索引；子类自行覆写的按普通方法处理。
+`Object` / `Record` 声明的方法因 `java.base` 未开放包、拿不到 `privateLookupIn` 访问权而不入索引。
 
 ### 构造器访问范围
 
@@ -284,8 +290,6 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | **配对过滤** |  |  |  |
 | └ | 名称归一后不匹配；同名 `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽 | — | ❌ |
 | └ | 类型不完全相等且无匹配 `Converter` | — | ❌ |
-
-synthetic 与桥接方法仅对 core 访问器放开，不进入 BeanCopier 的复制视图。
 
 ## 异常访问
 
