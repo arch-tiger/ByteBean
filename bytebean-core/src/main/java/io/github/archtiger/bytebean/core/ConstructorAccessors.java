@@ -93,7 +93,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @return 构造器索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException paramTypes 为 null
      */
-    public int getConstructorIndex(Class<?>... paramTypes) {
+    public int getConstructorIndexByParamTypes(Class<?>... paramTypes) {
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
 
         for (Map.Entry<Constructor<?>, Integer> entry : constructorIndexes.entrySet()) {
@@ -112,7 +112,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException constructor 为 null
      */
-    public int getConstructorIndex(Constructor<?> constructor) {
+    public int getConstructorIndexByConstructor(Constructor<?> constructor) {
         Objects.requireNonNull(constructor, "constructor must not be null");
         final Integer index = constructorIndexes.get(constructor);
         return index == null ? ExceptionCode.INVALID_INDEX : index;

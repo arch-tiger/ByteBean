@@ -74,7 +74,7 @@ class ConstructorInvokerScenarioTest {
         instances.add((TestConstructorEntity) accessors.newInstance());
         instances.add((TestConstructorEntity) byteCodeInvoker.newInstance());
         instances.add((TestConstructorEntity) handleInvoker.newInstance());
-        instances.addAll(createViaAllEntries(accessors.getConstructorIndex()));
+        instances.addAll(createViaAllEntries(accessors.getConstructorIndexByParamTypes()));
 
         assertEquals(6, instances.size());
         assertDistinctInstances(instances);
@@ -90,7 +90,7 @@ class ConstructorInvokerScenarioTest {
      */
     @Test
     void df002_singlePrimitiveArgumentCreationConsistentAcrossEntries() {
-        int index = accessors.getConstructorIndex(int.class);
+        int index = accessors.getConstructorIndexByParamTypes(int.class);
         assertTrue(index >= 0, "(int) 构造器应可索引");
 
         List<TestConstructorEntity> instances = createViaAllEntries(index, 42);
@@ -106,8 +106,8 @@ class ConstructorInvokerScenarioTest {
      */
     @Test
     void df003_boxedArgumentsUnboxedConsistentlyAcrossEntries() {
-        int intIndex = accessors.getConstructorIndex(int.class);
-        int booleanIndex = accessors.getConstructorIndex(boolean.class);
+        int intIndex = accessors.getConstructorIndexByParamTypes(int.class);
+        int booleanIndex = accessors.getConstructorIndexByParamTypes(boolean.class);
         assertTrue(intIndex >= 0 && booleanIndex >= 0, "目标构造器应可索引");
 
         List<TestConstructorEntity> intEntities = createViaAllEntries(intIndex, Integer.valueOf(100));
@@ -131,7 +131,7 @@ class ConstructorInvokerScenarioTest {
      */
     @Test
     void df004_singleReferenceArgumentCreationConsistentAcrossEntries() {
-        int index = accessors.getConstructorIndex(String.class);
+        int index = accessors.getConstructorIndexByParamTypes(String.class);
         assertTrue(index >= 0, "(String) 构造器应可索引");
 
         List<TestConstructorEntity> instances = createViaAllEntries(index, "test");
@@ -146,7 +146,7 @@ class ConstructorInvokerScenarioTest {
      */
     @Test
     void df005_multiPrimitiveArgumentsCreationConsistentAcrossEntries() {
-        int index = accessors.getConstructorIndex(int.class, long.class);
+        int index = accessors.getConstructorIndexByParamTypes(int.class, long.class);
         assertTrue(index >= 0, "(int, long) 构造器应可索引");
 
         List<TestConstructorEntity> instances = createViaAllEntries(index, 10, 20L);
@@ -162,7 +162,7 @@ class ConstructorInvokerScenarioTest {
      */
     @Test
     void df006_multiBoxedArgumentsUnboxedConsistentlyAcrossEntries() {
-        int index = accessors.getConstructorIndex(int.class, long.class);
+        int index = accessors.getConstructorIndexByParamTypes(int.class, long.class);
         assertTrue(index >= 0, "(int, long) 构造器应可索引");
 
         List<TestConstructorEntity> instances = createViaAllEntries(index,
@@ -193,7 +193,7 @@ class ConstructorInvokerScenarioTest {
         }
 
         List<TestConstructorEntity> afterFailure =
-                createViaAllEntries(accessors.getConstructorIndex(int.class), 7);
+                createViaAllEntries(accessors.getConstructorIndexByParamTypes(int.class), 7);
         assertDistinctInstances(afterFailure);
     }
 
@@ -202,7 +202,7 @@ class ConstructorInvokerScenarioTest {
      */
     @Test
     void df008_nullReferenceArgumentCreationConsistentAcrossEntries() {
-        int index = accessors.getConstructorIndex(String.class);
+        int index = accessors.getConstructorIndexByParamTypes(String.class);
         assertTrue(index >= 0, "(String) 构造器应可索引");
 
         List<TestConstructorEntity> instances = createViaAllEntries(index, (Object) null);
@@ -218,8 +218,8 @@ class ConstructorInvokerScenarioTest {
     @Test
     void df009_repeatedCreationAcrossEntriesKeepsInstancesIndependent() {
         List<ConstructorInvoker> entries = List.<ConstructorInvoker>of(accessors, byteCodeInvoker, handleInvoker);
-        int intIndex = accessors.getConstructorIndex(int.class);
-        int twoArgIndex = accessors.getConstructorIndex(int.class, long.class);
+        int intIndex = accessors.getConstructorIndexByParamTypes(int.class);
+        int twoArgIndex = accessors.getConstructorIndexByParamTypes(int.class, long.class);
         assertTrue(intIndex >= 0 && twoArgIndex >= 0, "目标构造器应可索引");
 
         List<TestConstructorEntity> firstRound = new ArrayList<>();

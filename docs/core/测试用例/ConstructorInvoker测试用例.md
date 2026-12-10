@@ -41,7 +41,7 @@
 
 1. 构造器索引是 ByteBean 定义的成员下标（非 JVM 反射 `Constructor[]` 数组下标）；构造器排序规则为**先按参数数量升序，再按构造器描述符**，因此**无参构造器固定为索引 0**。`【本文档约定】`排序
 2. **构造器不继承**：所有构造器均来自目标类自身声明，父类构造器一律不参与，不存在跨类路由；索引空间即目标类的声明类局部索引。`【成员访问范围·构造器】`父类行
-3. 构造器查询入参为 `null`（参数类型数组或反射构造器）时抛 `NullPointerException`；查询不到（参数类型列表不匹配，或构造器因 `abstract` / `enum` 类级硬约束而不可用时）时，`getConstructorIndex(...)` 返回 `-1`；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【公开API】`查询入口 + `【成员访问范围·构造器】`
+3. 构造器查询入参为 `null`（参数类型数组或反射构造器）时抛 `NullPointerException`；查询不到（参数类型列表不匹配，或构造器因 `abstract` / `enum` 类级硬约束而不可用时）时，`getConstructorIndexByParamTypes(...)` / `getConstructorIndexByConstructor(...)` 返回 `-1`；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【公开API】`查询入口 + `【成员访问范围·构造器】`
 4. **查询匹配口径**：构造器查询必须**按参数类型列表逐项精确匹配**（含参数顺序），不做多态兼容或自动拓宽；`int` 与 `Integer` 视为不同类型，各占独立索引。`【本文档约定】`（成员访问范围说明只说「按数组类型整体匹配」，未规定拆装箱对查询的影响）
 5. 非法索引与非法调用统一抛 `IllegalArgumentException`（ **不是** `IndexOutOfBoundsException`），消息形如 `Invalid constructor index: <index>`。`【本文档约定】`（成员访问范围说明未规定异常类型）
 6. **两条实现路径**：字节码路径与 MethodHandle 路径，二者共享同一份声明类索引空间（目标类构造器不涉及父子路由），调用结果必须一致。**镜像测试在各自文件中直接调用对应的基础实现，不受聚合层策略限制**；聚合层的策略选择与缓存由 `FT-025 ~ FT-028` 覆盖。`【本文档约定】`
@@ -118,11 +118,11 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-001 | 查询无参构造器返回索引 0 | 夹具 A，`getConstructorIndex()`（空参数数组） | 返回 `0`（无参构造器按参数数量升序固定排最前） | `【本文档约定】`公共约定 1 |
-| FT-002 | 查询存在的多参构造器返回有效索引 | 夹具 A，取 `getConstructorIndex(int.class, long.class)` | 返回 ≥ 0 的有效索引 | `【公开API】`查询入口 |
-| FT-003 | 参数类型顺序参与精确匹配 | 夹具 A，`getConstructorIndex(long.class, int.class)`（与 `(int, long)` 顺序颠倒） | 返回 `-1`（参数顺序必须完全一致） | `【本文档约定】`公共约定 4 |
+| FT-001 | 查询无参构造器返回索引 0 | 夹具 A，`getConstructorIndexByParamTypes()`（空参数数组） | 返回 `0`（无参构造器按参数数量升序固定排最前） | `【本文档约定】`公共约定 1 |
+| FT-002 | 查询存在的多参构造器返回有效索引 | 夹具 A，取 `getConstructorIndexByParamTypes(int.class, long.class)` | 返回 ≥ 0 的有效索引 | `【公开API】`查询入口 |
+| FT-003 | 参数类型顺序参与精确匹配 | 夹具 A，`getConstructorIndexByParamTypes(long.class, int.class)`（与 `(int, long)` 顺序颠倒） | 返回 `-1`（参数顺序必须完全一致） | `【本文档约定】`公共约定 4 |
 | FT-004 | 不同参数列表各自占用独立索引 | 夹具 A，分别取 `()`、`(int)`、`(long)`、`(String)`、`(int, long)`、`(int, String)` 的索引 | 各返回 ≥ 0 且两两互不相同的索引 | `【本文档约定】`公共约定 1、4 |
-| FT-005 | 查询不存在的参数类型返回 -1 | 夹具 A，`getConstructorIndex(Runnable.class)` | 返回 `-1`，不抛异常 | `【本文档约定】`公共约定 3 |
+| FT-005 | 查询不存在的参数类型返回 -1 | 夹具 A，`getConstructorIndexByParamTypes(Runnable.class)` | 返回 `-1`，不抛异常 | `【本文档约定】`公共约定 3 |
 
 ## 3.2 当前类全部权限构造器（FT-006 ~ FT-009）
 
@@ -141,7 +141,7 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-010 | varargs 构造器按数组类型整体匹配 | 夹具 D，`getConstructorIndex(String[].class)`（而非 `String.class`） | 返回 ≥ 0 的有效索引；不展开为多个 `String` 参数 | `【成员访问范围·构造器】`当前类 varargs |
+| FT-010 | varargs 构造器按数组类型整体匹配 | 夹具 D，`getConstructorIndexByParamTypes(String[].class)`（而非 `String.class`） | 返回 ≥ 0 的有效索引；不展开为多个 `String` 参数 | `【成员访问范围·构造器】`当前类 varargs |
 | FT-011 | varargs 构造器传入数组实例创建成功 | 夹具 D，取 varargs 索引并 `newInstance(index, new String[]{"a","b"})` | 实例化成功，构造器接收到长度为 2 的数组 | `【成员访问范围·构造器】`当前类 varargs |
 | FT-012 | 非静态内部类 synthetic 构造器不进入索引 | 夹具 E，查询内部类首参为外层类型的构造器索引 | 返回 `-1`；该构造器不进入索引、不参与实例化 | `【成员访问范围·构造器】`不入索引之 `synthetic` 构造器行 |
 
@@ -273,10 +273,10 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| EB-029 | `getConstructorIndex` 参数类型数组为 `null` | 夹具 A，`getConstructorIndex((Class<?>[]) null)` | 抛 `NullPointerException` | `【成员访问范围·构造器】` |
-| EB-030 | 空参数数组匹配无参构造器 | 夹具 A，`getConstructorIndex(new Class<?>[0])` | 返回 `0`（等价于无参构造器查询） | `【本文档约定】`公共约定 1 |
-| EB-031 | `getConstructorIndex(Constructor)` 传入 `null` | 夹具 A，`getConstructorIndex((Constructor<?>) null)` | 抛 `NullPointerException` | `【本文档约定】` |
-| EB-032 | 查询类型为 `primitive` 与包装类型不等价 | 夹具 G（仅含 100 个 `int` 参数的构造器）与夹具 A，分别执行 `getConstructorIndex(Integer.class)` | 夹具 G 返回 `-1`（无 `(Integer)` 构造器）；夹具 A 返回 `(Integer)` 构造器索引且不等于 `(int)` 索引 | `【本文档约定】`公共约定 4 |
+| EB-029 | `getConstructorIndexByParamTypes` 参数类型数组为 `null` | 夹具 A，`getConstructorIndexByParamTypes((Class<?>[]) null)` | 抛 `NullPointerException` | `【成员访问范围·构造器】` |
+| EB-030 | 空参数数组匹配无参构造器 | 夹具 A，`getConstructorIndexByParamTypes(new Class<?>[0])` | 返回 `0`（等价于无参构造器查询） | `【本文档约定】`公共约定 1 |
+| EB-031 | `getConstructorIndexByConstructor(Constructor)` 传入 `null` | 夹具 A，`getConstructorIndexByConstructor((Constructor<?>) null)` | 抛 `NullPointerException` | `【本文档约定】` |
+| EB-032 | 查询类型为 `primitive` 与包装类型不等价 | 夹具 G（仅含 100 个 `int` 参数的构造器）与夹具 A，分别执行 `getConstructorIndexByParamTypes(Integer.class)` | 夹具 G 返回 `-1`（无 `(Integer)` 构造器）；夹具 A 返回 `(Integer)` 构造器索引且不等于 `(int)` 索引 | `【本文档约定】`公共约定 4 |
 | EB-033 | `of` 拦截类级硬约束异常 | 夹具 I，`ConstructorAccessors.of(abstract / enum 目标类)` | 抛 `IllegalArgumentException` | `【成员访问范围·构造器】`不入索引 + 公共约定 8 |
 | EB-034 | `of` 参数类为 `null` / 不支持类型 | `ConstructorAccessors.of(null)`；`of(int.class)` / `of(String[].class)` | `null` 抛 `NullPointerException`；`primitive` / 数组抛 `IllegalArgumentException` | `【本文档约定】`类级参数快速失败 |
 | EB-035 | 模块未开放时调用抛访问受限异常 | 夹具 I 中的不可访问目标类，或无反射授权的目标类，取得索引后调用 `newInstance(int, Object...)` | 构造器仍进入索引；实际调用抛 `InaccessibleObjectException`（无反射授权时）或约定异常，不产生实例；后续对普通目标类的创建不受影响 | `【成员访问范围·构造器】`当前类「全部权限」行的运行时限制说明 |

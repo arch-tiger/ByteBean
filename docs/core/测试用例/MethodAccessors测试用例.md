@@ -11,7 +11,7 @@
 
 ### 0.1 编写依据
 
-依据 [`../../../README.md`](../../../README.md)「方法访问范围」，以及 `MethodAccessors` / `MethodInvoker` 的**公开 API 签名与 Javadoc**（`of(Class<?>)` 返回 `Holder<MethodAccessors>`、`getMethodIndex` 查询入口、`invoke*` 调用契约等）。`core/规范/*设计规范.md` 中的实现机制叙述不作为预期或规则依据。
+依据 [`../../../README.md`](../../../README.md)「方法访问范围」，以及 `MethodAccessors` / `MethodInvoker` 的**公开 API 签名与 Javadoc**（`of(Class<?>)` 返回 `Holder<MethodAccessors>`、`getMethodIndexByNameAndParamTypes` / `getMethodIndexByMethod` 查询入口、`invoke*` 调用契约等）。`core/规范/*设计规范.md` 中的实现机制叙述不作为预期或规则依据。
 
 ### 0.2 聚合层职责
 
@@ -21,7 +21,7 @@
 | :--- | :--- |
 | 解析目标类 + 继承链 + 接口默认方法的全部实例方法，分配**统一索引** | `../../../README.md`「方法访问范围」 |
 | 按统一索引执行调用，调用结果与直接调用目标方法一致（对外等价行为） | `【本文档约定】` |
-| 提供 `getMethodIndex(String, Class...)` 与 `getMethodIndex(Method)` 两种查询入口 | `MethodAccessors` 公开 API |
+| 提供 `getMethodIndexByNameAndParamTypes(String, Class...)` 与 `getMethodIndexByMethod(Method)` 两种查询入口 | `MethodAccessors` 公开 API |
 | 按目标 Class 缓存访问器实例 | `MethodAccessors` 公开 API（`of` 有缓存语义） |
 
 > 关于底层实现策略：实现按方法规模（评分阈值 0.13）选择字节码或 MethodHandle 等实现路径，属实现背景；本文档不对「底层选用哪个 invoker / 哪条策略分支」作断言，只断言对外等价行为（调用结果正确、缓存语义稳定）。`【本文档约定】`
@@ -66,33 +66,33 @@
 | 依据 | `MethodAccessors` 公开 API（`of` 缓存语义） |
 | 优先级 | P0 |
 
-### FT-003：getMethodIndex(String, Class...) 精确匹配
+### FT-003：getMethodIndexByNameAndParamTypes(String, Class...) 精确匹配
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `MethodAccessors.getMethodIndex(String, Class...)` |
+| 被测对象 | `MethodAccessors.getMethodIndexByNameAndParamTypes(String, Class...)` |
 | 前置条件 | 夹具含 `add(int, int)` 方法 |
-| 操作步骤 | 调用 `getMethodIndex("add", int.class, int.class)` |
+| 操作步骤 | 调用 `getMethodIndexByNameAndParamTypes("add", int.class, int.class)` |
 | 预期输出 | 返回 ≥ 0 的统一索引 |
 | 优先级 | P0 |
 
-### FT-004：getMethodIndex(String, Class...) 对不存在方法返回 -1
+### FT-004：getMethodIndexByNameAndParamTypes(String, Class...) 对不存在方法返回 -1
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `MethodAccessors.getMethodIndex(String, Class...)` |
-| 操作步骤 | 调用 `getMethodIndex("add", Integer.class, Integer.class)`（包装类型不匹配） |
+| 被测对象 | `MethodAccessors.getMethodIndexByNameAndParamTypes(String, Class...)` |
+| 操作步骤 | 调用 `getMethodIndexByNameAndParamTypes("add", Integer.class, Integer.class)`（包装类型不匹配） |
 | 预期输出 | 返回 `-1` |
 | 优先级 | P0 |
 
-### FT-005：getMethodIndex(Method) 通过反射 Method 查索引
+### FT-005：getMethodIndexByMethod(Method) 通过反射 Method 查索引
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `MethodAccessors.getMethodIndex(Method)` |
+| 被测对象 | `MethodAccessors.getMethodIndexByMethod(Method)` |
 | 前置条件 | `MethodAccessors.of(TestMethodEntity.class)` 有效 |
-| 操作步骤 | `Method method = TestMethodEntity.class.getMethod("getValue")` → `accessors.getMethodIndex(method)` |
-| 预期输出 | 返回 ≥ 0 的统一索引，与 `getMethodIndex("getValue")` 结果相同 |
+| 操作步骤 | `Method method = TestMethodEntity.class.getMethod("getValue")` → `accessors.getMethodIndexByMethod(method)` |
+| 预期输出 | 返回 ≥ 0 的统一索引，与 `getMethodIndexByNameAndParamTypes("getValue")` 结果相同 |
 | 优先级 | P0 |
 
 ### FT-006：统一索引调用子类 public 方法
@@ -168,14 +168,14 @@
 | 依据 | `../../../README.md`「final / abstract / native 不做额外过滤」条款 |
 | 优先级 | P1 |
 
-### FT-013：getMethodIndex(Method) 按方法对象精确匹配
+### FT-013：getMethodIndexByMethod(Method) 按方法对象精确匹配
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `MethodAccessors.getMethodIndex(Method)` |
+| 被测对象 | `MethodAccessors.getMethodIndexByMethod(Method)` |
 | 前置条件 | 夹具 `SameSignatureChildEntity extends MethodParentEntity`，两者均声明 `parentPublic()` |
 | 操作步骤 | 分别以子类与父类的 `parentPublic` 方法对象查询 `SameSignatureChildEntity` 的访问器 |
-| 预期输出 | 子类方法对象返回 ≥ 0 且等于 `getMethodIndex("parentPublic")`；父类方法对象返回 `-1` |
+| 预期输出 | 子类方法对象返回 ≥ 0 且等于 `getMethodIndexByNameAndParamTypes("parentPublic")`；父类方法对象返回 `-1` |
 | 依据 | `../../../README.md`「按反射方法对象精确匹配」「同签名当前类优先、替换父类定义」；BT-013 |
 | 优先级 | P0 |
 
@@ -202,21 +202,21 @@
 | 预期输出 | 抛 `IllegalArgumentException`，不抛 `ArrayIndexOutOfBoundsException` |
 | 优先级 | P0 |
 
-### EB-003：getMethodIndex(String, Class...) 参数类型数组为 null 抛 NPE
+### EB-003：getMethodIndexByNameAndParamTypes(String, Class...) 参数类型数组为 null 抛 NPE
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `MethodAccessors.getMethodIndex(String, Class...)` |
-| 操作步骤 | 调用 `getMethodIndex("getValue", (Class<?>[]) null)` |
+| 被测对象 | `MethodAccessors.getMethodIndexByNameAndParamTypes(String, Class...)` |
+| 操作步骤 | 调用 `getMethodIndexByNameAndParamTypes("getValue", (Class<?>[]) null)` |
 | 预期输出 | 抛 `NullPointerException` |
 | 优先级 | P1 |
 
-### EB-004：getMethodIndex(String) 入参 null 抛 NPE、空字符串返回 -1
+### EB-004：getMethodIndexByNameAndParamTypes(String) 入参 null 抛 NPE、空字符串返回 -1
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `MethodAccessors.getMethodIndex(String, Class...)` |
-| 操作步骤 | 分别调用 `getMethodIndex((String) null)`、`getMethodIndex("")` |
+| 被测对象 | `MethodAccessors.getMethodIndexByNameAndParamTypes(String, Class...)` |
+| 操作步骤 | 分别调用 `getMethodIndexByNameAndParamTypes((String) null)`、`getMethodIndexByNameAndParamTypes("")` |
 | 预期输出 | `null` 抛 `NullPointerException`；空字符串返回 `-1` |
 | 优先级 | P1 |
 
@@ -230,12 +230,12 @@
 | 依据 | 公共约定 3 |
 | 优先级 | P0 |
 
-### EB-006：getMethodIndex(Method) 传 null 抛 NPE
+### EB-006：getMethodIndexByMethod(Method) 传 null 抛 NPE
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `MethodAccessors.getMethodIndex(Method)` |
-| 操作步骤 | 调用 `getMethodIndex((Method) null)` |
+| 被测对象 | `MethodAccessors.getMethodIndexByMethod(Method)` |
+| 操作步骤 | 调用 `getMethodIndexByMethod((Method) null)` |
 | 预期输出 | 抛 NPE |
 | 优先级 | P1 |
 

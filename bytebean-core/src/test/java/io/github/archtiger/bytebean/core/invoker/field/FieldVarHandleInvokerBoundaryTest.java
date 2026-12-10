@@ -65,16 +65,16 @@ class FieldVarHandleInvokerBoundaryTest {
         invoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
 
-        booleanFieldIndex = factory.getFieldGetterIndex("booleanField");
-        byteFieldIndex = factory.getFieldGetterIndex("byteField");
-        charFieldIndex = factory.getFieldGetterIndex("charField");
-        doubleFieldIndex = factory.getFieldGetterIndex("doubleField");
-        floatFieldIndex = factory.getFieldGetterIndex("floatField");
-        intFieldIndex = factory.getFieldGetterIndex("intField");
-        integerFieldIndex = factory.getFieldGetterIndex("integerField");
-        longFieldIndex = factory.getFieldGetterIndex("longField");
-        shortFieldIndex = factory.getFieldGetterIndex("shortField");
-        stringFieldIndex = factory.getFieldGetterIndex("stringField");
+        booleanFieldIndex = factory.getFieldGetterIndexByName("booleanField");
+        byteFieldIndex = factory.getFieldGetterIndexByName("byteField");
+        charFieldIndex = factory.getFieldGetterIndexByName("charField");
+        doubleFieldIndex = factory.getFieldGetterIndexByName("doubleField");
+        floatFieldIndex = factory.getFieldGetterIndexByName("floatField");
+        intFieldIndex = factory.getFieldGetterIndexByName("intField");
+        integerFieldIndex = factory.getFieldGetterIndexByName("integerField");
+        longFieldIndex = factory.getFieldGetterIndexByName("longField");
+        shortFieldIndex = factory.getFieldGetterIndexByName("shortField");
+        stringFieldIndex = factory.getFieldGetterIndexByName("stringField");
     }
 
     /**
@@ -279,7 +279,7 @@ class FieldVarHandleInvokerBoundaryTest {
         FieldVarHandleInvoker finalInvoker = FieldVarHandleInvoker.of(FinalFieldEntity.class);
         FinalFieldEntity finalEntity = new FinalFieldEntity();
         int index = Objects.requireNonNull(FieldAccessors.of(FinalFieldEntity.class)).value()
-                .getFieldGetterIndex("finalField");
+                .getFieldGetterIndexByName("finalField");
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> finalInvoker.setLong(index, finalEntity, 1L));
@@ -726,7 +726,7 @@ class FieldVarHandleInvokerBoundaryTest {
         ThresholdFieldsEntity thresholdEntity = new ThresholdFieldsEntity();
         String[] probeNames = {"field1", "field225", "field450"};
         for (String name : probeNames) {
-            int index = factory.getFieldGetterIndex(name);
+            int index = factory.getFieldGetterIndexByName(name);
             factory.set(index, thresholdEntity, 123);
             assertEquals(123, factory.get(index, thresholdEntity), "字段 " + name + " 读写应正确");
         }
@@ -734,7 +734,7 @@ class FieldVarHandleInvokerBoundaryTest {
         // 索引集合恰为 {0..449}，无重复、无跳号
         Set<Integer> indices = new HashSet<>();
         for (int i = 1; i <= 450; i++) {
-            indices.add(factory.getFieldGetterIndex("field" + i));
+            indices.add(factory.getFieldGetterIndexByName("field" + i));
         }
         Set<Integer> expected = new HashSet<>();
         for (int i = 0; i < 450; i++) {
@@ -762,7 +762,7 @@ class FieldVarHandleInvokerBoundaryTest {
 
         // 经索引读取子类 int 字段，值为 7
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(SameNameDiffTypeChildEntity.class)).value();
-        int dupIndex = factory.getFieldGetterIndex("dup");
+        int dupIndex = factory.getFieldGetterIndexByName("dup");
         assertTrue(dupIndex >= 0, "dup 应有有效索引");
         assertEquals(7, sameNameInvoker.getInt(dupIndex, child), "应读得子类 int 字段值 7");
     }
@@ -774,9 +774,9 @@ class FieldVarHandleInvokerBoundaryTest {
     void eb050_nullAndEmptyFieldNameQueries() {
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
 
-        assertThrows(NullPointerException.class, () -> factory.getFieldGetterIndex(null),
+        assertThrows(NullPointerException.class, () -> factory.getFieldGetterIndexByName(null),
                 "null 字段名查询应抛 NullPointerException");
-        assertEquals(-1, factory.getFieldGetterIndex(""), "空串字段名查询应返回 -1");
+        assertEquals(-1, factory.getFieldGetterIndexByName(""), "空串字段名查询应返回 -1");
     }
 
     /**
@@ -809,7 +809,7 @@ class FieldVarHandleInvokerBoundaryTest {
         assertInvalidFieldIndex(() -> accessors.setInt(8, child, 11), 8);
 
         assertEquals("child-public", child.publicField, "拦截后子类字段不应变化");
-        assertEquals(10, accessors.getInt(accessors.getFieldGetterIndex("protectedField"), child),
+        assertEquals(10, accessors.getInt(accessors.getFieldGetterIndexByName("protectedField"), child),
                 "拦截后父类字段不应变化");
     }
 
@@ -828,7 +828,7 @@ class FieldVarHandleInvokerBoundaryTest {
 
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(OuterEntity.InnerEntity.class)).value();
         assertNotNull(factory, "InnerEntity 应存在可访问字段");
-        assertEquals(0, factory.getFieldGetterIndex("x"), "x 应为唯一索引 0");
+        assertEquals(0, factory.getFieldGetterIndexByName("x"), "x 应为唯一索引 0");
 
         OuterEntity.InnerEntity inner = new OuterEntity().new InnerEntity();
         assertThrows(IllegalArgumentException.class, () -> factory.get(1, inner),

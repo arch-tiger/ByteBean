@@ -66,12 +66,12 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-004：getFieldGetterIndex 传 null 抛 NullPointerException。
+     * EB-004：getFieldGetterIndexByName 传 null 抛 NullPointerException。
      */
     @Test
     void eb004_nullFieldNameThrowsNpe() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.getFieldGetterIndex((String) null));
+        assertThrows(NullPointerException.class, () -> accessors.getFieldGetterIndexByName((String) null));
     }
 
     /**
@@ -99,7 +99,7 @@ class FieldAccessorsBoundaryTest {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
         ChildEntity entity = new ChildEntity();
 
-        int parentIndex = accessors.getFieldGetterIndex("privateField");
+        int parentIndex = accessors.getFieldGetterIndexByName("privateField");
         assertEquals("parent-private", accessors.get(parentIndex, entity));
 
         int outOfRange = parentIndex + 9999;
@@ -157,8 +157,8 @@ class FieldAccessorsBoundaryTest {
     private static void verifyFirstAndLastField(FieldAccessors accessors, Class<?> entityClass,
                                                 int fieldCount) throws Exception {
         Object entity = entityClass.getDeclaredConstructor().newInstance();
-        int firstIndex = accessors.getFieldGetterIndex("field0");
-        int lastIndex = accessors.getFieldGetterIndex("field" + (fieldCount - 1));
+        int firstIndex = accessors.getFieldGetterIndexByName("field0");
+        int lastIndex = accessors.getFieldGetterIndexByName("field" + (fieldCount - 1));
         assertTrue(firstIndex >= 0 && lastIndex >= 0, "首末字段都应进入统一索引");
 
         accessors.set(firstIndex, entity, 11);

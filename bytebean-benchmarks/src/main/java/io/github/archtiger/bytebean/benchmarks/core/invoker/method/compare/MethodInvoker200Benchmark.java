@@ -136,8 +136,8 @@ public class MethodInvoker200Benchmark {
             setterValues[i - 1] = valueForType(fieldType);
             setterArgs[i - 1] = new Object[]{setterValues[i - 1]};
 
-            getterIndexes[i - 1] = methodAccessors.getMethodIndex(getterName);
-            setterIndexes[i - 1] = methodAccessors.getMethodIndex(setterName, fieldType);
+            getterIndexes[i - 1] = methodAccessors.getMethodIndexByNameAndParamTypes(getterName);
+            setterIndexes[i - 1] = methodAccessors.getMethodIndexByNameAndParamTypes(setterName, fieldType);
             // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
             if (getterIndexes[i - 1] < 0 || setterIndexes[i - 1] < 0) {
                 throw new IllegalStateException("Cannot find getter/setter for field: " + fieldName);

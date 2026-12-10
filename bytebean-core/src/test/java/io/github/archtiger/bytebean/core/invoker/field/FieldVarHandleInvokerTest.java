@@ -86,7 +86,7 @@ class FieldVarHandleInvokerTest {
     private static int indexOf(Class<?> targetClass, String fieldName) {
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(targetClass)).value();
         assertNotNull(factory, "目标类应存在可访问字段：" + targetClass);
-        return factory.getFieldGetterIndex(fieldName);
+        return factory.getFieldGetterIndexByName(fieldName);
     }
 
     /**
@@ -99,7 +99,7 @@ class FieldVarHandleInvokerTest {
     private static int setterIndexOf(Class<?> targetClass, String fieldName) {
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(targetClass)).value();
         assertNotNull(factory, "目标类应存在可访问字段：" + targetClass);
-        return factory.getFieldSetterIndex(fieldName);
+        return factory.getFieldSetterIndexByName(fieldName);
     }
 
     /**
@@ -184,8 +184,8 @@ class FieldVarHandleInvokerTest {
     @Test
     void ft004_missingFieldReturnsMinusOne() {
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
-        assertEquals(-1, factory.getFieldGetterIndex("notExist"), "不存在字段的 getter 索引应为 -1");
-        assertEquals(-1, factory.getFieldSetterIndex("notExist"), "不存在字段的 setter 索引应为 -1");
+        assertEquals(-1, factory.getFieldGetterIndexByName("notExist"), "不存在字段的 getter 索引应为 -1");
+        assertEquals(-1, factory.getFieldSetterIndexByName("notExist"), "不存在字段的 setter 索引应为 -1");
     }
 
     // ==================== 3.2 当前类字段权限规则（FT-008 ~ FT-011） ====================
@@ -630,9 +630,9 @@ class FieldVarHandleInvokerTest {
     @Test
     void ft038_indexLookupIsStable() {
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class)).value();
-        int first = factory.getFieldGetterIndex("intField");
+        int first = factory.getFieldGetterIndexByName("intField");
         for (int i = 0; i < 5; i++) {
-            assertEquals(first, factory.getFieldGetterIndex("intField"), "多次查询应返回相同索引");
+            assertEquals(first, factory.getFieldGetterIndexByName("intField"), "多次查询应返回相同索引");
         }
     }
 

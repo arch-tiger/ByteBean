@@ -155,13 +155,13 @@ public final class FieldAccessors implements FieldInvoker {
     }
 
     /**
-     * 获取字段索引
+     * 按字段名获取字段索引
      *
      * @param fieldName 字段名，不能为 null
      * @return 字段索引，若不存在则返回 -1
      * @throws NullPointerException fieldName 为 null
      */
-    public int getFieldGetterIndex(String fieldName) {
+    public int getFieldGetterIndexByName(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
 
         for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
@@ -174,17 +174,59 @@ public final class FieldAccessors implements FieldInvoker {
     }
 
     /**
-     * 获取字段设置器索引
+     * 按字段名获取字段设置器索引
      *
      * @param fieldName 字段名，不能为 null
      * @return 字段设置器索引，若不存在则返回 -1
      * @throws NullPointerException fieldName 为 null
      */
-    public int getFieldSetterIndex(String fieldName) {
+    public int getFieldSetterIndexByName(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
         for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
             if (writable[entry.getValue()] && entry.getKey().getName().equals(fieldName)) {
                 return entry.getValue();
+            }
+        }
+
+        return ExceptionCode.INVALID_INDEX;
+    }
+
+    /**
+     * 按字段名与字段声明类型精确获取字段索引。
+     *
+     * @param fieldName 字段名，不能为 null
+     * @param fieldType 字段声明类型，不能为 null
+     * @return 匹配的统一索引；名称或类型不符时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException fieldName 或 fieldType 为 null
+     */
+    public int getFieldGetterIndexByNameAndType(String fieldName, Class<?> fieldType) {
+        return indexByNameAndType(fieldName, fieldType, false);
+    }
+
+    /**
+     * 按字段名与字段声明类型精确获取可写字段索引。
+     *
+     * @param fieldName 字段名，不能为 null
+     * @param fieldType 字段声明类型，不能为 null
+     * @return 匹配的统一索引；名称或类型不符、字段不可写时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException fieldName 或 fieldType 为 null
+     */
+    public int getFieldSetterIndexByNameAndType(String fieldName, Class<?> fieldType) {
+        return indexByNameAndType(fieldName, fieldType, true);
+    }
+
+    // 名称与类型同时精确匹配，类型按 Class 引用相等判定
+    private int indexByNameAndType(String fieldName, Class<?> fieldType, boolean requireWritable) {
+        Objects.requireNonNull(fieldName, "fieldName must not be null");
+        Objects.requireNonNull(fieldType, "fieldType must not be null");
+
+        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
+            final Field field = entry.getKey();
+            final int index = entry.getValue();
+            if (field.getName().equals(fieldName)
+                    && field.getType() == fieldType
+                    && (!requireWritable || writable[index])) {
+                return index;
             }
         }
 

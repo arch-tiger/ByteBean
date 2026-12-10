@@ -149,7 +149,7 @@ public final class MethodAccessors implements MethodInvoker {
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException methodName 或 paramTypes 为 null
      */
-    public int getMethodIndex(String methodName, Class<?>... paramTypes) {
+    public int getMethodIndexByNameAndParamTypes(String methodName, Class<?>... paramTypes) {
         Objects.requireNonNull(methodName, "methodName must not be null");
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
 
@@ -165,13 +165,39 @@ public final class MethodAccessors implements MethodInvoker {
     }
 
     /**
+     * 按方法名、返回类型与参数类型精确匹配统一索引。
+     *
+     * @param methodName  方法名，非 null
+     * @param returnType  返回类型，非 null，按 Class 引用相等判定
+     * @param paramTypes  参数类型列表，非 null，按声明顺序精确匹配
+     * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException methodName、returnType 或 paramTypes 为 null
+     */
+    public int getMethodIndexByNameAndReturnType(String methodName, Class<?> returnType, Class<?>... paramTypes) {
+        Objects.requireNonNull(methodName, "methodName must not be null");
+        Objects.requireNonNull(returnType, "returnType must not be null");
+        Objects.requireNonNull(paramTypes, "paramTypes must not be null");
+
+        for (Map.Entry<Method, Integer> entry : methodIndexes.entrySet()) {
+            final Method method = entry.getKey();
+            if (method.getName().equals(methodName)
+                    && method.getReturnType() == returnType
+                    && Arrays.equals(paramTypes, method.getParameterTypes())) {
+                return entry.getValue();
+            }
+        }
+
+        return ExceptionCode.INVALID_INDEX;
+    }
+
+    /**
      * 按反射方法对象（Method.equals）精确匹配统一索引。
      *
      * @param method 目标方法，非 null
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException method 为 null
      */
-    public int getMethodIndex(Method method) {
+    public int getMethodIndexByMethod(Method method) {
         Objects.requireNonNull(method, "method must not be null");
         final Integer index = methodIndexes.get(method);
         return index == null ? ExceptionCode.INVALID_INDEX : index;

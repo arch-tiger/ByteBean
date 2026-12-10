@@ -47,9 +47,9 @@ class FieldInheritanceRulesTest {
 
         final FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class)).value();
         for (String name : included) {
-            assertTrue(accessors.getFieldGetterIndex(name) >= 0, name + " 应可查询到 getter 索引");
+            assertTrue(accessors.getFieldGetterIndexByName(name) >= 0, name + " 应可查询到 getter 索引");
         }
-        assertEquals(-1, accessors.getFieldGetterIndex("parentStaticField"), "static 字段查询应返回 -1");
+        assertEquals(-1, accessors.getFieldGetterIndexByName("parentStaticField"), "static 字段查询应返回 -1");
     }
 
     /**
@@ -70,9 +70,9 @@ class FieldInheritanceRulesTest {
 
         final FieldAccessors accessors =
                 Objects.requireNonNull(FieldAccessors.of(ShadowPrivateChildEntity.class)).value();
-        final int getterIndex = accessors.getFieldGetterIndex("dupPrivate");
+        final int getterIndex = accessors.getFieldGetterIndexByName("dupPrivate");
         assertTrue(getterIndex >= 0, "dupPrivate getter 索引应有效");
-        assertEquals(getterIndex, accessors.getFieldSetterIndex("dupPrivate"),
+        assertEquals(getterIndex, accessors.getFieldSetterIndexByName("dupPrivate"),
                 "同名可写字段的 getter / setter 索引应一致");
     }
 

@@ -36,7 +36,7 @@ abstract class MethodInvokerMirrorTests {
      * 查询目标类的统一索引。
      */
     protected static int unifiedIndex(Class<?> targetClass, String name, Class<?>... parameterTypes) {
-        return accessors(targetClass).getMethodIndex(name, parameterTypes);
+        return accessors(targetClass).getMethodIndexByNameAndParamTypes(name, parameterTypes);
     }
 
     /**
@@ -57,9 +57,9 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft001QueryNoArgMethods() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
-        assertTrue(accessors.getMethodIndex("getInt") >= 0);
-        assertTrue(accessors.getMethodIndex("voidMethod") >= 0);
-        assertFalse(accessors.getMethodIndex("getInt") == accessors.getMethodIndex("voidMethod"));
+        assertTrue(accessors.getMethodIndexByNameAndParamTypes("getInt") >= 0);
+        assertTrue(accessors.getMethodIndexByNameAndParamTypes("voidMethod") >= 0);
+        assertFalse(accessors.getMethodIndexByNameAndParamTypes("getInt") == accessors.getMethodIndexByNameAndParamTypes("voidMethod"));
     }
 
     /**
@@ -68,7 +68,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft002QueryMultiArgMethod() {
         assertTrue(accessors(TestMethodEntity.class)
-                .getMethodIndex("addTwoInts", int.class, int.class) >= 0);
+                .getMethodIndexByNameAndParamTypes("addTwoInts", int.class, int.class) >= 0);
     }
 
     /**
@@ -77,7 +77,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft003QueryMissingMethod() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
-        assertEquals(-1, accessors.getMethodIndex("notExist"));
+        assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes("notExist"));
     }
 
     /**
@@ -144,7 +144,7 @@ abstract class MethodInvokerMirrorTests {
     void ft009ParentMethodsAllIndexable() {
         MethodAccessors accessors = accessors(MethodChildEntity.class);
         for (String name : new String[]{"parentPublic", "parentProtected", "parentDefault", "parentPrivate"}) {
-            assertTrue(accessors.getMethodIndex(name) >= 0, name);
+            assertTrue(accessors.getMethodIndexByNameAndParamTypes(name) >= 0, name);
         }
     }
 
@@ -153,7 +153,7 @@ abstract class MethodInvokerMirrorTests {
      */
     @Test
     void ft012StaticMethodExcluded() {
-        assertEquals(-1, accessors(MethodParentEntity.class).getMethodIndex("parentStatic"));
+        assertEquals(-1, accessors(MethodParentEntity.class).getMethodIndexByNameAndParamTypes("parentStatic"));
     }
 
     /**
@@ -163,7 +163,7 @@ abstract class MethodInvokerMirrorTests {
     void ft013ObjectMethodsExcluded() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
         for (String name : new String[]{"toString", "hashCode", "equals", "getClass", "wait", "notify"}) {
-            assertEquals(-1, accessors.getMethodIndex(name), name);
+            assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes(name), name);
         }
     }
 
@@ -173,8 +173,8 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft014CloneFinalizeExcluded() {
         MethodAccessors accessors = accessors(TestMethodEntity.class);
-        assertEquals(-1, accessors.getMethodIndex("clone"));
-        assertEquals(-1, accessors.getMethodIndex("finalize"));
+        assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes("clone"));
+        assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes("finalize"));
     }
 
     /**
@@ -183,9 +183,9 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft015OverriddenObjectMethodsIncluded() {
         MethodAccessors accessors = accessors(SameSignatureChildEntity.class);
-        assertTrue(accessors.getMethodIndex("toString") >= 0);
-        assertTrue(accessors.getMethodIndex("hashCode") >= 0);
-        assertTrue(accessors.getMethodIndex("equals", Object.class) >= 0);
+        assertTrue(accessors.getMethodIndexByNameAndParamTypes("toString") >= 0);
+        assertTrue(accessors.getMethodIndexByNameAndParamTypes("hashCode") >= 0);
+        assertTrue(accessors.getMethodIndexByNameAndParamTypes("equals", Object.class) >= 0);
         assertEquals("child-toString", invoker(SameSignatureChildEntity.class)
                 .invoke(localIndex(SameSignatureChildEntity.class, "toString"), new SameSignatureChildEntity()));
     }
@@ -247,8 +247,8 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft020BridgeMethodExcluded() {
         MethodAccessors accessors = accessors(BridgeEntity.class);
-        assertEquals(-1, accessors.getMethodIndex("apply", Object.class));
-        assertTrue(accessors.getMethodIndex("apply", String.class) >= 0);
+        assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes("apply", Object.class));
+        assertTrue(accessors.getMethodIndexByNameAndParamTypes("apply", String.class) >= 0);
     }
 
     /**
@@ -257,9 +257,9 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft021OverloadExactMatch() {
         MethodAccessors accessors = accessors(OverloadEntity.class);
-        int intIndex = accessors.getMethodIndex("process", int.class);
-        int stringIndex = accessors.getMethodIndex("process", String.class);
-        int twoArgIndex = accessors.getMethodIndex("process", int.class, String.class);
+        int intIndex = accessors.getMethodIndexByNameAndParamTypes("process", int.class);
+        int stringIndex = accessors.getMethodIndexByNameAndParamTypes("process", String.class);
+        int twoArgIndex = accessors.getMethodIndexByNameAndParamTypes("process", int.class, String.class);
         assertTrue(intIndex >= 0 && stringIndex >= 0 && twoArgIndex >= 0);
         assertTrue(intIndex != stringIndex && intIndex != twoArgIndex && stringIndex != twoArgIndex);
     }
@@ -269,7 +269,7 @@ abstract class MethodInvokerMirrorTests {
      */
     @Test
     void ft022OverloadTypeNameMismatch() {
-        assertEquals(-1, accessors(OverloadEntity.class).getMethodIndex("process", long.class));
+        assertEquals(-1, accessors(OverloadEntity.class).getMethodIndexByNameAndParamTypes("process", long.class));
     }
 
     /**
@@ -277,7 +277,7 @@ abstract class MethodInvokerMirrorTests {
      */
     @Test
     void ft023OverloadParameterOrderMismatch() {
-        assertEquals(-1, accessors(OverloadEntity.class).getMethodIndex("process", String.class, int.class));
+        assertEquals(-1, accessors(OverloadEntity.class).getMethodIndexByNameAndParamTypes("process", String.class, int.class));
     }
 
     /**

@@ -20,7 +20,7 @@
 | 职责 | 依据 |
 | :--- | :--- |
 | 解析目标类的全部可访问构造器，分配索引（构造器不继承，无父子路由） | `../../../README.md`「构造器访问范围」 |
-| 提供 `getConstructorIndex(Class...)` 与 `getConstructorIndex(Constructor)` 两种查询入口 | 公开 API 签名 |
+| 提供 `getConstructorIndexByParamTypes(Class...)` 与 `getConstructorIndexByConstructor(Constructor)` 两种查询入口 | 公开 API 签名 |
 | 提供按目标类获取访问器的入口，并对同一目标类复用其聚合结果 | `【本文档约定】`缓存语义 |
 | 类级硬约束：abstract / enum 类抛出 `IllegalArgumentException`，不返回访问器 | `../../../README.md`「不入索引」 |
 
@@ -40,8 +40,8 @@
    消息形如 `Invalid constructor index: <index>`。`【本文档约定】`
 3. `newInstance()`（无参入口）固定调用索引 0 的构造器（通常为无参构造器，否则调用首个构造器、缺参则失败），**不做索引校验**。`【公开API】`
 4. `of(null)` 抛 `NullPointerException`；`of(int.class)`、`of(String[].class)` 抛 `IllegalArgumentException`。
-5. `getConstructorIndex(Class...)` 的 `paramTypes` 数组为 `null` 时抛 `NullPointerException`。`【成员访问范围·构造器】`
-6. `getConstructorIndex(Constructor)` 传 `null` 时抛 `NullPointerException`。`【本文档约定】`
+5. `getConstructorIndexByParamTypes(Class...)` 的 `paramTypes` 数组为 `null` 时抛 `NullPointerException`。`【成员访问范围·构造器】`
+6. `getConstructorIndexByConstructor(Constructor)` 传 `null` 时抛 `NullPointerException`。`【本文档约定】`
 7. primitive 与包装类型不互相匹配（`int.class` 与 `Integer.class` 查不到对方）。
 8. 空参数类型数组（`new Class<?>[0]`）等价于无参构造器查询。
 9. 本文档所有用例默认**单线程**执行；并发归领域功能测试。
@@ -72,23 +72,23 @@
 | 依据 | `【本文档约定】`缓存语义 |
 | 优先级 | P0 |
 
-### FT-003：getConstructorIndex(Class...) 精确匹配
+### FT-003：getConstructorIndexByParamTypes(Class...) 精确匹配
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByParamTypes(Class...)` |
 | 前置条件 | 夹具 `TestConstructorEntity` 含 `(int)` 构造器 |
-| 操作步骤 | 调用 `getConstructorIndex(int.class)` |
+| 操作步骤 | 调用 `getConstructorIndexByParamTypes(int.class)` |
 | 预期输出 | 返回 ≥ 0 的索引；后续 `newInstance(index, 42)` 实例字段正确 |
 | 优先级 | P0 |
 
-### FT-004：getConstructorIndex(Constructor) 通过反射 Constructor 查索引
+### FT-004：getConstructorIndexByConstructor(Constructor) 通过反射 Constructor 查索引
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Constructor)` |
-| 操作步骤 | `Constructor<?> ctor = TestConstructorEntity.class.getDeclaredConstructor(int.class)` → `accessors.getConstructorIndex(ctor)` |
-| 预期输出 | 返回 ≥ 0 的索引，与 `getConstructorIndex(int.class)` 结果相同 |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByConstructor(Constructor)` |
+| 操作步骤 | `Constructor<?> ctor = TestConstructorEntity.class.getDeclaredConstructor(int.class)` → `accessors.getConstructorIndexByConstructor(ctor)` |
+| 预期输出 | 返回 ≥ 0 的索引，与 `getConstructorIndexByParamTypes(int.class)` 结果相同 |
 | 优先级 | P0 |
 
 ### FT-005：统一索引调用单参 / 多参 / 无参构造器实例化
@@ -158,7 +158,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` + 统一索引 `newInstance` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByParamTypes(Class...)` + 统一索引 `newInstance` |
 | 前置条件 | 夹具 `ConstructorVisibilityEntity`，声明 public / protected / 包私有 / private 四种可见性构造器 |
 | 操作步骤 | 按各构造器参数类型分别查索引 → 经统一索引实例化 |
 | 预期输出 | 四种可见性构造器均返回有效索引并成功创建实例；实例字段由所选构造器逻辑决定 |
@@ -169,7 +169,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` + 统一索引 `newInstance` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByParamTypes(Class...)` + 统一索引 `newInstance` |
 | 前置条件 | 夹具 `ConstructorVarargsEntity`，含 `String...` 构造器 |
 | 操作步骤 | 按 `String[].class` 查询索引 → 传入字符串数组实例化 → 另按展开后的多个 `String.class` 查询 |
 | 预期输出 | 数组类型查询命中有效索引并成功创建实例，可变参数内容正确；按展开的多个类型查询返回 `-1` |
@@ -191,7 +191,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.of(Class<?>)` + `getConstructorIndex(Class...)` |
+| 被测对象 | `ConstructorAccessors.of(Class<?>)` + `getConstructorIndexByParamTypes(Class...)` |
 | 前置条件 | 夹具 `ConstructorOuterEntity` / `ConstructorInnerEntity`（非静态内部类，其构造器首参为外部实例，按不入索引规则全部排除，目标类索引空间为空） |
 | 操作步骤 | 取得目标类访问器；按编译器生成构造器的参数类型列表查询索引（空索引空间按查询落空计） |
 | 预期输出 | `of` 返回空 `Holder`（`isEmpty()` 为 true）；查询返回 `-1`，不抛异常；该构造器不进入聚合清单 |
@@ -202,21 +202,21 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByParamTypes(Class...)` |
 | 前置条件 | 夹具 `ConstructorParentEntity` / `ConstructorChildEntity`，父类声明多个构造器 |
 | 操作步骤 | 对子类访问器按父类构造器的参数类型列表查询索引 |
 | 预期输出 | 返回 `-1`；子类清单只含当前类声明的构造器 |
 | 依据 | `../../../README.md`「构造器不继承，父类构造器不参与」 |
 | 优先级 | P0 |
 
-### FT-016：getConstructorIndex(Constructor) 按构造器对象精确匹配
+### FT-016：getConstructorIndexByConstructor(Constructor) 按构造器对象精确匹配
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Constructor)` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByConstructor(Constructor)` |
 | 前置条件 | 夹具 `TestConstructorEntity` 与 `ConstructorVisibilityEntity` 均声明单参 `int` 构造器 |
 | 操作步骤 | 分别以两个类的 `int` 构造器对象查询 `TestConstructorEntity` 的访问器 |
-| 预期输出 | 目标类自身构造器返回 ≥ 0 且等于 `getConstructorIndex(int.class)`；外部类构造器返回 `-1` |
+| 预期输出 | 目标类自身构造器返回 ≥ 0 且等于 `getConstructorIndexByParamTypes(int.class)`；外部类构造器返回 `-1` |
 | 依据 | `../../../README.md`「按反射构造器精确匹配」；BT-013 |
 | 优先级 | P0 |
 
@@ -244,22 +244,22 @@
 | 依据 | 公共约定 2 |
 | 优先级 | P0 |
 
-### EB-003：getConstructorIndex(Class...) 参数类型数组为 null 抛 NPE
+### EB-003：getConstructorIndexByParamTypes(Class...) 参数类型数组为 null 抛 NPE
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` |
-| 操作步骤 | 调用 `getConstructorIndex((Class<?>[]) null)` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByParamTypes(Class...)` |
+| 操作步骤 | 调用 `getConstructorIndexByParamTypes((Class<?>[]) null)` |
 | 预期输出 | 抛 `NullPointerException` |
 | 依据 | 公共约定 5 |
 | 优先级 | P1 |
 
-### EB-004：getConstructorIndex(Constructor) 传 null 抛 NPE
+### EB-004：getConstructorIndexByConstructor(Constructor) 传 null 抛 NPE
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Constructor)` |
-| 操作步骤 | 调用 `getConstructorIndex((Constructor<?>) null)` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByConstructor(Constructor)` |
+| 操作步骤 | 调用 `getConstructorIndexByConstructor((Constructor<?>) null)` |
 | 预期输出 | 抛 NPE |
 | 依据 | 公共约定 6 |
 | 优先级 | P1 |
@@ -278,9 +278,9 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByParamTypes(Class...)` |
 | 前置条件 | 夹具不含 `(Integer)` 构造器时验证 |
-| 操作步骤 | 分别调用 `getConstructorIndex(int.class)` 与 `getConstructorIndex(Integer.class)` |
+| 操作步骤 | 分别调用 `getConstructorIndexByParamTypes(int.class)` 与 `getConstructorIndexByParamTypes(Integer.class)` |
 | 预期输出 | `int.class` 命中索引 ≥ 0；`Integer.class` 返回 `-1` |
 | 依据 | 公共约定 7 |
 | 优先级 | P1 |
@@ -289,8 +289,8 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `ConstructorAccessors.getConstructorIndex(Class...)` |
-| 操作步骤 | 调用 `getConstructorIndex(new Class<?>[0])` |
+| 被测对象 | `ConstructorAccessors.getConstructorIndexByParamTypes(Class...)` |
+| 操作步骤 | 调用 `getConstructorIndexByParamTypes(new Class<?>[0])` |
 | 预期输出 | 返回无参构造器的索引（通常为 0） |
 | 依据 | 公共约定 8 |
 | 优先级 | P1 |

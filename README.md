@@ -57,9 +57,23 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 | 能力 | 工厂入口 | 索引查询 | 执行入口 |
 | :--- | :--- | :--- | :--- |
-| 字段 | `FieldAccessors.of(Class<?>)` | `getFieldGetterIndex(String)` / `getFieldSetterIndex(String)` / `getFieldGetterIndexByField(Field)` / `getFieldSetterIndexByField(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
-| 方法 | `MethodAccessors.of(Class<?>)` | `getMethodIndex(String, Class<?>...)` / `getMethodIndex(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
-| 构造器 | `ConstructorAccessors.of(Class<?>)` | `getConstructorIndex(Class<?>...)` / `getConstructorIndex(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
+| 字段 | `FieldAccessors.of(Class<?>)` | `getFieldGetterIndexByName(String)` / `getFieldSetterIndexByName(String)` / `getFieldGetterIndexByNameAndType(String, Class<?>)` / `getFieldSetterIndexByNameAndType(String, Class<?>)` / `getFieldGetterIndexByField(Field)` / `getFieldSetterIndexByField(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
+| 方法 | `MethodAccessors.of(Class<?>)` | `getMethodIndexByNameAndParamTypes(String, Class<?>...)` / `getMethodIndexByNameAndReturnType(String, Class<?>, Class<?>...)` / `getMethodIndexByMethod(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
+| 构造器 | `ConstructorAccessors.of(Class<?>)` | `getConstructorIndexByParamTypes(Class<?>...)` / `getConstructorIndexByConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
+
+### 索引查询方法命名规则
+
+索引查询方法名统一为 `get<域><方向>IndexBy<维度>`：
+
+| 组成 | 取值 |
+| :--- | :--- |
+| 域 | `Field` / `Method` / `Constructor` |
+| 方向 | 仅字段域：`Getter` / `Setter`；方法域与构造器域无此维度 |
+| 维度 | `Name` / `NameAndType` / `NameAndReturnType` / `NameAndParamTypes` / `ParamTypes` / `Field` / `Method` / `Constructor` |
+
+- 维度后缀必填，同一方法名不得靠重载区分维度。
+- 方法域与构造器域的查询默认含参数类型维度；`NameAndReturnType` 表示在「名 + 参数类型」上追加返回类型约束。
+- 反射对象入口的维度词取域名词：`ByField` / `ByMethod` / `ByConstructor`。
 
 复制入口：
 
@@ -108,9 +122,9 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 Holder<FieldAccessors> holder = FieldAccessors.of(User.class);
 FieldAccessors fields = holder.value();
 
-int ageIndex = fields.getFieldGetterIndex("age");
-int nameIndex = fields.getFieldSetterIndex("name");
-int emailIndex = fields.getFieldSetterIndex("email");
+int ageIndex = fields.getFieldGetterIndexByName("age");
+int nameIndex = fields.getFieldSetterIndexByName("name");
+int emailIndex = fields.getFieldSetterIndexByName("email");
 
 User user = new User();
 fields.setInt(ageIndex, user, 18);
@@ -130,8 +144,8 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 Holder<MethodAccessors> holder = MethodAccessors.of(UserService.class);
 MethodAccessors methods = holder.value();
 
-int addIndex = methods.getMethodIndex("add", int.class);
-int getIndex = methods.getMethodIndex("getCount");
+int addIndex = methods.getMethodIndexByNameAndParamTypes("add", int.class);
+int getIndex = methods.getMethodIndexByNameAndParamTypes("getCount");
 
 UserService service = new UserService();
 methods.invokeInt1(addIndex, service, 5);
@@ -147,7 +161,7 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 Holder<ConstructorAccessors> holder = ConstructorAccessors.of(Point.class);
 ConstructorAccessors constructors = holder.value();
 
-int ctorIndex = constructors.getConstructorIndex(int.class, int.class);
+int ctorIndex = constructors.getConstructorIndexByParamTypes(int.class, int.class);
 Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
 ```
 
@@ -262,9 +276,10 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 访问入口 | 触发条件 | 结果 |
 | :------- | :------- | :--- |
 | **字段** |  |  |
-| 索引查询 | 字段名或反射字段对象为 `null` | 抛 `NullPointerException` |
+| 索引查询 | 字段名、字段类型或反射字段对象为 `null` | 抛 `NullPointerException` |
 | 索引查询 | 未匹配 | 返回 `-1` |
-| 索引查询 | 字段存在但不可写（`final`），且用 `getFieldSetterIndex` | 返回 `-1`；`getFieldGetterIndex` 仍返回有效索引 |
+| 索引查询 | 字段名匹配但字段类型不符（`ByNameAndType` 入口） | 返回 `-1` |
+| 索引查询 | 字段存在但不可写（`final`），且用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` |
 | 调用 | 写入不可写字段（`final`） | 抛 `IllegalArgumentException` |
 | 调用（基本类型特化入口） | 字段类型与特化类型不符 | 抛 `IllegalArgumentException` |
@@ -272,8 +287,9 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` |
 | 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` |
 | **方法** |  |  |
-| 索引查询 | 入参为 `null`（方法名或反射方法对象） | 抛 `NullPointerException` |
+| 索引查询 | 入参为 `null`（方法名、返回类型或反射方法对象） | 抛 `NullPointerException` |
 | 索引查询 | 未命中 | 返回 `-1` |
+| 索引查询 | 方法名与参数类型匹配但返回类型不符（`ByNameAndReturnType` 入口） | 返回 `-1` |
 | 调用 | 参数类型不符 | 抛 `IllegalArgumentException` |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` |
 | 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` |

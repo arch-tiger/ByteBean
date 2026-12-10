@@ -60,8 +60,8 @@ class FieldAccessorsTest {
         FieldAccessors firstAccessors = Objects.requireNonNull(first.value());
         FieldAccessors secondAccessors = Objects.requireNonNull(second.value());
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
-        int index = firstAccessors.getFieldGetterIndex("intField");
-        assertEquals(index, secondAccessors.getFieldGetterIndex("intField"));
+        int index = firstAccessors.getFieldGetterIndexByName("intField");
+        assertEquals(index, secondAccessors.getFieldGetterIndexByName("intField"));
         secondAccessors.setInt(index, entity, 42);
         assertEquals(42, firstAccessors.getInt(index, entity));
     }
@@ -76,7 +76,7 @@ class FieldAccessorsTest {
 
         FieldAccessors accessors = Objects.requireNonNull(holder.value());
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
-        int index = accessors.getFieldGetterIndex("intField");
+        int index = accessors.getFieldGetterIndexByName("intField");
         accessors.setInt(index, entity, 42);
         assertEquals(42, accessors.getInt(index, entity));
     }
@@ -91,29 +91,29 @@ class FieldAccessorsTest {
 
         FieldAccessors accessors = Objects.requireNonNull(holder.value());
         LargeFieldsEntity entity = new LargeFieldsEntity();
-        int index = accessors.getFieldGetterIndex("field1");
+        int index = accessors.getFieldGetterIndexByName("field1");
         accessors.set(index, entity, 999);
         assertEquals(999, accessors.get(index, entity));
     }
 
     /**
-     * FT-006：getFieldGetterIndex 按字段名精确匹配并返回可用于读取的索引。
+     * FT-006：getFieldGetterIndexByName 按字段名精确匹配并返回可用于读取的索引。
      */
     @Test
-    void ft006_getFieldGetterIndexMatchesExistingField() {
+    void ft006_getFieldGetterIndexByNameMatchesExistingField() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-        int index = accessors.getFieldGetterIndex("intField");
+        int index = accessors.getFieldGetterIndexByName("intField");
         assertTrue(index >= 0, "存在的字段应返回有效索引");
         assertEquals(0, accessors.getInt(index, new AllTypesFieldTestEntity()));
     }
 
     /**
-     * FT-007：getFieldGetterIndex 对不存在字段返回 -1。
+     * FT-007：getFieldGetterIndexByName 对不存在字段返回 -1。
      */
     @Test
-    void ft007_getFieldGetterIndexReturnsMinusOneForMissingField() {
+    void ft007_getFieldGetterIndexByNameReturnsMinusOneForMissingField() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-        assertEquals(-1, accessors.getFieldGetterIndex("nonExistent"));
+        assertEquals(-1, accessors.getFieldGetterIndexByName("nonExistent"));
     }
 
     /**
@@ -122,9 +122,9 @@ class FieldAccessorsTest {
     @Test
     void ft008_finalFieldHasGetterIndexButNoSetterIndex() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(FinalFieldEntity.class).value());
-        int getterIndex = accessors.getFieldGetterIndex("finalField");
+        int getterIndex = accessors.getFieldGetterIndexByName("finalField");
         assertTrue(getterIndex >= 0, "final 字段应可读");
-        assertEquals(-1, accessors.getFieldSetterIndex("finalField"), "final 字段不可写");
+        assertEquals(-1, accessors.getFieldSetterIndexByName("finalField"), "final 字段不可写");
         assertEquals(100, accessors.getInt(getterIndex, new FinalFieldEntity()));
     }
 
@@ -134,12 +134,12 @@ class FieldAccessorsTest {
     @Test
     void ft009_writableFieldSetterIndexCanWriteAndReadBack() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-        int setterIndex = accessors.getFieldSetterIndex("intField");
+        int setterIndex = accessors.getFieldSetterIndexByName("intField");
         assertTrue(setterIndex >= 0, "可写字段应返回有效 setter 索引");
 
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
         accessors.setInt(setterIndex, entity, 777);
-        assertEquals(777, accessors.getInt(accessors.getFieldGetterIndex("intField"), entity));
+        assertEquals(777, accessors.getInt(accessors.getFieldGetterIndexByName("intField"), entity));
     }
 
     /**
@@ -148,7 +148,7 @@ class FieldAccessorsTest {
     @Test
     void ft010_readChildPrivateFieldViaUnifiedIndex() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
-        int index = accessors.getFieldGetterIndex("childField");
+        int index = accessors.getFieldGetterIndexByName("childField");
         assertTrue(index >= 0, "子类 private 字段应进入索引");
         assertEquals("child", accessors.get(index, new ChildEntity()));
     }
@@ -161,9 +161,9 @@ class FieldAccessorsTest {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
         ChildEntity entity = new ChildEntity();
 
-        assertEquals("parent-public-only", accessors.get(accessors.getFieldGetterIndex("publicOnly"), entity));
-        assertEquals(10, accessors.getInt(accessors.getFieldGetterIndex("protectedField"), entity));
-        assertEquals("parent-private", accessors.get(accessors.getFieldGetterIndex("privateField"), entity));
+        assertEquals("parent-public-only", accessors.get(accessors.getFieldGetterIndexByName("publicOnly"), entity));
+        assertEquals(10, accessors.getInt(accessors.getFieldGetterIndexByName("protectedField"), entity));
+        assertEquals("parent-private", accessors.get(accessors.getFieldGetterIndexByName("privateField"), entity));
     }
 
     /**
@@ -174,9 +174,9 @@ class FieldAccessorsTest {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
-        int setterIndex = accessors.getFieldSetterIndex("stringField");
+        int setterIndex = accessors.getFieldSetterIndexByName("stringField");
         accessors.set(setterIndex, entity, "hello");
-        assertEquals("hello", accessors.get(accessors.getFieldGetterIndex("stringField"), entity));
+        assertEquals("hello", accessors.get(accessors.getFieldGetterIndexByName("stringField"), entity));
     }
 
     /**
@@ -187,41 +187,41 @@ class FieldAccessorsTest {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
-        int byteIndex = accessors.getFieldSetterIndex("byteField");
+        int byteIndex = accessors.getFieldSetterIndexByName("byteField");
         accessors.setByte(byteIndex, entity, (byte) 127);
-        assertEquals((byte) 127, accessors.getByte(accessors.getFieldGetterIndex("byteField"), entity));
+        assertEquals((byte) 127, accessors.getByte(accessors.getFieldGetterIndexByName("byteField"), entity));
 
-        int shortIndex = accessors.getFieldSetterIndex("shortField");
+        int shortIndex = accessors.getFieldSetterIndexByName("shortField");
         accessors.setShort(shortIndex, entity, (short) 32767);
-        assertEquals((short) 32767, accessors.getShort(accessors.getFieldGetterIndex("shortField"), entity));
+        assertEquals((short) 32767, accessors.getShort(accessors.getFieldGetterIndexByName("shortField"), entity));
 
-        int intIndex = accessors.getFieldSetterIndex("intField");
+        int intIndex = accessors.getFieldSetterIndexByName("intField");
         accessors.setInt(intIndex, entity, 2147483647);
-        assertEquals(2147483647, accessors.getInt(accessors.getFieldGetterIndex("intField"), entity));
+        assertEquals(2147483647, accessors.getInt(accessors.getFieldGetterIndexByName("intField"), entity));
 
-        int longIndex = accessors.getFieldSetterIndex("longField");
+        int longIndex = accessors.getFieldSetterIndexByName("longField");
         accessors.setLong(longIndex, entity, 9999999999L);
-        assertEquals(9999999999L, accessors.getLong(accessors.getFieldGetterIndex("longField"), entity));
+        assertEquals(9999999999L, accessors.getLong(accessors.getFieldGetterIndexByName("longField"), entity));
 
-        int floatIndex = accessors.getFieldSetterIndex("floatField");
+        int floatIndex = accessors.getFieldSetterIndexByName("floatField");
         accessors.setFloat(floatIndex, entity, 3.14f);
-        assertEquals(3.14f, accessors.getFloat(accessors.getFieldGetterIndex("floatField"), entity), 0.0001f);
+        assertEquals(3.14f, accessors.getFloat(accessors.getFieldGetterIndexByName("floatField"), entity), 0.0001f);
 
-        int doubleIndex = accessors.getFieldSetterIndex("doubleField");
+        int doubleIndex = accessors.getFieldSetterIndexByName("doubleField");
         accessors.setDouble(doubleIndex, entity, 2.718281828);
-        assertEquals(2.718281828, accessors.getDouble(accessors.getFieldGetterIndex("doubleField"), entity), 0.000001);
+        assertEquals(2.718281828, accessors.getDouble(accessors.getFieldGetterIndexByName("doubleField"), entity), 0.000001);
 
-        int booleanIndex = accessors.getFieldSetterIndex("booleanField");
+        int booleanIndex = accessors.getFieldSetterIndexByName("booleanField");
         accessors.setBoolean(booleanIndex, entity, true);
-        assertTrue(accessors.getBoolean(accessors.getFieldGetterIndex("booleanField"), entity));
+        assertTrue(accessors.getBoolean(accessors.getFieldGetterIndexByName("booleanField"), entity));
 
-        int charIndex = accessors.getFieldSetterIndex("charField");
+        int charIndex = accessors.getFieldSetterIndexByName("charField");
         accessors.setChar(charIndex, entity, 'Z');
-        assertEquals('Z', accessors.getChar(accessors.getFieldGetterIndex("charField"), entity));
+        assertEquals('Z', accessors.getChar(accessors.getFieldGetterIndexByName("charField"), entity));
 
-        int objectIndex = accessors.getFieldSetterIndex("stringField");
+        int objectIndex = accessors.getFieldSetterIndexByName("stringField");
         accessors.set(objectIndex, entity, "specialized-works");
-        assertEquals("specialized-works", accessors.get(accessors.getFieldGetterIndex("stringField"), entity));
+        assertEquals("specialized-works", accessors.get(accessors.getFieldGetterIndexByName("stringField"), entity));
     }
 
     /**
@@ -235,8 +235,8 @@ class FieldAccessorsTest {
         assertNotNull(byteCodeInvoker);
         assertNotNull(varHandleInvoker);
 
-        int intIndex = accessors.getFieldGetterIndex("intField");
-        int stringIndex = accessors.getFieldGetterIndex("stringField");
+        int intIndex = accessors.getFieldGetterIndexByName("intField");
+        int stringIndex = accessors.getFieldGetterIndexByName("stringField");
         AllTypesFieldTestEntity byteCodeEntity = new AllTypesFieldTestEntity();
         AllTypesFieldTestEntity varHandleEntity = new AllTypesFieldTestEntity();
         AllTypesFieldTestEntity aggregateEntity = new AllTypesFieldTestEntity();
@@ -262,8 +262,8 @@ class FieldAccessorsTest {
     @Test
     void ft015_shadowedFieldResolvesToCurrentClass() {
         FieldAccessors childAccessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
-        int getterIndex = childAccessors.getFieldGetterIndex("publicField");
-        int setterIndex = childAccessors.getFieldSetterIndex("publicField");
+        int getterIndex = childAccessors.getFieldGetterIndexByName("publicField");
+        int setterIndex = childAccessors.getFieldSetterIndexByName("publicField");
         assertTrue(getterIndex >= 0 && setterIndex >= 0);
 
         ChildEntity child = new ChildEntity();
@@ -272,7 +272,7 @@ class FieldAccessorsTest {
         assertEquals("new-child-public", childAccessors.get(getterIndex, child));
 
         FieldAccessors parentAccessors = Objects.requireNonNull(FieldAccessors.of(ParentEntity.class).value());
-        assertEquals("parent-public", parentAccessors.get(parentAccessors.getFieldGetterIndex("publicField"),
+        assertEquals("parent-public", parentAccessors.get(parentAccessors.getFieldGetterIndexByName("publicField"),
                 new ParentEntity()));
     }
 
@@ -282,8 +282,8 @@ class FieldAccessorsTest {
     @Test
     void ft016_transientFieldIsTreatedAsNormalField() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ModifierFieldEntity.class).value());
-        int getterIndex = accessors.getFieldGetterIndex("transientField");
-        int setterIndex = accessors.getFieldSetterIndex("transientField");
+        int getterIndex = accessors.getFieldGetterIndexByName("transientField");
+        int setterIndex = accessors.getFieldSetterIndexByName("transientField");
         assertTrue(getterIndex >= 0 && setterIndex >= 0, "transient 字段应进入索引且可写");
 
         ModifierFieldEntity entity = new ModifierFieldEntity();
@@ -300,7 +300,7 @@ class FieldAccessorsTest {
         Field field = AllTypesFieldTestEntity.class.getDeclaredField("intField");
         int index = accessors.getFieldGetterIndexByField(field);
         assertTrue(index >= 0);
-        assertEquals(accessors.getFieldGetterIndex("intField"), index);
+        assertEquals(accessors.getFieldGetterIndexByName("intField"), index);
         assertEquals(0, accessors.getInt(index, new AllTypesFieldTestEntity()));
     }
 
@@ -313,7 +313,7 @@ class FieldAccessorsTest {
         Field field = AllTypesFieldTestEntity.class.getDeclaredField("stringField");
         int index = accessors.getFieldSetterIndexByField(field);
         assertTrue(index >= 0);
-        assertEquals(accessors.getFieldSetterIndex("stringField"), index);
+        assertEquals(accessors.getFieldSetterIndexByName("stringField"), index);
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
         accessors.set(index, entity, "by-field");
         assertEquals("by-field", accessors.get(index, entity));
@@ -328,7 +328,7 @@ class FieldAccessorsTest {
         Field childField = ChildEntity.class.getDeclaredField("publicField");
         Field parentField = ParentEntity.class.getDeclaredField("publicField");
         assertTrue(accessors.getFieldGetterIndexByField(childField) >= 0);
-        assertEquals(accessors.getFieldGetterIndex("publicField"), accessors.getFieldGetterIndexByField(childField));
+        assertEquals(accessors.getFieldGetterIndexByName("publicField"), accessors.getFieldGetterIndexByField(childField));
         assertEquals(-1, accessors.getFieldGetterIndexByField(parentField));
     }
 }

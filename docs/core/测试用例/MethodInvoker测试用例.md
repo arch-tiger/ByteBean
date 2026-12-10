@@ -11,7 +11,7 @@
 
 ### 0.1 编写依据
 
-本文档以 [`../../../README.md`](../../../README.md#方法访问范围)「方法访问范围」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可索引 / 可调用」成立，标记 `❌` 的行由完整功能测试验证其「不参与」规则成立；带「替换 / 不进入索引」说明的行还需验证同签名替换后的索引归属；非法索引、`null`、参数类型不符、极端取值等**表格之外**的冲击则由极端边界测试验证拦截行为。此外，被测对象的**公开 API 签名与 Javadoc**（`MethodInvoker` 接口、`MethodAccessors.of`、`getMethodIndex` 入口等）作为第二类预期来源。
+本文档以 [`../../../README.md`](../../../README.md#方法访问范围)「方法访问范围」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可索引 / 可调用」成立，标记 `❌` 的行由完整功能测试验证其「不参与」规则成立；带「替换 / 不进入索引」说明的行还需验证同签名替换后的索引归属；非法索引、`null`、参数类型不符、极端取值等**表格之外**的冲击则由极端边界测试验证拦截行为。此外，被测对象的**公开 API 签名与 Javadoc**（`MethodInvoker` 接口、`MethodAccessors.of`、`getMethodIndexByNameAndParamTypes` / `getMethodIndexByMethod` 入口等）作为第二类预期来源。
 
 成员访问范围说明与公开 API 均未规定的行为（异常消息、重载匹配口径、索引分配顺序、分桶策略、空字符串查询口径等）一律在本文档中显式约定，并标注为 `【本文档约定】`，不冒充成员访问范围说明契约。
 
@@ -40,7 +40,7 @@
 ### 0.4 公共约定
 
 1. 方法索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法调用统一抛 `IllegalArgumentException`。`【公开 API】`（`MethodInvoker` Javadoc：索引超出范围抛 `IllegalArgumentException`；非法调用的具体异常形式见下）
-2. 方法查询入参为 `null`（方法名、参数类型数组或反射方法对象）时抛 `NullPointerException`；查询不到（方法名不存在、参数类型不匹配，或方法因 `static` / `Object` 声明、被同签名替换而未进入索引）时，`getMethodIndex(name, paramTypes)` / `getMethodIndex(method)` 返回 `-1`；空字符串按未命中处理；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【成员访问范围·方法】`
+2. 方法查询入参为 `null`（方法名、参数类型数组或反射方法对象）时抛 `NullPointerException`；查询不到（方法名不存在、参数类型不匹配，或方法因 `static` / `Object` 声明、被同签名替换而未进入索引）时，`getMethodIndexByNameAndParamTypes(name, paramTypes)` / `getMethodIndexByMethod(method)` 返回 `-1`；空字符串按未命中处理；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【成员访问范围·方法】`
 3. **重载匹配口径**：方法查询必须同时匹配**方法名 + 参数类型列表**（精确匹配，不做多态兼容或自动拓宽）。同一方法名下参数类型列表不同的重载方法各自占用独立索引。`【本文档约定】`（成员访问范围说明只说「当前类优先」，未规定重载口径）
 4. **两层索引空间**：`MethodAccessors` 对外持有「目标类 + 全部父类 + 接口默认方法」的**统一索引空间**；基础 `MethodInvoker` 只持有「单个声明类自己声明的方法」的**局部索引空间**。`MethodAccessors` 在路由时完成「统一索引 → 声明类 + 局部索引」转换。两层索引都从 0 连续分配，无跳号、无重复。`【本文档约定】`
 5. **索引分配顺序**：先按参数数量分桶（0 参 → 1 参 → 2 参 → 3 参 → 4 参 → 5 参 → 其他参数数量）；桶内排序规则：
@@ -126,7 +126,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | FT-001 | 查询存在的无参方法返回有效索引 | 夹具 A，分别取 `getInt`、`voidMethod` 的方法索引 | 返回 ≥ 0 的有效索引，且两者不相等 | `【本文档约定】`索引查询契约 |
 | FT-002 | 查询存在的多参方法返回有效索引 | 夹具 A，取 `addTwoInts(int.class, int.class)` 的索引 | 返回 ≥ 0 的有效索引 | `【本文档约定】`索引查询契约 |
-| FT-003 | 查询不存在方法返回 -1 | 夹具 A，`getMethodIndex("notExist")` | 返回 `-1`，不抛异常 | `【本文档约定】` |
+| FT-003 | 查询不存在方法返回 -1 | 夹具 A，`getMethodIndexByNameAndParamTypes("notExist")` | 返回 `-1`，不抛异常 | `【本文档约定】` |
 
 ## 3.2 当前类方法权限规则（FT-004 ~ FT-006）
 
@@ -145,7 +145,7 @@
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | FT-007 | 父类 `public` / `protected` / 包私有 / `private` 方法可调用 | 夹具 C，索引并调用父类的 `parentPublic()`、`parentProtected()`、`parentDefault()`、`parentPrivate()` | 均返回有效索引且调用成功 | `【成员访问范围·方法】`父类 |
-| FT-008 | 父类 `private` 方法随继承可索引 | 夹具 C，`getMethodIndex("parentPrivate")` | 返回 ≥ 0 的有效索引 | `【成员访问范围·方法】`父类（全部权限） |
+| FT-008 | 父类 `private` 方法随继承可索引 | 夹具 C，`getMethodIndexByNameAndParamTypes("parentPrivate")` | 返回 ≥ 0 的有效索引 | `【成员访问范围·方法】`父类（全部权限） |
 | FT-009 | 父类链方法整体可访问 | 夹具 C，批量查询全部 4 种权限的父类方法索引 | 均返回 ≥ 0 的有效索引 | `【成员访问范围·方法】`父类 |
 | FT-016 | 同签名方法当前类优先、父类不入索引 | 夹具 D（`SameSignatureChildEntity extends B`），批量查询 `parentPublic` / `parentProtected` / `parentDefault` / `parentPrivate` / `parentToString` 的索引；调用这些方法并观察实际执行的是子类还是父类实现 | 每个方法名在索引空间中只出现 1 次（保留子类）；调用时执行的是子类实现（可通过覆写体中的标志位或返回值断言）；父类同签名方法不进入索引 | `【成员访问范围·方法】`父类行「若子类有同签名方法，父类定义被替换、不进入索引」 |
 
@@ -155,8 +155,8 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| FT-012 | `static` 方法不进索引 | 夹具 B，`getMethodIndex("parentStatic")`（`parentStatic` 是 `public static void`） | 返回 `-1` | `【成员访问范围·方法】`static 不参与 |
-| FT-013 | `Object` 声明的方法不进索引 | 夹具 A，`getMethodIndex("toString")` / `getMethodIndex("hashCode")` / `getMethodIndex("equals")` / `getMethodIndex("getClass")` / `getMethodIndex("wait")` / `getMethodIndex("notify")` 等 | 全部返回 `-1` | `【成员访问范围·方法】`Object 方法不参与 |
+| FT-012 | `static` 方法不进索引 | 夹具 B，`getMethodIndexByNameAndParamTypes("parentStatic")`（`parentStatic` 是 `public static void`） | 返回 `-1` | `【成员访问范围·方法】`static 不参与 |
+| FT-013 | `Object` 声明的方法不进索引 | 夹具 A，`getMethodIndexByNameAndParamTypes("toString")` / `getMethodIndexByNameAndParamTypes("hashCode")` / `getMethodIndexByNameAndParamTypes("equals")` / `getMethodIndexByNameAndParamTypes("getClass")` / `getMethodIndexByNameAndParamTypes("wait")` / `getMethodIndexByNameAndParamTypes("notify")` 等 | 全部返回 `-1` | `【成员访问范围·方法】`Object 方法不参与 |
 | FT-014 | `Object.clone()` / `Object.finalize()` 也不进索引 | 夹具 A，查询 `clone` / `finalize` | 均返回 `-1` | `【成员访问范围·方法】`Object 方法不参与 |
 | FT-015 | 子类自行覆写的 Object 方法按普通方法处理 | 夹具 D 覆写了 `toString()` / `hashCode()` / `equals()`；在 D 上查询这三个方法 | 三者均返回 ≥ 0 的有效索引（因为声明类是 D，不是 `Object`），调用时执行子类实现 | `【成员访问范围·方法】`Object 方法行「子类自行覆写的按普通方法处理」 |
 
@@ -176,8 +176,8 @@
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | FT-021 | 重载方法按参数类型精确匹配 | 夹具 F，分别查询 `process(int)`、`process(String)`、`process(int, String)` | 三个方法各自返回 ≥ 0 且互不相同的索引 | `【本文档约定】`重载按方法名 + 参数类型精确匹配 |
-| FT-022 | 只匹配方法名不匹配参数类型时返回 -1 | 夹具 F，`getMethodIndex("process", long.class)`（long 与 int 不兼容） | 返回 `-1` | `【本文档约定】`重载不做自动拓宽 |
-| FT-023 | 参数数组顺序影响匹配结果 | 夹具 F 两参数方法 `process(int, String)`，用 `getMethodIndex("process", String.class, int.class)`（顺序颠倒）查询 | 返回 `-1`（参数顺序必须完全一致） | `【本文档约定】` |
+| FT-022 | 只匹配方法名不匹配参数类型时返回 -1 | 夹具 F，`getMethodIndexByNameAndParamTypes("process", long.class)`（long 与 int 不兼容） | 返回 `-1` | `【本文档约定】`重载不做自动拓宽 |
+| FT-023 | 参数数组顺序影响匹配结果 | 夹具 F 两参数方法 `process(int, String)`，用 `getMethodIndexByNameAndParamTypes("process", String.class, int.class)`（顺序颠倒）查询 | 返回 `-1`（参数顺序必须完全一致） | `【本文档约定】` |
 
 ## 3.7 基本类型返回值特化 API（FT-024 ~ FT-031）
 
@@ -326,8 +326,8 @@
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| EB-048 | `getMethodIndex` 方法名为 `null` / 空串 | 夹具 A，`getMethodIndex(null)` / `getMethodIndex("")` | `null` 抛 `NullPointerException`；空串返回 `-1`（不抛异常） | `【成员访问范围·方法】` |
-| EB-050 | 参数类型数组为 `null` | 夹具 A，`getMethodIndex("getInt", (Class<?>[]) null)` | 抛 `NullPointerException` | `【成员访问范围·方法】` |
+| EB-048 | `getMethodIndexByNameAndParamTypes` 方法名为 `null` / 空串 | 夹具 A，`getMethodIndexByNameAndParamTypes(null)` / `getMethodIndexByNameAndParamTypes("")` | `null` 抛 `NullPointerException`；空串返回 `-1`（不抛异常） | `【成员访问范围·方法】` |
+| EB-050 | 参数类型数组为 `null` | 夹具 A，`getMethodIndexByNameAndParamTypes("getInt", (Class<?>[]) null)` | 抛 `NullPointerException` | `【成员访问范围·方法】` |
 | EB-051 | 聚合层非法统一索引在路由前拦截 | 夹具 A，`MethodAccessors.of(A)` 后以 `-1` 与方法总数调用 `invoke` | 均抛 `IllegalArgumentException`，消息含非法索引值；不得抛 `ArrayIndexOutOfBoundsException` | `【公开 API】`索引越界 + `【本文档约定】`公共约定 1 |
 
 ---
@@ -369,7 +369,7 @@
 | 被测对象 | 方法发现入口对编译器生成适配动作的排除与真实动作的保留 |
 | 前置条件 | 夹具 K 同时具备真实方法 `apply(String)` 与桥接方法 `apply(Object)`；反射基准中确认桥接方法存在且带合成标志 |
 | 输入 | 以 K 为目标构造基准集合，查询两入口对 `apply(Object)` / `apply(String)` 的发现结果，并通过统一索引调用 `apply(String)` |
-| 预期结果 | 两入口集合均不含 `apply(Object)`；`getMethodIndex("apply", Object.class)` 返回 `-1`；`apply(String)` 可定位且调用返回入参字符串长度 |
+| 预期结果 | 两入口集合均不含 `apply(Object)`；`getMethodIndexByNameAndParamTypes("apply", Object.class)` 返回 `-1`；`apply(String)` 可定位且调用返回入参字符串长度 |
 | 依据 | `【成员访问范围·方法】`不入索引之 `synthetic` 方法 / 桥接方法行；`【本文档约定】`查询返回形式 |
 | 优先级 | P1 |
 | 承载文件 | `invoker/method/scenario/MethodDiscoveryConsistencyTest` |

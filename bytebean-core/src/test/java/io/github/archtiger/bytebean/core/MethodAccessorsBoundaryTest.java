@@ -48,7 +48,7 @@ class MethodAccessorsBoundaryTest {
     @Test
     void eb003_nullParamTypeArrayThrowsNpe() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.getMethodIndex("getValue", (Class<?>[]) null));
+        assertThrows(NullPointerException.class, () -> accessors.getMethodIndexByNameAndParamTypes("getValue", (Class<?>[]) null));
     }
 
     /**
@@ -57,8 +57,8 @@ class MethodAccessorsBoundaryTest {
     @Test
     void eb004_nullMethodNameThrowsNpeEmptyNameReturnsMinusOne() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.getMethodIndex((String) null));
-        assertEquals(-1, accessors.getMethodIndex(""));
+        assertThrows(NullPointerException.class, () -> accessors.getMethodIndexByNameAndParamTypes((String) null));
+        assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes(""));
     }
 
     /**
@@ -72,12 +72,12 @@ class MethodAccessorsBoundaryTest {
     }
 
     /**
-     * EB-006：getMethodIndex(Method) 传 null 抛 NullPointerException。
+     * EB-006：getMethodIndexByMethod(Method) 传 null 抛 NullPointerException。
      */
     @Test
     void eb006_nullReflectMethodThrowsNpe() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.getMethodIndex((Method) null));
+        assertThrows(NullPointerException.class, () -> accessors.getMethodIndexByMethod((Method) null));
     }
 
     /**
@@ -86,13 +86,13 @@ class MethodAccessorsBoundaryTest {
     @Test
     void eb007_nullInstanceAndNullArgumentHandling() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        int noArgIndex = accessors.getMethodIndex("voidMethod");
+        int noArgIndex = accessors.getMethodIndexByNameAndParamTypes("voidMethod");
         assertThrows(NullPointerException.class, () -> accessors.invoke(noArgIndex, null));
 
         TestMethodEntity entity = new TestMethodEntity();
-        int setStringIndex = accessors.getMethodIndex("setString", String.class);
+        int setStringIndex = accessors.getMethodIndexByNameAndParamTypes("setString", String.class);
         assertDoesNotThrow(() -> accessors.invoke(setStringIndex, entity, (Object) null));
-        int getStringIndex = accessors.getMethodIndex("getString");
+        int getStringIndex = accessors.getMethodIndexByNameAndParamTypes("getString");
         assertNull(accessors.invoke(getStringIndex, entity));
 
         accessors.invoke(setStringIndex, entity, "ok");
