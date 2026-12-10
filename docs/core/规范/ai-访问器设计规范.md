@@ -127,13 +127,13 @@
 - `newInstance(int, Object...)` 先校验索引边界，再按目标构造器形参逐项 `unboxOrCast`；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
 - `newInstance()` 转发索引 0 的无参入口。
 - 字节码路径生成 `tableswitch` 分支、参数数量校验与 `invokespecial <init>`；生成期异常返回失败结果，由聚合层回退 MethodHandle。
-- 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`，`WrongMethodTypeException` 转为参数数量不符的 `IllegalArgumentException`。
+- 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`。
 
 **异常映射**（README）：
 
 | 场景 | 字节码路径 | MethodHandle 路径 |
 | :--- | :--- | :--- |
-| 索引越界、参数数量不符 | `IllegalArgumentException` | `IllegalArgumentException`（数量不符由 `WrongMethodTypeException` 转入） |
+| 索引越界、参数数量不符 | `IllegalArgumentException` | `IllegalArgumentException`（数量不符在调用前校验） |
 | 无参构造器多传参数 | 忽略 | 忽略 |
 | 引用类型不兼容 | `ClassCastException` | `RuntimeException` |
 | 基本类型参数为 `null` | `NullPointerException` | `RuntimeException` |
@@ -171,12 +171,12 @@
 | 目标方法自身异常 | 原样透出，不包装或转换 | 仅参数适配阶段的 `ClassCastException` / `WrongMethodTypeException` 转 `IllegalArgumentException`，目标方法抛出的异常原样透出 | README 契约 + 实现约定 | 保留；不得把业务异常改写为适配异常 |
 | synthetic / 桥接成员准入 | 字段、方法、构造器均放开 | 解析器按普通成员收录 | README 契约 | 见 `ai-ByteBeanMemberResolver设计规范.md` §5 |
 | 同一声明类内排序 | 按声明顺序 | 以 class 文件成员顺序为准 | README 契约 | 见解析器规范 §5 |
-| 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径 `privateLookupIn` 失败仍可能抛 `RuntimeException` | 代码偏差 | 以 README 为准，代码与用例待修正 |
+| 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径创建失败由聚合层转空 `Holder` | README 契约 | 已修正；不泄漏访问异常 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
 | 索引 0 为无参构造器 | 未声明 | 无参构造器声明在首位时索引为 0 | 实现约定 | 保留，供 `newInstance()` 使用 |
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
-| `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径适配失败 | 实现约定 | 保留 |
+| `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
 | 消息前缀与校验顺序 | 未声明 | `MessagePrefixes` 统一；边界 → 可写性 → 特化类型 | 实现约定 | 保留 |
 
 ## 6. 测试文档

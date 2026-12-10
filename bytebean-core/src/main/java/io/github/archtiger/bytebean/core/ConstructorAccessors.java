@@ -81,8 +81,13 @@ public final class ConstructorAccessors implements ConstructorInvoker {
                 return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
             }
 
-            final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
-            return Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
+            try {
+                final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
+                return Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
+            } catch (RuntimeException e) {
+                // 句柄路径最终无法取得访问权时按 README 返回空 Holder，不泄漏访问异常。
+                return Holder.empty();
+            }
         });
     }
 

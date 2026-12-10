@@ -81,12 +81,12 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
             return newInstance();
         }
 
+        // asSpreader 的参数数量检查抛 IllegalArgumentException，先显式校验，避免与构造器自身异常混淆。
+        if (args == null || args.length != paramTypes.length) {
+            throw wrongArgumentCount(args == null ? 0 : args.length, paramTypes.length);
+        }
         try {
             return constructorHandles[index].invoke(args);
-        } catch (WrongMethodTypeException e) {
-            // asSpreader 句柄在实参数量不符时抛 WrongMethodTypeException，对外按参数数量不符处理；
-            // 引用类型不兼容与基本类型拆箱 null 走原 Throwable 分支，保留原异常语义
-            throw wrongArgumentCount(args == null ? 0 : args.length, paramTypes.length);
         } catch (Throwable e) {
             throw new RuntimeException(e);
         }
