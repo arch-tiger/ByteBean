@@ -20,12 +20,13 @@ public interface ConstructorInvoker {
     /**
      * 调用索引 0 对应的构造器创建新实例。
      * <p>
-     * 构造器按参数数量排序，索引 0 通常为无参构造器；若目标类没有无参构造器，
-     * 则以首个构造器调用，缺少参数时调用会失败。
+     * 构造器按同类内声明顺序排列，索引 0 为声明在首位的构造器；仅当它无参时可直接创建实例，
+     * 否则按参数数量不符抛 {@link IllegalArgumentException}。
      * </p>
      *
      * @return 新创建的对象实例
-     * @throws RuntimeException 如果构造器调用失败
+     * @throws IllegalArgumentException 索引 0 对应构造器需要参数时
+     * @throws RuntimeException         如果构造器调用失败
      */
     Object newInstance();
 }

@@ -16,7 +16,7 @@
 
 **核心口径（纠正旧版）**：
 1. 聚合层对目标类自身声明的全部权限构造器建立索引，构造器不继承、无跨类路由；synthetic 与非 `static` 内部类构造器放开，内部类调用时多传外部类实例；父类、`abstract`、`enum` 构造器排除，后两者在 `of()` 阶段抛 `IllegalArgumentException`。
-2. 索引来自 `resolveConstructors` 列表下标，同类内按声明顺序；无参构造器索引 0（实现约定，供 `newInstance()` 使用）。`newInstance()` 依赖索引 0；无参构造器多传参数被忽略。
+2. 索引来自 `resolveConstructors` 列表下标，同类内按声明顺序；无参构造器声明在首位时索引为 0（实现约定，供 `newInstance()` 使用）。`newInstance()` 依赖索引 0；无参构造器多传参数被忽略。
 3. 查询入参为 `null` 抛 `NullPointerException`；未命中返回 `-1`；primitive 与包装类型不互相匹配。
 4. 调用路径差异按 README 允许范围保留：引用类型不兼容 / 基本类型参数为 `null` 时，字节码路径抛 `ClassCastException` / `NullPointerException`，MethodHandle 路径包成 `RuntimeException`；其余异常两路径一致。
 5. 字节码 invoker 创建失败或评分超阈值导致创建失败时回退 MethodHandle，调用方 API 不变；只有访问器最终创建失败或目标类无可访问构造器时 `of()` 返回空 `Holder`。

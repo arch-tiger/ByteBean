@@ -4,7 +4,7 @@
 
 - 契约来源：[`README.md`](../../../README.md) 的「模块与能力」「公共 API」「索引查询方法命名规则」「ByteBean 成员访问范围说明」「异常访问」。本文件规定 core 三大访问器的索引、路由、执行、回退与异常落点。
 - 成员准入与排序由 [`ai-ByteBeanMemberResolver设计规范.md`](./ai-ByteBeanMemberResolver设计规范.md) 定义；降级评分常量与公式由 [`ai-ByteCodeBudgetScore设计规范.md`](./ai-ByteCodeBudgetScore设计规范.md) 定义；本文件只消费两者结果，不重写规则。
-- README 未声明的索引查询细节、生成管线、参数上限处理等标为「实现约定」；与 README 冲突的现状集中在 §5，不得用现状反向改写契约。
+- README 未声明的索引查询细节、生成管线、参数上限处理等标为「实现约定」，集中在 §5。
 
 ## 2. 公共入口与调用模型
 
@@ -120,13 +120,13 @@
 
 **准入**（README，落点在解析器）：仅目标类自身声明的构造器；全部权限、synthetic、非 `static` 内部类构造器（调用时多传外部类实例）可索引、可创建；abstract 类、enum 类与父类构造器不入索引，abstract / enum 在 `of()` 阶段抛 `IllegalArgumentException`。
 
-**索引与查询**：索引来自 `resolveConstructors(targetClass)` 列表下标；`indexOfParams` 按参数类型序列精确匹配；`indexOfConstructor` 按 `Constructor.equals` 精确匹配；未命中返回 `-1`，入参为 `null` 抛 `NullPointerException`。索引 0 为无参构造器以供 `newInstance()` 使用（实现约定）。
+**索引与查询**：索引来自 `resolveConstructors(targetClass)` 列表下标；`indexOfParams` 按参数类型序列精确匹配；`indexOfConstructor` 按 `Constructor.equals` 精确匹配；未命中返回 `-1`，入参为 `null` 抛 `NullPointerException`。无参构造器声明在首位时索引为 0，供 `newInstance()` 使用（实现约定）。
 
 **执行**（实现约定）：
 
 - `newInstance(int, Object...)` 先校验索引边界，再按目标构造器形参逐项 `unboxOrCast`；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
-- `newInstance()` 转发索引 0 的无参入口。
-- 字节码路径生成 `tableswitch` 分支、参数数量校验与 `invokespecial <init>`；生成期异常返回失败结果，由聚合层回退 MethodHandle。
+- `newInstance()` 是独立的零参入口：直接调用索引 0 对应构造器，不校验索引、不组装参数数组；索引 0 非无参时抛 `IllegalArgumentException`（实现约定）。
+- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 走 `tableswitch` 分支、参数数量校验与 `invokespecial <init>`；生成期异常返回失败结果，由聚合层回退 MethodHandle。
 - 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`。
 
 **异常映射**（README）：
@@ -143,12 +143,13 @@
 | 编号 | 约束 |
 | :--- | :--- |
 | C-INV-01 | 两条基础实现与聚合层共用 `resolveConstructors` 的同一索引空间 |
-| C-INV-02 | 存在无参构造器时其索引为 0；`newInstance()` 调索引 0 |
+| C-INV-02 | 无参构造器声明在首位时索引为 0；`newInstance()` 调索引 0 |
 | C-INV-03 | 父类构造器不进入索引；abstract / enum 构造器不入索引 |
 | C-INV-04 | 非法索引在路由前抛 `IllegalArgumentException`，消息取统一前缀 |
 | C-INV-05 | 目标构造器无参时不读取 `args`；`newInstance(0, null)` 成功 |
 | C-INV-06 | 字节码失败或评分超阈值时回退 MethodHandle，路径差异按 README 允许保留 |
 | C-INV-07 | 生成类以 `NESTMATE` 隐藏类定义，owner 取目标类自身 |
+| C-INV-08 | `newInstance()` 必须保持独立零参实现，不得转发到 `newInstance(int, Object...)`；该路径不校验索引、不组装参数数组 |
 
 ## 4. 不变量
 
@@ -187,4 +188,4 @@
 | 方法 | `../测试用例/MethodInvoker测试用例.md` | 同文档聚合层章节 | `../性能基准/MethodInvokerJMH性能基准用例.md`、`../性能基准/MethodInvokerDegradeScoreJMH性能基准用例.md` |
 | 构造器 | `../测试用例/ConstructorInvoker测试用例.md` | `../测试用例/ConstructorAccessors测试用例.md` | `../性能基准/ConstructorInvokerJMH性能基准用例.md`、`../性能基准/ConstructorInvokerDegradeScoreJMH性能基准用例.md` |
 
-用例以 README 与本文件为预期来源；§5 的代码偏差在修正前只登记为待修正，不得用测试现状反向改写契约。
+用例以 README 与本文件为预期来源，不得用测试现状反向改写契约。

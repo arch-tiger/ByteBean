@@ -6,6 +6,8 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-10 | 明确 `newInstance()` 为独立零参实现并写入 C-INV-08，同步接口 Javadoc 的构造器排序口径 | 防止退化为带索引入口转发，保留零参创建性能 |
+| 2026-12-10 | human- 解析器与访问器设计简报对齐 README：synthetic / 桥接 / 内部类构造器准入、同类内声明顺序、空 `Holder` 与权限失败口径 | 规范与 README、ai- 规范一致；移除已失效的偏差描述 |
 | 2026-12-10 | 修正构造器句柄路径：参数数量不符显式转 `IllegalArgumentException`，访问失败由聚合层返回空 `Holder` | 构造器异常映射与模块未开放回退与 README 对齐；访问器 ai- 规范差异表同步 |
 | 2026-12-10 | `ByteBeanMemberResolver` 放开 synthetic / 桥接 / 内部类构造器，并按 class 文件成员顺序建索引 | core 成员准入与索引顺序与 README 对齐；解析器与设计规范差异表同步 |
 | 2026-12-10 | 按 README 重写 ByteBeanMemberResolver 与访问器 ai- 设计规范，修正成员准入、异常透传、回退与空 `Holder` 口径并登记代码偏差 | 以 README 为唯一契约；对应实现与用例待按差异表修正 |
@@ -18,6 +20,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-10 | BeanCopier ai- 规范移除「extensions 自带第二套字节码生成器」的错误表述 | 与工程规范「ASM 仅 core 使用」一致 |
 | 2026-12-10 | 修正 BeanCopier 契约：bridge / synthetic 方法不进入复制视图，README、设计规范、测试文档、测试代码与 `BeanNamingUtil` 同步 | 复制范围收紧；core 访问器仍按自身契约放开 |
 | 2026-12-10 | 按 README 重写 BeanCopier ai- 设计规范，落实复制范围表并登记桥接方法代码偏差 | 以 README 为唯一契约；对应实现与用例待按差异表修正 |
 | 2026-12-10 | BeanCopier / Converter 设计规范按 README 重写，复制与转换的实现约定集中标注 | `ai-` 为实现与校验依据；`human-` 同步调整为简报；README 未声明的细化保留为实现约定 |

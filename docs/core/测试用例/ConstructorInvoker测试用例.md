@@ -16,7 +16,7 @@
 
 **核心口径（纠正旧版）**：
 1. 仅目标类自身声明的全部权限构造器进入索引；synthetic 构造器与非 `static` 内部类构造器**放开、可索引、可创建**，内部类调用时需多传一个外部类实例作为首参；父类构造器、`abstract` / `enum` 类构造器排除，后两者在 `of()` / 解析阶段抛 `IllegalArgumentException`。
-2. 索引来自 `resolveConstructors(targetClass)` 列表下标，同类内按声明顺序；存在无参构造器时其索引为 0（实现约定，供 `newInstance()` 使用）。构造器不继承，无跨类路由。
+2. 索引来自 `resolveConstructors(targetClass)` 列表下标，同类内按声明顺序；无参构造器声明在首位时索引为 0（实现约定，供 `newInstance()` 使用）。构造器不继承，无跨类路由。
 3. 查询：参数类型数组 / 反射构造器为 `null` 抛 `NullPointerException`；未命中返回 `-1`；按参数类型序列与 `Constructor.equals` 精确匹配，`int` 与 `Integer` 互不匹配。
 4. 调用：索引越界、参数数量不符抛 `IllegalArgumentException`；**无参构造器不校验数量，多传参数被忽略**；引用类型不兼容——字节码路径抛 `ClassCastException`，MethodHandle 路径包成 `RuntimeException`；基本类型参数为 `null`——字节码路径抛 `NullPointerException`，MethodHandle 路径包成 `RuntimeException`。
 5. 回退：字节码 invoker 创建失败，或评分超阈值导致其创建失败时，回退到 MethodHandle 实现，调用方 API 不变；只有访问器最终创建失败或目标类无可访问构造器时，`of()` 才返回空 `Holder`。

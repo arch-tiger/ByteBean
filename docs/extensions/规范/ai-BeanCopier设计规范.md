@@ -4,7 +4,7 @@
 
 - 契约来源：[`README.md`](../../../README.md) 的「模块与能力」「快速上手 / bytebean-extensions」「公共 API」「BeanCopier 复制范围说明」。本文件规定复制器的入口分派、成员视图、配对与执行落点。
 - 类型转换的接口、注册表与查表规则由同层 [`ai-Converter设计规范.md`](./ai-Converter设计规范.md) 承载；core 索引化访问由 `docs/core/规范/` 下的 ai- 规范承载，本文件只消费公开访问器。
-- README 未声明的缓存、null 覆盖细节、失败形态与包内组织标为「实现约定」；与 README 冲突的现状集中在 §5，不得用现状反向改写契约。
+- README 未声明的缓存、null 覆盖细节、失败形态与包内组织标为「实现约定」，集中在 §5。
 
 ## 2. 公共入口与调用模型
 
@@ -85,7 +85,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 - core 出机制、extensions 出策略：只依赖 `bytebean-core` 公开访问器与 `support.model` 数据类，不依赖 `core.bytecode` / `core.invoker` 内部实现。
 - 公开 API 在 `copier/`，实现细节在 `copier/internal/{model,resolver,builder}` 与 `support/`；后续启用 JPMS 时从 `module-info` 移除 `internal` / `support` 导出。
-- 缓存与 core 的 shaded 依赖由 `bytebean-shaded` 提供，不向调用方传递；extensions 自带第二套字节码生成器。
+- 缓存依赖由 `bytebean-shaded` 提供，不向调用方传递。
 
 ## 4. 不变量
 
@@ -115,4 +115,4 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 ## 6. 测试文档
 
-功能与边界用例见 `../测试用例/BeanCopier测试用例.md`；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源；§5 的代码偏差在修正前只登记为待修正，不得用测试现状反向改写契约。
+功能与边界用例见 `../测试用例/BeanCopier测试用例.md`；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源，不得用测试现状反向改写契约。

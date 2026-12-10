@@ -17,6 +17,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 - 重载按参数类型精确匹配。
 - 为字段读写与方法调用提供基础类型专用方法，减少装箱。
+- 构造器无参创建入口 `newInstance()` 路径最短、性能最高：不经过索引分派与参数数组组装，直接调用索引 0 的构造器；仅当无参构造器声明在首位时可直接创建实例。
 - 字节码路径不可用时自动切换到等价实现：`FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；调用方 API 不变。
 - 访问器按目标类弱引用缓存；内部依赖已封装，不向调用方传递第三方缓存依赖。
 
