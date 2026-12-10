@@ -1,88 +1,109 @@
 # ByteBeanMemberResolver 设计规范（ai 层）
 
-对外行为以 [`README.md`](../../../README.md) 为唯一契约；本文件只规定解析器的实现与校验口径，不新增或改写 README 未声明的行为。README 未写明、但当前实现需要固定的规则标为“实现细化”，与 README 表述不一致的项集中在 §8 明示。
+## 1. 依据与范围
 
-## 1. 公开入口
+- 契约来源：[`README.md`](../../../README.md) 的「ByteBean 成员访问范围说明」与「调用模型」。本文件规定解析器的准入、排序与元数据口径，下游按结果直接建索引。
+- 不覆盖：invoker 的执行与异常、策略回退、缓存生命周期、索引查询命名；这些由 [`ai-访问器设计规范.md`](./ai-访问器设计规范.md) 承载。
+- README 未声明的类级入参校验、同一声明类内的排序实现、索引 0 约定等，在本文件标为「实现细化」；与 README 不一致的现状集中在 §5，不得用现状反向改写 README。
+
+## 2. 公共入口与调用模型
 
 | 入口 | 输入 | 输出 | 职责 |
 | :--- | :--- | :--- | :--- |
-| `resolveFields(Class<?>)` | 目标类 | `List<FieldAccessMeta>` | 收集目标类与父类链的实例字段，标记可写性，排序 |
-| `resolveMethods(Class<?>)` | 目标类 | `List<MethodAccessMeta>` | 收集目标类、父类链与接口默认方法，标记可调用，排序 |
+| `resolveFields(Class<?>)` | 目标类 | `List<FieldAccessMeta>` | 收集可访问实例字段，标记可写性，排序 |
+| `resolveMethods(Class<?>)` | 目标类 | `List<MethodAccessMeta>` | 收集可访问实例方法，标记可调用，排序 |
 | `resolveConstructors(Class<?>)` | 目标类 | `List<ConstructorAccessMeta>` | 校验类可构造，收集目标类声明的构造器，排序 |
 
-- 三个入口只消费 `ReflectUtil` 的原始视图，不重新执行下游访问器的准入判断。
-- 空列表是合法结果：表示该类在对应域没有可访问成员，由聚合层据此返回空 `Holder`。
-- `targetClass` 为 `null` 抛 `NullPointerException`；primitive、void、数组类型抛 `IllegalArgumentException`（实现细化，见 §8）。
+- 三个入口只消费 `ReflectUtil` 的原始反射视图；不在解析阶段判断下游 invoker 能否成功取得访问权。
+- 空列表是合法结果：表示该类在对应域没有可访问成员，聚合层据此返回空 `Holder`。
+- `targetClass == null` 抛 `NullPointerException`；primitive、void、数组类型抛 `IllegalArgumentException`（实现细化，见 §5）。
+- 解析器无状态，同一目标类重复调用应产生相同顺序和内容的列表。
 
-## 2. 字段规则
+## 3. 领域规则
 
-1. 从 `ReflectUtil.getFields(targetClass)` 收集目标类与全部父类的实例字段。
-2. 过滤：跳过 `static` 字段（README）；跳过编译器生成的 `synthetic` 字段，如非静态内部类的 `this$0`（实现细化）。
-3. 元数据：`final` 字段标记 `writable=false`，其余标记 `writable=true`；`transient` 不做特殊处理；所有权限（含父类 `private`）一律收录。
-4. 父子同名字段全部保留，不做按名去重；子类声明排在父类声明之前。
-5. 排序：声明类层级升序（目标类为 0，父类依次加一）；同一声明类内按类型描述符升序、字段名升序（实现细化，见 §8）。
+### 3.1 准入总则
 
-## 3. 方法规则
+- 依据 README：索引按类结构排序——子类声明在前、父类声明在后、同类内按声明顺序。
+- 依据 README：覆盖当前类及继承链上的实例成员，不受 `private` / 包私有可见性限制。
+- 父子同名 / 同签名成员均按类结构保留，不做按名或按签名去重；同一 `Method` / `Field` / `Constructor` 对象只出现一次（对象去重为实现细化）。
 
-1. 从 `ReflectUtil.getMethods(targetClass)` 收集目标类、父类链与接口默认方法的实例方法。
-2. 过滤：跳过 `static` 方法、`Object` / `Record` 声明的方法（README）；跳过 `synthetic` 方法与桥接方法（实现细化）。
-3. `final` / `abstract` / `native` 不做额外过滤；所有权限（含 `private`）一律收录，并标记 `invokable=true`。
-4. 父子同签名方法全部保留，不做覆写去重；同一 `Method` 对象重复出现时只保留首次出现。
-5. 排序：声明类层级升序（子类在前）；同为一声明类内按方法名升序、方法描述符升序（实现细化，见 §8）。
+### 3.2 字段
 
-## 4. 构造器规则
+| 范围 | 准入 | 可写 | 依据 |
+| :--- | :--- | :--- | :--- |
+| 当前类 / 父类：`public` / `protected` / 包私有 / `private` 实例字段 | ✅ | ✅ | README |
+| `final` 实例字段 | ✅（读） | ❌ | README |
+| `static` 字段 | ❌ | ❌ | README |
+| synthetic（编译器合成）字段 | ✅ | ✅ | README「放开」 |
 
-1. 只从 `ReflectUtil.getDeclaredConstructors(targetClass)` 收集目标类自身声明的构造器，不向父类链扩展。
-2. 校验：`abstract` 类与 enum 类抛 `IllegalArgumentException`（README）；primitive、void、数组类型同样抛 `IllegalArgumentException`（实现细化）。
-3. 过滤：跳过 `synthetic` 构造器（实现细化）；跳过非静态成员内部类中首参为外部类实例的构造器——javac 不为其设置 `synthetic`，需按声明类与外部类显式识别（实现细化）。
-4. 所有权限（public / protected / 包私有 / private）与 varargs 构造器一律收录，并标记 `invokable=true`；运行时授权失败不在解析阶段预判。
-5. 排序：参数数量升序，再按构造器描述符升序；存在无参构造器时其索引为 0（实现细化，见 §8）。
-6. 过滤后列表可以为空（例如非静态成员内部类的构造器全部被排除），聚合层据此返回空 `Holder`。
+- 元数据：`final` 字段标记 `writable=false`，其余标记 `writable=true`；`transient` 不做特殊处理。
+- 排序：声明类层级升序（目标类为 0）→ 同类内声明顺序（README）。
 
-## 5. 校验层与过滤层
+### 3.3 方法
+
+| 范围 | 可索引 / 可调用 | 依据 |
+| :--- | :--- | :--- |
+| 当前类 / 父类：`public` / `protected` / 包私有 / `private` 实例方法 | ✅ | README |
+| `static` 方法 | ❌ | README |
+| `Object` / `Record` 声明的方法 | ❌ | README |
+| synthetic 方法、桥接（bridge）方法 | ✅ | README「放开」 |
+
+- `Object` / `Record` 声明的方法因 `java.base` 未开放包、拿不到 `privateLookupIn` 访问权而不入索引；子类自行覆写的按普通方法处理（README）。
+- `final` / `abstract` / `native` 不做额外过滤；收录的方法标记 `invokable=true`。
+- 排序：声明类层级升序（子类在前）→ 同类内声明顺序（README）。
+
+### 3.4 构造器
+
+| 范围 | 可索引 / 可创建 | 依据 |
+| :--- | :--- | :--- |
+| 当前类：`public` / `protected` / 包私有 / `private` 构造器 | ✅ | README |
+| 父类任意权限构造器 | ❌（构造器不继承） | README |
+| abstract 类、enum 类构造器 | ❌；`of()` 抛 `IllegalArgumentException` | README |
+| synthetic 构造器 | ✅ | README「放开」 |
+| 非 `static` 内部类构造器 | ✅；调用时需多传一个外部类实例 | README「放开」 |
+
+- 只从目标类自身声明的构造器建立索引，不向父类链扩展。
+- 排序按类结构口径：同类内按声明顺序（README）。
+- 存在无参构造器时其索引为 0，供 `newInstance()` 使用（实现细化，见 §5）。
+
+### 3.5 校验与过滤落点
 
 | 层级 | 入口 | 条件 | 结果 | 依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| 校验 | 三个入口 | `targetClass == null` | `NullPointerException` | 实现 |
-| 校验 | 三个入口 | primitive、void、数组类型 | `IllegalArgumentException` | 实现 |
-| 校验 | `resolveConstructors` | abstract 类、enum 类 | `IllegalArgumentException` | README |
-| 过滤 | `resolveFields` | static 字段 | 跳过 | README |
-| 过滤 | `resolveFields` | synthetic 字段 | 跳过 | 实现 |
-| 过滤 | `resolveMethods` | static 方法 | 跳过 | README |
+| 校验 | 三个入口 | `targetClass == null` | `NullPointerException` | 实现细化 |
+| 校验 | 三个入口 | primitive、void、数组 | `IllegalArgumentException` | 实现细化 |
+| 校验 | `resolveConstructors` | abstract 类、enum 类 | `IllegalArgumentException` | README（`of()` 阶段失败的实现落点） |
+| 过滤 | `resolveFields` | `static` 字段 | 跳过 | README |
+| 过滤 | `resolveMethods` | `static` 方法 | 跳过 | README |
 | 过滤 | `resolveMethods` | `Object` / `Record` 声明的方法 | 跳过 | README |
-| 过滤 | `resolveMethods` | synthetic 方法、桥接方法 | 跳过 | 实现 |
-| 过滤 | `resolveConstructors` | synthetic 构造器 | 跳过 | 实现 |
-| 过滤 | `resolveConstructors` | 非静态成员内部类、首参为外部类实例的构造器 | 跳过 | 实现 |
+| 过滤 | `resolveConstructors` | 父类构造器 | 不收集 | README |
 
-## 6. 不变量
+## 4. 不变量
 
 | 编号 | 约束 |
 | :--- | :--- |
-| INV-01 | README 是成员准入的唯一契约；本文件的实现细化不得新增 README 未声明的对外行为 |
+| INV-01 | README 是成员准入的唯一契约；实现细化不得新增 README 未声明的准入行为 |
 | INV-02 | 解析结果是索引空间的唯一事实来源；下游不得重新执行成员准入判断 |
-| INV-03 | 同一目标类重复调用同一入口，返回顺序与内容一致 |
-| INV-04 | 排序规则变更必须同步更新与索引相关的用例 |
+| INV-03 | 按 README 应入索引的成员全部出现，应排除的成员全部不出现 |
+| INV-04 | 顺序遵循「子类声明在前、父类声明在后、同类内声明顺序」；顺序变更必须同步索引相关用例 |
 | INV-05 | `private` 成员与 `private` 构造器在解析阶段与其他权限一视同仁 |
 | INV-06 | 构造器列表不包含父类构造器 |
-| INV-07 | 列表内同一成员对象只出现一次；父子同名 / 同签名属于不同对象，不受此约束 |
+| INV-07 | 列表内同一反射成员对象只出现一次；父子同名 / 同签名属于不同对象，不受此约束 |
+| INV-08 | 同一目标类重复调用同一入口，返回顺序与内容一致 |
 
-## 7. 与下游的衔接
-
-- 基础 invoker 用 `resolveFields / resolveMethods` 的结果按 `declaringClass == targetClass` 过滤，得到声明类局部索引空间。
-- 聚合层用完整解析结果建立继承链统一索引，并按声明类路由与转换局部索引。
-- 构造器域只有一层索引，基础 invoker 与聚合层共用 `resolveConstructors` 的同一顺序。
-
-## 8. 实现细化与 README 差异
+## 5. 实现细化与契约差异
 
 | 项 | README | 当前实现 | 性质 | 处理 |
 | :--- | :--- | :--- | :--- | :--- |
-| 同一声明类内排序 | 按声明顺序 | 字段按类型描述符、字段名；方法按方法名、描述符 | 实现细化，索引顺序可能与声明顺序不同 | 当前版本保留；若以 README 为准则，需同时调整实现与用例 |
-| 字段 synthetic 过滤 | 未声明 | 跳过编译器合成字段 | 实现细化 | 保留 |
-| 方法 synthetic / 桥接过滤 | 未声明 | 跳过编译器生成方法 | 实现细化 | 保留 |
-| 构造器过滤 | 未声明 | 跳过 `synthetic` 构造器；非静态成员内部类首参为外部实例的构造器另行排除（javac 不将其标为 `synthetic`） | 实现细化 | 保留 |
-| 构造器索引 0 | 未声明 | 参数数量升序；有参时无参构造器优先 | 实现细化，供无参入口使用 | 保留 |
-| 类级入参校验 | 未声明 | null、primitive、void、数组的失败形态 | 实现细化 | 保留 |
+| 同一声明类内排序 | 按声明顺序 | 字段按类型描述符、字段名；方法按方法名、描述符 | 代码偏差 | 以 README 为准，代码与索引相关用例待修正 |
+| 字段 synthetic | 可读、可写 | 跳过 | 代码偏差 | 以 README 为准，代码与用例待修正 |
+| 方法 synthetic / 桥接 | 可索引、可调用 | 跳过 | 代码偏差 | 以 README 为准，代码与用例待修正 |
+| 构造器 synthetic | 可索引、可创建 | 跳过 | 代码偏差 | 以 README 为准，代码与用例待修正 |
+| 非 `static` 内部类构造器 | 可索引、可创建，调用时多传外部类实例 | 识别外部类首参后跳过 | 代码偏差 | 以 README 为准，代码与用例待修正 |
+| 构造器索引 0 | 未声明 | 参数数量升序 + 描述符升序，无参构造器优先 | 实现细化 | 保留；供无参入口使用 |
+| 类级入参校验 | 未声明 | `null` 抛 `NullPointerException`；primitive / void / 数组抛 `IllegalArgumentException` | 实现细化 | 保留 |
+| 同一反射对象重复 | 未声明 | 只保留首次出现 | 实现细化 | 保留 |
 
-## 9. 对应用例文档
+## 6. 测试文档
 
-功能与边界用例见 `../测试用例/ByteBeanMemberResolver测试用例.md`。用例以 README 与本文件为预期来源，不得以现状反向改写契约。
+功能与边界用例见 `../测试用例/ByteBeanMemberResolver测试用例.md`。用例预期以 README 与本文件为准；§5 的代码偏差在修正前只登记为待修正，不得用测试现状反向改写契约。

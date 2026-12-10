@@ -1,137 +1,119 @@
 # BeanCopier 设计规范（ai 层）
 
-对外行为以 [`README.md`](../../../README.md) 的公共 API 与模块能力为准；本文件规定复制器的实现分派、配对、缓存与依赖约束，不新增 README 未声明的对外行为。README 未写明、但当前实现需要固定的规则标为“实现约定”，集中在 §9。类型转换的执行细节见同层 [`ai-Converter设计规范.md`](./ai-Converter设计规范.md)。
+## 1. 依据与范围
 
-## 1. 分层边界
+- 契约来源：[`README.md`](../../../README.md) 的「模块与能力」「快速上手 / bytebean-extensions」「公共 API」「BeanCopier 复制范围说明」。本文件规定复制器的入口分派、成员视图、配对与执行落点。
+- 类型转换的接口、注册表与查表规则由同层 [`ai-Converter设计规范.md`](./ai-Converter设计规范.md) 承载；core 索引化访问由 `docs/core/规范/` 下的 ai- 规范承载，本文件只消费公开访问器。
+- README 未声明的缓存、null 覆盖细节、失败形态与包内组织标为「实现约定」；与 README 冲突的现状集中在 §5，不得用现状反向改写契约。
 
-- core 出机制，extensions 出策略：core 负责成员索引化访问（字节码 / 回退、缓存），extensions 只消费公开访问器与 `support.model` 数据类。
-- 不依赖 `core.bytecode`、`core.invoker` 内部实现。
-- 失败透传：访问器索引缺失按跳过规则处理；core 抛出的运行时异常由 core 层抛出，extensions 不包装。
+## 2. 公共入口与调用模型
 
-## 2. 包结构
+入口签名与用途以 README「复制入口」表为准：
 
-```
-io.github.archtiger.bytebean.extensions
-├── copier/                              # 公开 API
-│   ├── BeanCopier.java                  # 门面：四个静态入口
-│   ├── Converter.java / ConverterKey.java
-│   └── ConverterRegistry.java
-├── copier/internal/                      # 实现细节，不对外承诺兼容
-│   ├── model/                           # CopyKey / CopyAction / CopyFunction
-│   ├── resolver/                        # CopyResolver + 四模型解析器
-│   └── builder/                         # CopyPlanBuilder（配对与执行骨架）
-└── support/                             # BeanNamingUtil / StrUtil
-```
-
-- `internal`、`support` 视为模块私有，后续启用 JPMS 时从 `module-info` 移除导出。
-- `internal` 按职责分 `model` / `resolver` / `builder` 三子包；跨子包被调用的 `CopyResolver` 与 `CopyPlanBuilder` 为 public，其余包级可见。
-- 每个新能力自带 `internal` 子包，不得复用其他能力的内部类。
-
-## 3. 公开入口与分派
-
-入口签名与用途以 README 的公共 API 为准。实现分派如下：
-
-| 入口 | 目标创建 | 写入方式 | Record 目标 |
+| 入口 | 目标创建 | 写入方式 | 依据 |
 | :--- | :--- | :--- | :--- |
-| `copy(origin, Class<T>)` | 自动创建 | Bean 调无参构造器 + setter；Record 调规范构造器重建 | 正常返回新实例 |
-| `copyInto(origin, T target)` | 调用方预创建 | setter 就地写 | 抛 `IllegalArgumentException`（实现约定） |
-| `copy(origin, Class<T>, ConverterRegistry)` | 同 `copy` | 同 `copy`，执行期 converter 转换 | 同 `copy` |
-| `copyInto(origin, T target, ConverterRegistry)` | 同 `copyInto` | 同 `copyInto`，执行期 converter 转换 | 同 `copyInto` |
+| `BeanCopier.copy(O, Class<T>)` | 创建：Bean 调无参构造器，Record 调规范构造器 | 属性填充 | README |
+| `BeanCopier.copyInto(O, T)` | 不创建，写入已有实例 | 就地写入并返回同一引用 | README |
+| `BeanCopier.copy(O, Class<T>, ConverterRegistry)` | 同 `copy` | 按注册表转换后写入 | README |
+| `BeanCopier.copyInto(O, T, ConverterRegistry)` | 同 `copyInto` | 按注册表转换后就地写入 | README |
 
-- `registry == null || registry.isEmpty()` 时走无注册表的严格匹配缓存计划；registry 非空时每次调用现解析，不读取也不写入缓存，避免不同配置串场。
-- `origin` 非 null；`copy` 的 `targetClass` 非 null；`copyInto` 的 `target` 非 null 且不得为 Record 实例。这些是前置条件，README 未定义其异常形态。
-- Bean 目标不可实例化（`abstract` / 接口 / `enum`）或没有无参构造器时 `copy` 抛 `IllegalArgumentException`（实现约定）。
-- 复制是浅拷贝：只搬运引用，不克隆可变对象。
+- 复制是浅拷贝：只搬运引用，不克隆可变对象（README）。
+- `copyInto` 的 Record 目标不入索引、不可就地写（README）；实现抛 `IllegalArgumentException`（实现约定，见 §5）。
+- `origin` 为 `null`、`copy` 的 `targetClass` 为 `null`、`copyInto` 的 `target` 为 `null` 时抛 `NullPointerException`（实现约定）。
+- Bean 目标不可实例化（abstract / 接口 / enum）或缺少无参构造器时 `copy` 抛 `IllegalArgumentException`（实现约定）。
+- core 抛出的访问异常由 core 抛出，extensions 不包装（实现约定）。
 
-## 4. 四种复制模型
+## 3. 领域规则
 
-由「来源是否 Record × 目标是否 Record」交叉决定，模型由 `CopyResolver.resolve(CopyKey)` 推导：
+### 3.1 复制范围
 
-| 模型 | 主序驱动 | 返回值 | null 语义 | 缺失属性 |
+README「BeanCopier 复制范围说明」是唯一准入契约；下表只列实现落点。
+
+| 对象 | 准入形态 | 权限 | 可复制 | 实现落点 |
 | :--- | :--- | :--- | :--- | :--- |
-| BEAN_TO_BEAN | 目标 setter 列表 | 新 Bean 或原 target | 来源 null 不覆盖 | 目标独有属性保持默认值 |
-| RECORD_TO_BEAN | 目标 setter 列表 | 新 Bean 或原 target | 同上 | 同上 |
-| BEAN_TO_RECORD | 目标 Record 组件列表 | 新 Record 实例 | 组件传 null | 来源缺失组件传 null |
-| RECORD_TO_RECORD | 目标 Record 组件列表 | 新 Record 实例 | 同上 | 同上 |
+| Bean 来源 | `getXxx`（无参）、`isXxx`（无参且返回 `boolean` / `Boolean`） | `public` | ✅ | `BeanNamingUtil.getterMap` |
+| Bean 来源 | `getXxx` / `isXxx` | `protected` / 包私有 / `private` / `static` | ❌ | 同表按 public + 非 static 过滤 |
+| Bean 来源 | `Object` 声明的方法 | — | ❌ | `visibleInstanceMethods` 排除 `declaringClass == Object` |
+| Bean 来源 | 无 getter 的字段（含 `public` 字段） | — | ❌ | 来源视图只取 getter，不读字段 |
+| Bean 来源 | synthetic 方法、桥接方法 | — | ✅ | 依赖 core 原始反射视图；当前桥接方法被排除，见 §5 |
+| Bean 目标 | `setXxx`（恰好一参） | `public` | ✅ | `BeanNamingUtil.setterMap` |
+| Bean 目标 | `setXxx` | `protected` / 包私有 / `private` / `static` | ❌ | 同表按 public + 非 static + 单参过滤 |
+| Bean 目标 | 无 setter 的属性（`final` 字段、只读属性） | — | ❌ | 来源 / 目标配对失败即跳过 |
+| Record 来源 | 分量同名无参访问器 | `public` | ✅ | `BeanNamingUtil.noArgAccessorMap` |
+| Record 目标 | 规范构造器（按分量类型序列） | 任意权限 | ✅（仅 `copy`） | `ConstructorAccessors` 索引定位，`copyInto` 入口拦截 |
+| Record 目标 | 就地写入 `copyInto` | — | ❌ | 入口层拦截 |
 
-BEAN_TO_RECORD / RECORD_TO_RECORD 的就地写入口在入口层拦截，不进入解析。
+### 3.2 配对与过滤
 
-## 5. 计划解析与缓存
+依据 README「配对过滤」及公共 API 示例：
 
-无 Registry 入口采用「compile once, run many」三段式；Registry 非空入口跳过缓存查询，每次现解析后执行：
+1. 来源按模型取视图：Bean 取 JavaBean getter（`get/is`），Record 取分量同名无参访问器；目标按模型取 Bean setter 或 Record 分量序列。
+2. 名称归一：去前缀后首字母小写；`setName ⇄ name`、`getName ⇄ name`、`isActive ⇄ active`（实现约定）。
+3. 查找顺序为「裸字段名 → `isXxx` → `getXxx`」；同名 `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽，即使类型更匹配也不改变选择（README + 实现约定）。
+4. 类型匹配：严格路径要求来源返回类型与目标类型 `Class.equals`，不匹配即跳过；带 Converter 注册表时允许类型不完全相等的成员进入计划，执行期按 `(来源类型, 目标类型)` 查表，未命中且类型不匹配仍跳过（README + [`ai-Converter设计规范.md`](./ai-Converter设计规范.md)）。
+5. 名称归一后不匹配、类型不匹配且无匹配 Converter 的属性不复制；目标独有属性保持默认值。
+6. 多个同名重载按参数形态先过滤（getter 无参、setter 单参），同键冲突保留子类优先的首个声明（实现约定）。
 
-1. **缓存查询**：按 `CopyKey(originClass, targetClass)` 查 Caffeine 缓存，命中直接执行。
-2. **计划解析**：由 `CopyResolver` 按模型分派到解析器 → 选来源视图（Bean 走 `getXxx` / `isXxx`，Record 走分量同名）→ 调 `CopyPlanBuilder` 配对 → 产出不可变 `CopyAction[]`（就地写）或重建计划（getter 索引数组 + 构造器索引）。
-3. **执行**：按计划循环调用索引化 API，零反射、零 Map 查找。
+### 3.3 四种复制模型
 
-- 缓存键只有来源类与目标类；Registry 不入键。
-- 缓存值为弱引用，值回收后允许 ClassLoader 卸载。
-- 就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`；四个解析器内部不得复制配对逻辑。
+由「来源是否 Record × 目标是否 Record」决定，模型由 `CopyResolver` 推导：
 
-## 6. 属性配对
-
-### 6.1 getter / setter 识别（实现约定）
-
-- getter：`public`、非 `static`、无参；`getXxx`（长度 > 3）或 `isXxx`（长度 > 2 且返回 `boolean` 或 `Boolean`；`AtomicBoolean` 不计）。
-- setter：`public`、非 `static`、`set` 前缀（长度 > 3）、恰好一参。
-- 排除：`Object` 声明方法、编译器 `synthetic` / 桥接方法、`static` 方法。
-- 重载消歧：按方法名建 Map 前先按参数过滤（getter 无参、setter 单参）；同键冲突保留首个声明（子类优先），不抛异常。
-
-### 6.2 名称匹配（实现约定）
-
-- 去前缀后首字母小写：`setName ⇄ name`、`getName ⇄ name`、`isActive ⇄ active`。
-- 查找顺序：裸字段名 → `isXxx` → `getXxx`；`is` 优先、`get` 兜底。
-- 同一属性同时存在 `isXxx` 与 `getXxx` 时 `isXxx` 胜出，被遮蔽的 `getXxx` 不参与配对；即使 `getXxx` 类型更匹配也不改变选择。
-
-### 6.3 类型匹配（实现约定）
-
-- 严格匹配（无 Registry 路径）：getter 返回类型必须与 setter 参数类型（或 Record 组件类型）`Class.equals`；不匹配即跳过。
-- Converter 路径：宽松配对——getter 存在且两侧索引有效就收入计划；执行期按 `(getterReturnType, targetType)` 查表。converter 可救回类型 mismatch、可覆盖严格匹配。
-
-### 6.4 null 处理差异（实现约定）
-
-- 就地写：getter 返回 null 时跳过 converter 与 setter，目标保持原值。
-- 重建：getter 返回 null 时 converter 仍被调用（支持 null → 默认值填充）；无 converter 时组件为 null。
-
-## 7. Record 重建
-
-- 入口使用 `Class.getRecordComponents()` 获取组件清单；规范构造器通过 `ConstructorAccessors` 按组件类型序列精确获取索引，不启发式猜测。
-- 组件顺序由 `RecordComponent` 决定，不受额外大参数构造器干扰。
-- 组件收到 null 时的拆箱异常原样传播。
-- 不做部分合并：按组件位组装参数，缺失或类型不匹配均传 null。
-
-## 8. 依赖
-
-| 依赖 | 决策 | 理由 |
-| :--- | :--- | :--- |
-| `bytebean-core` | compile | 唯一机制层来源 |
-| `bytebean-shaded` | compile | Caffeine 已重定位，随 core 传递 |
-| `cn.hutool:hutool-core` | test | 主代码零使用，测试按需使用；`StrUtil` 自研替代 |
-| `junit-jupiter` | test | 测试 |
-| byte-buddy | 移除 | 源码零使用；extensions 不得自带第二套字节码生成器 |
-
-## 9. 实现约定与 README 差异
-
-| 项 | README | 当前实现 | 性质 |
+| 模型 | 驱动侧 | 返回值 | 缺失属性 |
 | :--- | :--- | :--- | :--- |
-| `copyInto` 目标为 Record | 未声明 | 抛 `IllegalArgumentException` | 实现约定 |
-| null 覆盖策略 | 未声明 | 就地写不覆盖；重建允许 converter 处理 null | 实现约定 |
-| getter / setter 识别 | 未声明 | JavaBean 约定 + 可见性 / static / 合成过滤 | 实现约定 |
-| 严格类型匹配 | 未声明 | `Class.equals`，不拆装箱、不做父子类兼容 | 实现约定 |
-| Bean 目标无无参构造器 | 未声明 | 抛 `IllegalArgumentException` | 实现约定 |
-| 缓存与 Registry | 未声明 | 无 Registry 缓存；Registry 非空每次现解析 | 实现约定 |
+| BEAN_TO_BEAN | 目标 setter 列表 | 新 Bean 或原 `target` | 保持默认值；来源值为 `null` 时不覆盖（实现约定） |
+| RECORD_TO_BEAN | 目标 setter 列表 | 新 Bean 或原 `target` | 同上 |
+| BEAN_TO_RECORD | 目标 Record 分量列表 | 新 Record 实例 | 缺失或类型不匹配传 `null`（实现约定） |
+| RECORD_TO_RECORD | 目标 Record 分量列表 | 新 Record 实例 | 同上 |
 
-这些规则是当前版本的复制语义，由本文件与测试固定；README 若补充相应条款，以 README 为准并同步本表。
+BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入解析。
 
-## 10. 演进
+### 3.4 计划解析、缓存与执行
 
-| 阶段 | 内容 | 状态 |
-| :--- | :--- | :--- |
-| 一 | 包结构迁移、四场景 resolver 分派、重载消歧、Record 组件化、`copy(origin, Class<T>)` 创建入口 | 已完成 |
-| 二-1 | Converter 类型转换器：四个带 Registry 重载入口、Registry 不入键且非空时现解析、执行期驱动 | 已完成 |
-| 二-2 | `CopierOptions`：null 覆盖策略、字段忽略、名称映射、拆装箱宽松匹配 | 候选 |
-| 三 | 嵌套对象复制、Map↔Bean 复制，以新 feature 包落地 | 候选 |
+1. `registry == null || isEmpty()` 时规范化为严格匹配快路径，按 `CopyKey(originClass, targetClass)` 查缓存，命中直接执行。
+2. registry 非空时每次现解析，不读写缓存，避免不同注册配置串场（实现约定）。
+3. `CopyResolver` 按模型分派 → 选来源视图 → `CopyPlanBuilder` 配对 → 产出不可变就地写 `CopyAction[]` 或 Record 重建计划（getter 索引数组 + 构造器索引）。
+4. 执行按计划调用 core 索引化 API；就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`，解析器不复制配对逻辑。
+5. 缓存值为弱引用，键只含来源类与目标类；Registry 不入键（实现约定）。
 
-## 11. 对应用例文档
+### 3.5 null 与 Record 重建
 
-功能与边界用例见 `../测试用例/BeanCopier测试用例.md`；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。用例以 README 与本文件为预期来源。
+- 就地写：来源值为 `null` 时不覆盖，目标保持原值（README 快速上手示例）。
+- Record 重建：按 `getRecordComponents()` 的分量顺序与类型序列定位规范构造器；缺失或类型不匹配的组件传 `null`，拆箱异常原样传播（实现约定）。
+- 带 Converter 时，就地写跳过 `null`，重建允许转换器处理 `null`（实现约定）。
+
+### 3.6 依赖与包结构（实现约定）
+
+- core 出机制、extensions 出策略：只依赖 `bytebean-core` 公开访问器与 `support.model` 数据类，不依赖 `core.bytecode` / `core.invoker` 内部实现。
+- 公开 API 在 `copier/`，实现细节在 `copier/internal/{model,resolver,builder}` 与 `support/`；后续启用 JPMS 时从 `module-info` 移除 `internal` / `support` 导出。
+- 缓存与 core 的 shaded 依赖由 `bytebean-shaded` 提供，不向调用方传递；extensions 自带第二套字节码生成器。
+
+## 4. 不变量
+
+| 编号 | 约束 |
+| :--- | :--- |
+| INV-01 | README「BeanCopier 复制范围说明」是成员准入与配对过滤的唯一契约 |
+| INV-02 | 复制是浅拷贝，不克隆引用对象 |
+| INV-03 | `copyInto` 对合法 Bean 目标返回传入的同一引用，不创建新实例 |
+| INV-04 | Record 目标仅由 `copy` 的规范构造器重建，不进入就地写 |
+| INV-05 | 类型不完全相等且无匹配 Converter 的属性不入复制计划 |
+| INV-06 | `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽 |
+| INV-07 | 同一类型对在无 Registry 入口下命中同一计划；registry 非空时计划不跨配置复用 |
+| INV-08 | 路径差异与失败形态按 §5 区分 README 契约与实现约定 |
+
+## 5. 实现细化与契约差异
+
+| 项 | README | 当前实现 | 性质 | 处理 |
+| :--- | :--- | :--- | :--- | :--- |
+| Bean 来源桥接方法 | 可复制 | `BeanNamingUtil` 排除 `bridge && synthetic` 方法 | 代码偏差 | 以 README 为准，代码与用例待修正 |
+| Bean 来源 synthetic 方法 | 可复制 | 非桥接 public synthetic 方法可进入视图 | 实现落点 | 保留；与解析器规范中的 synthetic 准入一致 |
+| 名称归一算法 | 名称归一后匹配 | 去前缀后仅首字母小写，无缩写特殊规则 | 实现约定 | 保留 |
+| `copyInto` 目标为 Record | ❌，未声明异常 | 抛 `IllegalArgumentException` | 实现约定 | 保留 |
+| null 覆盖策略 | 就地写示例显示不覆盖；重建未声明 | 就地写跳过 null；重建传 null 或交 Converter | 实现约定 | 保留 |
+| Bean 目标缺少无参构造器 | 未声明 | 抛 `IllegalArgumentException` | 实现约定 | 保留 |
+| 入参为 null | 未声明 | 抛 `NullPointerException` | 实现约定 | 保留 |
+| 缓存与 Registry | 未声明 | 无 Registry 缓存；非空 Registry 每次现解析 | 实现约定 | 保留 |
+| 重载冲突 | 未声明 | 同键保留子类优先的首个声明 | 实现约定 | 保留 |
+
+## 6. 测试文档
+
+功能与边界用例见 `../测试用例/BeanCopier测试用例.md`；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源；§5 的代码偏差在修正前只登记为待修正，不得用测试现状反向改写契约。
