@@ -161,7 +161,7 @@ public final class FieldAccessors implements FieldInvoker {
      * @return 字段索引，若不存在则返回 -1
      * @throws NullPointerException fieldName 为 null
      */
-    public int getFieldGetterIndexByName(String fieldName) {
+    public int getterIndexOfName(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
 
         for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
@@ -180,7 +180,7 @@ public final class FieldAccessors implements FieldInvoker {
      * @return 字段设置器索引，若不存在则返回 -1
      * @throws NullPointerException fieldName 为 null
      */
-    public int getFieldSetterIndexByName(String fieldName) {
+    public int setterIndexOfName(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
         for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
             if (writable[entry.getValue()] && entry.getKey().getName().equals(fieldName)) {
@@ -199,8 +199,8 @@ public final class FieldAccessors implements FieldInvoker {
      * @return 匹配的统一索引；名称或类型不符时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException fieldName 或 fieldType 为 null
      */
-    public int getFieldGetterIndexByNameAndType(String fieldName, Class<?> fieldType) {
-        return indexByNameAndType(fieldName, fieldType, false);
+    public int getterIndexOfNameAndType(String fieldName, Class<?> fieldType) {
+        return indexOfNameAndType(fieldName, fieldType, false);
     }
 
     /**
@@ -211,12 +211,12 @@ public final class FieldAccessors implements FieldInvoker {
      * @return 匹配的统一索引；名称或类型不符、字段不可写时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException fieldName 或 fieldType 为 null
      */
-    public int getFieldSetterIndexByNameAndType(String fieldName, Class<?> fieldType) {
-        return indexByNameAndType(fieldName, fieldType, true);
+    public int setterIndexOfNameAndType(String fieldName, Class<?> fieldType) {
+        return indexOfNameAndType(fieldName, fieldType, true);
     }
 
     // 名称与类型同时精确匹配，类型按 Class 引用相等判定
-    private int indexByNameAndType(String fieldName, Class<?> fieldType, boolean requireWritable) {
+    private int indexOfNameAndType(String fieldName, Class<?> fieldType, boolean requireWritable) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
         Objects.requireNonNull(fieldType, "fieldType must not be null");
 
@@ -240,7 +240,7 @@ public final class FieldAccessors implements FieldInvoker {
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException field 为 null
      */
-    public int getFieldGetterIndexByField(Field field) {
+    public int getterIndexOfField(Field field) {
         Objects.requireNonNull(field, "field must not be null");
         final Integer index = fieldIndexes.get(field);
         return index == null ? ExceptionCode.INVALID_INDEX : index;
@@ -253,7 +253,7 @@ public final class FieldAccessors implements FieldInvoker {
      * @return 匹配的统一索引；字段不存在或不可写时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException field 为 null
      */
-    public int getFieldSetterIndexByField(Field field) {
+    public int setterIndexOfField(Field field) {
         Objects.requireNonNull(field, "field must not be null");
         final Integer index = fieldIndexes.get(field);
         if (index == null || !writable[index]) {

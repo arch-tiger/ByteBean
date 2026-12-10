@@ -259,7 +259,7 @@ public final class BeanCopier {
         }
 
         final ConstructorAccessors accessors = holder.value();
-        final int noArgIndex = accessors.getConstructorIndexByParamTypes(new Class<?>[0]);
+        final int noArgIndex = accessors.indexOfParams(new Class<?>[0]);
         if (noArgIndex == ExceptionCode.INVALID_INDEX) {
             throw new IllegalArgumentException(
                     "Cannot create instance of " + beanClass.getName()

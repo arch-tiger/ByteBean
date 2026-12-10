@@ -111,7 +111,7 @@ class PrivateFieldAccessScenarioTest {
     @Test
     void df008_unifiedAndLocalIndicesMustNotBeMixed() {
         final FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class)).value();
-        final int unifiedIndex = accessors.getFieldGetterIndexByName("protectedField");
+        final int unifiedIndex = accessors.getterIndexOfName("protectedField");
         assertTrue(unifiedIndex >= 0, "父类 protectedField 应有统一索引");
 
         final List<FieldAccessMeta> declaredFields = ByteBeanMemberResolver.resolveFields(ChildEntity.class).stream()

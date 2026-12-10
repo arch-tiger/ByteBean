@@ -34,8 +34,8 @@ class FieldPrivateAccessRulesTest {
         final FieldAccessors accessors =
                 Objects.requireNonNull(FieldAccessors.of(PrivateFieldEntity.class)).value();
         assertNotNull(accessors, "夹具 D 应存在可访问字段");
-        final int nameIndex = accessors.getFieldGetterIndexByName("name");
-        final int ageIndex = accessors.getFieldGetterIndexByName("age");
+        final int nameIndex = accessors.getterIndexOfName("name");
+        final int ageIndex = accessors.getterIndexOfName("age");
         final PrivateFieldEntity entity = new PrivateFieldEntity();
 
         first.set(nameIndex, entity, "first");

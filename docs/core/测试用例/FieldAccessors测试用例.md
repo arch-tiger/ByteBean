@@ -22,7 +22,7 @@
 | 解析目标类 + 全部父类字段，分配**统一索引**（子类在前、父类在后） | `../../../README.md`「字段访问范围」+ `【本文档约定】` |
 | 对外只接受继承链统一索引，调用方无需感知类内局部索引差异 | `【公开 API】``FieldAccessors` Javadoc |
 | 在字段数 ≤ 450 与 > 450 两种规模下均提供等价的读写行为 | `【本文档约定】` |
-| 提供 `getFieldGetterIndexByName` / `getFieldSetterIndexByName` 按字段名查询索引 | `【公开 API】`Javadoc |
+| 提供 `getterIndexOfName` / `setterIndexOfName` 按字段名查询索引 | `【公开 API】`Javadoc |
 | 按目标 Class 缓存，重复获取语义一致 | `【本文档约定】` |
 | 无可访问字段时 `of()` 返回空 Holder（`isEmpty()` 为 `true`） | `【公开 API】``of(Class<?>)` 返回 `Holder<FieldAccessors>` |
 
@@ -100,44 +100,44 @@
 | 依据 | `【本文档约定】`阈值规模背景 |
 | 优先级 | P0 |
 
-### FT-006：getFieldGetterIndexByName 按字段名精确匹配
+### FT-006：getterIndexOfName 按字段名精确匹配
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldGetterIndexByName(String)` |
+| 被测对象 | `FieldAccessors.getterIndexOfName(String)` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 含 `intField` 字段 |
-| 操作步骤 | 调用 `getFieldGetterIndexByName("intField")` |
+| 操作步骤 | 调用 `getterIndexOfName("intField")` |
 | 预期输出 | 返回 ≥ 0 的统一索引，后续 `getInt(index, instance)` 能正确读回初始值 |
 | 优先级 | P0 |
 
-### FT-007：getFieldGetterIndexByName 对不存在字段返回 -1
+### FT-007：getterIndexOfName 对不存在字段返回 -1
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldGetterIndexByName(String)` |
+| 被测对象 | `FieldAccessors.getterIndexOfName(String)` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 不含 `"nonExistent"` 字段 |
-| 操作步骤 | 调用 `getFieldGetterIndexByName("nonExistent")` |
+| 操作步骤 | 调用 `getterIndexOfName("nonExistent")` |
 | 预期输出 | 返回 `-1` |
 | 优先级 | P0 |
 
-### FT-008：getFieldSetterIndexByName 对 final 字段返回 -1（不可写）
+### FT-008：setterIndexOfName 对 final 字段返回 -1（不可写）
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldSetterIndexByName(String)` |
+| 被测对象 | `FieldAccessors.setterIndexOfName(String)` |
 | 前置条件 | 夹具 `FinalFieldEntity` 含 `finalValue` 字段（final 修饰） |
-| 操作步骤 | 分别调用 `getFieldGetterIndexByName("finalValue")` 与 `getFieldSetterIndexByName("finalValue")` |
+| 操作步骤 | 分别调用 `getterIndexOfName("finalValue")` 与 `setterIndexOfName("finalValue")` |
 | 预期输出 | getter 索引 ≥ 0；setter 索引 = -1 |
 | 依据 | `../../../README.md`「final 条款」 |
 | 优先级 | P0 |
 
-### FT-009：getFieldSetterIndexByName 对可写字段返回 ≥ 0
+### FT-009：setterIndexOfName 对可写字段返回 ≥ 0
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldSetterIndexByName(String)` |
+| 被测对象 | `FieldAccessors.setterIndexOfName(String)` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 含可写字段 `intField` |
-| 操作步骤 | 调用 `getFieldSetterIndexByName("intField")`，再调用 `setInt(index, entity, value)` |
+| 操作步骤 | 调用 `setterIndexOfName("intField")`，再调用 `setInt(index, entity, value)` |
 | 预期输出 | setter 索引 ≥ 0；写入后 `getInt(index, entity)` 读回该值 |
 | 优先级 | P0 |
 
@@ -168,7 +168,7 @@
 | :--- | :--- |
 | 被测对象 | `FieldAccessors.set(int, Object, Object)` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 含 `stringField` |
-| 操作步骤 | 经 `getFieldSetterIndexByName("stringField")` 查索引 → `set(index, entity, "hello")` → `get(index, entity)` |
+| 操作步骤 | 经 `setterIndexOfName("stringField")` 查索引 → `set(index, entity, "hello")` → `get(index, entity)` |
 | 预期输出 | 读回 `"hello"` |
 | 优先级 | P0 |
 
@@ -197,7 +197,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldGetterIndexByName` / `getFieldSetterIndexByName` + 统一索引读写 |
+| 被测对象 | `FieldAccessors.getterIndexOfName` / `setterIndexOfName` + 统一索引读写 |
 | 前置条件 | 夹具 `ChildEntity extends ParentEntity`，父子均声明 `publicField`（子类 `"child-public"`、父类 `"parent-public"`） |
 | 操作步骤 | 按 `publicField` 查 getter / setter 索引 → 写入新值 → 读回 → 检查子类与父类字段各自状态 |
 | 预期输出 | 查询命中当前类字段；读写只影响当前类字段，父类同名字段保持 `"parent-public"` 不被改写 |
@@ -215,25 +215,25 @@
 | 依据 | `../../../README.md`「transient 不做限制，按普通字段处理」 |
 | 优先级 | P1 |
 
-### FT-017：getFieldGetterIndexByField 与按名查询一致
+### FT-017：getterIndexOfField 与按名查询一致
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldGetterIndexByField(Field)` |
+| 被测对象 | `FieldAccessors.getterIndexOfField(Field)` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 含 `intField` |
-| 操作步骤 | 取 `intField` 的反射字段对象 → 调用 `getFieldGetterIndexByField(field)` |
-| 预期输出 | 返回值等于 `getFieldGetterIndexByName("intField")` 且 ≥ 0；用该索引读回初始值 |
+| 操作步骤 | 取 `intField` 的反射字段对象 → 调用 `getterIndexOfField(field)` |
+| 预期输出 | 返回值等于 `getterIndexOfName("intField")` 且 ≥ 0；用该索引读回初始值 |
 | 依据 | `../../../README.md`「按反射字段对象精确匹配」；BT-013 |
 | 优先级 | P0 |
 
-### FT-018：getFieldSetterIndexByField 对可写字段返回有效索引
+### FT-018：setterIndexOfField 对可写字段返回有效索引
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldSetterIndexByField(Field)` |
+| 被测对象 | `FieldAccessors.setterIndexOfField(Field)` |
 | 前置条件 | 夹具 `AllTypesFieldTestEntity` 含可写字段 `stringField` |
-| 操作步骤 | 取 `stringField` 的反射字段对象 → 调用 `getFieldSetterIndexByField(field)` |
-| 预期输出 | 返回值等于 `getFieldSetterIndexByName("stringField")` 且 ≥ 0；写入后读回一致 |
+| 操作步骤 | 取 `stringField` 的反射字段对象 → 调用 `setterIndexOfField(field)` |
+| 预期输出 | 返回值等于 `setterIndexOfName("stringField")` 且 ≥ 0；写入后读回一致 |
 | 依据 | `../../../README.md`「按反射字段对象精确匹配」；BT-013 |
 | 优先级 | P0 |
 
@@ -241,7 +241,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldGetterIndexByField(Field)` |
+| 被测对象 | `FieldAccessors.getterIndexOfField(Field)` |
 | 前置条件 | 夹具 `ChildEntity extends ParentEntity`，两者均声明 `publicField` |
 | 操作步骤 | 以 `ChildEntity` 与 `ParentEntity` 的同名字段对象分别查询 `ChildEntity` 的访问器 |
 | 预期输出 | 子类字段对象返回 ≥ 0 且等于按名查询；父类字段对象返回 `-1` |
@@ -284,13 +284,13 @@
 | 预期输出 | 均抛 `IllegalArgumentException`，消息与通用入口一致 |
 | 优先级 | P1 |
 
-### EB-004：getFieldGetterIndexByName / getFieldSetterIndexByName 传 null 抛 NPE
+### EB-004：getterIndexOfName / setterIndexOfName 传 null 抛 NPE
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldGetterIndexByName(String)` |
+| 被测对象 | `FieldAccessors.getterIndexOfName(String)` |
 | 前置条件 | 任意有效聚合层实例 |
-| 操作步骤 | 调用 `getFieldGetterIndexByName((String) null)` |
+| 操作步骤 | 调用 `getterIndexOfName((String) null)` |
 | 预期输出 | 抛 `NullPointerException` |
 | 依据 | `【本文档约定】`字段名查询不显式受理 `null` |
 | 优先级 | P1 |
@@ -340,7 +340,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldGetterIndexByField(Field)` / `getFieldSetterIndexByField(Field)` |
+| 被测对象 | `FieldAccessors.getterIndexOfField(Field)` / `setterIndexOfField(Field)` |
 | 前置条件 | 任意有效聚合层实例 |
 | 操作步骤 | 分别以 `null` 调用两个反射对象查询入口 |
 | 预期输出 | 均抛 `NullPointerException` |
@@ -351,9 +351,9 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | `FieldAccessors.getFieldSetterIndexByField(Field)` |
+| 被测对象 | `FieldAccessors.setterIndexOfField(Field)` |
 | 前置条件 | 夹具 `FinalFieldEntity` 含 `finalField` |
-| 操作步骤 | 取 `finalField` 的反射字段对象 → 调用 `getFieldSetterIndexByField(field)` |
+| 操作步骤 | 取 `finalField` 的反射字段对象 → 调用 `setterIndexOfField(field)` |
 | 预期输出 | 返回 `-1`；同一对象的 getter 查询返回 ≥ 0 |
 | 依据 | `../../../README.md`「final 只读」；BT-013 |
 | 优先级 | P1 |

@@ -149,7 +149,7 @@ public final class MethodAccessors implements MethodInvoker {
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException methodName 或 paramTypes 为 null
      */
-    public int getMethodIndexByNameAndParamTypes(String methodName, Class<?>... paramTypes) {
+    public int indexOfNameAndParams(String methodName, Class<?>... paramTypes) {
         Objects.requireNonNull(methodName, "methodName must not be null");
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
 
@@ -173,7 +173,7 @@ public final class MethodAccessors implements MethodInvoker {
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException methodName、returnType 或 paramTypes 为 null
      */
-    public int getMethodIndexByNameAndReturnType(String methodName, Class<?> returnType, Class<?>... paramTypes) {
+    public int indexOfNameAndReturnType(String methodName, Class<?> returnType, Class<?>... paramTypes) {
         Objects.requireNonNull(methodName, "methodName must not be null");
         Objects.requireNonNull(returnType, "returnType must not be null");
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
@@ -197,7 +197,7 @@ public final class MethodAccessors implements MethodInvoker {
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException method 为 null
      */
-    public int getMethodIndexByMethod(Method method) {
+    public int indexOfMethod(Method method) {
         Objects.requireNonNull(method, "method must not be null");
         final Integer index = methodIndexes.get(method);
         return index == null ? ExceptionCode.INVALID_INDEX : index;

@@ -57,15 +57,14 @@ Caffeine.newBuilder().weakKeys().weakValues().build();
 
 ### 1.8 索引查询方法命名
 
-三域聚合层的索引查询方法名统一为 `get<域><方向>IndexBy<维度>`，维度后缀必填，禁止靠重载区分维度。
+三域聚合层的索引查询方法名统一为 `<方向>indexOf<维度>`，域由所在类承担、不入方法名；维度必填，禁止靠重载区分维度。
 
 | 组成 | 取值 |
 | :--- | :--- |
-| 域 | `Field` / `Method` / `Constructor` |
-| 方向 | 仅字段域：`Getter` / `Setter` |
-| 维度 | `Name` / `NameAndType` / `NameAndReturnType` / `NameAndParamTypes` / `ParamTypes` / `Field` / `Method` / `Constructor` |
+| 方向 | 仅字段域：`getter` / `setter` |
+| 维度 | `Name` / `NameAndType` / `NameAndParams` / `NameAndReturnType` / `Params` / `Field` / `Method` / `Constructor` |
 
-方法域与构造器域的查询默认含参数类型维度，`NameAndReturnType` 表示在其上追加返回类型约束；反射对象入口的维度词取域名词。新增查询入口先按此表取名，再在对应域的查询表登记。
+方法域与构造器域的查询默认含参数类型维度，`NameAndReturnType` 表示在其上追加返回类型约束；反射对象入口的维度词取域名词。维度叠加不超过两个，超过时不再入名，改用反射对象入口或结构化查询参数。新增查询入口先按此表取名，再在对应域的查询表登记。
 
 ---
 
@@ -220,12 +219,12 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 | 方法 | 匹配口径 | 返回 | 写入拦截层级 |
 | :--- | :--- | :--- | :--- |
-| `getFieldGetterIndexByName(name)` | 遍历 `fieldIndexes`，按 `Field.getName()` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
-| `getFieldSetterIndexByName(name)` | 遍历 `fieldIndexes`，按 `Field.getName()` 精确匹配且对应索引可写 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
-| `getFieldGetterIndexByNameAndType(name, type)` | 按 `Field.getName()` 相等且 `Field.getType() == type` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在或类型不符返回 -1 |
-| `getFieldSetterIndexByNameAndType(name, type)` | 同上，且对应索引可写 | ≥ 0 或 -1 | 第一层：不存在、类型不符或 final 返回 -1 |
-| `getFieldGetterIndexByField(field)` | 按 `Field.equals`（声明类、名字、类型）精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
-| `getFieldSetterIndexByField(field)` | 按 `Field.equals` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
+| `getterIndexOfName(name)` | 遍历 `fieldIndexes`，按 `Field.getName()` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
+| `setterIndexOfName(name)` | 遍历 `fieldIndexes`，按 `Field.getName()` 精确匹配且对应索引可写 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
+| `getterIndexOfNameAndType(name, type)` | 按 `Field.getName()` 相等且 `Field.getType() == type` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在或类型不符返回 -1 |
+| `setterIndexOfNameAndType(name, type)` | 同上，且对应索引可写 | ≥ 0 或 -1 | 第一层：不存在、类型不符或 final 返回 -1 |
+| `getterIndexOfField(field)` | 按 `Field.equals`（声明类、名字、类型）精确匹配 | ≥ 0 或 -1 | 第一层：不存在返回 -1 |
+| `setterIndexOfField(field)` | 按 `Field.equals` 精确匹配 | ≥ 0 或 -1 | 第一层：不存在或 final 返回 -1 |
 
 `-1` 即 `ExceptionCode.INVALID_INDEX`。
 
@@ -236,17 +235,17 @@ ChildEntity child = new ChildEntity();
 FieldAccessors accessors = FieldAccessors.of(ChildEntity.class).value();
 
 // 1. 访问子类自己的字段
-int childIndex = accessors.getFieldGetterIndexByName("childField");
+int childIndex = accessors.getterIndexOfName("childField");
 String childValue = (String) accessors.get(childIndex, child);
 // → fieldInvokers[childIndex] 是 ChildEntity 的基础 invoker
 
 // 2. 访问父类的 publicOnly
-int parentIndex = accessors.getFieldGetterIndexByName("publicOnly");
+int parentIndex = accessors.getterIndexOfName("publicOnly");
 String parentValue = (String) accessors.get(parentIndex, child);
 // → fieldInvokers[parentIndex] 是 ParentEntity 的基础 invoker
 
 // 3. 访问父类的 privateField
-int privateIndex = accessors.getFieldGetterIndexByName("privateField");
+int privateIndex = accessors.getterIndexOfName("privateField");
 String privateValue = (String) accessors.get(privateIndex, child);
 // → ParentEntity 的基础 invoker 因是 nestmate，能访问 ParentEntity.privateField
 ```
@@ -279,9 +278,9 @@ String privateValue = (String) accessors.get(privateIndex, child);
 
 **全局统一索引**由 `MethodGroup.of(targetClass)` 生成，范围是 `ByteBeanMemberResolver.resolveMethods(targetClass)` 的结果。上游已按「方法名 → 描述符」排序并完成同签名去重（子类优先），`MethodGroup` 再做 0/1 参重排与分桶。
 
-`getMethodIndexByNameAndParamTypes(name, paramTypes)` 按「方法名 + 参数类型」匹配；`getMethodIndexByNameAndReturnType(name, returnType, paramTypes)` 按「方法名 + 返回类型 + 参数类型」匹配，返回类型按 `Class` 引用相等判定；`getMethodIndexByMethod(method)` 按 `Method.equals`（声明类、名字、参数类型、返回类型）精确匹配。三者查询不到时返回 `-1`（`ExceptionCode.INVALID_INDEX`）。
+`indexOfNameAndParams(name, paramTypes)` 按「方法名 + 参数类型」匹配；`indexOfNameAndReturnType(name, returnType, paramTypes)` 按「方法名 + 返回类型 + 参数类型」匹配，返回类型按 `Class` 引用相等判定；`indexOfMethod(method)` 按 `Method.equals`（声明类、名字、参数类型、返回类型）精确匹配。三者查询不到时返回 `-1`（`ExceptionCode.INVALID_INDEX`）。
 
-`methodUniqueKey` 含返回类型，同名同参数但返回类型不同的方法（子类协变 override 与父类原方法）可同时入索引，此时 `getMethodIndexByNameAndParamTypes(name, paramTypes)` 命中按「方法名 → 方法描述符」排序的第一个，需用返回类型消歧时走 `getMethodIndexByNameAndReturnType`。
+`methodUniqueKey` 含返回类型，同名同参数但返回类型不同的方法（子类协变 override 与父类原方法）可同时入索引，此时 `indexOfNameAndParams(name, paramTypes)` 命中按「方法名 → 方法描述符」排序的第一个，需用返回类型消歧时走 `indexOfNameAndReturnType`。
 
 **声明类局部索引**由基础 invoker 对 `MethodGroup.of(declaringClass)` 调用 `filterDeclared(declaringClass)` 得到，只保留 `method().getDeclaringClass() == declaringClass` 的方法并重新连续编号；它只用于基础 invoker 的 `tableswitch` / MethodHandle 数组下标。
 
@@ -328,8 +327,8 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 | M-INV-04 | 父类方法不会被重新注册到子类基础 invoker |
 | M-INV-05 | override 去重只发生在全局视图；局部视图不负责去重 |
 | M-INV-06 | 两条实现路径共享相同的局部索引空间，调用结果必须一致 |
-| M-INV-07 | `getMethodIndexByMethod(Method)` 按 `Method.equals` 精确匹配，不得退化为 name + paramTypes 模糊比较；否则同签名不同声明类或仅返回类型不同的方法会命中错误索引 |
-| M-INV-08 | `getMethodIndexByNameAndReturnType` 的返回类型按 `Class` 引用相等判定，不得退化为可赋值比较；否则协变 override 场景会命中父类方法 |
+| M-INV-07 | `indexOfMethod(Method)` 按 `Method.equals` 精确匹配，不得退化为 name + paramTypes 模糊比较；否则同签名不同声明类或仅返回类型不同的方法会命中错误索引 |
+| M-INV-08 | `indexOfNameAndReturnType` 的返回类型按 `Class` 引用相等判定，不得退化为可赋值比较；否则协变 override 场景会命中父类方法 |
 
 ---
 
@@ -352,7 +351,7 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 
 > 该约定被 `newInstance()`（无参入口）直接依赖：聚合层与基础层的「索引 0 语义」必须一致，任何排序调整都要同步修改 §4.4 的 P0 生成逻辑与 §4.5 的 Handle 默认句柄。
 
-**查询**：`getConstructorIndexByParamTypes(Class...)` 遍历 `constructorIndexes` 的键，以 `Arrays.equals` 精确匹配 `Constructor.getParameterTypes()`（含顺序），命中返回该键的 value；`getConstructorIndexByConstructor(Constructor)` 按 `Constructor.equals`（声明类、参数类型）从 `constructorIndexes` 取值。两者查不到返回 `ExceptionCode.INVALID_INDEX`（`-1`）。非静态内部类的例外（索引 0 是参数最少者而非 0 参）见 §4.7 C-INV-02，`newInstance()` 走 §4.4 的 P0 参数数量异常分支。
+**查询**：`indexOfParams(Class...)` 遍历 `constructorIndexes` 的键，以 `Arrays.equals` 精确匹配 `Constructor.getParameterTypes()`（含顺序），命中返回该键的 value；`indexOfConstructor(Constructor)` 按 `Constructor.equals`（声明类、参数类型）从 `constructorIndexes` 取值。两者查不到返回 `ExceptionCode.INVALID_INDEX`（`-1`）。非静态内部类的例外（索引 0 是参数最少者而非 0 参）见 §4.7 C-INV-02，`newInstance()` 走 §4.4 的 P0 参数数量异常分支。
 
 ### 4.3 聚合层契约表
 
@@ -415,7 +414,7 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 | C-INV-07 | 生成类必须以 NESTMATE 隐藏类定义，owner 取目标类自身 | private 构造器调用失败 |
 | C-INV-08 | 构造器体积预算评分 `> 0.12`（`ByteBeanConstant.CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD`）或生成 / 定义失败时返回失败结果，由聚合层回退 MethodHandle；变更须先同步实现与用例 | 超阈值生成超大 switch；或可用性下降 |
 | C-INV-09 | ASM 类型只出现在 `core.bytecode` 包内；`bytecode.constructor` 子包不得 import ASM，也不得因封装而与其它组件子包合并 | shaded 类型进入对外 API，或组件分层被破坏 |
-| C-INV-10 | `getConstructorIndexByConstructor(Constructor)` 按 `Constructor.equals` 精确匹配，不得退化为仅按参数类型匹配 | 同参数类型但声明类不同的构造器命中错误索引 |
+| C-INV-10 | `indexOfConstructor(Constructor)` 按 `Constructor.equals` 精确匹配，不得退化为仅按参数类型匹配 | 同参数类型但声明类不同的构造器命中错误索引 |
 
 ---
 

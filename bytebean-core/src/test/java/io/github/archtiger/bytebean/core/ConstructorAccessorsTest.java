@@ -39,7 +39,7 @@ class ConstructorAccessorsTest {
         if (holder.isEmpty()) {
             return -1;
         }
-        return Objects.requireNonNull(holder.value()).getConstructorIndexByParamTypes(paramTypes);
+        return Objects.requireNonNull(holder.value()).indexOfParams(paramTypes);
     }
 
     /**
@@ -64,36 +64,36 @@ class ConstructorAccessorsTest {
 
         ConstructorAccessors firstAccessors = Objects.requireNonNull(first.value());
         ConstructorAccessors secondAccessors = Objects.requireNonNull(second.value());
-        int index = firstAccessors.getConstructorIndexByParamTypes(int.class);
-        assertEquals(index, secondAccessors.getConstructorIndexByParamTypes(int.class));
+        int index = firstAccessors.indexOfParams(int.class);
+        assertEquals(index, secondAccessors.indexOfParams(int.class));
         assertEquals(42, ((TestConstructorEntity) secondAccessors.newInstance(index, 42)).getIntValue());
         assertEquals(42, ((TestConstructorEntity) firstAccessors.newInstance(index, 42)).getIntValue());
     }
 
     /**
-     * FT-003：getConstructorIndexByParamTypes(Class...) 按参数类型精确匹配，索引可用于实例化。
+     * FT-003：indexOfParams(Class...) 按参数类型精确匹配，索引可用于实例化。
      */
     @Test
-    void ft003_getConstructorIndexByParamTypesMatches() {
+    void ft003_indexOfParamsMatches() {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(TestConstructorEntity.class).value());
-        int index = accessors.getConstructorIndexByParamTypes(int.class);
+        int index = accessors.indexOfParams(int.class);
         assertTrue(index >= 0);
         assertEquals(42, ((TestConstructorEntity) accessors.newInstance(index, 42)).getIntValue());
     }
 
     /**
-     * FT-004：getConstructorIndexByConstructor(Constructor) 与按参数类型查询命中同一索引。
+     * FT-004：indexOfConstructor(Constructor) 与按参数类型查询命中同一索引。
      */
     @Test
-    void ft004_getConstructorIndexByReflectConstructorMatchesParamTypeQuery() throws Exception {
+    void ft004_indexOfConstructorMatchesParamTypeQuery() throws Exception {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(TestConstructorEntity.class).value());
         java.lang.reflect.Constructor<?> ctor = TestConstructorEntity.class.getDeclaredConstructor(int.class);
 
-        int byCtor = accessors.getConstructorIndexByConstructor(ctor);
+        int byCtor = accessors.indexOfConstructor(ctor);
         assertTrue(byCtor >= 0);
-        assertEquals(accessors.getConstructorIndexByParamTypes(int.class), byCtor);
+        assertEquals(accessors.indexOfParams(int.class), byCtor);
     }
 
     /**
@@ -108,16 +108,16 @@ class ConstructorAccessorsTest {
         assertEquals(0, noArg.getIntValue());
 
         TestConstructorEntity byInt = (TestConstructorEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(int.class), 99);
+                accessors.indexOfParams(int.class), 99);
         assertEquals(99, byInt.getIntValue());
 
         TestConstructorEntity byTwo = (TestConstructorEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(int.class, long.class), 1, 2L);
+                accessors.indexOfParams(int.class, long.class), 1, 2L);
         assertEquals(1, byTwo.getIntValue());
         assertEquals(2L, byTwo.getLongValue());
 
         TestConstructorEntity byString = (TestConstructorEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(String.class), "hello");
+                accessors.indexOfParams(String.class), "hello");
         assertEquals("hello", byString.getStringValue());
     }
 
@@ -131,10 +131,10 @@ class ConstructorAccessorsTest {
 
         ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
         TestConstructorEntity byInt = (TestConstructorEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(int.class), 7);
+                accessors.indexOfParams(int.class), 7);
         assertEquals(7, byInt.getIntValue());
         TestConstructorEntity byTwo = (TestConstructorEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(int.class, long.class), 8, 9L);
+                accessors.indexOfParams(int.class, long.class), 8, 9L);
         assertEquals(8, byTwo.getIntValue());
         assertEquals(9L, byTwo.getLongValue());
     }
@@ -149,7 +149,7 @@ class ConstructorAccessorsTest {
 
         ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
         ConstructorOverThresholdEntity instance = (ConstructorOverThresholdEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(int.class), 42);
+                accessors.indexOfParams(int.class), 42);
         assertEquals(42, instance.getValue());
     }
 
@@ -165,24 +165,24 @@ class ConstructorAccessorsTest {
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
-        int intIndex = accessors.getConstructorIndexByParamTypes(int.class);
+        int intIndex = accessors.indexOfParams(int.class);
         TestConstructorEntity byByteCode = (TestConstructorEntity) byteCodeInvoker.newInstance(intIndex, 42);
         TestConstructorEntity byHandle = (TestConstructorEntity) handleInvoker.newInstance(intIndex, 42);
         assertEquals(42, byByteCode.getIntValue());
         assertEquals(byByteCode.getIntValue(), byHandle.getIntValue());
 
-        int twoIndex = accessors.getConstructorIndexByParamTypes(int.class, long.class);
+        int twoIndex = accessors.indexOfParams(int.class, long.class);
         TestConstructorEntity byteCodeTwo = (TestConstructorEntity) byteCodeInvoker.newInstance(twoIndex, 1, 2L);
         TestConstructorEntity handleTwo = (TestConstructorEntity) handleInvoker.newInstance(twoIndex, 1, 2L);
         assertEquals(byteCodeTwo.getIntValue(), handleTwo.getIntValue());
         assertEquals(byteCodeTwo.getLongValue(), handleTwo.getLongValue());
 
-        int stringIndex = accessors.getConstructorIndexByParamTypes(String.class);
+        int stringIndex = accessors.indexOfParams(String.class);
         TestConstructorEntity byteCodeString = (TestConstructorEntity) byteCodeInvoker.newInstance(stringIndex, "abc");
         TestConstructorEntity handleString = (TestConstructorEntity) handleInvoker.newInstance(stringIndex, "abc");
         assertEquals(byteCodeString.getStringValue(), handleString.getStringValue());
 
-        int eightIndex = accessors.getConstructorIndexByParamTypes(byte.class, short.class, int.class, long.class,
+        int eightIndex = accessors.indexOfParams(byte.class, short.class, int.class, long.class,
                 float.class, double.class, boolean.class, char.class);
         Object[] args = {(byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A'};
         TestConstructorEntity byteCodeEight = (TestConstructorEntity) byteCodeInvoker.newInstance(eightIndex, args);
@@ -218,22 +218,22 @@ class ConstructorAccessorsTest {
                 ConstructorAccessors.of(ConstructorVisibilityEntity.class).value());
 
         ConstructorVisibilityEntity byPublic = (ConstructorVisibilityEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(int.class), 11);
+                accessors.indexOfParams(int.class), 11);
         assertEquals("public", byPublic.getVisibilityMarker());
         assertEquals(11, byPublic.getMarkerValue());
 
         ConstructorVisibilityEntity byProtected = (ConstructorVisibilityEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(long.class), 22L);
+                accessors.indexOfParams(long.class), 22L);
         assertEquals("protected", byProtected.getVisibilityMarker());
         assertEquals(22L, byProtected.getMarkerValue());
 
         ConstructorVisibilityEntity byPackagePrivate = (ConstructorVisibilityEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(String.class), "default");
+                accessors.indexOfParams(String.class), "default");
         assertEquals("default", byPackagePrivate.getVisibilityMarker());
         assertEquals("default", byPackagePrivate.getMarkerValue());
 
         ConstructorVisibilityEntity byPrivate = (ConstructorVisibilityEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(boolean.class), true);
+                accessors.indexOfParams(boolean.class), true);
         assertEquals("private", byPrivate.getVisibilityMarker());
         assertEquals(true, byPrivate.getMarkerValue());
     }
@@ -246,12 +246,12 @@ class ConstructorAccessorsTest {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(ConstructorVarargsEntity.class).value());
 
-        int index = accessors.getConstructorIndexByParamTypes(String[].class);
+        int index = accessors.indexOfParams(String[].class);
         assertTrue(index >= 0);
         ConstructorVarargsEntity entity = (ConstructorVarargsEntity) accessors.newInstance(index,
                 (Object) new String[]{"a", "b"});
         assertArrayEquals(new String[]{"a", "b"}, entity.getValues());
-        assertEquals(-1, accessors.getConstructorIndexByParamTypes(String.class, String.class));
+        assertEquals(-1, accessors.indexOfParams(String.class, String.class));
     }
 
     /**
@@ -263,11 +263,11 @@ class ConstructorAccessorsTest {
                 ConstructorAccessors.of(TestConstructorEntity.class).value());
 
         TestConstructorEntity fromWrapper = (TestConstructorEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(int.class), Integer.valueOf(42));
+                accessors.indexOfParams(int.class), Integer.valueOf(42));
         assertEquals(42, fromWrapper.getIntValue());
 
         TestConstructorEntity fromPrimitive = (TestConstructorEntity) accessors.newInstance(
-                accessors.getConstructorIndexByParamTypes(Integer.class), 7);
+                accessors.indexOfParams(Integer.class), 7);
         assertEquals(Integer.valueOf(7), fromPrimitive.getIntegerValue());
     }
 
@@ -291,11 +291,11 @@ class ConstructorAccessorsTest {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(ConstructorChildEntity.class).value());
 
-        assertEquals(-1, accessors.getConstructorIndexByParamTypes(int.class));
-        assertEquals(-1, accessors.getConstructorIndexByParamTypes(long.class));
-        assertEquals(-1, accessors.getConstructorIndexByParamTypes(boolean.class));
+        assertEquals(-1, accessors.indexOfParams(int.class));
+        assertEquals(-1, accessors.indexOfParams(long.class));
+        assertEquals(-1, accessors.indexOfParams(boolean.class));
 
-        int childIndex = accessors.getConstructorIndexByParamTypes(String.class);
+        int childIndex = accessors.indexOfParams(String.class);
         assertTrue(childIndex >= 0, "子类自身构造器应进入索引");
         assertEquals("child", ((ConstructorChildEntity) accessors.newInstance(childIndex, "child")).getChildMarker());
     }
@@ -304,15 +304,15 @@ class ConstructorAccessorsTest {
      * FT-016：按反射构造器对象精确匹配，声明类不同则落空。
      */
     @Test
-    void ft016_getConstructorIndexByReflectConstructorMatchesExactly() throws Exception {
+    void ft016_indexOfConstructorMatchesExactly() throws Exception {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(TestConstructorEntity.class).value());
         java.lang.reflect.Constructor<?> own = TestConstructorEntity.class.getDeclaredConstructor(int.class);
         java.lang.reflect.Constructor<?> foreign =
                 ConstructorVisibilityEntity.class.getDeclaredConstructor(int.class);
-        int byType = accessors.getConstructorIndexByParamTypes(int.class);
+        int byType = accessors.indexOfParams(int.class);
         assertTrue(byType >= 0);
-        assertEquals(byType, accessors.getConstructorIndexByConstructor(own));
-        assertEquals(-1, accessors.getConstructorIndexByConstructor(foreign));
+        assertEquals(byType, accessors.indexOfConstructor(own));
+        assertEquals(-1, accessors.indexOfConstructor(foreign));
     }
 }

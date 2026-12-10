@@ -40,10 +40,10 @@ class MethodDiscoveryConsistencyTest {
         assertEquals(expected, indexedMethods(target));
 
         MethodAccessors accessors = accessors(target);
-        int parentPublic = accessors.getMethodIndexByNameAndParamTypes("parentPublic");
+        int parentPublic = accessors.indexOfNameAndParams("parentPublic");
         assertTrue(parentPublic >= 0);
         assertEquals("child-override-parentPublic", accessors.invoke(parentPublic, new MethodGrandChildEntity()));
-        assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes("parentStatic"));
+        assertEquals(-1, accessors.indexOfNameAndParams("parentStatic"));
     }
 
     /**
@@ -58,12 +58,12 @@ class MethodDiscoveryConsistencyTest {
         }
 
         MethodAccessors inherited = accessors(DefaultMethodImplEntity.class);
-        int inheritedIndex = inherited.getMethodIndexByNameAndParamTypes("defaultMethod");
+        int inheritedIndex = inherited.indexOfNameAndParams("defaultMethod");
         assertTrue(inheritedIndex >= 0);
         assertEquals("default-method", inherited.invoke(inheritedIndex, new DefaultMethodImplEntity()));
 
         MethodAccessors overridden = accessors(DefaultMethodOverrideEntity.class);
-        int overriddenIndex = overridden.getMethodIndexByNameAndParamTypes("defaultMethod");
+        int overriddenIndex = overridden.indexOfNameAndParams("defaultMethod");
         assertTrue(overriddenIndex >= 0);
         assertEquals("override-method", overridden.invoke(overriddenIndex, new DefaultMethodOverrideEntity()));
     }
@@ -83,8 +83,8 @@ class MethodDiscoveryConsistencyTest {
         assertFalse(expected.contains(methodKey("apply", Object.class)));
 
         MethodAccessors accessors = accessors(target);
-        assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes("apply", Object.class));
-        int realIndex = accessors.getMethodIndexByNameAndParamTypes("apply", String.class);
+        assertEquals(-1, accessors.indexOfNameAndParams("apply", Object.class));
+        int realIndex = accessors.indexOfNameAndParams("apply", String.class);
         assertTrue(realIndex >= 0);
         assertEquals(4, accessors.invoke(realIndex, new BridgeEntity(), "abcd"));
     }
@@ -130,7 +130,7 @@ class MethodDiscoveryConsistencyTest {
         MethodAccessors accessors = accessors(target);
         Set<String> result = new LinkedHashSet<>();
         for (Method method : candidates(target).values()) {
-            if (accessors.getMethodIndexByMethod(method) >= 0) {
+            if (accessors.indexOfMethod(method) >= 0) {
                 result.add(methodKey(method));
             }
         }

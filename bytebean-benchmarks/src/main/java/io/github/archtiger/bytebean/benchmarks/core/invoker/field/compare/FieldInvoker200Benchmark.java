@@ -86,7 +86,7 @@ public class FieldInvoker200Benchmark {
         setterArgs = new Object[]{WRITE_VALUE};
 
         fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
-        fieldIndex = fieldAccessors.getFieldGetterIndexByName(FIELD_NAME);
+        fieldIndex = fieldAccessors.getterIndexOfName(FIELD_NAME);
         // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
         if (fieldIndex < 0) {
             throw new IllegalStateException("Cannot find field: " + FIELD_NAME);

@@ -25,7 +25,7 @@ public interface FieldInvoker {
     /**
      * 读取指定索引的字段值（引用类型）。
      *
-     * @param index    字段索引，由 {@link FieldAccessors#getFieldGetterIndexByName(String)} 查询
+     * @param index    字段索引，由 {@link FieldAccessors#getterIndexOfName(String)} 查询
      * @param instance 目标对象实例，非null
      * @return 字段值，如果字段为null则返回null
      * @throws IllegalArgumentException 如果索引超出范围
@@ -35,7 +35,7 @@ public interface FieldInvoker {
     /**
      * 设置指定索引的字段值（引用类型）。
      *
-     * @param index    字段索引，由 {@link FieldAccessors#getFieldSetterIndexByName(String)} 查询
+     * @param index    字段索引，由 {@link FieldAccessors#setterIndexOfName(String)} 查询
      * @param instance 目标对象实例，非null
      * @param value    要设置的值，可为null
      * @throws IllegalArgumentException 如果索引超出范围或字段不可写

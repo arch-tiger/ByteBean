@@ -42,8 +42,8 @@ class MethodInvokerConcurrencyScenarioTest {
                     try {
                         ready.await();
                         MethodAccessors accessors = accessors(TestMethodEntity.class);
-                        int getIndex = accessors.getMethodIndexByNameAndParamTypes("getInt");
-                        int setIndex = accessors.getMethodIndexByNameAndParamTypes("setInt", int.class);
+                        int getIndex = accessors.indexOfNameAndParams("getInt");
+                        int setIndex = accessors.indexOfNameAndParams("setInt", int.class);
                         assertTrue(getIndex >= 0 && setIndex >= 0, "读写方法应可定位");
 
                         TestMethodEntity entity = new TestMethodEntity();
@@ -78,8 +78,8 @@ class MethodInvokerConcurrencyScenarioTest {
         int threadCount = 8;
         int rounds = 50;
         MethodAccessors accessors = accessors(TestMethodEntity.class);
-        int getIndex = accessors.getMethodIndexByNameAndParamTypes("getInt");
-        int setIndex = accessors.getMethodIndexByNameAndParamTypes("setInt", int.class);
+        int getIndex = accessors.indexOfNameAndParams("getInt");
+        int setIndex = accessors.indexOfNameAndParams("setInt", int.class);
         assertTrue(getIndex >= 0 && setIndex >= 0, "读写方法应可定位");
 
         ExecutorService pool = Executors.newFixedThreadPool(threadCount);

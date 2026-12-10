@@ -91,7 +91,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      */
     private static int testEntityIndexOf(Class<?>... paramTypes) {
         ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(TestConstructorEntity.class)).value();
-        return accessors.getConstructorIndexByParamTypes(paramTypes);
+        return accessors.indexOfParams(paramTypes);
     }
 
     /**
@@ -102,7 +102,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
         if (holder.isEmpty()) {
             return -1;
         }
-        return Objects.requireNonNull(holder.value()).getConstructorIndexByParamTypes(paramTypes);
+        return Objects.requireNonNull(holder.value()).indexOfParams(paramTypes);
     }
 
     /**

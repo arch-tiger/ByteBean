@@ -49,41 +49,41 @@ class MethodAccessorsTest {
         MethodAccessors firstAccessors = Objects.requireNonNull(first.value());
         MethodAccessors secondAccessors = Objects.requireNonNull(second.value());
         TestMethodEntity entity = new TestMethodEntity();
-        int index = firstAccessors.getMethodIndexByNameAndParamTypes("add", int.class, int.class);
-        assertEquals(index, secondAccessors.getMethodIndexByNameAndParamTypes("add", int.class, int.class));
+        int index = firstAccessors.indexOfNameAndParams("add", int.class, int.class);
+        assertEquals(index, secondAccessors.indexOfNameAndParams("add", int.class, int.class));
         assertEquals(3, secondAccessors.invoke2(index, entity, 1, 2));
         assertEquals(3, firstAccessors.invoke2(index, entity, 1, 2));
     }
 
     /**
-     * FT-003：getMethodIndexByNameAndParamTypes(String, Class...) 按参数类型精确匹配。
+     * FT-003：indexOfNameAndParams(String, Class...) 按参数类型精确匹配。
      */
     @Test
-    void ft003_getMethodIndexByNameAndParamTypesMatches() {
+    void ft003_indexOfNameAndParamsMatches() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        assertTrue(accessors.getMethodIndexByNameAndParamTypes("add", int.class, int.class) >= 0);
+        assertTrue(accessors.indexOfNameAndParams("add", int.class, int.class) >= 0);
     }
 
     /**
-     * FT-004：getMethodIndexByNameAndParamTypes(String, Class...) 对不存在的方法返回 -1。
+     * FT-004：indexOfNameAndParams(String, Class...) 对不存在的方法返回 -1。
      */
     @Test
-    void ft004_getMethodIndexByNameAndParamTypesReturnsMinusOneForUnmatchedParamTypes() {
+    void ft004_indexOfNameAndParamsReturnsMinusOneForUnmatchedParamTypes() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        assertEquals(-1, accessors.getMethodIndexByNameAndParamTypes("add", Integer.class, Integer.class));
+        assertEquals(-1, accessors.indexOfNameAndParams("add", Integer.class, Integer.class));
     }
 
     /**
-     * FT-005：getMethodIndexByMethod(Method) 与按名称查询命中同一索引。
+     * FT-005：indexOfMethod(Method) 与按名称查询命中同一索引。
      */
     @Test
-    void ft005_getMethodIndexByReflectMethodMatchesNameQuery() throws Exception {
+    void ft005_indexOfMethodMatchesNameQuery() throws Exception {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
 
         Method method = TestMethodEntity.class.getMethod("getInt");
-        int byMethod = accessors.getMethodIndexByMethod(method);
+        int byMethod = accessors.indexOfMethod(method);
         assertTrue(byMethod >= 0);
-        assertEquals(accessors.getMethodIndexByNameAndParamTypes("getInt"), byMethod);
+        assertEquals(accessors.indexOfNameAndParams("getInt"), byMethod);
     }
 
     /**
@@ -92,7 +92,7 @@ class MethodAccessorsTest {
     @Test
     void ft006_invokeChildPublicMethodViaUnifiedIndex() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(RouteChildEntity.class).value());
-        int index = accessors.getMethodIndexByNameAndParamTypes("childPublic");
+        int index = accessors.indexOfNameAndParams("childPublic");
         assertEquals("child-public", accessors.invoke(index, new RouteChildEntity()));
     }
 
@@ -104,8 +104,8 @@ class MethodAccessorsTest {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(RouteChildEntity.class).value());
         RouteChildEntity entity = new RouteChildEntity();
 
-        assertEquals("parent-private", accessors.invoke(accessors.getMethodIndexByNameAndParamTypes("parentPrivate"), entity));
-        assertEquals("parent-protected", accessors.invoke(accessors.getMethodIndexByNameAndParamTypes("parentProtected"), entity));
+        assertEquals("parent-private", accessors.invoke(accessors.indexOfNameAndParams("parentPrivate"), entity));
+        assertEquals("parent-protected", accessors.invoke(accessors.indexOfNameAndParams("parentProtected"), entity));
     }
 
     /**
@@ -114,7 +114,7 @@ class MethodAccessorsTest {
     @Test
     void ft008_invokeInterfaceDefaultMethodViaUnifiedIndex() {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(DefaultMethodImplEntity.class).value());
-        int index = accessors.getMethodIndexByNameAndParamTypes("defaultMethod");
+        int index = accessors.indexOfNameAndParams("defaultMethod");
         assertTrue(index >= 0, "接口 default 方法应进入索引");
         assertEquals("default-method", accessors.invoke(index, new DefaultMethodImplEntity()));
     }
@@ -127,9 +127,9 @@ class MethodAccessorsTest {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
         TestMethodEntity entity = new TestMethodEntity();
 
-        int setIndex = accessors.getMethodIndexByNameAndParamTypes("setInt", int.class);
+        int setIndex = accessors.indexOfNameAndParams("setInt", int.class);
         accessors.invoke1(setIndex, entity, 11);
-        int getIndex = accessors.getMethodIndexByNameAndParamTypes("getInt");
+        int getIndex = accessors.indexOfNameAndParams("getInt");
         assertEquals(11, accessors.invoke(getIndex, entity));
     }
 
@@ -159,13 +159,13 @@ class MethodAccessorsTest {
         SameSignatureChildEntity entity = new SameSignatureChildEntity();
 
         assertEquals("child-parentPublic",
-                accessors.invoke(accessors.getMethodIndexByNameAndParamTypes("parentPublic"), entity));
+                accessors.invoke(accessors.indexOfNameAndParams("parentPublic"), entity));
         assertEquals("child-parentProtected",
-                accessors.invoke(accessors.getMethodIndexByNameAndParamTypes("parentProtected"), entity));
+                accessors.invoke(accessors.indexOfNameAndParams("parentProtected"), entity));
         assertEquals("child-parentDefault",
-                accessors.invoke(accessors.getMethodIndexByNameAndParamTypes("parentDefault"), entity));
+                accessors.invoke(accessors.indexOfNameAndParams("parentDefault"), entity));
         assertEquals("child-parentPrivate",
-                accessors.invoke(accessors.getMethodIndexByNameAndParamTypes("parentPrivate"), entity));
+                accessors.invoke(accessors.indexOfNameAndParams("parentPrivate"), entity));
     }
 
     /**
@@ -176,9 +176,9 @@ class MethodAccessorsTest {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(ConcreteModifierEntity.class).value());
         ConcreteModifierEntity entity = new ConcreteModifierEntity();
 
-        int finalIndex = accessors.getMethodIndexByNameAndParamTypes("finalMethod");
-        int abstractIndex = accessors.getMethodIndexByNameAndParamTypes("abstractMethod");
-        int nativeIndex = accessors.getMethodIndexByNameAndParamTypes("nativeMethod");
+        int finalIndex = accessors.indexOfNameAndParams("finalMethod");
+        int abstractIndex = accessors.indexOfNameAndParams("abstractMethod");
+        int nativeIndex = accessors.indexOfNameAndParams("nativeMethod");
         assertTrue(finalIndex >= 0 && abstractIndex >= 0 && nativeIndex >= 0);
 
         assertEquals("final", accessors.invoke(finalIndex, entity));
@@ -189,14 +189,14 @@ class MethodAccessorsTest {
      * FT-013：按反射方法对象精确匹配，被覆写的父类方法对象不命中。
      */
     @Test
-    void ft013_getMethodIndexByReflectMethodMatchesExactly() throws Exception {
+    void ft013_indexOfMethodMatchesExactly() throws Exception {
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(SameSignatureChildEntity.class).value());
         Method childMethod = SameSignatureChildEntity.class.getDeclaredMethod("parentPublic");
         Method parentMethod = MethodParentEntity.class.getDeclaredMethod("parentPublic");
-        int byName = accessors.getMethodIndexByNameAndParamTypes("parentPublic");
+        int byName = accessors.indexOfNameAndParams("parentPublic");
         assertTrue(byName >= 0);
-        assertEquals(byName, accessors.getMethodIndexByMethod(childMethod));
-        assertEquals(-1, accessors.getMethodIndexByMethod(parentMethod));
+        assertEquals(byName, accessors.indexOfMethod(childMethod));
+        assertEquals(-1, accessors.indexOfMethod(parentMethod));
     }
 
     /**
@@ -210,8 +210,8 @@ class MethodAccessorsTest {
     private static void verifyFirstAndLastMethod(MethodAccessors accessors, Class<?> entityClass,
                                                  int methodCount) throws Exception {
         Object entity = entityClass.getDeclaredConstructor().newInstance();
-        assertEquals("v0", accessors.invoke(accessors.getMethodIndexByNameAndParamTypes("method0"), entity));
+        assertEquals("v0", accessors.invoke(accessors.indexOfNameAndParams("method0"), entity));
         assertEquals("v" + (methodCount - 1),
-                accessors.invoke(accessors.getMethodIndexByNameAndParamTypes("method" + (methodCount - 1)), entity));
+                accessors.invoke(accessors.indexOfNameAndParams("method" + (methodCount - 1)), entity));
     }
 }

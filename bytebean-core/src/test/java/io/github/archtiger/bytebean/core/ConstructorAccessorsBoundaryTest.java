@@ -44,23 +44,23 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-003：getConstructorIndexByParamTypes(Class...) 参数类型数组为 null 时抛 NullPointerException。
+     * EB-003：indexOfParams(Class...) 参数类型数组为 null 时抛 NullPointerException。
      */
     @Test
     void eb003_nullParamTypesArrayThrowsNpe() {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(TestConstructorEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.getConstructorIndexByParamTypes((Class<?>[]) null));
+        assertThrows(NullPointerException.class, () -> accessors.indexOfParams((Class<?>[]) null));
     }
 
     /**
-     * EB-004：getConstructorIndexByConstructor(Constructor) 传 null 抛 NullPointerException。
+     * EB-004：indexOfConstructor(Constructor) 传 null 抛 NullPointerException。
      */
     @Test
     void eb004_nullConstructorThrowsNpe() {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(TestConstructorEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.getConstructorIndexByConstructor((Constructor<?>) null));
+        assertThrows(NullPointerException.class, () -> accessors.indexOfConstructor((Constructor<?>) null));
     }
 
     /**
@@ -80,8 +80,8 @@ class ConstructorAccessorsBoundaryTest {
     void eb006_primitiveAndWrapperTypesDoNotMatch() {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(ConstructorVisibilityEntity.class).value());
-        assertTrue(accessors.getConstructorIndexByParamTypes(int.class) >= 0);
-        assertEquals(-1, accessors.getConstructorIndexByParamTypes(Integer.class));
+        assertTrue(accessors.indexOfParams(int.class) >= 0);
+        assertEquals(-1, accessors.indexOfParams(Integer.class));
     }
 
     /**
@@ -91,6 +91,6 @@ class ConstructorAccessorsBoundaryTest {
     void eb007_emptyParamTypesArrayMatchesNoArgsConstructor() {
         ConstructorAccessors accessors = Objects.requireNonNull(
                 ConstructorAccessors.of(TestConstructorEntity.class).value());
-        assertEquals(0, accessors.getConstructorIndexByParamTypes(new Class<?>[0]));
+        assertEquals(0, accessors.indexOfParams(new Class<?>[0]));
     }
 }

@@ -83,7 +83,7 @@ public class MethodInvoker100ManyParameterBenchmark {
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
         methodAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
-        methodInvokerHelperSetterIndex = methodAccessors.getMethodIndexByNameAndParamTypes(methodName,
+        methodInvokerHelperSetterIndex = methodAccessors.indexOfNameAndParams(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
         hutoolSetter = reflectionSetter;

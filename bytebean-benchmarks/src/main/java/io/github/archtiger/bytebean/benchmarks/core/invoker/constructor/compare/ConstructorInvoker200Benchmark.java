@@ -120,7 +120,7 @@ public class ConstructorInvoker200Benchmark {
                 .asSpreader(Object[].class, PARAMETER_COUNT);
 
         byteBeanAccessors = Objects.requireNonNull(ConstructorAccessors.of(entityClass)).value();
-        byteBeanConstructorIndex = byteBeanAccessors.getConstructorIndexByParamTypes(PARAMETER_TYPES);
+        byteBeanConstructorIndex = byteBeanAccessors.indexOfParams(PARAMETER_TYPES);
         // 查询入口只返回 -1；初始化阶段显式快速失败，避免基准使用无效索引
         if (byteBeanConstructorIndex < 0) {
             throw new IllegalStateException("Cannot find constructor with parameter types: "

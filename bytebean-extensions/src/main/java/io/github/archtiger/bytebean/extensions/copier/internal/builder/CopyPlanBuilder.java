@@ -86,13 +86,13 @@ public final class CopyPlanBuilder {
             }
 
             final String getterName = getterMethod.getName();
-            final int originGetterIndex = originMethodAccessors.getMethodIndexByNameAndParamTypes(getterName);
+            final int originGetterIndex = originMethodAccessors.indexOfNameAndParams(getterName);
             if (originGetterIndex == ExceptionCode.INVALID_INDEX) {
                 // 视图与索引不一致（如同名遮蔽后索引查询失败）时保守跳过。
                 return;
             }
 
-            final int targetSetterIndex = targetMethodAccessors.getMethodIndexByNameAndParamTypes(setterName, setterParamType);
+            final int targetSetterIndex = targetMethodAccessors.indexOfNameAndParams(setterName, setterParamType);
             if (targetSetterIndex == ExceptionCode.INVALID_INDEX) {
                 return;
             }
@@ -198,7 +198,7 @@ public final class CopyPlanBuilder {
             }
 
             // 宽松配对：不判断类型匹配，直接查索引。
-            final int getterIndex = originMethodAccessors.getMethodIndexByNameAndParamTypes(getterMethod.getName());
+            final int getterIndex = originMethodAccessors.indexOfNameAndParams(getterMethod.getName());
             if (getterIndex == ExceptionCode.INVALID_INDEX) {
                 getterIndexArray[i] = ExceptionCode.INVALID_INDEX;
                 continue;
@@ -209,7 +209,7 @@ public final class CopyPlanBuilder {
         }
 
         final ConstructorAccessors constructorAccessors = Objects.requireNonNull(ConstructorAccessors.of(targetClass)).value();
-        final int canonicalConstructorIndex = constructorAccessors.getConstructorIndexByParamTypes(componentTypes);
+        final int canonicalConstructorIndex = constructorAccessors.indexOfParams(componentTypes);
         if (canonicalConstructorIndex == ExceptionCode.INVALID_INDEX) {
             throw new IllegalStateException("Canonical constructor not found for record: " + targetClass.getName());
         }

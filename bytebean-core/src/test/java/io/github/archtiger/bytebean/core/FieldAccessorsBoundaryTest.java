@@ -66,12 +66,12 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-004：getFieldGetterIndexByName 传 null 抛 NullPointerException。
+     * EB-004：getterIndexOfName 传 null 抛 NullPointerException。
      */
     @Test
     void eb004_nullFieldNameThrowsNpe() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.getFieldGetterIndexByName((String) null));
+        assertThrows(NullPointerException.class, () -> accessors.getterIndexOfName((String) null));
     }
 
     /**
@@ -99,7 +99,7 @@ class FieldAccessorsBoundaryTest {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
         ChildEntity entity = new ChildEntity();
 
-        int parentIndex = accessors.getFieldGetterIndexByName("privateField");
+        int parentIndex = accessors.getterIndexOfName("privateField");
         assertEquals("parent-private", accessors.get(parentIndex, entity));
 
         int outOfRange = parentIndex + 9999;
@@ -131,19 +131,19 @@ class FieldAccessorsBoundaryTest {
     @Test
     void eb009_byFieldQueryWithNullThrowsNpe() {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.getFieldGetterIndexByField(null));
-        assertThrows(NullPointerException.class, () -> accessors.getFieldSetterIndexByField(null));
+        assertThrows(NullPointerException.class, () -> accessors.getterIndexOfField(null));
+        assertThrows(NullPointerException.class, () -> accessors.setterIndexOfField(null));
     }
 
     /**
      * EB-010：final 字段的反射对象查询无写入位置。
      */
     @Test
-    void eb010_finalFieldSetterByFieldReturnsMinusOne() throws Exception {
+    void eb010_finalFieldSetterIndexOfFieldReturnsMinusOne() throws Exception {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(FinalFieldEntity.class).value());
         Field field = FinalFieldEntity.class.getDeclaredField("finalField");
-        assertEquals(-1, accessors.getFieldSetterIndexByField(field));
-        assertTrue(accessors.getFieldGetterIndexByField(field) >= 0);
+        assertEquals(-1, accessors.setterIndexOfField(field));
+        assertTrue(accessors.getterIndexOfField(field) >= 0);
     }
 
     /**
@@ -157,8 +157,8 @@ class FieldAccessorsBoundaryTest {
     private static void verifyFirstAndLastField(FieldAccessors accessors, Class<?> entityClass,
                                                 int fieldCount) throws Exception {
         Object entity = entityClass.getDeclaredConstructor().newInstance();
-        int firstIndex = accessors.getFieldGetterIndexByName("field0");
-        int lastIndex = accessors.getFieldGetterIndexByName("field" + (fieldCount - 1));
+        int firstIndex = accessors.getterIndexOfName("field0");
+        int lastIndex = accessors.getterIndexOfName("field" + (fieldCount - 1));
         assertTrue(firstIndex >= 0 && lastIndex >= 0, "首末字段都应进入统一索引");
 
         accessors.set(firstIndex, entity, 11);

@@ -74,7 +74,7 @@ abstract class AbstractConstructorInvokerTest {
             return -1;
         }
         ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
-        return accessors.getConstructorIndexByParamTypes(paramTypes);
+        return accessors.indexOfParams(paramTypes);
     }
 
     /**
@@ -98,7 +98,7 @@ abstract class AbstractConstructorInvokerTest {
      * 依据：公共约定 1（先按参数数量升序再按描述符，无参构造器固定索引 0）。
      */
     @Test
-    void ft001_getConstructorIndexByParamTypesForNoArgsConstructorIsZero() {
+    void ft001_indexOfParamsForNoArgsConstructorIsZero() {
         assertEquals(0, constructorIndexOf(TestConstructorEntity.class),
                 "无参构造器按参数数量升序应固定排最前（索引 0）");
     }
@@ -109,7 +109,7 @@ abstract class AbstractConstructorInvokerTest {
      * 依据：【公开API】查询入口。
      */
     @Test
-    void ft002_getConstructorIndexByParamTypesForExistingMultiParamConstructorIsValid() {
+    void ft002_indexOfParamsForExistingMultiParamConstructorIsValid() {
         int index = constructorIndexOf(TestConstructorEntity.class, int.class, long.class);
         assertTrue(index >= 0, "(int, long) 构造器应返回 ≥ 0 的有效索引");
     }
