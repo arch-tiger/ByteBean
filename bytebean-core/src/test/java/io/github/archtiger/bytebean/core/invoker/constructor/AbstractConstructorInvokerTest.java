@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.core.invoker.constructor;
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorChildEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorNoArgNotFirstEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOverThresholdEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
@@ -30,11 +31,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 构造器完整功能镜像测试的共用用例集合（FT-001 ~ FT-029、FT-030）。
+ * 构造器完整功能镜像测试的共用用例集合（FT-001 ~ FT-031）。
  * <p>
  * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md}。FT-017 / FT-018、
  * FT-025 ~ FT-028 属聚合层职责，落在 {@link io.github.archtiger.bytebean.core.ConstructorAccessorsTest}。
- * FT-030 是为落实「同类内按声明顺序」新增的顺延编号。
+ * FT-030 验证同类内声明顺序；FT-031 验证无参创建与索引位置无关。
  */
 abstract class AbstractConstructorInvokerTest {
 
@@ -467,5 +468,18 @@ abstract class AbstractConstructorInvokerTest {
             assertTrue(index > previous, "同类内应按声明顺序递增：" + Arrays.toString(paramTypes));
             previous = index;
         }
+    }
+
+    /**
+     * FT-031：无参构造器声明在非首位时，newInstance() 仍绑定无参构造器而非索引 0。
+     */
+    @Test
+    void ft031_noArgEntryBindsNoArgConstructorRegardlessOfPosition() {
+        ConstructorInvoker noArgNotFirstInvoker = invokerFor(ConstructorNoArgNotFirstEntity.class);
+        assertNotNull(noArgNotFirstInvoker);
+        assertEquals(1, indexOf(ConstructorNoArgNotFirstEntity.class));
+        ConstructorNoArgNotFirstEntity instance =
+                (ConstructorNoArgNotFirstEntity) noArgNotFirstInvoker.newInstance();
+        assertTrue(instance.noArgUsed);
     }
 }
