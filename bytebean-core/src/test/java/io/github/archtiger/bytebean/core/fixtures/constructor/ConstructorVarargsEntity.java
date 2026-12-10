@@ -7,8 +7,7 @@ import lombok.Getter;
  * 「varargs 构造器按数组类型整体匹配」的 README 规则。
  * <p>
  * 故意不声明无参构造器，同时承载 FT-015：
- * 无无参构造器时 {@code newInstance()} 固定调用索引 0
- * （参数数量最少的 {@code (String...)} 构造器），因缺参调用必然失败。
+ * {@code newInstance()} 在该类上因不存在无参构造器抛 {@link IllegalArgumentException}。
  */
 @Getter
 public class ConstructorVarargsEntity {

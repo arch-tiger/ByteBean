@@ -16,7 +16,7 @@
 
 **核心口径（纠正旧版）**：
 1. 聚合层对目标类自身声明的全部权限构造器建立索引，构造器不继承、无跨类路由；synthetic 与非 `static` 内部类构造器放开，内部类调用时多传外部类实例；父类、`abstract`、`enum` 构造器排除，后两者在 `of()` 阶段抛 `IllegalArgumentException`。
-2. 索引来自 `resolveConstructors` 列表下标，同类内按声明顺序；无参构造器声明在首位时索引为 0（实现约定，供 `newInstance()` 使用）。`newInstance()` 依赖索引 0；无参构造器多传参数被忽略。
+2. 索引来自 `resolveConstructors` 列表下标，同类内按声明顺序；无参创建入口按参数个数 0 定位构造器，与索引无关；无参构造器多传参数被忽略。
 3. 查询入参为 `null` 抛 `NullPointerException`；未命中返回 `-1`；primitive 与包装类型不互相匹配。
 4. 调用路径差异按 README 允许范围保留：引用类型不兼容 / 基本类型参数为 `null` 时，字节码路径抛 `ClassCastException` / `NullPointerException`，MethodHandle 路径包成 `RuntimeException`；其余异常两路径一致。
 5. 字节码 invoker 创建失败或评分超阈值导致创建失败时回退 MethodHandle，调用方 API 不变；只有访问器最终创建失败或目标类无可访问构造器时 `of()` 返回空 `Holder`。
@@ -58,7 +58,7 @@
 | EB-004 | `indexOfConstructor` | 任意有效访问器 | `(Constructor<?>) null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-005 | `of` | 无 | 依次传 `null` / `int.class` / `String[].class` | `null` 抛 `NullPointerException`；primitive / 数组抛 `IllegalArgumentException` | 无 | P0 | `【ai-访问器规范】`§3.5 |
 | EB-006 | `indexOfParams` | 夹具不含 `(Integer)` 构造器 | 分别以 `int.class` / `Integer.class` 查询 | `int.class` 返回 ≥ 0；`Integer.class` 返回 `-1` | 无 | P1 | `【ai-访问器规范】`§3.3 |
-| EB-007 | `indexOfParams` | 夹具 `TestConstructorEntity` | `new Class<?>[0]` | 返回无参构造器索引 `0` | 无 | P1 | `【ai-访问器规范】`C-INV-02 |
+| EB-007 | `indexOfParams` | 夹具 `TestConstructorEntity` | `new Class<?>[0]` | 返回无参构造器索引 `0` | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-008 | 两条实现路径 `newInstance` | 夹具含 `(String)` 构造器 | 向引用类型参数传不兼容值 `123` | 字节码路径抛 `ClassCastException`；MethodHandle 路径抛 `RuntimeException`；两路径均无实例产生 | 无实例 | P1 | `README`异常访问表 |
 | EB-009 | 两条实现路径 `newInstance` | 夹具含 `(int)` 构造器 | 向基本类型参数传 `null` | 字节码路径抛 `NullPointerException`；MethodHandle 路径抛 `RuntimeException`；两路径均无实例产生 | 无实例 | P1 | `README`异常访问表 |
 
@@ -98,7 +98,7 @@
 | BT-006 合成与非静态内部类型构造器参与 | FT-014 | 索引放开、外部实例作为多出的参数 |
 | BT-007 父类构造器查询落空 | FT-015 | 构造器不继承 |
 | BT-008 无参构造器多传参数被忽略 | FT-005、EB-007 | 无参入口不校验数量 |
-| BT-009 无参构造器的查询与创建 | FT-005、EB-007 | 无参索引 0 与创建 |
+| BT-009 无参构造器的查询与创建 | FT-005、EB-007 | 无参构造器的查询与创建 |
 | BT-010 同一目标类型访问器复用 | FT-002 | 缓存语义 |
 | BT-011 非法位置编号与参数不符的拦截（路径差异按 README 允许范围） | EB-001、EB-002、EB-008、EB-009 | 索引拦截与明列的两条路径差异 |
 | BT-012 不支持的目标类型 | EB-005 | `null` / 基础类型 / 数组 |

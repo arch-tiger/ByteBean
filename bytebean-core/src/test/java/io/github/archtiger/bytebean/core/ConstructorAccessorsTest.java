@@ -317,7 +317,7 @@ class ConstructorAccessorsTest {
     }
 
     /**
-     * FT-018：构造器索引同类内按声明顺序分配（无参索引 0 为实现约定）。
+     * FT-018：构造器索引同类内按声明顺序分配（夹具中无参构造器声明在首位）。
      */
     @Test
     void ft018_constructorsFollowDeclarationOrder() {

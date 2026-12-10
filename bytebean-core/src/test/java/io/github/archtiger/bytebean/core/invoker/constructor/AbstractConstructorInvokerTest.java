@@ -237,7 +237,7 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-013：无参构造器位于索引 0（实现约定）。
+     * FT-013：夹具 A 的无参构造器声明在首位，索引为 0。
      */
     @Test
     void ft013_noArgsConstructorLocatedAtIndexZero() {
@@ -254,13 +254,14 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-015：索引 0 对应有参构造器时，无参入口因缺参抛 IllegalArgumentException。
+     * FT-015：目标类不存在无参构造器时，无参入口抛 IllegalArgumentException。
      */
     @Test
-    void ft015_noArgEntryFailsWhenIndexZeroRequiresArguments() {
+    void ft015_noArgEntryFailsWhenNoArgConstructorAbsent() {
         ConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
         assertNotNull(varargsInvoker);
-        assertThrows(IllegalArgumentException.class, varargsInvoker::newInstance);
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, varargsInvoker::newInstance);
+        assertEquals("No no-arg constructor: " + ConstructorVarargsEntity.class.getName(), exception.getMessage());
     }
 
     /**
@@ -433,7 +434,7 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-030：同类内构造器按源码声明顺序分配索引（无参索引 0 为实现约定）。
+     * FT-030：同类内构造器按源码声明顺序分配索引（夹具中无参构造器声明在首位）。
      */
     @Test
     void ft030_constructorsFollowDeclarationOrder() {

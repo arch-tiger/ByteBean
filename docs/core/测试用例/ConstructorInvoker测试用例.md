@@ -16,7 +16,7 @@
 
 **核心口径（纠正旧版）**：
 1. 仅目标类自身声明的全部权限构造器进入索引；synthetic 构造器与非 `static` 内部类构造器**放开、可索引、可创建**，内部类调用时需多传一个外部类实例作为首参；父类构造器、`abstract` / `enum` 类构造器排除，后两者在 `of()` / 解析阶段抛 `IllegalArgumentException`。
-2. 索引来自 `resolveConstructors(targetClass)` 列表下标，同类内按声明顺序；无参构造器声明在首位时索引为 0（实现约定，供 `newInstance()` 使用）。构造器不继承，无跨类路由。
+2. 索引来自 `resolveConstructors(targetClass)` 列表下标，同类内按声明顺序；无参创建入口按参数个数 0 定位构造器，与索引无关。构造器不继承，无跨类路由。
 3. 查询：参数类型数组 / 反射构造器为 `null` 抛 `NullPointerException`；未命中返回 `-1`；按参数类型序列与 `Constructor.equals` 精确匹配，`int` 与 `Integer` 互不匹配。
 4. 调用：索引越界、参数数量不符抛 `IllegalArgumentException`；**无参构造器不校验数量，多传参数被忽略**；引用类型不兼容——字节码路径抛 `ClassCastException`，MethodHandle 路径包成 `RuntimeException`；基本类型参数为 `null`——字节码路径抛 `NullPointerException`，MethodHandle 路径包成 `RuntimeException`。
 5. 回退：字节码 invoker 创建失败，或评分超阈值导致其创建失败时，回退到 MethodHandle 实现，调用方 API 不变；只有访问器最终创建失败或目标类无可访问构造器时，`of()` 才返回空 `Holder`。
@@ -48,7 +48,7 @@
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| FT-001 | `indexOfParams` | 夹具 A | 空参数类型数组查询 | 返回 `0`（无参构造器索引 0） | 无 | P0 | `【ai-访问器规范】`C-INV-02 |
+| FT-001 | `indexOfParams` | 夹具 A | 空参数类型数组查询 | 返回 `0`（夹具 A 的无参构造器声明在首位） | 无 | P0 | `【ai-访问器规范】`§3.3 |
 | FT-002 | `indexOfParams` | 夹具 A | 查询 `(int.class, long.class)` | 返回 ≥ 0 | 无 | P0 | `【公开 API】` |
 | FT-003 | `indexOfParams` | 夹具 A | 查询 `(long.class, int.class)`（顺序颠倒） | 返回 `-1` | 无 | P0 | `【ai-访问器规范】`§3.3 |
 | FT-004 | `indexOfParams` | 夹具 A | 查询 `()`/`(int)`/`(long)`/`(String)`/`(int,long)`/`(int,String)` | 各返回 ≥ 0 且互不相同 | 无 | P0 | `【ai-访问器规范】`C-INV-01 |
@@ -75,9 +75,9 @@
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| FT-013 | `indexOfParams` | 夹具 A | 查询 `()` | 返回 `0` | 无 | P0 | `【ai-访问器规范】`C-INV-02 |
+| FT-013 | `indexOfParams` | 夹具 A | 查询 `()` | 返回 `0` | 无 | P0 | `【ai-访问器规范】`§3.3 |
 | FT-014 | `newInstance(int, Object...)` 与 `newInstance()` | 夹具 A | `newInstance()`；再以索引 0 调用 `newInstance(0, "ignored", 123)` | 两者均成功创建实例、字段为默认值；**无参构造器不校验数量，多传参数被忽略** | 只创建新实例 | P0 | `README`异常访问表 + `【ai-访问器规范】`C-INV-05 |
-| FT-015 | `newInstance()` | 夹具 D（无无参构造器） | 直接调用 `newInstance()` | 依赖索引 0；索引 0 对应有参构造器时因缺参抛 `IllegalArgumentException`，不产生实例 | 无实例产生 | P0 | `【ai-访问器规范】`C-INV-02 |
+| FT-015 | `newInstance()` | 夹具 D（无无参构造器） | 直接调用 `newInstance()` | 目标类不存在无参构造器：抛 `IllegalArgumentException`，消息形如 `No no-arg constructor: <目标类全限定名>`，不产生实例 | 无实例产生 | P0 | `README`异常访问表 + `【ai-访问器规范】`C-INV-02 |
 
 ### 2.5 构造器不继承（FT-016）
 
@@ -182,7 +182,7 @@
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | EB-029 | `indexOfParams` | 夹具 A | 参数类型数组为 `null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
-| EB-030 | `indexOfParams` | 夹具 A | 传入 `new Class<?>[0]` | 返回 `0`（等价于无参查询） | 无 | P1 | `【ai-访问器规范】`C-INV-02 |
+| EB-030 | `indexOfParams` | 夹具 A | 传入 `new Class<?>[0]` | 返回 `0`（等价于无参查询） | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-031 | `indexOfConstructor` | 夹具 A | 传入 `null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-032 | `indexOfParams` | 夹具 G 与夹具 A | 分别以 `Integer.class` 查询 | 夹具 G 返回 `-1`；夹具 A 返回 `(Integer)` 索引且不等于 `(int)` 索引 | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-033 | `ConstructorAccessors.of` | 夹具 I | 对 `abstract` / enum 类取得访问器 | 抛 `IllegalArgumentException` | 无 | P1 | `【成员访问范围·构造器】`abstract / enum 行 |
