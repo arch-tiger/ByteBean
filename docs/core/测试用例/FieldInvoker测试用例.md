@@ -1,7 +1,7 @@
 # FieldInvoker 测试用例
 
 > 本文档是 `FieldInvoker` / `FieldAccessors` 字段访问的 **唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
-> 测试代码的类名、包路径、拆分方式以 `../../测试规范.md` 为准； **代码中的用例、预期与编号以本文档为准**。
+> 测试代码的类名、包路径、拆分方式以 `../../工程规范.md` 为准； **代码中的用例、预期与编号以本文档为准**。
 > 本文档承载 **镜像测试**两类：完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`），并登记字段域 **领域功能测试**（`DF-xxx`）；
 > JMH 性能测试（`PF-xxx`）另立文档。本文档不含任何实现代码，也不承担接口设计职责。
 
@@ -117,7 +117,7 @@
 
 ## 二、测试夹具
 
-夹具按 `../../测试规范.md` 放在 `...core.fixtures.field` 包，声明为 `public`，命名 `XxxEntity`（不得以 `Test` 开头或结尾），**禁止内联在测试类中**。
+夹具按 `../../工程规范.md` 放在 `...core.fixtures.field` 包，声明为 `public`，命名 `XxxEntity`（不得以 `Test` 开头或结尾），**禁止内联在测试类中**。
 
 | 夹具 | 描述 |
 | :--- | :--- |
@@ -394,11 +394,11 @@
 | DF-001 | 继承链实例字段进入统一索引空间 | `ByteBeanMemberResolver.resolveFields` 与 `FieldAccessors.getterIndexOfName` | 夹具 C：子类 private / public 遮蔽字段，父类 public / protected / 包私有 / private / final / transient / static 字段 | `ChildEntity.class` 及 `childField`、`publicField`、`protectedField`、`defaultField`、`finalField`、`privateField`、`parentTransientField`、`parentStaticField` 名称 | `publicField` 进入解析结果两次（子类声明在前、父类声明在后），按名查询命中子类；其余六个非 static 名称 getter 索引 ≥ 0；`parentStaticField` 不进入解析结果，getter 索引为 `-1` | `【成员访问范围·字段】`父类各行与 static 不参与 + `【本文档约定】`0.4.1 分层契约 | P0 |
 | DF-002 | 子类与父类同名字段并存 | `ByteBeanMemberResolver.resolveFields` 与 `FieldAccessors` 按名 / 按字段对象查询 | 夹具 L：父类 private String 与子类 public int 同名 | `ShadowPrivateChildEntity.class` 与 `dupPrivate` 名称 | `dupPrivate` 进入解析结果两次：子类 public int 在前、父类 private String 在后；按名查询命中子类，getter / setter 索引均有效且一致；按父类字段对象查询得到另一有效索引，读写父类字段不影响子类 | `【成员访问范围·字段】`父类 private 行「父子同名字段全部进入索引，按名查询命中子类声明」 | P0 |
 | DF-003 | 两条基础路径在继承链声明字段上一致 | `FieldByteCodeInvoker` 与 `FieldVarHandleInvoker`，均使用字段声明类 + 局部索引 | 夹具 B / C；子类与父类基础访问器各自独立创建 | 子类 `childField`、父类 `protectedField`、父类 `finalField`；两条路径对同一实例执行相同操作 | 两条路径读写结果一致；父类 final 字段两路径均读得 42 且运行时写入均抛 `IllegalArgumentException` | `【本文档约定】`两路径等价 + `【成员访问范围·字段】`final 行 | P0 |
-| DF-004 | 重复创建私有字段访问器后状态一致 | 两个独立创建的 `FieldByteCodeInvoker` 与 `FieldAccessors` 按名查询 | 夹具 D 无父类，统一索引与基础局部索引一致 | `name` / `age` 索引；两个访问器交替写入并读取同一实例 | 任一方写入后另一方读到相同值，不出现各自独立的字段副本 | `【成员访问范围·字段】`当前类 private 可读可写 + `【测试规范】`5.4 过程性场景 | P1 |
+| DF-004 | 重复创建私有字段访问器后状态一致 | 两个独立创建的 `FieldByteCodeInvoker` 与 `FieldAccessors` 按名查询 | 夹具 D 无父类，统一索引与基础局部索引一致 | `name` / `age` 索引；两个访问器交替写入并读取同一实例 | 任一方写入后另一方读到相同值，不出现各自独立的字段副本 | `【成员访问范围·字段】`当前类 private 可读可写 + `【工程规范】`5.4 过程性场景 | P1 |
 | DF-005 | 普通注入类直接读取私有字段被拒绝 | ASM 生成的普通注入类字段读取器 | 夹具 B 的 `privateField` 初值为 `"parent-private"`；读取器与目标类不在同一 nest | 读取器实例与新建 `ParentEntity` 实例 | 读取时抛 `IllegalAccessError`，不返回值 | `【本文档约定】`跨 nest 直接读取私有字段由 JVM 拒绝 | P1 |
 | DF-006 | 同 nest 隐藏类可读取私有字段 | 以 `MethodHandles.privateLookupIn` 定义的 NESTMATE 隐藏类读取器 | 夹具 B 的 `privateField` 初值为 `"parent-private"`；已由 ASM 生成读取器字节码 | 隐藏类读取器实例与新建 `ParentEntity` 实例 | 返回 `"parent-private"`，不抛访问异常 | `【本文档约定】`同一 nest 内私有访问由 JVM 允许 | P1 |
 | DF-007 | 授权反射作为私有字段读取对照 | `java.lang.reflect.Field#setAccessible` | 夹具 B 的 `privateField` 初值为 `"parent-private"` | `ParentEntity.class.getDeclaredField("privateField")` 与新建实例 | 返回 `"parent-private"`，与 DF-006 对齐，差异仅在授权方式 | `【本文档约定】`授权后可反射读取私有字段 | P2 |
-| DF-008 | 统一索引与基础局部索引不得混用 | `FieldAccessors` 统一索引与两个基础 invoker 的局部索引 | 夹具 C：`protectedField` 的统一索引不小于子类基础访问器字段数；该字段在子类声明层局部索引为 `-1` | `protectedField` 的统一索引分别传给 `FieldByteCodeInvoker.of(ChildEntity.class)` 与 `FieldVarHandleInvoker.of(ChildEntity.class)`；再用 `FieldAccessors` 读取同一字段 | 两个基础访问器均抛 `IllegalArgumentException`；统一索引仍可经 `FieldAccessors` 读到初值 10，目标字段未被误写 | `【本文档约定】`0.4.1 分层契约 + `【测试规范】`5.4 机理验证 + `【成员访问范围·字段】`父类 protected | P0 |
+| DF-008 | 统一索引与基础局部索引不得混用 | `FieldAccessors` 统一索引与两个基础 invoker 的局部索引 | 夹具 C：`protectedField` 的统一索引不小于子类基础访问器字段数；该字段在子类声明层局部索引为 `-1` | `protectedField` 的统一索引分别传给 `FieldByteCodeInvoker.of(ChildEntity.class)` 与 `FieldVarHandleInvoker.of(ChildEntity.class)`；再用 `FieldAccessors` 读取同一字段 | 两个基础访问器均抛 `IllegalArgumentException`；统一索引仍可经 `FieldAccessors` 读到初值 10，目标字段未被误写 | `【本文档约定】`0.4.1 分层契约 + `【工程规范】`5.4 机理验证 + `【成员访问范围·字段】`父类 protected | P0 |
 
 ---
 

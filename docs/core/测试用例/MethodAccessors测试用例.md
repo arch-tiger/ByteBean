@@ -1,7 +1,7 @@
 # MethodAccessors 测试用例
 
 > 本文档是 `MethodAccessors` 聚合层测试的 **唯一权威来源**：用例编号、操作步骤、预期结果一律以本文档为准。
-> 依据 `../../测试规范.md`，本文件承载**完整功能测试**（`FT-xxx`）与**极端边界测试**（`EB-xxx`），
+> 依据 `../../工程规范.md`，本文件承载**完整功能测试**（`FT-xxx`）与**极端边界测试**（`EB-xxx`），
 > 分别对应镜像文件 `MethodAccessorsTest` 与 `MethodAccessorsBoundaryTest`。
 > 本文档不含任何实现代码，也不承担接口设计职责。
 

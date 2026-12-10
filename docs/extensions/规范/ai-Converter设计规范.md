@@ -1,157 +1,90 @@
 # Converter 设计规范（ai 层）
 
-本文件是 `Converter` 与 `ConverterRegistry` 的执行规范：接口形态、注册表行为、查表规则与执行语义都在这里，自成一体。对外行为以 [`../../../README.md`](../../../README.md) 为唯一依据；复制入口与计划解析见同层 [`ai-BeanCopier设计规范.md`](./ai-BeanCopier设计规范.md)。
+对外入口以 [`README.md`](../../../README.md) 的公共 API 为准；本文件规定转换器的接口形态、注册表行为、查找规则与执行边界，不新增 README 未声明的对外行为。README 未写明但当前实现需要固定的规则标为“实现约定”，集中在 §8。复制器如何使用转换器见同层 [`ai-BeanCopier设计规范.md`](./ai-BeanCopier设计规范.md)。
 
-## 1. 动机与约束
-
-### 1.1 为什么需要 converter
-
-严格类型匹配不做拆装箱、不做隐式转换，对 `String → Integer`、`Long → Date`、JSON 字符串 → POJO 等场景无能为力。converter 提供用户自定义的类型转换钩子。
-
-### 1.2 硬约束
-
-- Registry 不入缓存键：缓存键只有 `CopyKey(originClass, targetClass)`，仅服务无 Registry 的严格匹配调用；带 Registry 的调用不进入缓存，避免不同场景配置串场。
-- 带 Registry 调用现解析：registry 为 null 或空时按严格匹配走缓存；registry 非空时每次调用由 `CopyResolver` 重新解析计划，Registry 作为执行期参数即时消费。
-- extensions 层零 ASM：converter 以虚调用形式嵌入复制函数，不引入额外字节码生成。
-- 严格匹配路径零影响：不传 Registry 或 Registry 为空时，走与基础入口完全一致的严格匹配语义。
-
-## 2. 接口与注册表
-
-### 2.1 Converter 与 ConverterKey
+## 1. 接口与职责
 
 ```java
-public record ConverterKey(Class<?> fromType, Class<?> toType) {}
-
 public interface Converter<F, T> {
-    ConverterKey getKey();
-    T convert(F from);
+    ConverterKey getKey();      // 来源与目标类型对
+    T convert(F from);          // 值转换，不感知字段名
 }
 ```
 
-- `getKey()` 返回 `(fromType, toType)` 匹配键，Registry 据此 O(1) 查表；Converter 不感知字段名。
-- `convert` 执行转换：就地写路径只在来源值非 null 时调用；重建路径允许用 converter 处理 null（填充默认值）。
-- `Converter.of(Class<F>, Class<T>, Function<F,T>)` 是首选工厂，三个参数均做非空校验，并返回自声明 key 的 converter。
-- 转换函数由调用方提供，如 `Converter.of(String.class, Integer.class, Integer::parseInt)`。
+- `getKey()` 返回 `ConverterKey(fromType, toType)`；查找按 record 的 `equals` 精确匹配，与字段名、属性名、继承关系无关。
+- `convert` 只做值转换，不声明受检异常；实现抛出的运行时异常原样向外传播。
+- `Converter.of(fromType, toType, fn)` 是便捷工厂：三个入参均 `Objects.requireNonNull`，任一为 null 抛 `NullPointerException`。
+- `ConverterKey` 是 `(fromType, toType)` 两个 `Class<?>` 的 record，只承载类型对。
 
-### 2.2 ConverterRegistry
+## 2. 注册表
 
-```java
-public final class ConverterRegistry {
-    public ConverterRegistry();
-    public static ConverterRegistry empty();
-    public ConverterRegistry register(Converter<?, ?> converter);
-    public ConverterRegistry registerAll(List<Converter<?, ?>> converters);
-    public Converter<?, ?> lookup(ConverterKey key);
-    public boolean isEmpty();
-}
-```
+`ConverterRegistry` 是唯一注册与查找容器，内部为 `ConcurrentHashMap<ConverterKey, Converter<?, ?>>`：
 
-- 单 Map 存储：内部使用 `ConcurrentHashMap`，支持并发注册与查找；key 为 `ConverterKey(fromType, toType)`，value 为 Converter。
-- Builder 模式：`register` 原地 put 并返回 `this`，支持 `registry.register(c1).register(c2)` 链式调用；同 key 再次注册后者覆盖前者，保持幂等。
-- 无 fieldName 维度：Converter 只解决「这个类型的值怎么转成那个类型」；不同业务场景各自维护独立 Registry 实例，不在一个 Registry 内用 fieldName 分流。
-- 空 Registry：`empty()` 返回不可变空单例；在其上调用 `register` 抛 `UnsupportedOperationException`。`BeanCopier` 入口层用 `registry == null || registry.isEmpty()` 判断是否退化为严格匹配。
-- 批量注册：`registerAll(List)` 逐个调用 `register`；列表为 null 或含 null 元素时抛 `NullPointerException`。
-
-## 3. 配对与查表规则
-
-### 3.1 整体流程
-
-对每个目标 setter 或 Record 组件：
-
-1. 来源侧无同名 getter → 跳过该字段。
-2. getter 返回类型与目标类型 `.equals`：
-   - 相等 → 有 converter 则用它覆盖转换，无 converter 则直接传值（严格匹配快路径）。
-   - 不等 → 有 converter 则转换后写入，无 converter 则跳过该字段。
-3. 就地写路径 getter 返回 null 时跳过 converter 与 setter；重建路径允许 converter 处理 null。
-
-### 3.2 查表与优先级
-
-- 查表使用 `lookup(new ConverterKey(getterReturnType, targetType))`，O(1)。
-- 只有 `(fromType, toType)` 两维匹配键，不存在字段级 > 通用的优先级；同 key 重复注册后者覆盖前者。
-
-### 3.3 类型匹配规则
-
-Registry lookup 中的类型判断使用 `Class.equals`，与严格匹配路径对齐：
-
-- 不做拆装箱兼容（`Integer.class` ≠ `int.class`）。
-- 不做父类/子类兼容（`Number.class` 不匹配 `Integer.class`）。
-- converter 必须精确注册到具体的 fromType → toType。
-
-如需一对多转换，由 converter 内部自行判断；Registry 只管类型对路由。
-
-## 4. 执行语义
-
-### 4.1 就地写路径
-
-- getter 返回 null → 跳过 converter 与 setter，目标保持原值。
-- converter 返回 null → 跳过 setter，目标保持原值。
-- converter 内部抛出的异常原样传播，不包装、不吞掉。
-
-### 4.2 重建路径
-
-- 按 Record 组件位组装参数；来源缺失组件传 null。
-- getter 返回 null 时 converter 仍被调用，支持 null → 默认值填充；无 converter 时组件为 null。
-- primitive 组件收到 null 时拆箱失败，异常原样传播。
-- converter 内部抛出的异常原样传播。
-
-## 5. BeanCopier 入口与模型分派
-
-### 5.1 重载入口
-
-```java
-public static <O, T> T copy(O origin, Class<T> targetClass);
-public static <O, T> T copyInto(O origin, T target);
-public static <O, T> T copy(O origin, Class<T> targetClass, ConverterRegistry registry);
-public static <O, T> T copyInto(O origin, T target, ConverterRegistry registry);
-```
-
-### 5.2 入口层分流逻辑
-
-- 两个入口均要求 `origin` 非 null；`copy` 还要求 `targetClass` 非 null。
-- `copyInto` 传入 Record 实例时抛 `IllegalArgumentException`，不受 Registry 影响。
-- `registry == null || registry.isEmpty()` 时退化为无 Registry 的严格匹配语义。
-- Registry 非空时每次调用现解析计划，不命中缓存；Registry 作为执行期参数传入，converter 效果逐次调用即时生效。
-
-### 5.3 四种模型的 converter 入口行为
-
-| 模型 | 无 Registry | 有 Registry |
+| 能力 | 签名 | 行为 |
 | :--- | :--- | :--- |
-| `copy(origin, Class<T>)` + BEAN_TO_BEAN | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
-| `copyInto(origin, target)` + BEAN_TO_BEAN | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
-| `copy(origin, Class<T>)` + RECORD_TO_BEAN | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
-| `copyInto(origin, target)` + RECORD_TO_BEAN | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
-| `copy(origin, Class<T>)` + BEAN_TO_RECORD | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
-| `copyInto(origin, target)` + BEAN_TO_RECORD | 入口拦截抛异常 | 入口拦截抛异常，Registry 不改变拦截 |
-| `copy(origin, Class<T>)` + RECORD_TO_RECORD | 缓存，严格匹配 | 每次现解析，converter 执行期生效 |
-| `copyInto(origin, target)` + RECORD_TO_RECORD | 入口拦截抛异常 | 入口拦截抛异常，Registry 不改变拦截 |
+| 空表 | `static empty()` | 全局共享的空单例；在其上 `register` 抛 `UnsupportedOperationException` |
+| 注册 | `register(Converter)` | 覆盖式 `put`，同 key 后注册者胜出；返回 `this` 支持链式调用 |
+| 批量注册 | `registerAll(List<Converter>)` | 逐个委托 `register`；参数为 null 抛 `NullPointerException` |
+| 判空 | `isEmpty()` | 无任何条目时为 true |
+| 查找 | `lookup(ConverterKey)` | 精确取表，未命中返回 null |
 
-## 6. 文件职责与缓存边界
+- 注册表本身可变：`new ConverterRegistry()` 创建后仍可继续 `register`，用于配置累积；只有 `empty()` 返回的单例只读。
+- `register(null)` 抛 `NullPointerException`；`getKey()` 为 null 或类型字段为 null 时抛 `IllegalArgumentException`。
+- 空表与“单次查找未命中”不同：前者 `isEmpty()` 为 true，后者只是 `lookup` 返回 null。
 
-| 文件 | 职责 |
-| :--- | :--- |
-| `copier/Converter.java` | Converter 类型对转换接口与 `of` 工厂（不使用 lambda） |
-| `copier/ConverterKey.java` | `(fromType, toType)` 匹配键 |
-| `copier/ConverterRegistry.java` | 单 Map Builder 容器与查表 |
-| `copier/BeanCopier.java` | 四个公开入口、registry 规范化与缓存命中 |
-| `copier/internal/resolver/CopyResolver.java` | 模型判定与分派 |
-| `copier/internal/builder/CopyPlanBuilder.java` | 配对、converter 查表与执行函数生成 |
+## 3. 查找规则
 
-缓存层仅服务无 Registry 路径；带 Registry 路径绕开缓存，`CopyKey` 布局不变。
+- **精确类型对**：仅 `(fromType, toType)` 完全相等才命中；不做 `Class.isAssignableFrom`、不追父类/接口、不做拆装箱兼容。
+- **不按名称**：转换器无法绑定到某个字段或属性；同一类型对在整次复制内通用。
+- **无全局兜底**：未注册即 `lookup` 返回 null，不回退到 `Object` 或通用转换器。
+- **无链式转换**：不尝试 A→B→C 的组合推导。
+- **不变量**：同一注册表实例在无并发注册时，`lookup(a, b)` 结果恒定；`ConcurrentHashMap` 支持并发注册与查找。
 
-## 7. 不做清单
+## 4. 执行位置与边界
 
-| 能力 | 理由 |
-| :--- | :--- |
-| 按 Registry 内容建缓存键或缓存转换结果 | 带 Registry 的调用直接绕开缓存、逐次现解析；同一类型对不同场景的配置靠独立实例隔离 |
-| 全局静态 ConverterRegistry | 调用方通过参数传入，无全局状态污染 |
-| 就地写路径用 converter 覆盖 null 值 | 就地写保持「null 不覆盖」契约；重建路径允许 converter 处理 null |
-| Converter 做父类/子类兼容 | Registry 类型匹配用 `equals`，特殊逻辑由 converter 内部实现 |
-| 通过 converter 让 Record 支持就地写 | Record 不可变、无 setter，物理不可能 |
-| 自动发现 / 注册 Converter | 用户显式注册，无 SPI / 自动扫描机制 |
-| BeanCopier 入口的 Builder 模式 | 保持入口签名简洁，ConverterRegistry 承担配置职责 |
-| Converter 链路（多个 converter 串联） | 单 converter 足够，复杂转换在 converter 内部组合 |
-| fieldName 维度的 converter 匹配 | 多场景靠不同 Registry 实例隔离，不在单实例内用 fieldName 分流 |
+- 转换只在复制执行期发生；配对阶段不调用 `convert`。
+- 不带 Registry 的复制不执行转换；带 Registry 的复制在写入前逐属性组装 `ConverterKey` 并 `lookup`。
+- 就地写路径：来源值为 null 时跳过转换；转换结果为 null 时跳过 setter。
+- 重建路径：来源值为 null 时仍可进入转换，以支持 null → 默认值。
+- 未命中转换器且类型不匹配时该属性不写入；未命中但类型严格匹配时直接写入。
+- 转换器返回值的类型仍不兼容时，失败方式由复制执行路径决定。
 
-## 8. 对应用例文档
+## 5. 与缓存的关系
 
-converter 的行为由 `../测试用例/BeanCopier测试用例.md` 覆盖。
+- 缓存键只含来源类与目标类；`Registry` 不入键。
+- 入口层把 `registry == null || registry.isEmpty()` 规范化为 null，走严格匹配缓存计划。
+- registry 非空时每次重新解析，不读写缓存，避免不同注册配置共用计划。
+
+## 6. 明确不做的事
+
+- 不读取、不修改 Bean 字段；
+- 不做链式转换；
+- 不做按字段名的转换器规则；
+- 不做隐式拆装箱或父子类兼容；
+- 不替换 `null` 为其他值（除非转换器自身处理 `null`）；
+- 不扩大作用域到 `isAssignableFrom`。
+
+## 7. 演进
+
+| 阶段 | 内容 | 状态 |
+| :--- | :--- | :--- |
+| 一 | `Converter` / `ConverterKey` / `ConverterRegistry` 与四个带 Registry 的复制入口 | 已完成 |
+| 二 | 注册覆盖、空表单例、缓存隔离 | 已完成 |
+| 三 | 链式转换、条件转换、按字段名规则 | 候选，需重新评估是否越出“显式类型对”边界 |
+
+## 8. 实现约定与 README 差异
+
+| 项 | README | 当前实现 | 性质 |
+| :--- | :--- | :--- | :--- |
+| 同类型对重复注册 | 未声明 | 后注册者覆盖，不抛异常 | 实现约定 |
+| `registerAll(null)` | 未声明 | 抛 `NullPointerException` | 实现约定 |
+| `convert` 的 null 输入 | 未声明 | 框架不拦截，就地写路径直接跳过 | 实现约定 |
+| 转换器异常 | 未声明 | 运行时异常原样传播 | 实现约定 |
+| 未命中转换器 | 未声明 | 类型不匹配则跳过；严格匹配则直接写 | 实现约定 |
+| 类型兼容范围 | 未声明 | 仅精确类型对，不做 `isAssignableFrom` | 实现约定 |
+
+README 若补充对应条款，以 README 为准并同步本表。
+
+## 9. 用例
+
+Converter 没有独立用例文档，转换行为由 `../测试用例/BeanCopier测试用例.md` 间接覆盖；用例以 README 与本文件为预期来源。

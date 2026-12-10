@@ -1,6 +1,6 @@
 # StrUtil 测试用例
 
-> 本文档是 `StrUtil` 测试的 **唯一权威来源**。依据 `../../测试规范.md`，承载 `FT-xxx`（镜像 `StrUtilTest`）与 `EB-xxx`（镜像 `StrUtilBoundaryTest`），包 `io.github.archtiger.bytebean.extensions.support`。
+> 本文档是 `StrUtil` 测试的 **唯一权威来源**。依据 `../../工程规范.md`，承载 `FT-xxx`（镜像 `StrUtilTest`）与 `EB-xxx`（镜像 `StrUtilBoundaryTest`），包 `io.github.archtiger.bytebean.extensions.support`。
 > 依据 `../规范/ai-BeanCopier设计规范.md` 第 8 节：StrUtil 为替代 hutool `StrUtil.upperFirst/lowerFirst` 的自研最小实现。
 
 ## 〇、公共约定

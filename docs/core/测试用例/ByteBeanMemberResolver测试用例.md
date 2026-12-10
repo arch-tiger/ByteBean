@@ -2,7 +2,7 @@
 
 本文档是 `ByteBeanMemberResolver` 字段/方法/构造器解析规则的**唯一用例来源**，依据 [`../../../README.md`](../../../README.md) 与 `ByteBeanMemberResolver` 公开 API 契约（入口签名与 Javadoc）推导，不参考实现代码、调用链或现有测试。
 
-测试代码组织遵循 [`../../测试规范.md`](../../测试规范.md)：本模块为 `support/resolver` 镜像测试，完整功能测试由 `ByteBeanMemberResolverTest` 承载，极端边界测试由 `ByteBeanMemberResolverBoundaryTest` 承载（EB-001 ~ EB-006）。
+测试代码组织遵循 [`../../工程规范.md`](../../工程规范.md)：本模块为 `support/resolver` 镜像测试，完整功能测试由 `ByteBeanMemberResolverTest` 承载，极端边界测试由 `ByteBeanMemberResolverBoundaryTest` 承载（EB-001 ~ EB-006）。
 
 ---
 

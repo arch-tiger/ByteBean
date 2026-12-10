@@ -2,7 +2,7 @@
 
 本文档是 `ByteCodeBudgetScore` 评分算法的**唯一用例来源**，仅依据 [`../../../README.md`](../../../README.md) 与 `ByteCodeBudgetScore` 公开入口 Javadoc 契约推导预期，不参考实现代码、调用链或现有测试。
 
-测试代码组织遵循 [`../../测试规范.md`](../../测试规范.md)：本类为 `support/algo` 镜像测试，完整功能测试由 `ByteCodeBudgetScoreTest` 承载，极端边界测试由 `ByteCodeBudgetScoreBoundaryTest` 承载。
+测试代码组织遵循 [`../../工程规范.md`](../../工程规范.md)：本类为 `support/algo` 镜像测试，完整功能测试由 `ByteCodeBudgetScoreTest` 承载，极端边界测试由 `ByteCodeBudgetScoreBoundaryTest` 承载。
 
 ---
 

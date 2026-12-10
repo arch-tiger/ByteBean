@@ -1,6 +1,6 @@
 # BeanNamingUtil 测试用例
 
-> 本文档是 `BeanNamingUtil` 测试的 **唯一权威来源**。依据 `../../测试规范.md`，承载 `FT-xxx`（镜像 `BeanNamingUtilTest`）与 `EB-xxx`（镜像 `BeanNamingUtilBoundaryTest`），包 `io.github.archtiger.bytebean.extensions.support`。
+> 本文档是 `BeanNamingUtil` 测试的 **唯一权威来源**。依据 `../../工程规范.md`，承载 `FT-xxx`（镜像 `BeanNamingUtilTest`）与 `EB-xxx`（镜像 `BeanNamingUtilBoundaryTest`），包 `io.github.archtiger.bytebean.extensions.support`。
 > 依据 `../规范/ai-BeanCopier设计规范.md` 第 5 节（getter/setter 识别、名称互转、重载消歧、桥接排除）。
 
 ## 〇、公共约定
