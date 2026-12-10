@@ -7,14 +7,13 @@ import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Constructor;
 import java.util.List;
 
 /**
  * 基于 MethodHandle 的构造器调用器。
  * 当构造器数量过多导致字节码生成不可行时，作为回退策略使用。
- * 使用 asSpreader 支持可变参数调用，缓存索引 0 的构造器供无参 newInstance() 快速调用。
+ * 使用 asSpreader 支持可变参数调用，并缓存无参构造器句柄供 {@code newInstance()} 直接调用。
  */
 public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
@@ -24,14 +23,20 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
     private final Class<?>[][] constructorParameterTypes;
 
-    private final MethodHandle defaultConstructorHandle;
+    /** 无参构造器句柄；目标类未声明无参构造器时为 {@code null} */
+    private final MethodHandle noArgConstructorHandle;
+
+    /** 目标类全限定名，用于无参构造器缺失时的异常消息 */
+    private final String targetClassName;
 
     private ConstructorHandleInvoker(MethodHandle[] constructorHandles,
-                                     MethodHandle defaultConstructorHandle,
-                                     Class<?>[][] constructorParameterTypes) {
+                                     MethodHandle noArgConstructorHandle,
+                                     Class<?>[][] constructorParameterTypes,
+                                     String targetClassName) {
         this.constructorHandles = constructorHandles;
-        this.defaultConstructorHandle = defaultConstructorHandle;
+        this.noArgConstructorHandle = noArgConstructorHandle;
         this.constructorParameterTypes = constructorParameterTypes;
+        this.targetClassName = targetClassName;
     }
 
     /**
@@ -48,13 +53,16 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
                 .toArray(Class[][]::new);
 
         final MethodHandle[] constructorHandles = new MethodHandle[constructors.size()];
+        MethodHandle noArgConstructorHandle = null;
         try {
             final MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < constructors.size(); i++) {
                 Constructor<?> constructor = constructors.get(i).constructor();
                 if (constructor.getParameterCount() == 0) {
-                    constructorHandles[i] = privateLookup.unreflectConstructor(constructor)
+                    MethodHandle handle = privateLookup.unreflectConstructor(constructor)
                             .asType(MethodType.methodType(Object.class));
+                    constructorHandles[i] = handle;
+                    noArgConstructorHandle = handle;
                 } else {
                     MethodHandle handle = privateLookup.unreflectConstructor(constructor);
                     if (constructor.isVarArgs()) {
@@ -67,7 +75,8 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
             throw new RuntimeException(e);
         }
 
-        return new ConstructorHandleInvoker(constructorHandles, constructorHandles[0], constructorParameterTypes);
+        return new ConstructorHandleInvoker(constructorHandles, noArgConstructorHandle,
+                constructorParameterTypes, targetClass.getName());
     }
 
     @Override
@@ -94,10 +103,11 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
     @Override
     public Object newInstance() {
+        if (noArgConstructorHandle == null) {
+            throw new IllegalArgumentException(MessagePrefixes.NO_NO_ARG_CONSTRUCTOR_PREFIX + targetClassName);
+        }
         try {
-            return defaultConstructorHandle.invokeExact();
-        } catch (WrongMethodTypeException e) {
-            throw wrongArgumentCount(0, constructorParameterTypes[0].length);
+            return noArgConstructorHandle.invokeExact();
         } catch (Throwable e) {
             throw new RuntimeException(e);
         }

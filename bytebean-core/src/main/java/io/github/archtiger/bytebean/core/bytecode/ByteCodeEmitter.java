@@ -133,6 +133,15 @@ public interface ByteCodeEmitter {
     void throwInvalidIndex(String messagePrefix);
 
     /**
+     * 构造并抛出消息为固定文本的 {@code IllegalArgumentException}。
+     * <p>
+     * 调用前需保证栈为空；本方法以 {@code ATHROW} 结尾。
+     *
+     * @param message 完整异常消息，由调用方在生成期拼接为字面量
+     */
+    void throwIllegalArgument(String message);
+
+    /**
      * 发出 {@code NEW}：在堆上分配一个未初始化的 {@code type} 实例，引用压入栈顶。
      * <p>
      * 后续必须紧跟 {@link #dup()} 与 {@link #invokeConstructor(Class, Class[])}，

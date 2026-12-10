@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-10 | 无参创建改为按参数个数 0 绑定构造器，两条路径缺失时统一抛 `IllegalArgumentException`（消息 `No no-arg constructor: <目标类全限定名>`）；`ConstructorP0ByteCode` 改为接收无参构造器而非构造器列表 | 不再依赖索引 0；README 异常访问与 ai/human 访问器规范同步 |
 | 2026-12-10 | 明确 `newInstance()` 为独立零参实现并写入 C-INV-08，同步接口 Javadoc 的构造器排序口径 | 防止退化为带索引入口转发，保留零参创建性能 |
 | 2026-12-10 | human- 解析器与访问器设计简报对齐 README：synthetic / 桥接 / 内部类构造器准入、同类内声明顺序、空 `Holder` 与权限失败口径 | 规范与 README、ai- 规范一致；移除已失效的偏差描述 |
 | 2026-12-10 | 修正构造器句柄路径：参数数量不符显式转 `IllegalArgumentException`，访问失败由聚合层返回空 `Holder` | 构造器异常映射与模块未开放回退与 README 对齐；访问器 ai- 规范差异表同步 |

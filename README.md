@@ -17,7 +17,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 - 重载按参数类型精确匹配。
 - 为字段读写与方法调用提供基础类型专用方法，减少装箱。
-- 构造器无参创建入口 `newInstance()` 路径最短、性能最高：不经过索引分派与参数数组组装，直接调用索引 0 的构造器；仅当无参构造器声明在首位时可直接创建实例。
+- 构造器无参创建入口 `newInstance()` 路径最短、性能最高：不经过索引分派与参数数组组装，直接调用无参构造器；目标类不存在无参构造器时抛 `IllegalArgumentException`。
 - 字节码路径不可用时自动切换到等价实现：`FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；调用方 API 不变。
 - 访问器按目标类弱引用缓存；内部依赖已封装，不向调用方传递第三方缓存依赖。
 
@@ -294,37 +294,40 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 
 ## 异常访问
 
-索引查询与成员访问入口的异常行为统一如下。
+索引查询与成员访问入口的异常行为统一如下。消息中的 `<...>` 为运行时拼接值；由 JVM 抛出的异常不保证消息内容。
 
-| 访问入口 | 触发条件 | 结果 |
-| :------- | :------- | :--- |
-| **字段** |  |  |
-| 索引查询 | 字段名、字段类型或反射字段对象为 `null` | 抛 `NullPointerException` |
-| 索引查询 | 未匹配 | 返回 `-1` |
-| 索引查询 | 字段名匹配但字段类型不符（`NameAndType` 入口） | 返回 `-1` |
-| 索引查询 | 字段存在但不可写（`final`），且用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 |
-| 调用 | 索引越界 | 抛 `IllegalArgumentException` |
-| 调用 | 写入不可写字段（`final`） | 抛 `IllegalArgumentException` |
-| 调用（基本类型特化入口） | 字段类型与特化类型不符 | 抛 `IllegalArgumentException` |
-| 调用 | 实例为 `null` | 抛 `NullPointerException` |
-| 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` |
-| 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` |
-| **方法** |  |  |
-| 索引查询 | 入参为 `null`（方法名、参数类型数组、返回类型或反射方法对象） | 抛 `NullPointerException` |
-| 索引查询 | 未命中 | 返回 `-1` |
-| 索引查询 | 方法名与参数类型匹配但返回类型不符（`NameAndReturnType` 入口） | 返回 `-1` |
-| 调用 | 参数类型不符 | 抛 `IllegalArgumentException` |
-| 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` |
-| 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` |
-| 调用 | 目标实例为 `null` | 抛 `NullPointerException` |
-| 调用 | 目标方法自身抛出异常 | 原样透出；ByteBean 不做包装或转换 |
-| **构造器** |  |  |
-| 索引查询 | 入参为 `null`（参数类型数组或反射构造器） | 抛 `NullPointerException` |
-| 索引查询 | 未命中 | 返回 `-1` |
-| 调用 | 参数数量不符 | 抛 `IllegalArgumentException`；无参构造器不校验数量，多传参数被忽略 |
-| 调用 | 引用类型不兼容 | 字节码路径抛 `ClassCastException`；MethodHandle 路径包成 `RuntimeException` |
-| 调用 | 基本类型参数为 `null` | 字节码路径抛 `NullPointerException`；MethodHandle 路径包成 `RuntimeException` |
-| 构建 `of()` | 运行时模块未开放或无反射授权，或按访问器规则目标类无可访问成员 | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；访问器最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） |
+| 访问入口 | 触发条件 | 结果 | 消息 |
+| :------- | :------- | :--- | :--- |
+| **字段** |  |  |  |
+| 索引查询 | 字段名、字段类型或反射字段对象为 `null` | 抛 `NullPointerException` | `fieldName must not be null`／`fieldType must not be null`／`field must not be null` |
+| 索引查询 | 未匹配 | 返回 `-1` | — |
+| 索引查询 | 字段名匹配但字段类型不符（`NameAndType` 入口） | 返回 `-1` | — |
+| 索引查询 | 字段存在但不可写（`final`），且用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 | — |
+| 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
+| 调用 | 写入不可写字段（`final`） | 抛 `IllegalArgumentException` | `Cannot write field at index: <index>` |
+| 调用（基本类型特化入口） | 字段类型与特化类型不符 | 抛 `IllegalArgumentException` | `Invalid field index: <index>`（与越界共用） |
+| 调用 | 实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
+| 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` | JVM 生成，消息不保证固定 |
+| 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
+| **方法** |  |  |  |
+| 索引查询 | 入参为 `null`（方法名、参数类型数组、返回类型或反射方法对象） | 抛 `NullPointerException` | `methodName must not be null`／`paramTypes must not be null`／`returnType must not be null`／`method must not be null` |
+| 索引查询 | 未命中 | 返回 `-1` | — |
+| 索引查询 | 方法名与参数类型匹配但返回类型不符（`NameAndReturnType` 入口） | 返回 `-1` | — |
+| 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
+| 调用 | 参数类型不符 | 抛 `IllegalArgumentException` | 字节码 `Method argument or return type mismatch: <cause 消息>`；MethodHandle `Method argument types do not match at index <index>`；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
+| 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
+| 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
+| 调用 | 目标实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
+| 调用 | 目标方法自身抛出异常 | 字节码路径原样透出；MethodHandle 路径运行时异常原样透出，受检异常与 `Error` 包成 `RuntimeException` | 字节码为原异常消息；MethodHandle 包装后消息为 `cause.toString()` |
+| **构造器** |  |  |  |
+| 索引查询 | 入参为 `null`（参数类型数组或反射构造器） | 抛 `NullPointerException` | `paramTypes must not be null`／`constructor must not be null` |
+| 索引查询 | 未命中 | 返回 `-1` | — |
+| 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid constructor index: <index>` |
+| 调用（`newInstance()`） | 目标类不存在无参构造器 | 抛 `IllegalArgumentException` | `No no-arg constructor: <目标类全限定名>` |
+| 调用 | 参数数量不符 | 抛 `IllegalArgumentException`；无参构造器不校验数量，多传参数被忽略 | `wrong number of arguments: <实际个数> expected: <期望个数>` |
+| 调用 | 引用类型不兼容 | 字节码路径抛 `ClassCastException`；MethodHandle 路径包成 `RuntimeException` | 字节码为 JVM 生成；MethodHandle 为 `java.lang.ClassCastException: ...` |
+| 调用 | 基本类型参数为 `null` | 字节码路径抛 `NullPointerException`；MethodHandle 路径包成 `RuntimeException` | 字节码为 JVM 生成；MethodHandle 为 `java.lang.NullPointerException...` |
+| 构建 `of()` | 运行时模块未开放或无反射授权，或按访问器规则目标类无可访问成员 | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；访问器最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
 
 ## 依赖
 

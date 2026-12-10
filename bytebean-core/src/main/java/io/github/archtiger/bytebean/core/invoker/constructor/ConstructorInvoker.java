@@ -18,14 +18,14 @@ public interface ConstructorInvoker {
     Object newInstance(int index, Object... args);
 
     /**
-     * 调用索引 0 对应的构造器创建新实例。
+     * 调用目标类的无参构造器创建新实例。
      * <p>
-     * 构造器按同类内声明顺序排列，索引 0 为声明在首位的构造器；仅当它无参时可直接创建实例，
-     * 否则按参数数量不符抛 {@link IllegalArgumentException}。
+     * 目标类不存在无参构造器时抛 {@link IllegalArgumentException}，消息为
+     * {@code No no-arg constructor: <目标类全限定名>}。
      * </p>
      *
      * @return 新创建的对象实例
-     * @throws IllegalArgumentException 索引 0 对应构造器需要参数时
+     * @throws IllegalArgumentException 目标类不存在无参构造器时
      * @throws RuntimeException         如果构造器调用失败
      */
     Object newInstance();

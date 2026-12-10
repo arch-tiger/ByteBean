@@ -124,6 +124,16 @@ final class AsmEmitter implements ByteCodeEmitter {
     }
 
     @Override
+    public void throwIllegalArgument(String message) {
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitLdcInsn(message);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>",
+                "(Ljava/lang/String;)V", false);
+        mv.visitInsn(Opcodes.ATHROW);
+    }
+
+    @Override
     public void newObject(Class<?> type) {
         mv.visitTypeInsn(Opcodes.NEW, Type.getInternalName(type));
     }

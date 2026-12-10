@@ -120,14 +120,14 @@
 
 **准入**（README，落点在解析器）：仅目标类自身声明的构造器；全部权限、synthetic、非 `static` 内部类构造器（调用时多传外部类实例）可索引、可创建；abstract 类、enum 类与父类构造器不入索引，abstract / enum 在 `of()` 阶段抛 `IllegalArgumentException`。
 
-**索引与查询**：索引来自 `resolveConstructors(targetClass)` 列表下标；`indexOfParams` 按参数类型序列精确匹配；`indexOfConstructor` 按 `Constructor.equals` 精确匹配；未命中返回 `-1`，入参为 `null` 抛 `NullPointerException`。无参构造器声明在首位时索引为 0，供 `newInstance()` 使用（实现约定）。
+**索引与查询**：索引来自 `resolveConstructors(targetClass)` 列表下标；`indexOfParams` 按参数类型序列精确匹配；`indexOfConstructor` 按 `Constructor.equals` 精确匹配；未命中返回 `-1`，入参为 `null` 抛 `NullPointerException`。无参创建入口按参数个数为 0 定位构造器，与索引、声明顺序无关（实现约定）。
 
 **执行**（实现约定）：
 
 - `newInstance(int, Object...)` 先校验索引边界，再按目标构造器形参逐项 `unboxOrCast`；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
-- `newInstance()` 是独立的零参入口：直接调用索引 0 对应构造器，不校验索引、不组装参数数组；索引 0 非无参时抛 `IllegalArgumentException`（实现约定）。
+- `newInstance()` 是独立的零参入口：直接调用目标类的无参构造器，不校验索引、不组装参数数组；目标类不存在无参构造器时抛 `IllegalArgumentException`，消息为 `No no-arg constructor: <目标类全限定名>`（README）。
 - 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 走 `tableswitch` 分支、参数数量校验与 `invokespecial <init>`；生成期异常返回失败结果，由聚合层回退 MethodHandle。
-- 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`。
+- 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
 
 **异常映射**（README）：
 
@@ -143,10 +143,10 @@
 | 编号 | 约束 |
 | :--- | :--- |
 | C-INV-01 | 两条基础实现与聚合层共用 `resolveConstructors` 的同一索引空间 |
-| C-INV-02 | 无参构造器声明在首位时索引为 0；`newInstance()` 调索引 0 |
+| C-INV-02 | `newInstance()` 绑定目标类参数个数为 0 的构造器，与索引、声明顺序无关；不存在时抛 `IllegalArgumentException` |
 | C-INV-03 | 父类构造器不进入索引；abstract / enum 构造器不入索引 |
 | C-INV-04 | 非法索引在路由前抛 `IllegalArgumentException`，消息取统一前缀 |
-| C-INV-05 | 目标构造器无参时不读取 `args`；`newInstance(0, null)` 成功 |
+| C-INV-05 | 目标构造器无参时不读取 `args`；`newInstance(<无参构造器索引>, null)` 成功 |
 | C-INV-06 | 字节码失败或评分超阈值时回退 MethodHandle，路径差异按 README 允许保留 |
 | C-INV-07 | 生成类以 `NESTMATE` 隐藏类定义，owner 取目标类自身 |
 | C-INV-08 | `newInstance()` 必须保持独立零参实现，不得转发到 `newInstance(int, Object...)`；该路径不校验索引、不组装参数数组 |
@@ -174,7 +174,7 @@
 | 同一声明类内排序 | 按声明顺序 | 以 class 文件成员顺序为准 | README 契约 | 见解析器规范 §5 |
 | 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径创建失败由聚合层转空 `Holder` | README 契约 | 已修正；不泄漏访问异常 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
-| 索引 0 为无参构造器 | 未声明 | 无参构造器声明在首位时索引为 0 | 实现约定 | 保留，供 `newInstance()` 使用 |
+| 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、声明顺序无关 | README 契约 | 已修正；不再绑定索引 0 |
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |

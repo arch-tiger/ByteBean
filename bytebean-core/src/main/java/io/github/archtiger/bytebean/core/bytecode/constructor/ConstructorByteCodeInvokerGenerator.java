@@ -12,6 +12,7 @@ import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Constructor;
 import java.util.List;
 
 /**
@@ -29,13 +30,19 @@ import java.util.List;
  * @author ZIJIDELU
  */
 public final class ConstructorByteCodeInvokerGenerator {
-    /** 为目标类创建 private lookup，生成 nestmate 隐藏类 */
+    /**
+     * 为目标类创建 private lookup，生成 nestmate 隐藏类
+     */
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
-    /** 降级日志（DEBUG 级别） */
+    /**
+     * 降级日志（DEBUG 级别）
+     */
     private static final System.Logger LOG = System.getLogger(ConstructorByteCodeInvokerGenerator.class.getName());
 
-    /** 按目标类缓存生成结果，同一 Class 只计算一次 */
+    /**
+     * 按目标类缓存生成结果，同一 Class 只计算一次
+     */
     private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
             new SimpleClassValue<>(ConstructorByteCodeInvokerGenerator::doGenerate);
 
@@ -97,12 +104,24 @@ public final class ConstructorByteCodeInvokerGenerator {
 
             skeleton.defineDefaultConstructor();
 
+            final Constructor<?> noArgConstructor = constructors.stream()
+                    .map(ConstructorAccessMeta::constructor)
+                    .filter(constructor -> constructor.getParameterCount() == 0)
+                    .findFirst()
+                    .orElse(null);
+
             // Object newInstance(int, Object...)
-            skeleton.defineMethod("newInstance", Object.class, new Class<?>[]{int.class, Object[].class},
-                    new ConstructorByteCode(targetClass, constructors));
+            skeleton.defineMethod(
+                    "newInstance",
+                    Object.class, new Class<?>[]{int.class, Object[].class},
+                    new ConstructorByteCode(targetClass, constructors)
+            );
             // Object newInstance()
-            skeleton.defineMethod("newInstance", Object.class, new Class<?>[]{},
-                    new ConstructorP0ByteCode(targetClass, constructors));
+            skeleton.defineMethod(
+                    "newInstance",
+                    Object.class, new Class<?>[]{},
+                    new ConstructorP0ByteCode(targetClass, noArgConstructor)
+            );
 
             bytecode = skeleton.toBytes();
         } catch (RuntimeException e) {
