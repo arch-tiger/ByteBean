@@ -21,7 +21,7 @@ import java.util.function.Function;
  * <p>
  * 最简用法：{@code Converter.of(String.class, Integer.class, Integer::parseInt)}
  * <p>
- * 详细设计见 {@code docs/extensions/规范/Converter设计规范.md}。
+ * 详细设计见 {@code docs/extensions/规范/ai-Converter设计规范.md}。
  *
  * @author ZIJIDELU
  * @param <F> 来源类型（getter 返回类型）

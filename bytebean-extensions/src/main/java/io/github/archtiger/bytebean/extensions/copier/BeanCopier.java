@@ -15,7 +15,7 @@ import java.util.Objects;
 /**
  * Bean/Record 属性复制器门面，基于 bytebean-core 的索引化访问提供高性能对象复制。
  * <p>
- * 四个公开入口（docs/extensions/规范/BeanCopier设计规范.md 第 3 节、Converter设计规范）：
+ * 四个公开入口（docs/extensions/规范/ai-BeanCopier设计规范.md 第 3 节、ai-Converter设计规范.md）：
  * <ul>
  *   <li>{@link #copy(Object, Class)}：创建入口，自动创建目标实例 + 属性填充；
  *       Bean 目标调无参构造器（可见性不限），Record 目标调规范构造器重建。</li>

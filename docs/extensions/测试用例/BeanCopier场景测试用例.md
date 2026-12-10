@@ -36,7 +36,7 @@
 | :--- | :--- |
 | 业务来源 | BT-016 |
 | 被测对象 | `BeanCopier.copyInto(origin, target)` 并发调用 |
-| 规则来源 | BeanCopier设计规范 §7、§3.3 |
+| 规则来源 | ai-BeanCopier设计规范 §7、§3.3 |
 | 前置条件 | 类型对 `(SourceBeanEntity, TargetBeanEntity)`；无共享可变状态 |
 | 输入 | 8 线程 × 200 轮；第 t 线程第 r 轮来源 `name="t<t>-<r>"`、`age=t*1000+r`；目标初始 `name="old"`、`age=-1` |
 | 操作步骤 | 各线程循环创建来源与目标并调用 `copyInto`，返回每轮 `name + ":" + age` |
@@ -51,7 +51,7 @@
 | :--- | :--- |
 | 业务来源 | BT-016 |
 | 被测对象 | `BeanCopier.copyInto` 与 `BeanCopier.copyInto(registry)` 并发调用 |
-| 规则来源 | Converter设计规范 §1.2、§5.3 |
+| 规则来源 | ai-Converter设计规范 §1.2、§5.3 |
 | 前置条件 | 同一类型对 `(SourceBeanEntity, TargetBeanEntity)`；一个只读 Registry 注册 `String→String` 为 `toUpperCase` |
 | 输入 | 8 线程 × 200 轮；偶数线程传 null registry，奇数线程传共享 Registry；来源 `name="t<t>-<r>"`，目标初始 `name="old"` |
 | 操作步骤 | 各线程按索引选择入口并循环复制，返回每轮 name |
@@ -66,7 +66,7 @@
 | :--- | :--- |
 | 业务来源 | BT-016 |
 | 被测对象 | `BeanCopier.copyInto(origin, target)` 首次并发进入同一类型对 |
-| 规则来源 | BeanCopier设计规范 §7 |
+| 规则来源 | ai-BeanCopier设计规范 §7 |
 | 前置条件 | 选用未在其他用例中调用的类型对 `(SourceRecordEntity, IdNameTargetEntity)`，保证该类型对首次由本用例进入 |
 | 输入 | 8 线程 × 50 轮；来源 `new SourceRecordEntity("t<t>-<r>", t*1000+r, true, "extra")`；目标 `new IdNameTargetEntity()` |
 | 操作步骤 | 各线程循环调用 `copyInto`，返回每轮 `name + ":" + id` |
@@ -81,7 +81,7 @@
 | :--- | :--- |
 | 业务来源 | BT-016 |
 | 被测对象 | `BeanCopier.copy(origin, Class<T>, registry)`（RECORD_TO_RECORD）并发调用 |
-| 规则来源 | BeanCopier设计规范 §3.2、§7；Converter设计规范 §4.2 |
+| 规则来源 | ai-BeanCopier设计规范 §3.2、§7；ai-Converter设计规范 §4.2 |
 | 前置条件 | 一个只读 Registry 注册 `String→String` 为 `String::trim`；类型对 `(SourceRecordEntity, RecordTargetEntity)` |
 | 输入 | 8 线程 × 50 轮；来源 `new SourceRecordEntity(" t<t>-<r> ", t*1000+r, true, "extra")` |
 | 操作步骤 | 各线程循环调用 copy(origin, RecordTargetEntity.class, registry)，返回重建实例；主线程按对象身份判重 |

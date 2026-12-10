@@ -12,7 +12,7 @@ import java.util.Map;
  * Bean 命名约定工具：getter/setter 识别、方法名与字段名互转、按名称索引的方法视图构建。
  * <p>
  * 为 {@code copier} 等 feature 包提供能力无关的 Bean 语义基础，替代重构前的
- * {@code utils.ByteBeanCopierUtil}（依据 docs/extensions/规范/BeanCopier设计规范.md 第 2 节）。
+ * {@code utils.ByteBeanCopierUtil}（依据 docs/extensions/规范/ai-BeanCopier设计规范.md 第 2 节）。
  * 改动说明：
  * <ul>
  *   <li>方法枚举改用 core 的 {@link ReflectUtil#getMethods(Class)}，移除 hutool 依赖（设计规范 9）；</li>

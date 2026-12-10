@@ -870,7 +870,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 业务来源 | Converter 设计规范 |
+| 业务来源 | ai-Converter设计规范 |
 | 边界维度 | 空与缺失 |
 | 触发条件 | 注册 null converter |
 | 被测对象 | `ConverterRegistry.register(Converter)` |
@@ -884,7 +884,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 业务来源 | Converter 设计规范 |
+| 业务来源 | ai-Converter设计规范 |
 | 边界维度 | 空与缺失 |
 | 触发条件 | converters 列表为 null |
 | 被测对象 | `ConverterRegistry.registerAll(List<Converter>)` |
@@ -898,7 +898,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 业务来源 | Converter 设计规范 |
+| 业务来源 | ai-Converter设计规范 |
 | 边界维度 | 状态 |
 | 触发条件 | 在不可变空 Registry 上注册 |
 | 被测对象 | `ConverterRegistry.register(Converter)` |
@@ -912,7 +912,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 业务来源 | Converter 设计规范 |
+| 业务来源 | ai-Converter设计规范 |
 | 边界维度 | 空与缺失 |
 | 触发条件 | 三个参数分别传 null |
 | 被测对象 | `Converter.of(Class, Class, Function)` |
@@ -926,7 +926,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 业务来源 | Converter 设计规范 §2.3 |
+| 业务来源 | ai-Converter设计规范 §2.2 |
 | 边界维度 | 空与缺失 |
 | 触发条件 | 手动构造 Converter 使 `getKey()` 返回 null，或 `getKey()` 返回的 ConverterKey 内部 fromType/toType 为 null |
 | 被测对象 | `ConverterRegistry.register(Converter)` |
@@ -940,7 +940,7 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 业务来源 | Converter 设计规范 §2.4 |
+| 业务来源 | ai-Converter设计规范 §2.2 |
 | 边界维度 | 空与缺失 |
 | 触发条件 | `registerAll(List)` 列表中存在 null 元素 |
 | 被测对象 | `ConverterRegistry.registerAll(List<Converter>)` |

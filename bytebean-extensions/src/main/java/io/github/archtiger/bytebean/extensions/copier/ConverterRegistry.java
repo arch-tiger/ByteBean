@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *       不在一个 Registry 里塞多个同 key converter 用 fieldName 分流。</li>
  * </ul>
  * <p>
- * 详细设计见 {@code docs/extensions/规范/Converter设计规范.md}。
+ * 详细设计见 {@code docs/extensions/规范/ai-Converter设计规范.md}。
  *
  * @author ZIJIDELU
  */

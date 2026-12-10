@@ -5,7 +5,7 @@ import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
 /**
  * 复制动作：描述「就地写」执行计划中的单个属性复制对。
  * <p>
- * 模块内部实现细节（docs/extensions/规范/BeanCopier设计规范.md 第 4 节），不对外承诺兼容。
+ * 模块内部实现细节（docs/extensions/规范/ai-BeanCopier设计规范.md 第 4 节），不对外承诺兼容。
  * record 字段天然 final，保证执行计划整体不可变、多线程共享安全。
  * <p>
  * 类型元数据（{@code getterReturnType}、{@code setterParamType}）用于执行期

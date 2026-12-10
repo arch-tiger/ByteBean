@@ -315,7 +315,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 调用 | 基本类型参数为 `null` | 异常语义不变 |
 | 调用 | 运行时模块未开放或无反射授权 | 抛 `InaccessibleObjectException` |
 
-Bean / Record 复制语义见 [`BeanCopier设计规范.md`](./docs/extensions/规范/BeanCopier设计规范.md)，类型转换见 [`Converter设计规范.md`](./docs/extensions/规范/Converter设计规范.md)。文档索引见 [`docs/文档索引.md`](./docs/文档索引.md)。
+Bean / Record 复制语义见 [`human-BeanCopier设计规范.md`](./docs/extensions/规范/human-BeanCopier设计规范.md)，类型转换见 [`human-Converter设计规范.md`](./docs/extensions/规范/human-Converter设计规范.md)。文档索引见 [`docs/文档索引.md`](./docs/文档索引.md)。
 
 ## License
 
