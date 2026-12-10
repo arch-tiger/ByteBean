@@ -11,13 +11,13 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 | `bytebean-core` | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors`：索引查询、字段读写、方法调用、实例化 |
 | `bytebean-extensions` | `BeanCopier`、`Converter`、`ConverterRegistry`：Bean / Record 属性复制与类型转换；依赖 `bytebean-core` |
 
-核心访问器遵循统一调用模型：`of(目标类)` 取得按类缓存的 `Holder<访问器>` → `holder.value()` 取访问器 → 查询索引 → 按索引访问。索引可由调用方缓存复用；`Holder` 为空表示目标类无可访问成员。
+核心访问器遵循统一调用模型：`of(目标类)` 取得按类缓存的 `Holder<访问器>` → `holder.value()` 取访问器 → 查询索引 → 按索引访问。索引可由调用方缓存复用；`Holder` 为空表示访问器创建失败，或按访问器规则目标类无可访问成员。
 
 设计要点：
 
 - 覆盖当前类及继承链上的实例成员，不受 `private` / 包私有可见性限制；重载按参数类型精确匹配。
 - 为字段读写与方法调用提供基础类型专用方法，减少装箱。
-- 字节码路径不可用时自动切换到等价实现，调用方 API 不变。
+- 字节码路径不可用时自动切换到等价实现：`FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；调用方 API 不变。
 - 访问器按目标类弱引用缓存；内部依赖已封装，不向调用方传递第三方缓存依赖。
 
 适用场景：
@@ -187,9 +187,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 ## ByteBean 成员访问范围说明
 
-本节是 core 访问底座的准入与构建契约：core 只按一条规则准入——**实例成员 ∧ `privateLookupIn` 可访问**。名字解析、重载匹配、同名取舍与业务属性过滤由上层承担。
-
-> 当前版本仍保留按名 / 按签名查询与更细的准入规则；上述目标态将在下个主版本落地，公共 API 与快速上手届时同步调整。
+本节是 core 访问底座的准入与访问视图：字段、方法、构造器分别按下列范围建立索引。
 
 调用模型见「模块与能力」。索引按类结构排序：子类声明在前，父类声明在后，同类内按声明顺序。
 
@@ -210,35 +208,82 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | **修饰符** |  |  |  |
 | └ | `final` | ✅ | ❌ |
 | └ | `static` | ❌ | ❌ |
+| └ | synthetic（编译器合成） | ✅ | ✅ |
 
 ### 方法访问范围
 
-| 方法归属 | 方法 | 可索引 | 可调用 |
-| :------- | :--- | :----- | :----- |
+| 方法归属 | 方法权限 | 可索引 | 可调用 |
+| :------- | :------- | :----- | :----- |
 | **当前类** |  |  |  |
-| └ | 实例方法（全部权限） | ✅ | ✅ |
+| └ | `public` 实例方法 | ✅ | ✅ |
+| └ | `protected` 实例方法 | ✅ | ✅ |
+| └ | 包私有（`default`）实例方法 | ✅ | ✅ |
+| └ | `private` 实例方法 | ✅ | ✅ |
 | **父类** |  |  |  |
-| └ | 实例方法（全部权限） | ✅ | ✅ |
+| └ | `public` 实例方法 | ✅ | ✅ |
+| └ | `protected` 实例方法 | ✅ | ✅ |
+| └ | 包私有（`default`）实例方法 | ✅ | ✅ |
+| └ | `private` 实例方法 | ✅ | ✅ |
 | **不入索引** |  |  |  |
 | └ | `static` 方法 | ❌ | ❌ |
 | └ | `Object` 声明的方法 | ❌ | ❌ |
 | └ | `Record` 声明的方法 | ❌ | ❌ |
+| **放开** |  |  |  |
+| └ | synthetic（编译器合成）方法 | ✅ | ✅ |
+| └ | 桥接（bridge）方法 | ✅ | ✅ |
 
 `Object` / `Record` 声明的方法因 `java.base` 未开放包、拿不到 `privateLookupIn` 访问权而不入索引；子类自行覆写的按普通方法处理。
 
 ### 构造器访问范围
 
-| 构造器归属 | 构造器 | 可索引 | 可创建 |
-| :--------- | :----- | :----- | :----- |
+| 构造器归属 | 构造器权限 | 可索引 | 可创建 |
+| :--------- | :--------- | :----- | :----- |
 | **当前类** |  |  |  |
-| └ | 全部权限 | ✅ | ✅ |
+| └ | `public` | ✅ | ✅ |
+| └ | `protected` | ✅ | ✅ |
+| └ | 包私有（`default`） | ✅ | ✅ |
+| └ | `private` | ✅ | ✅ |
 | **不入索引** |  |  |  |
 | └ | abstract 类构造器 | ❌ | ❌ |
 | └ | enum 类构造器 | ❌ | ❌ |
 | **父类** |  |  |  |
 | └ | 任意权限 | ❌ | ❌ |
+| **放开** |  |  |  |
+| └ | synthetic（编译器合成）构造器 | ✅ | ✅ |
+| └ | 内部类（非 `static`）的构造器：调用时要多传一个外部类实例 | ✅ | ✅ |
 
 abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构造器不继承。
+
+## BeanCopier 复制范围说明
+
+本节说明哪些成员会进入复制：Bean 按 JavaBean 的 getter / setter 视图配对，Record 按分量视图配对；配对成功且类型匹配的成员才复制，复制是浅拷贝。
+
+| 成员归属 | 成员形态 | 权限 | 可复制 |
+| :------- | :------- | :--- | :----- |
+| **Bean 来源（取值）** |  |  |  |
+| └ 当前类 / 父类 | `getXxx`（无参）、`isXxx`（无参且返回 `boolean` / `Boolean`） | `public` | ✅ |
+| └ 当前类 / 父类 | `getXxx` / `isXxx` | `protected` | ❌ |
+| └ 当前类 / 父类 | `getXxx` / `isXxx` | 包私有（`default`） | ❌ |
+| └ 当前类 / 父类 | `getXxx` / `isXxx` | `private` | ❌ |
+| └ 当前类 / 父类 | `getXxx` / `isXxx` | `static` | ❌ |
+| └ | `Object` 声明的方法 | — | ❌ |
+| └ | 无 getter 的字段（含 `public` 字段） | — | ❌ |
+| └ | synthetic（编译器合成）方法、桥接（bridge）方法 | — | ✅ |
+| **Bean 目标（写入）** |  |  |  |
+| └ 当前类 / 父类 | `setXxx`（恰好一参） | `public` | ✅ |
+| └ 当前类 / 父类 | `setXxx` | `protected` | ❌ |
+| └ 当前类 / 父类 | `setXxx` | 包私有（`default`） | ❌ |
+| └ 当前类 / 父类 | `setXxx` | `private` | ❌ |
+| └ 当前类 / 父类 | `setXxx` | `static` | ❌ |
+| └ | 无 setter 的属性（`final` 字段、只读属性） | — | ❌ |
+| **Record 来源（取值）** |  |  |  |
+| └ | 分量同名无参访问器 | `public` | ✅ |
+| **Record 目标（写入）** |  |  |  |
+| └ | 规范构造器（按分量类型序列） | 任意权限 | ✅（仅 `copy`） |
+| └ | 就地写入 `copyInto` | — | ❌ |
+| **配对过滤** |  |  |  |
+| └ | 名称归一后不匹配；同名 `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽 | — | ❌ |
+| └ | 类型不完全相等且无匹配 `Converter` | — | ❌ |
 
 ## 异常访问
 
@@ -265,14 +310,14 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` |
 | 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` |
 | 调用 | 目标实例为 `null` | 抛 `NullPointerException` |
-| 调用 | 目标方法自身抛出异常 | `ClassCastException` 转为 `IllegalArgumentException`（MethodHandle 路径还包括 `WrongMethodTypeException`）；MethodHandle 路径的受检异常包成 `RuntimeException`，字节码路径原样透出 |
+| 调用 | 目标方法自身抛出异常 | 原样透出；ByteBean 不做包装或转换 |
 | **构造器** |  |  |
 | 索引查询 | 入参为 `null`（参数类型数组或反射构造器） | 抛 `NullPointerException` |
 | 索引查询 | 未命中 | 返回 `-1` |
 | 调用 | 参数数量不符 | 抛 `IllegalArgumentException`；无参构造器不校验数量，多传参数被忽略 |
 | 调用 | 引用类型不兼容 | 字节码路径抛 `ClassCastException`；MethodHandle 路径包成 `RuntimeException` |
 | 调用 | 基本类型参数为 `null` | 字节码路径抛 `NullPointerException`；MethodHandle 路径包成 `RuntimeException` |
-| 构建 `of()` | 运行时模块未开放或无反射授权 | 两条基础 invoker 均无法取得访问权，accessor 创建失败，`of()` 返回空 `Holder`（`Holder.empty()`）；回退 MethodHandle 仅发生在字节码降级评分超阈值时 |
+| 构建 `of()` | 运行时模块未开放或无反射授权，或按访问器规则目标类无可访问成员 | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；访问器最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） |
 
 ## 依赖
 
@@ -284,7 +329,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-core</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 
@@ -294,7 +339,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-extensions</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 
