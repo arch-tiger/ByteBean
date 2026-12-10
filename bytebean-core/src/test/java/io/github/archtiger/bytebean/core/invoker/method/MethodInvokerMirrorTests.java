@@ -212,7 +212,7 @@ abstract class MethodInvokerMirrorTests {
     }
 
     /**
-     * FT-016：父子同签名各占一项，子类在前；按方法对象可命中父类实现。
+     * FT-016：父子同签名各占一项，子类在前；按父类方法对象取得独立索引，调用时按 JVM 虚分派命中子类覆写。
      */
     @Test
     void ft016SameSignatureChildWins() throws Exception {
@@ -238,7 +238,7 @@ abstract class MethodInvokerMirrorTests {
         assertTrue(childIndex >= 0 && parentIndex >= 0);
         assertNotEquals(childIndex, parentIndex);
         assertEquals("child-parentPublic", accessors.invoke(childIndex, entity));
-        assertEquals("parent-public", accessors.invoke(parentIndex, entity));
+        assertEquals("child-parentPublic", accessors.invoke(parentIndex, entity));
     }
 
     /**

@@ -43,7 +43,7 @@ class MethodDiscoveryConsistencyTest {
         Method parentMethod = MethodParentEntity.class.getDeclaredMethod("parentPublic");
         int parentIndex = accessors.indexOfMethod(parentMethod);
         assertTrue(parentIndex >= 0, "父类同签名方法应有独立索引");
-        assertEquals("parent-public", accessors.invoke(parentIndex, new MethodGrandChildEntity()));
+        assertEquals("child-override-parentPublic", accessors.invoke(parentIndex, new MethodGrandChildEntity()));
         assertEquals(-1, accessors.indexOfNameAndParams("parentStatic"));
     }
 
@@ -74,7 +74,7 @@ class MethodDiscoveryConsistencyTest {
         Class<?> target = BridgeEntity.class;
         assertTrue(candidates(target).stream().anyMatch(Method::isBridge), "夹具应生成桥接方法");
         Set<String> expected = reflectedMethods(target);
-        assertTrue(expected.contains(methodKey("apply", Object.class)));
+        assertTrue(expected.contains(methodKey(BridgeEntity.class.getName(), "apply", Object.class)));
 
         assertEquals(expected, discoveredMethods(target));
         assertEquals(expected, indexedMethods(target));

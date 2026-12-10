@@ -35,7 +35,7 @@ README「BeanCopier 复制范围说明」是唯一准入契约；下表只列实
 | Bean 来源 | `getXxx` / `isXxx` | `protected` / 包私有 / `private` / `static` | ❌ | 同表按 public + 非 static 过滤 |
 | Bean 来源 | `Object` 声明的方法 | — | ❌ | `visibleInstanceMethods` 排除 `declaringClass == Object` |
 | Bean 来源 | 无 getter 的字段（含 `public` 字段） | — | ❌ | 来源视图只取 getter，不读字段 |
-| Bean 来源 | synthetic 方法、桥接方法 | — | ✅ | 依赖 core 原始反射视图；当前桥接方法被排除，见 §5 |
+| Bean 来源 | synthetic 方法、桥接方法 | — | ❌ | `visibleInstanceMethods` 按 `isSynthetic() || isBridge()` 排除，不进入复制视图 |
 | Bean 目标 | `setXxx`（恰好一参） | `public` | ✅ | `BeanNamingUtil.setterMap` |
 | Bean 目标 | `setXxx` | `protected` / 包私有 / `private` / `static` | ❌ | 同表按 public + 非 static + 单参过滤 |
 | Bean 目标 | 无 setter 的属性（`final` 字段、只读属性） | — | ❌ | 来源 / 目标配对失败即跳过 |
@@ -104,8 +104,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 | 项 | README | 当前实现 | 性质 | 处理 |
 | :--- | :--- | :--- | :--- | :--- |
-| Bean 来源桥接方法 | 可复制 | `BeanNamingUtil` 排除 `bridge && synthetic` 方法 | 代码偏差 | 以 README 为准，代码与用例待修正 |
-| Bean 来源 synthetic 方法 | 可复制 | 非桥接 public synthetic 方法可进入视图 | 实现落点 | 保留；与解析器规范中的 synthetic 准入一致 |
+| Bean 来源 synthetic / 桥接方法 | ❌，不进入复制视图 | `BeanNamingUtil` 按 `isSynthetic() || isBridge()` 排除 | README 契约 | 保留；core 访问器仍按自身契约放开 |
 | 名称归一算法 | 名称归一后匹配 | 去前缀后仅首字母小写，无缩写特殊规则 | 实现约定 | 保留 |
 | `copyInto` 目标为 Record | ❌，未声明异常 | 抛 `IllegalArgumentException` | 实现约定 | 保留 |
 | null 覆盖策略 | 就地写示例显示不覆盖；重建未声明 | 就地写跳过 null；重建传 null 或交 Converter | 实现约定 | 保留 |

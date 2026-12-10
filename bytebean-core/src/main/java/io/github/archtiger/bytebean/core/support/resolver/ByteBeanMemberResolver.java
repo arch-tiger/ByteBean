@@ -4,8 +4,15 @@ import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.utils.ReflectUtil;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -16,7 +23,7 @@ import java.util.*;
  * ByteBean 成员解析器。
  * <p>
  * 将 {@link ReflectUtil} 收集的原始反射数据按 ByteBean 规则解析为带稳定索引的成员列表：
- * 字段附带读写权限（{@link FieldAccessMeta}），方法附带调用权限（{@link MethodAccessMeta}），构造器按固定规则排序。
+ * 字段附带读写权限（{@link FieldAccessMeta}），方法附带调用权限（{@link MethodAccessMeta}）。
  * 同一目标类的索引空间跨调用一致。
  *
  * <h3>规则分层</h3>
@@ -30,18 +37,15 @@ import java.util.*;
  *  resolver             校验层                    过滤层（成员级）
  *  ──────────────       ─────────────────────    ───────────────────────────────
  *  resolveFields        validateCommon            shouldSkipField:
- *                      (primitive/void/数组)      ├─ static 字段
- *                                                 └─ synthetic 字段（编译器合成，非业务属性）
+ *                      (primitive/void/数组)      └─ static 字段
  *
  *  resolveMethods       validateCommon            shouldSkipMethod:
  *                      (primitive/void/数组)      ├─ static 方法
- *                                                 ├─ Object / Record 类声明的方法
- *                                                 ├─ synthetic 方法（编译器合成）
- *                                                 └─ 桥接方法（泛型擦除生成）
+ *                                                 └─ Object / Record 类声明的方法
  *
- *  resolveConstructors  validateCommon            shouldSkipConstructor:
- *                      + validateConstructable     ├─ synthetic 构造器（编译器合成）
- *                      (abstract/enum)             └─ 非静态成员内部类的外部实例首参构造器
+ *  resolveConstructors  validateCommon            shouldSkipConstructor: 无
+ *                      + validateConstructable
+ *                      (abstract/enum)
  * </pre>
  *
  * @author ZIJIDELU
@@ -63,12 +67,11 @@ public final class ByteBeanMemberResolver {
      * 规则：
      * <ul>
      *   <li>校验：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
-     *   <li>过滤：{@link #shouldSkipField(Field)} 排除 static、synthetic；</li>
+     *   <li>过滤：{@link #shouldSkipField(Field)} 仅排除 static；</li>
      *   <li>属性：final 字段 {@link FieldAccessMeta#writable()} 为 false，其余均为 true；</li>
-     *   <li>所有权限（含父类 private）、transient 字段全部收录；父子同名字段全部保留；synthetic 字段是编译器实现细节，排除在索引之外。</li>
+     *   <li>所有权限（含父类 private）、transient、synthetic 字段全部收录；父子同名字段全部保留。</li>
      * </ul>
-     * 排序三级原则：类层级优先（子类在前）→ 类型描述符升序 → 字段名升序。
-     * 同一声明类的字段因此连续排列。
+     * 排序按类层级稳定排序（子类在前），同一声明类内保留反射视图的声明顺序。
      *
      * @param targetClass 目标类
      * @return 字段访问元数据列表；无可用字段时返回空列表
@@ -93,13 +96,10 @@ public final class ByteBeanMemberResolver {
             result.add(new FieldAccessMeta(field, writable));
         }
 
-        // 描述符统一用模块自带 ASM Type 生成（方法/构造器排序同理），不依赖外部字节码工具
         result.sort(Comparator
                 .comparingInt((FieldAccessMeta access) ->
                         declaringClassDepth(targetClass, access.field().getDeclaringClass()))
-                .thenComparing(access -> Type.getDescriptor(access.field().getType()))
-                .thenComparing(access -> access.field().getName())
-        );
+                .thenComparingInt(access -> fieldOrder(access.field().getDeclaringClass(), access.field())));
 
         return result;
     }
@@ -115,6 +115,62 @@ public final class ByteBeanMemberResolver {
         return current == null ? Integer.MAX_VALUE : depth;
     }
 
+    private static final ClassValue<DeclarationOrder> DECLARATION_ORDER = new ClassValue<>() {
+        @Override
+        protected DeclarationOrder computeValue(Class<?> type) {
+            return readDeclarationOrder(type);
+        }
+    };
+
+    // 反射不保证成员返回顺序；class 文件的成员顺序才是源码声明顺序的稳定依据。
+    private static DeclarationOrder readDeclarationOrder(Class<?> type) {
+        final DeclarationOrder order = new DeclarationOrder();
+        final String path = "/" + type.getName().replace('.', '/') + ".class";
+        try (InputStream in = type.getResourceAsStream(path)) {
+            if (in == null) {
+                return order;
+            }
+            new ClassReader(in).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public FieldVisitor visitField(int access, String name, String descriptor,
+                                               String signature, Object value) {
+                    order.fields.put(name + ":" + descriptor, order.fields.size());
+                    return null;
+                }
+
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String descriptor,
+                                                 String signature, String[] exceptions) {
+                    order.methods.put(name + descriptor, order.methods.size());
+                    return null;
+                }
+            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        } catch (IOException | RuntimeException ignored) {
+            // 隐藏类 / 动态类读不到 class 字节时，回退反射视图顺序
+        }
+        return order;
+    }
+
+    private static int fieldOrder(Class<?> declaringClass, Field field) {
+        return DECLARATION_ORDER.get(declaringClass).fields.getOrDefault(
+                field.getName() + ":" + Type.getDescriptor(field.getType()), Integer.MAX_VALUE);
+    }
+
+    private static int methodOrder(Class<?> declaringClass, Method method) {
+        return DECLARATION_ORDER.get(declaringClass).methods.getOrDefault(
+                method.getName() + Type.getMethodDescriptor(method), Integer.MAX_VALUE);
+    }
+
+    private static int constructorOrder(Class<?> declaringClass, Constructor<?> ctor) {
+        return DECLARATION_ORDER.get(declaringClass).methods.getOrDefault(
+                "<init>" + Type.getConstructorDescriptor(ctor), Integer.MAX_VALUE);
+    }
+
+    private static final class DeclarationOrder {
+        private final Map<String, Integer> fields = new HashMap<>();
+        private final Map<String, Integer> methods = new HashMap<>();
+    }
+
     // ══════════════════════════════════════════════════════════════
     // 方法解析
     // ══════════════════════════════════════════════════════════════
@@ -127,12 +183,11 @@ public final class ByteBeanMemberResolver {
      * 规则：
      * <ul>
      *   <li>校验：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
-     *   <li>过滤：{@link #shouldSkipMethod(Method)} 排除 static 方法、Object / Record 类声明的方法、synthetic 方法和桥接方法；</li>
-     *   <li>所有权限（含 private）、final、abstract、native 方法均收录，标记为可调用；</li>
-     *   <li>synthetic 方法和桥接方法由编译器生成（泛型擦除、lambda 等场景），不属于业务代码，排除在索引之外；</li>
+     *   <li>过滤：{@link #shouldSkipMethod(Method)} 仅排除 static 方法与 Object / Record 声明的方法；</li>
+     *   <li>所有权限（含 private）、final、abstract、native、synthetic、桥接方法均收录，标记为可调用；</li>
      *   <li>父子同签名方法全部保留，不做按签名去重。</li>
      * </ul>
-     * 排序：按声明类层级（子类在前）→ 方法名 → 方法描述符。返回列表顺序是下游 MethodGroup 分桶和索引分配的基础，不可调整。
+     * 排序按类层级稳定排序（子类在前），同一声明类内保留反射视图的声明顺序。返回列表顺序是下游 MethodGroup 分桶和索引分配的基础。
      *
      * @param targetClass 目标类
      * @return 方法访问元数据列表；无可用方法时返回空列表
@@ -158,9 +213,7 @@ public final class ByteBeanMemberResolver {
         result.sort(Comparator
                 .comparingInt((MethodAccessMeta access) ->
                         declaringClassDepth(targetClass, access.method().getDeclaringClass()))
-                .thenComparing(access -> access.method().getName())
-                .thenComparing(access -> Type.getMethodDescriptor(access.method()))
-        );
+                .thenComparingInt(access -> methodOrder(access.method().getDeclaringClass(), access.method())));
 
         return result;
     }
@@ -178,11 +231,11 @@ public final class ByteBeanMemberResolver {
      * <ul>
      *   <li>校验 1：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
      *   <li>校验 2：{@link #validateConstructable(Class)} 拦截 abstract 类和 enum 类；</li>
-     *   <li>过滤：{@link #shouldSkipConstructor(Constructor)} 排除 synthetic 构造器与非静态成员内部类的外部实例首参构造器；</li>
-     *   <li>所有权限（public/protected/包私有/private）和 varargs 构造器全部收录；</li>
+     *   <li>过滤：{@link #shouldSkipConstructor(Constructor)} 当前不排除任何构造器；</li>
+     *   <li>所有权限（public/protected/包私有/private）、synthetic、非静态成员内部类与外部实例首参构造器、varargs 构造器全部收录；</li>
      *   <li>private/protected 构造器能否成功创建取决于运行时模块开放与反射授权，失败由调用方处理。</li>
      * </ul>
-     * 排序：先按参数数量，再按构造器描述符；无参构造器排在最前，索引为 0。
+     * 排序保留反射视图的声明顺序；无参构造器声明在首位时索引为 0，供无参入口使用。
      *
      * @param targetClass 目标类
      * @return 构造器访问元数据列表
@@ -203,10 +256,8 @@ public final class ByteBeanMemberResolver {
             result.add(new ConstructorAccessMeta(ctor, true));
         }
 
-        result.sort(Comparator
-                .comparing((ConstructorAccessMeta access) -> access.constructor().getParameterTypes().length)
-                .thenComparing(access -> Type.getConstructorDescriptor(access.constructor()))
-        );
+        result.sort(Comparator.comparingInt((ConstructorAccessMeta access) ->
+                constructorOrder(targetClass, access.constructor())));
 
         return result;
     }
@@ -260,33 +311,19 @@ public final class ByteBeanMemberResolver {
     // ══════════════════════════════════════════════════════════════
 
     /**
-     * 字段成员过滤：判断单个字段是否应跳过。
-     * <p>
-     * 两条规则：
-     * <ul>
-     *   <li>static 字段不属于实例成员，直接跳过；</li>
-     *   <li>synthetic 字段是编译器合成的实现细节（如非静态内部类的 {@code this$0}），不属于业务属性，直接跳过。</li>
-     * </ul>
-     * 父子同名字段不做按名去重，两者都保留，排序保证子类声明在前。
+     * 字段成员过滤：static 字段不属于实例成员，直接跳过。
+     * synthetic 字段按普通实例字段收录，父子同名字段不做按名去重。
      *
      * @param field 当前遍历到的字段
      * @return {@code true} 表示跳过当前字段，{@code false} 表示应收录
      */
     private static boolean shouldSkipField(Field field) {
-        return Modifier.isStatic(field.getModifiers()) || field.isSynthetic();
+        return Modifier.isStatic(field.getModifiers());
     }
 
     /**
-     * 方法成员过滤：判断单个方法是否应跳过。
-     * <p>
-     * 四条规则（按判断顺序）：
-     * <ul>
-     *   <li>static 方法不属于实例成员，直接跳过；</li>
-     *   <li>synthetic 方法是编译器合成的实现细节，源码中无对应声明，跳过；</li>
-     *   <li>桥接方法是泛型擦除生成的适配层，签名和返回类型被擦除，调用行为不符合用户预期，跳过；</li>
-     *   <li>Object / Record 类声明的方法因 JVM 字节码/MethodHandle 校验限制无法有效处理，跳过；
-     *       子类自行覆写的 toString()/hashCode() 等 declaringClass 是子类，仍按普通实例方法收录。</li>
-     * </ul>
+     * 方法成员过滤：跳过 static 方法与 Object / Record 声明的方法。
+     * synthetic 与桥接方法按普通实例方法收录；子类自行覆写的通用根类型方法 declaringClass 是子类，仍按普通方法收录。
      *
      * @param method 当前遍历到的方法
      * @return {@code true} 表示跳过当前方法，{@code false} 表示应收录
@@ -295,40 +332,18 @@ public final class ByteBeanMemberResolver {
         if (Modifier.isStatic(method.getModifiers())) {
             return true;
         }
-        // synthetic 方法由编译器生成（如 lambda 的 invoke 方法、switch 表达式合成的辅助方法等）
-        if (method.isSynthetic()) {
-            return true;
-        }
-        // 桥接方法一定带 synthetic 标志，这里显式单独判断，语义更清晰
-        if (method.isBridge()) {
-            return true;
-        }
         final Class<?> declaringClass = method.getDeclaringClass();
         return declaringClass == Object.class || declaringClass == Record.class;
     }
 
     /**
-     * 构造器成员过滤：判断单个构造器是否应跳过。
-     * <p>
-     * 两条规则：synthetic 构造器是编译器合成的实现细节，源码中无对应声明；
-     * 非静态成员内部类构造器首参为外部实例时同样是编译器生成，但 javac 不设置
-     * {@code ACC_SYNTHETIC}，因此需按声明类与外部类显式识别，避免误伤普通构造器。
+     * 构造器成员过滤：当前不排除任何构造器。
+     * synthetic、非静态成员内部类与外部实例首参构造器均按普通构造器收录。
      *
      * @param ctor 当前遍历到的构造器
-     * @return {@code true} 表示跳过当前构造器，{@code false} 表示应收录
+     * @return 始终为 {@code false}
      */
     private static boolean shouldSkipConstructor(Constructor<?> ctor) {
-        if (ctor.isSynthetic()) {
-            return true;
-        }
-
-        // javac 不为非静态成员内部类的外部实例首参构造器设置 synthetic，需显式识别
-        final Class<?> declaringClass = ctor.getDeclaringClass();
-        final Class<?> enclosingClass = declaringClass.getEnclosingClass();
-        return declaringClass.isMemberClass()
-                && !Modifier.isStatic(declaringClass.getModifiers())
-                && enclosingClass != null
-                && ctor.getParameterCount() > 0
-                && ctor.getParameterTypes()[0] == enclosingClass;
+        return false;
     }
 }

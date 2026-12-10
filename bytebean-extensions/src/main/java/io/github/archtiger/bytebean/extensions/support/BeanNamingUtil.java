@@ -186,8 +186,8 @@ public final class BeanNamingUtil {
     /**
      * 收集目标类及继承链上的 public 非 static、声明类非 Object 的实例方法。
      * <p>
-     * 额外排除协变覆写产生的桥接方法（bridge + synthetic）：桥接方法返回父类声明类型，
-     * 若不排除会先于子类真实声明进入同名视图，导致类型匹配被错误跳过。
+     * 排除 synthetic 与 bridge 方法：它们不进入 BeanCopier 复制视图，
+     * 也不参与同名视图冲突。
      * <p>
      * 顺序约束：core {@link ReflectUtil#getMethods(Class)} 保证子类声明在前，
      * 是"首个声明优先"去重语义的前提，不得更换为无序来源。
@@ -199,7 +199,7 @@ public final class BeanNamingUtil {
         return ReflectUtil.getMethods(clazz).stream()
                 .filter(method -> method.getDeclaringClass() != Object.class)
                 .filter(method -> Modifier.isPublic(method.getModifiers()) && !Modifier.isStatic(method.getModifiers()))
-                .filter(method -> !(method.isBridge() && method.isSynthetic()))
+                .filter(method -> !method.isSynthetic() && !method.isBridge())
                 .toList();
     }
 

@@ -2,7 +2,7 @@
 
 > 本文档是 `BeanCopier` 完整功能测试（`FT-xxx`）与极端边界测试（`EB-xxx`）的用例来源，逐条映射 `BeanCopier业务测试分析文档.md` 的 BT 点。
 > 镜像测试文件：`BeanCopierTest`（包 `io.github.archtiger.bytebean.extensions.copier`）承载 FT，`BeanCopierBoundaryTest` 承载 EB。领域功能测试见 `BeanCopier场景测试用例.md`。
-> 预期以 `README.md`「BeanCopier 复制范围说明」与 `../规范/ai-BeanCopier设计规范.md`、`../规范/ai-Converter设计规范.md` 为准；旧口径中被排除的桥接 / synthetic 方法按现契约放开。
+> 预期以 `README.md`「BeanCopier 复制范围说明」与 `../规范/ai-BeanCopier设计规范.md`、`../规范/ai-Converter设计规范.md` 为准；桥接 / synthetic 方法按 README 复制范围排除。
 
 ---
 
@@ -40,7 +40,7 @@
 2. Bean 来源只取 `public` 无参 `getXxx` 或 `boolean` / `Boolean` 返回的 `public` 无参 `isXxx`；字段（含 `public` 字段）不取值；`protected` / 包私有 / `private` / `static` 取值入口不参与；`Object` 声明方法不参与。
 3. Bean 目标只取 `public` 非 `static` 且恰好一参的 `setXxx`；只读属性与非公开写入入口不参与。
 4. Record 来源只取与分量同名的 `public` 无参访问器；Record 目标只由 `copy` 按规范构造器重建，任意权限均可；`copyInto` 对 Record 目标在入口抛 `IllegalArgumentException`。
-5. 桥接（bridge）与 synthetic 方法不因产生方式被排除；同名同键冲突时保留 core 视图中更靠前的声明（子类优先）。
+5. 桥接（bridge）与 synthetic 方法不进入复制视图；其余同名同键冲突保留 core 视图中更靠前的声明（子类优先）。
 6. 名称归一为去前缀后首字母小写；同一属性 `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽，即使类型更匹配也不改变选择。
 7. 严格路径（registry 为 null 或空）要求来源返回类型与目标类型 `Class.equals`；不拆装箱、不隐式转换。
 8. Registry 非空时每次现解析，执行期按 `(来源类型, 目标类型)` 精确查表；仅精确类型对命中，未命中且类型不匹配则跳过；不做父子类 / 装箱兼容、链式转换或按属性名绑定。
@@ -89,8 +89,8 @@
 | `PublicFieldSourceEntity` | bean：public String name 字段，无取值入口 | 无 getter 的 public 字段排除 |
 | `ObjectOnlySourceEntity` | bean：无业务取值入口，仅基础根类型通用方法 | Object 声明方法排除 |
 | `ObjectMethodTargetEntity` | bean：setToString(String)、setName(String) | 与通用方法同名的写入入口 |
-| `SyntheticGetterSourceEntity` | bean：public synthetic 无参 getToken() 返回 String | synthetic 取值入口放开 |
-| `SyntheticTargetEntity` | bean：token(String) 写入入口 | 承接 synthetic 取值入口的复制结果 |
+| `SyntheticGetterSourceEntity` | bean：public synthetic 无参 getToken() 返回 String | synthetic 取值入口排除 |
+| `SyntheticTargetEntity` | bean：token(String) 写入入口 | 验证 synthetic 取值入口不参与复制 |
 | `NonPublicCanonicalRecordTargetEntity` | 包私有 record(String name)，规范构造器非 public；测试通过类型字面量 / 反射取得类型 | Record 规范构造器任意权限 |
 | `SubTypeValueTargetEntity` | bean：setValue(Number) | 精确类型对 vs 父子类不兼容 |
 
@@ -133,7 +133,7 @@
 | FT-031 | 来源仅 getXxx 前缀的 boolean getter 按 get 兜底配对 | `BeanCopier.copyInto(origin, target)` | `GetOnlyBooleanSourceEntity{active=true}`；`BooleanBeanTargetEntity{name="keep", active=false}` | origin、target | 返回原 target；name="keep"（来源无 name）；active=true（`getActive()` 兜底命中） | target.active 被覆盖 | BT-007 | README 复制范围表；ai-BeanCopier §3.1 | P0 |
 | FT-032 | Record 来源仅分量同名公开无参访问器参与复制 | `BeanCopier.copy(origin, Class<T>)`（RECORD_TO_BEAN） | `SourceRecordEntity("bob", 30, true, "extra")`；`TargetBeanEntity` 含 name/age/enabled/note | record 来源、`TargetBeanEntity.class` | 返回新实例；name="bob"；age=30；enabled=true；note=null；extra 无对应写入入口被忽略 | 不修改来源；新实例与来源不同 | BT-018 | README 复制范围表 Record 来源侧；ai-BeanCopier §3.1、§3.2 | P0 |
 | FT-033 | Record 目标规范构造器非 public 仍可重建 | `BeanCopier.copy(origin, Class<T>)`（BEAN_TO_RECORD） | `SourceBeanEntity{name="alice"}`；`NonPublicCanonicalRecordTargetEntity` 为包私有 record 且规范构造器非 public | bean 来源、通过类型字面量或反射取得的目标类型 | 返回新实例；name="alice"；不因构造器非 public 失败 | 不修改 origin | BT-021 + BT-003 | README 复制范围表 Record 目标侧；ai-BeanCopier §3.1、§3.5 | P0 |
-| FT-034 | synthetic 取值入口不被排除 | `BeanCopier.copyInto(origin, target)` | `SyntheticGetterSourceEntity{token="syn"}`；`TargetBeanEntity` 无 token 写入入口；改用 `SyntheticTargetEntity{token}` 作为目标 | origin、target | 返回原 target；token="syn"；不因取值入口为 synthetic 而跳过 | target 被就地修改 | BT-012 | README 复制范围表对 synthetic 的放开；ai-BeanCopier §3.1、§5 | P1 |
+| FT-034 | synthetic 取值入口被排除 | `BeanCopier.copyInto(origin, target)` | `SyntheticGetterSourceEntity{token="syn"}`；`TargetBeanEntity` 无 token 写入入口；改用 `SyntheticTargetEntity{token}` 作为目标 | origin、target | 返回原 target；token 保持 "old"；不因取值入口为 synthetic 而复制 | target 保持不变 | BT-012 | README 复制范围表对 synthetic 的排除；ai-BeanCopier §3.1、§5 | P1 |
 
 ---
 
@@ -149,7 +149,7 @@
 | EB-006 | 来源与目标完全无交集 | BT-003 | 名称冲突 / 缺失 | 来源组件名与目标组件名无任何交集 | `BeanCopier.copy(origin, Class<T>)`（BEAN_TO_RECORD） | `UnmatchedSourceEntity{label="only"}`、`RecordTargetEntity.class` | 返回新实例；name=null；age=null；city=null | 各组件均无匹配 getter，传 null | 不修改 origin | ai-BeanCopier §3.2、§3.5 | P1 |
 | EB-007 | getter 同名重载消歧 | BT-012 | 名称冲突 | 来源同时存在 `getAge()` 与 `getAge(Integer)` | `BeanCopier.copyInto(origin, target)` | `OverloadedGetterSourceEntity{age=33}`、`TargetBeanEntity{age=1}` | 返回原 target；age=33；不抛异常 | 识别阶段仅收录无参 getter | target.age 被覆盖 | ai-BeanCopier §3.2 | P0 |
 | EB-008 | setter 同名重载消歧 | BT-012 | 名称冲突 | 目标同时存在 `setName(String)` 与 `setName(String,String)` | `BeanCopier.copyInto(origin, target)` | `SourceBeanEntity{name="alice"}`、`OverloadedSetterTargetEntity{name="old"}` | 返回原 target；name="alice"；不抛异常 | 识别阶段仅收录单参 setter | target.name 被覆盖 | ai-BeanCopier §3.2 | P0 |
-| EB-010 | 父子协变返回值同名 getter | BT-013 | 名称冲突 / 继承 | 父类声明 `Object getData()`，子类覆写为 `String getData()`；桥接入口按新规范放开，同键保留更近声明 | `BeanCopier.copyInto(origin, target)` | `ExtendedNameEntity{data="child-data"}`、`CovariantDataTargetEntity{data="old"}` | 返回原 target；data="child-data"（子类声明胜出，不因桥接放开而改变） | 同名方法保留首个声明；桥接不因产生方式被过滤 | target.data 被覆盖 | README 复制范围表放开桥接；ai-BeanCopier §3.1、§3.2、§5 | P0 |
+| EB-010 | 父子协变返回值同名 getter | BT-013 | 名称冲突 / 继承 | 父类声明 `Object getData()`，子类覆写为 `String getData()`；桥接入口按复制范围排除 | `BeanCopier.copyInto(origin, target)` | `ExtendedNameEntity{data="child-data"}`、`CovariantDataTargetEntity{data="old"}` | 返回原 target；data="child-data"（子类真实声明胜出） | 同名方法保留首个声明；桥接入口不进入视图 | target.data 被覆盖 | README 复制范围表排除桥接；ai-BeanCopier §3.1、§3.2、§5 | P0 |
 | EB-011 | static getter/setter 不参与配对 | BT-012 | 权限 | 来源仅有 public static getName/setName | `BeanCopier.copyInto(origin, target)` | `StaticAccessorSourceEntity`、`TargetBeanEntity{name="old"}` | 返回原 target；name="old" | getter 识别阶段排除 static 方法 | target 保持不变 | README 复制范围表来源侧 | P1 |
 | EB-012 | Record 存在额外大参数构造器 | BT-021 | 状态 / 构造路径 | 目标 record 除规范构造器外还有 public 双参构造器 | `BeanCopier.copy(origin, Class<T>)`（BEAN_TO_RECORD） | `SourceBeanEntity{name="canonical"}`、`WideCtorRecordTargetEntity.class` | 返回新实例；name="canonical"；不因额外构造器报错或走错路径 | 按组件类型序列选取规范构造器 | 不修改 origin | ai-BeanCopier §3.5 | P0 |
 | EB-013 | primitive 组件精确匹配 | BT-003 | 类型 | 来源 getter 返回类型与目标 primitive 组件类型完全一致 | `BeanCopier.copy(origin, Class<T>)`（BEAN_TO_RECORD） | `IntValueSourceEntity{value=42}`、`PrimitiveRecordTargetEntity.class` | 返回新实例；value=42 | 严格匹配通过，正常重建 | 不修改 origin | ai-BeanCopier §3.2 | P1 |

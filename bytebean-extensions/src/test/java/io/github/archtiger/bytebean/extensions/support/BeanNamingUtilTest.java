@@ -16,6 +16,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -145,19 +146,11 @@ class BeanNamingUtilTest {
 
     /** FT-012 */
     @Test
-    void getterMap_shouldNotFilterSyntheticOrBridgeEntries() {
+    void getterMap_shouldExcludeSyntheticAndBridgeEntries() {
         final Map<String, Method> getters =
                 BeanNamingUtil.getterMap(SyntheticBridgeNamingEntity.entityType());
 
-        final Method synthetic = getters.get("synthetic");
-        assertNotNull(synthetic);
-        assertTrue(synthetic.isSynthetic());
-        assertEquals(String.class, synthetic.getReturnType());
-
-        final Method bridge = getters.get("bridge");
-        assertNotNull(bridge);
-        assertTrue(bridge.isBridge());
-        assertTrue(bridge.isSynthetic());
-        assertEquals(String.class, bridge.getReturnType());
+        assertNull(getters.get("synthetic"));
+        assertNull(getters.get("bridge"));
     }
 }

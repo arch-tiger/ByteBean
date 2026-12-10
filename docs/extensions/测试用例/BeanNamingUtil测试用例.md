@@ -1,15 +1,15 @@
 # BeanNamingUtil 测试用例
 
 > 本文档是 `BeanNamingUtil` 测试的唯一权威来源，承载 `FT-xxx`（镜像 `BeanNamingUtilTest`）与 `EB-xxx`（镜像 `BeanNamingUtilBoundaryTest`），包 `io.github.archtiger.bytebean.extensions.support`。
-> 依据 `../规范/ai-BeanCopier设计规范.md` §3.1、§3.2、§3.6 与 `README.md`「方法访问范围」「BeanCopier 复制范围说明」；桥接与 synthetic 方法按新规范放开，不再排除。
+> 依据 `../规范/ai-BeanCopier设计规范.md` §3.1、§3.2、§3.6 与 `README.md`「方法访问范围」「BeanCopier 复制范围说明」；桥接与 synthetic 方法按 README 复制范围不进入 BeanCopier 视图。
 
 ## 〇、公共约定
 
-1. 视图收录前提：`public`、非 `static`、声明类非 `Object` 且非 `java.lang.Record`；桥接（bridge）与 synthetic 方法与普通方法同等看待，不因产生方式被过滤。
+1. 视图收录前提：`public`、非 `static`、声明类非 `Object` 且非 `java.lang.Record`，且非 synthetic、非桥接（bridge）方法。
 2. getter：无参且 `getXxx`（长度>3）或 `isXxx`（长度>2 且返回 `boolean` 原始类型或包装类型 `Boolean`；`AtomicBoolean` 不计）。
 3. setter：单参且 `setXxx`（长度>3）。
 4. `noArgAccessorMap`：仅要求 `public` 非 `static` 无参，不校验命名前缀；Record 分量同名访问器归入此视图。
-5. 同名冲突保留 core 视图中的首个声明（子类在前；协变覆写时子类真实声明通常在桥接声明之前）。
+5. 同名冲突保留 core 视图中的首个声明（子类在前；桥接与 synthetic 入口已先排除，不参与冲突）。
 6. 类参数为 null → 透传 core 的 `NullPointerException`（消息 "beanClass must not be null"）。
 7. 夹具：复用 `fixtures/entity` 既有夹具，沿用 `NamingBoundaryEntity`、`EmptyEntity`，新增 `SyntheticBridgeNamingEntity`（synthetic / 桥接入口）、`NonPublicNamingEntity`（非公开入口）。
 8. 每条用例写明被测对象、前置条件、输入、预期输出、预期副作用与优先级；所有入口均为纯查询 / 纯函数，不修改入参类、实例或全局状态，副作用固定为无。
@@ -23,14 +23,14 @@
 | FT-002 | setterMap 仅收单参 setXxx | `BeanNamingUtil.setterMap(Class)` | `NamingBoundaryEntity` 含多种候选入口 | `NamingBoundaryEntity.class` | key 集合恰为 {setX, setA}；`set()`、`setB()`（0参）、`setC(String,String)`（2参）不收 | 无 | P0 |
 | FT-003 | noArgAccessorMap 不校验前缀 | `BeanNamingUtil.noArgAccessorMap(Class)` | `NamingBoundaryEntity` 含有参 / 无参入口 | `NamingBoundaryEntity.class` | 含 getX、get、isY、isZ、isW、is、set、setB 等全部 `public` 无参方法；有参方法不收 | 无 | P0 |
 | FT-004 | 继承链 getter/setter 均参与 | `getterMap` / `setterMap` | `ExtendedNameEntity extends BaseIdEntity` | `ExtendedNameEntity.class` | getterMap 含父类 getId；setterMap 含父类 setId；setData 键落在子类 String 版本 | 无 | P1 |
-| FT-005 | 协变覆写时桥接入口按同名冲突处理 | `getterMap` | `ExtendedNameEntity.getData` 协变为 String；桥接入口按新规范放开 | `ExtendedNameEntity.class` | getterMap.get("getData").getReturnType()==String.class；桥接方法不因 bridge+synthetic 被过滤，被子类真实声明遮蔽属于同名冲突保留首个声明 | 无 | P0 |
+| FT-005 | 协变覆写时保留子类真实声明 | `getterMap` | `ExtendedNameEntity.getData` 协变为 String；桥接入口按复制范围排除 | `ExtendedNameEntity.class` | getterMap.get("getData").getReturnType()==String.class；桥接方法不进入视图，不存在同名冲突 | 无 | P0 |
 | FT-006 | 同名重载保留首个声明 | `getterMap` / `setterMap` | 来源与目标含同名不同参入口 | `OverloadedGetterSourceEntity.class` / `OverloadedSetterTargetEntity.class` | getterMap 的 getAge 为无参版本；setterMap 的 setName 为单参版本 | 无 | P0 |
 | FT-007 | Object 声明方法不收 | 三个视图 | 任一夹具 | 任一夹具类型 | 三个视图均不含 `toString` / `hashCode` / `equals` / `getClass` 中声明类为 `Object` 的键 | 无 | P1 |
 | FT-008 | Record 分量访问器视图 | 三个视图 | `SourceRecordEntity` 为 record | `SourceRecordEntity.class` | noArgAccessorMap 含 name/age/enabled/extra 且返回类型正确；getterMap 为空（分量访问器无 get/is 前缀） | 无 | P0 |
 | FT-009 | 方法名→字段名 | `BeanNamingUtil.fieldNameOfGetter` / `fieldNameOfSetter` | 纯函数 | "setName"、"getName"、"isActive"、"setURL"、"getURL" | 逐条得到 "name"、"name"、"active"、"uRL"、"uRL"（仅首字母小写） | 无 | P0 |
 | FT-010 | 字段名→getter 候选名 | `BeanNamingUtil.getterNameOf` / `isGetterNameOf` | 纯函数 | "enabled"、"age"、"active" | `isGetterNameOf("enabled")→"isEnabled"`；`getterNameOf("enabled")→"getEnabled"`；`getterNameOf("age")→"getAge"`；`isGetterNameOf("active")→"isActive"` | 无 | P0 |
 | FT-011 | 谓词命名边界 | `isGetterWithGet` / `isGetterWithIs` / `isSetter` | 纯函数 | "get"、"getX"、"is"、"isY"、"isW"、"isZ"、"set"、"setA" | get→false、getX→true；is→false、isY（boolean 返回）→true、isW（Boolean 返回）→true、isZ（String 返回）→false；set→false、setA→true | 无 | P1 |
-| FT-012 | bridge 与 synthetic 入口不被过滤 | `getterMap` | `SyntheticBridgeNamingEntity` 提供 public synthetic 无参 `getSynthetic()` 与协变覆写产生的桥接入口 `getBridge()` | `SyntheticBridgeNamingEntity.class` | getterMap 含 "synthetic" 与 "bridge" 两个键；两者均为无参且返回 String；"bridge" 键保留子类真实声明而非父类返回类型 | 无 | P0 |
+| FT-012 | bridge 与 synthetic 入口被过滤 | `getterMap` | `SyntheticBridgeNamingEntity` 提供 public synthetic 无参 `getSynthetic()` 与协变覆写产生的桥接入口 `getBridge()` | `SyntheticBridgeNamingEntity.class` | getterMap 不含 "synthetic" 与 "bridge" 两个键；两者均不进入复制视图 | 无 | P0 |
 
 ## 二、极端边界测试（EB-xxx）
 
@@ -47,4 +47,4 @@
 ## 三、例外登记
 
 1. 工具类无状态，并发与缓存场景不适用；本文件不设 DF 场景用例。
-2. 桥接与 synthetic 入口按新规范放开；旧版「协变桥接一律排除」的预期已纠正，原编号保持原义、不变更不复用。
+2. 桥接与 synthetic 入口按 README 复制范围排除；原编号保持原义、不变更不复用。

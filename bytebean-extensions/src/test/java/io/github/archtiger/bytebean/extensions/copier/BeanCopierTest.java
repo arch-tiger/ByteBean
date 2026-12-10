@@ -671,7 +671,7 @@ class BeanCopierTest {
 
     /** FT-034 */
     @Test
-    void beanToBean_shouldNotExcludeSyntheticGetter() {
+    void beanToBean_shouldExcludeSyntheticGetter() {
         final Object origin = SyntheticGetterSourceEntity.newInstance("syn");
         final SyntheticTargetEntity target = new SyntheticTargetEntity();
         target.setToken("old");
@@ -679,6 +679,6 @@ class BeanCopierTest {
         final SyntheticTargetEntity copied = BeanCopier.copyInto(origin, target);
 
         assertSame(target, copied);
-        assertEquals("syn", copied.getToken());
+        assertEquals("old", copied.getToken());
     }
 }

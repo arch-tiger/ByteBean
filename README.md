@@ -11,7 +11,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 | `bytebean-core` | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors`：索引查询、字段读写、方法调用、实例化 |
 | `bytebean-extensions` | `BeanCopier`、`Converter`、`ConverterRegistry`：Bean / Record 属性复制与类型转换；依赖 `bytebean-core` |
 
-核心访问器遵循统一调用模型：`of(目标类)` 取得按类缓存的 `Holder<访问器>` → `holder.value()` 取访问器 → 查询索引 → 按索引访问。索引可由调用方缓存复用；`Holder` 为空表示访问器创建失败，或按访问器规则目标类无可访问成员。
+核心访问器遵循统一调用模型：`of(目标类)` 取得按类缓存的 `Holder<访问器>` → `holder.value()` 取访问器 → 查询索引 → 按索引访问。索引可由调用方缓存复用；`Holder` 为空表示访问器创建失败，或按访问器规则目标类无可访问成员。继承链成员的索引与路由由聚合 `Accessors` 负责；基础 invoker 只处理其构建时的当前类（声明类）成员，父类成员、接口默认方法与覆写方法的路由分派均由聚合 `Accessors` 完成。
 
 设计要点：
 
@@ -268,7 +268,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | └ 当前类 / 父类 | `getXxx` / `isXxx` | `static` | ❌ |
 | └ | `Object` 声明的方法 | — | ❌ |
 | └ | 无 getter 的字段（含 `public` 字段） | — | ❌ |
-| └ | synthetic（编译器合成）方法、桥接（bridge）方法 | — | ✅ |
+| └ | synthetic（编译器合成）方法、桥接（bridge）方法 | — | ❌ |
 | **Bean 目标（写入）** |  |  |  |
 | └ 当前类 / 父类 | `setXxx`（恰好一参） | `public` | ✅ |
 | └ 当前类 / 父类 | `setXxx` | `protected` | ❌ |
@@ -284,6 +284,8 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | **配对过滤** |  |  |  |
 | └ | 名称归一后不匹配；同名 `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽 | — | ❌ |
 | └ | 类型不完全相等且无匹配 `Converter` | — | ❌ |
+
+synthetic 与桥接方法仅对 core 访问器放开，不进入 BeanCopier 的复制视图。
 
 ## 异常访问
 
