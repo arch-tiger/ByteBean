@@ -26,8 +26,6 @@
 | `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | ✅ | `@Setup` 用 `MethodAccess.get` 创建并缓存索引 |
 | `BYTEBEAN` | ByteBean `MethodAccessors` | ✅ | `@Setup` 由 `of(Class)` 创建并缓存索引 |
 
-> **用例废弃登记**：`PF-002-06`（VarHandle 字段直读参考）已废弃，不再复用该编号。理由是 VarHandle 只能读写字段，不能调用方法，与被测点不同线；字段访问对照由 `PF-001` 覆盖。
->
 > **覆盖说明**：`REFLECTASM` 对照由多参数代表点 `MethodInvoker100ManyParameterBenchmark` 提供，主规模分区基准不重复实现。`【测试规范》4.4】`
 
 ### 0.3 规模维度

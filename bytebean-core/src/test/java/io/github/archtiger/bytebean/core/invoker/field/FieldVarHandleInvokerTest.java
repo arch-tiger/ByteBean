@@ -258,7 +258,7 @@ class FieldVarHandleInvokerTest {
         assertEquals(42, invoker.getInt(ageIndex, privateEntity), "private 基本类型字段读写应成功");
     }
 
-    // ==================== 3.3 父类字段权限规则（FT-012 ~ FT-017、FT-023） ====================
+    // ==================== 3.3 父类字段权限规则（FT-012 ~ FT-014、FT-023） ====================
 
     /**
      * FT-012：父类 public 字段可读可写（夹具 C 的 {@code publicOnly}）。

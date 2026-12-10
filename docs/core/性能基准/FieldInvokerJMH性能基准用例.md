@@ -27,8 +27,6 @@
 | `REFLECTASM` | ReflectASM `FieldAccess` 字段读写 | 本域暂未接入，见下方例外登记 |
 
 > **例外登记**：规范要求 ByteBean 性能对比基准覆盖六类对照，其中 ReflectASM 字段访问（`FieldAccess`）本域暂未接入；PF-001 规模分区基准按可直接对比的五类执行，ReflectASM 对照由方法域多参数代表点 `MethodInvoker100ManyParameterBenchmark` 覆盖。待字段域接入 `FieldAccess` 后补测并移除本例外。`【测试规范》4.4】`
->
-> **用例废弃登记**：`PF-001-06`（MethodHandle 调用 getter / setter）已废弃，不再复用该编号。理由是 MethodHandle 测的是方法调用路径，与字段读写的被测点不同线，方法调用对照由 `PF-002` 覆盖。
 
 ### 0.3 规模维度
 

@@ -971,9 +971,8 @@
 | 文件 | 承载用例 |
 | :--- | :--- |
 | `BeanCopierTest.java` | FT-001 ~ FT-031 |
-| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-038（EB-009 / EB-017 已废弃，见例外登记） |
+| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-038 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
 例外登记：
-1. EB-009 原为 Boolean 包装类型不算 getter，规则变更后已废弃，对应成功路径由 FT-030 承接。
-2. JMH 性能测试（PF 类）不在本文件范围，属 bytebean-benchmarks 模块。
+1. JMH 性能测试（PF 类）不在本文件范围，属 bytebean-benchmarks 模块。
