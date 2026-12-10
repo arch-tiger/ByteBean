@@ -14,7 +14,8 @@ import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -89,10 +90,10 @@ public final class MethodAccessors implements MethodInvoker {
 
             final MethodInvoker[] methodInvokers = new MethodInvoker[methodCount];
             final int[] localIndexes = new int[methodCount];
-            final Map<Method, Integer> methodIndexes = new HashMap<>(methodCount);
+            final Map<Method, Integer> methodIndexes = new LinkedHashMap<>(methodCount);
 
-            final Map<Class<?>, MethodInvoker> invokerCache = new HashMap<>();
-            final Map<Class<?>, Map<Method, Integer>> localIndexCache = new HashMap<>();
+            final Map<Class<?>, MethodInvoker> invokerCache = new LinkedHashMap<>();
+            final Map<Class<?>, Map<Method, Integer>> localIndexCache = new LinkedHashMap<>();
 
             for (int i = 0; i < methodCount; i++) {
                 final MethodAccessMeta access = methodGroup.methodAllList().get(i).access();
@@ -114,13 +115,13 @@ public final class MethodAccessors implements MethodInvoker {
             }
 
             return Holder.of(new MethodAccessors(methodInvokers, localIndexes,
-                    Map.copyOf(methodIndexes)));
+                    Collections.unmodifiableMap(methodIndexes)));
         });
     }
 
     // 按 Method 对象为键建立声明类的局部索引映射
     private static Map<Method, Integer> createLocalIndexMap(Class<?> declaringClass) {
-        Map<Method, Integer> localIndexMap = new HashMap<>();
+        Map<Method, Integer> localIndexMap = new LinkedHashMap<>();
         for (MethodIdentify identify : MethodGroup.of(declaringClass).filterDeclared(declaringClass).methodAllList()) {
             localIndexMap.put(identify.access().method(), identify.index());
         }

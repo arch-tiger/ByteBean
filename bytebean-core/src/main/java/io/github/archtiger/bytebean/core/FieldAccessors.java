@@ -12,7 +12,8 @@ import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Field;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -98,8 +99,8 @@ public final class FieldAccessors implements FieldInvoker {
             final boolean[] writable = new boolean[fieldAccessMetaList.size()];
             final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessMetaList.size()];
             final int[] localIndexes = new int[fieldAccessMetaList.size()];
-            final Map<Field, Integer> fieldIndexes = new HashMap<>(fieldAccessMetaList.size());
-            final Map<Class<?>, Map<String, Integer>> localIndexMaps = new HashMap<>();
+            final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldAccessMetaList.size());
+            final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
 
             Class<?> currentClass = targetClass;
             FieldInvoker currentInvoker = invokerFor(targetClass);
@@ -129,7 +130,7 @@ public final class FieldAccessors implements FieldInvoker {
             }
 
             return Holder.of(new FieldAccessors(fieldInvokers, writable, localIndexes,
-                    Map.copyOf(fieldIndexes)));
+                    Collections.unmodifiableMap(fieldIndexes)));
         });
     }
 
@@ -140,11 +141,11 @@ public final class FieldAccessors implements FieldInvoker {
                 .filter(meta -> meta.field().getDeclaringClass() == declaringClass)
                 .toList();
 
-        final Map<String, Integer> localIndexMap = new HashMap<>(fields.size());
+        final Map<String, Integer> localIndexMap = new LinkedHashMap<>(fields.size());
         for (int i = 0; i < fields.size(); i++) {
             localIndexMap.put(fields.get(i).field().getName(), i);
         }
-        return Map.copyOf(localIndexMap);
+        return Collections.unmodifiableMap(localIndexMap);
     }
 
     // 优先 ByteCode，生成失败回退 VarHandle

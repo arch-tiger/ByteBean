@@ -70,11 +70,11 @@ public final class ConstructorAccessors implements ConstructorInvoker {
                 return Holder.empty();
             }
 
-            final Map<Constructor<?>, Integer> constructorIndexes = new HashMap<>(constructors.size());
+            final Map<Constructor<?>, Integer> constructorIndexes = new LinkedHashMap<>(constructors.size());
             for (int i = 0; i < constructors.size(); i++) {
                 constructorIndexes.put(constructors.get(i).constructor(), i);
             }
-            final Map<Constructor<?>, Integer> indexes = Map.copyOf(constructorIndexes);
+            final Map<Constructor<?>, Integer> indexes = Collections.unmodifiableMap(constructorIndexes);
 
             final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
             if (constructorByteCodeInvoker != null) {
