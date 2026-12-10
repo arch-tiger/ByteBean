@@ -14,10 +14,14 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.NoSetterTargetEnt
 import io.github.archtiger.bytebean.extensions.fixtures.entity.RecordTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceRecordEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.SyntheticGetterSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.SyntheticTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.TargetBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.WrapperIsGetterSourceEntity;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -30,11 +34,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-029）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-034）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
 class BeanCopierTest {
+
+    private static final String NON_PUBLIC_RECORD_CLASS =
+            "io.github.archtiger.bytebean.extensions.fixtures.entity.NonPublicCanonicalRecordTargetEntity";
 
     /** FT-001 */
     @Test
@@ -55,7 +62,7 @@ class BeanCopierTest {
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
         assertEquals(18, copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
         assertEquals("keep", copied.getNote());
     }
 
@@ -75,7 +82,7 @@ class BeanCopierTest {
         assertSame(target, copied);
         assertEquals("keep-name", copied.getName());
         assertEquals(20, copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
         assertEquals("keep-note", copied.getNote());
     }
 
@@ -121,8 +128,8 @@ class BeanCopierTest {
     /** FT-005 */
     @Test
     void beanToBean_shouldShallowCopyReferenceFields() {
-        final List<String> tags = List.of("tag1", "tag2");
-        final Map<String, String> metadata = Map.of("key1", "value1");
+        final List<String> tags = new ArrayList<>(List.of("tag1", "tag2"));
+        final Map<String, String> metadata = new HashMap<>(Map.of("k", "v"));
         final ComplexTypeSourceEntity origin = new ComplexTypeSourceEntity();
         origin.setName("alice");
         origin.setTags(tags);
@@ -138,6 +145,11 @@ class BeanCopierTest {
         assertSame(target, copied);
         assertSame(tags, copied.getTags());
         assertSame(metadata, copied.getMetadata());
+
+        tags.add("tag3");
+        metadata.put("k2", "v2");
+        assertEquals(List.of("tag1", "tag2", "tag3"), copied.getTags());
+        assertEquals("v2", copied.getMetadata().get("k2"));
     }
 
     /** FT-006 */
@@ -174,7 +186,7 @@ class BeanCopierTest {
         assertSame(target, copied);
         assertEquals("bob", copied.getName());
         assertEquals(20, copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
         assertEquals("keep", copied.getNote());
     }
 
@@ -197,14 +209,15 @@ class BeanCopierTest {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("new");
         origin.setAge(25);
-        final RecordTargetEntity previous = new RecordTargetEntity("old", 30, "sh");
+        origin.setEnabled(true);
 
         final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
-        assertNotSame(previous, copied);
+        assertNotNull(copied);
         assertEquals("new", copied.name());
         assertEquals(25, copied.age());
         assertNull(copied.city());
+        assertEquals("new", origin.getName());
     }
 
     /** FT-010 */
@@ -236,11 +249,11 @@ class BeanCopierTest {
     @Test
     void recordToRecord_shouldRebuildNewInstance() {
         final SourceRecordEntity origin = new SourceRecordEntity("alice", 25, true, "x");
-        final RecordTargetEntity previous = new RecordTargetEntity("old", 40, "bj");
 
         final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
-        assertNotSame(previous, copied);
+        assertNotNull(copied);
+        assertNotSame(origin, copied);
         assertEquals("alice", copied.name());
         assertEquals(25, copied.age());
         assertNull(copied.city());
@@ -263,7 +276,7 @@ class BeanCopierTest {
             assertSame(target, copied);
             assertEquals("round-" + round, copied.getName());
             assertEquals(18, copied.getAge());
-            assertEquals(true, copied.getEnabled());
+            assertTrue(copied.getEnabled());
         }
     }
 
@@ -274,15 +287,13 @@ class BeanCopierTest {
         origin.setName("alice");
         origin.setAge(null);
         origin.setEnabled(true);
-        final TargetBeanEntity previous = new TargetBeanEntity();
 
         final TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class);
 
         assertNotNull(copied);
-        assertNotSame(previous, copied);
         assertEquals("alice", copied.getName());
         assertNull(copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
         assertNull(copied.getNote());
         assertEquals("alice", origin.getName());
     }
@@ -291,15 +302,13 @@ class BeanCopierTest {
     @Test
     void copyToBeanClass_withRecordOrigin_shouldCreateNewFilledInstance() {
         final SourceRecordEntity origin = new SourceRecordEntity("bob", null, true, "ignored");
-        final TargetBeanEntity previous = new TargetBeanEntity();
 
         final TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class);
 
         assertNotNull(copied);
-        assertNotSame(previous, copied);
         assertEquals("bob", copied.getName());
         assertNull(copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
         assertNull(copied.getNote());
     }
 
@@ -311,6 +320,8 @@ class BeanCopierTest {
         final RecordTargetEntity second = BeanCopier.copy(
                 new SourceRecordEntity("alice", 25, true, "x"), RecordTargetEntity.class);
 
+        assertNotNull(first);
+        assertNotNull(second);
         assertNotSame(first, second);
         assertEquals("alice", first.name());
         assertEquals(25, first.age());
@@ -322,41 +333,31 @@ class BeanCopierTest {
 
     /** FT-017 */
     @Test
-    void cacheKeyedByTypePair_shouldNotMixPlansAcrossOriginTypes() {
+    void differentOriginTypes_shouldNotSharePairingPlan() {
         final SourceBeanEntity beanOrigin = new SourceBeanEntity();
         beanOrigin.setName("bean");
 
-        final SourceRecordEntity recordOrigin = new SourceRecordEntity("record", 20, true, "extra");
-
         final TargetBeanEntity beanTarget = new TargetBeanEntity();
-        beanTarget.setNote("keep-bean");
+        BeanCopier.copyInto(beanOrigin, beanTarget);
+
+        final SourceRecordEntity recordOrigin = new SourceRecordEntity("record", 20, true, "extra");
         final TargetBeanEntity recordTarget = new TargetBeanEntity();
-        recordTarget.setNote("keep-record");
+        BeanCopier.copyInto(recordOrigin, recordTarget);
 
-        final TargetBeanEntity beanCopied = BeanCopier.copyInto(beanOrigin, beanTarget);
-        final TargetBeanEntity recordCopied = BeanCopier.copyInto(recordOrigin, recordTarget);
-
-        assertSame(beanTarget, beanCopied);
-        assertEquals("bean", beanCopied.getName());
-        assertEquals("keep-bean", beanCopied.getNote());
-
-        assertSame(recordTarget, recordCopied);
-        assertEquals("record", recordCopied.getName());
-        assertEquals(20, recordCopied.getAge());
-        assertEquals(true, recordCopied.getEnabled());
-        assertEquals("keep-record", recordCopied.getNote());
+        assertEquals("bean", beanTarget.getName());
+        assertNull(beanTarget.getAge());
+        assertEquals("record", recordTarget.getName());
+        assertEquals(20, recordTarget.getAge());
+        assertTrue(recordTarget.getEnabled());
     }
 
-    // ========================================================================
-    // Converter 功能用例（FT-018 ~ FT-029）
-    // ========================================================================
-
-    /** FT-018：bean→bean 就地写，类型 mismatch converter 救回（String→Integer） */
+    /** FT-018 */
     @Test
-    void copyInto_withRegistry_shouldConvertMismatchValueType() {
+    void copyInto_withRegistry_shouldConvertMismatchValue() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
         origin.setName("alice");
         origin.setValue("42");
+
         final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
         target.setName("old");
         target.setValue(50);
@@ -371,9 +372,9 @@ class BeanCopierTest {
         assertEquals(42, copied.getValue());
     }
 
-    /** FT-019：bean→bean 就地写，严格匹配被 converter 覆盖 */
+    /** FT-019 */
     @Test
-    void copyInto_withRegistry_shouldOverrideStrictMatchFields() {
+    void copyInto_withRegistry_shouldOverrideStrictMatchConverters() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("alice");
         origin.setAge(150);
@@ -385,20 +386,20 @@ class BeanCopierTest {
         target.setEnabled(false);
 
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, String.class, s -> s.toUpperCase()))
-                .register(Converter.of(Integer.class, Integer.class, v -> v > 100 ? 0 : v));
+                .register(Converter.of(String.class, String.class, String::toUpperCase))
+                .register(Converter.of(Integer.class, Integer.class, value -> value > 100 ? 0 : value));
 
         final TargetBeanEntity copied = BeanCopier.copyInto(origin, target, registry);
 
         assertSame(target, copied);
         assertEquals("ALICE", copied.getName());
         assertEquals(0, copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
     }
 
-    /** FT-020：bean→record 重建，类型 mismatch converter 救回 */
+    /** FT-020 */
     @Test
-    void copyToRecordClass_withRegistry_shouldConvertMismatchValueType() {
+    void copyToRecordClass_withRegistry_shouldConvertMismatchValue() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
         origin.setName("bob");
         origin.setValue("99");
@@ -406,14 +407,14 @@ class BeanCopierTest {
         final ConverterRegistry registry = new ConverterRegistry()
                 .register(Converter.of(String.class, Integer.class, Integer::parseInt));
 
-        final MismatchRecordTargetEntity copied = BeanCopier.copy(origin, MismatchRecordTargetEntity.class, registry);
+        final MismatchRecordTargetEntity copied =
+                BeanCopier.copy(origin, MismatchRecordTargetEntity.class, registry);
 
-        assertNotNull(copied);
         assertEquals("bob", copied.name());
         assertEquals(99, copied.value());
     }
 
-    /** FT-021：bean→record 重建，getter 返回 null 被 converter 处理 */
+    /** FT-021 */
     @Test
     void copyToRecordClass_withRegistry_nullGetter_shouldCallConverter() {
         final SourceBeanEntity origin = new SourceBeanEntity();
@@ -421,64 +422,62 @@ class BeanCopierTest {
         origin.setAge(30);
 
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, String.class, s -> s == null ? "" : s));
+                .register(Converter.of(String.class, String.class, value -> value == null ? "" : value));
 
         final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class, registry);
 
-        assertNotNull(copied);
-        // 重建路径：getter 返回 null 时 converter 仍被调用，null → "" 填充
         assertEquals("", copied.name());
         assertEquals(30, copied.age());
         assertNull(copied.city());
     }
 
-    /** FT-022：bean→bean 创建入口（Class 参数）带 registry */
+    /** FT-022 */
     @Test
     void copyToBeanClass_withRegistry_shouldCreateAndFillInstance() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName(" alice ");
         origin.setAge(150);
         origin.setEnabled(true);
-        final TargetBeanEntity previous = new TargetBeanEntity();
 
         final ConverterRegistry registry = new ConverterRegistry()
                 .register(Converter.of(String.class, String.class, String::trim))
-                .register(Converter.of(Integer.class, Integer.class, v -> v > 100 ? 0 : v));
+                .register(Converter.of(Integer.class, Integer.class, value -> value > 100 ? 0 : value));
 
         final TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class, registry);
 
         assertNotNull(copied);
-        assertNotSame(previous, copied);
         assertEquals("alice", copied.getName());
         assertEquals(0, copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
         assertNull(copied.getNote());
     }
 
-    /** FT-023：registry 为空退化为严格匹配快路径 */
+    /** FT-023 */
     @Test
     void copyInto_withEmptyRegistry_shouldDegradeToStrictMatch() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
         origin.setName("alice");
         origin.setValue("42");
+
         final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
         target.setName("old");
         target.setValue(50);
 
-        final MismatchValueTargetEntity copied = BeanCopier.copyInto(origin, target, ConverterRegistry.empty());
+        final MismatchValueTargetEntity copied =
+                BeanCopier.copyInto(origin, target, ConverterRegistry.empty());
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
-        // 空 registry → 退化为严格匹配快路径 → mismatch 跳过 → 保持原值
         assertEquals(50, copied.getValue());
     }
 
-    /** FT-024：registry 为 null 退化为严格匹配快路径 */
+    /** FT-024 */
     @Test
-    void copyInto_withNullRegistry_shouldDegradeToStrictMatch() {
+    void copy_withNullRegistry_shouldDegradeToStrictMatch() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
         origin.setName("alice");
         origin.setValue("42");
+
         final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
         target.setName("old");
         target.setValue(50);
@@ -498,86 +497,77 @@ class BeanCopierTest {
         assertNull(created.getNote());
     }
 
-    /** FT-025：Registry 链式注册多个 converter 均生效 */
+    /** FT-025 */
     @Test
     void registry_chainRegister_convertersShouldAllTakeEffect() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName(" alice ");
         origin.setAge(150);
         origin.setEnabled(true);
+
         final TargetBeanEntity target = new TargetBeanEntity();
         target.setName("old");
         target.setAge(18);
 
         final ConverterRegistry registry = new ConverterRegistry()
                 .register(Converter.of(String.class, String.class, String::trim))
-                .register(Converter.of(Integer.class, Integer.class, v -> v > 100 ? 0 : v));
+                .register(Converter.of(Integer.class, Integer.class, value -> value > 100 ? 0 : value));
 
         final TargetBeanEntity copied = BeanCopier.copyInto(origin, target, registry);
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
         assertEquals(0, copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
     }
 
-    /** FT-026：Registry 同 key 后者覆盖前者（幂等） */
+    /** FT-026 */
     @Test
     void registry_sameKeyRegisterTwice_latterOverwritesFormer() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
         origin.setName("alice");
         origin.setValue("100");
+
         final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
         target.setName("old");
         target.setValue(50);
 
-        // c1: parseInt 后 +1；c2: 纯 parseInt（后者覆盖前者）
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, Integer.class, v -> Integer.parseInt(v) + 1))
+                .register(Converter.of(String.class, Integer.class, value -> Integer.parseInt(value) + 1))
                 .register(Converter.of(String.class, Integer.class, Integer::parseInt));
 
         final MismatchValueTargetEntity copied = BeanCopier.copyInto(origin, target, registry);
 
         assertSame(target, copied);
-        // 后者 c2 生效："100"→100，不是 101
         assertEquals(100, copied.getValue());
     }
 
-    /** FT-027：同一类型对，先无 registry 再有 registry 调用，共享缓存条目 */
+    /** FT-027 */
     @Test
-    void sameTypePair_mixedRegistryCalls_shouldShareCacheAndBehaveCorrectly() {
-        final SourceBeanEntity origin1 = new SourceBeanEntity();
-        origin1.setName("first");
-        origin1.setAge(1);
-        final TargetBeanEntity target1 = new TargetBeanEntity();
-
-        final SourceBeanEntity origin2 = new SourceBeanEntity();
-        origin2.setName("second");
-        origin2.setAge(2);
-        final TargetBeanEntity target2 = new TargetBeanEntity();
-
-        final SourceBeanEntity origin3 = new SourceBeanEntity();
-        origin3.setName("third");
-        origin3.setAge(3);
-        final TargetBeanEntity target3 = new TargetBeanEntity();
-
+    void sameTypePair_mixedRegistryCalls_shouldNotShareConverterEffect() {
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, String.class, s -> s.toUpperCase()));
+                .register(Converter.of(String.class, String.class, String::toUpperCase));
 
-        // ① 无 registry → 严格匹配
-        BeanCopier.copyInto(origin1, target1);
-        assertEquals("first", target1.getName());
+        final SourceBeanEntity firstOrigin = new SourceBeanEntity();
+        firstOrigin.setName("first");
+        final TargetBeanEntity firstTarget = new TargetBeanEntity();
+        BeanCopier.copyInto(firstOrigin, firstTarget);
+        assertEquals("first", firstTarget.getName());
 
-        // ② 有 registry → converter 生效
-        BeanCopier.copyInto(origin2, target2, registry);
-        assertEquals("SECOND", target2.getName());
+        final SourceBeanEntity secondOrigin = new SourceBeanEntity();
+        secondOrigin.setName("second");
+        final TargetBeanEntity secondTarget = new TargetBeanEntity();
+        BeanCopier.copyInto(secondOrigin, secondTarget, registry);
+        assertEquals("SECOND", secondTarget.getName());
 
-        // ③ 再回无 registry → 再次严格匹配
-        BeanCopier.copyInto(origin3, target3);
-        assertEquals("third", target3.getName());
+        final SourceBeanEntity thirdOrigin = new SourceBeanEntity();
+        thirdOrigin.setName("third");
+        final TargetBeanEntity thirdTarget = new TargetBeanEntity();
+        BeanCopier.copyInto(thirdOrigin, thirdTarget);
+        assertEquals("third", thirdTarget.getName());
     }
 
-    /** FT-028：就地写路径 getter 返回 null + converter 存在，跳过 converter（null 不覆盖契约优先） */
+    /** FT-028 */
     @Test
     void copyInto_withRegistry_nullGetter_shouldSkipConverter() {
         final SourceBeanEntity origin = new SourceBeanEntity();
@@ -588,22 +578,19 @@ class BeanCopierTest {
         target.setName("old");
         target.setAge(18);
 
-        // 与 FT-021 重建路径同一 converter（null→""），但就地写应该跳过
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, String.class, s -> s == null ? "" : s));
+                .register(Converter.of(String.class, String.class, value -> value == null ? "" : value));
 
         final TargetBeanEntity copied = BeanCopier.copyInto(origin, target, registry);
 
         assertSame(target, copied);
-        // 就地写：getter 返回 null 时跳过 converter，保持 "old"
         assertEquals("old", copied.getName());
-        // 未注册对应 converter 的非 null 字段按严格匹配复制
         assertEquals(25, copied.getAge());
     }
 
-    /** FT-029：record→record 重建 + converter 路径 */
+    /** FT-029 */
     @Test
-    void copyRecordToRecord_withRegistry_shouldConvertMismatchValueType() {
+    void recordToRecord_withRegistry_shouldConvertMatchedComponent() {
         final SourceRecordEntity origin = new SourceRecordEntity(" alice ", 42, true, "extra");
 
         final ConverterRegistry registry = new ConverterRegistry()
@@ -611,14 +598,13 @@ class BeanCopierTest {
 
         final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class, registry);
 
-        assertNotNull(copied);
         assertNotSame(origin, copied);
         assertEquals("alice", copied.name());
         assertEquals(42, copied.age());
         assertNull(copied.city());
     }
 
-    /** FT-030：Boolean 包装类型的 isXxx 计入 getter 并参与配对 */
+    /** FT-030 */
     @Test
     void beanToBean_shouldPairBooleanWrapperIsGetter() {
         final WrapperIsGetterSourceEntity origin = new WrapperIsGetterSourceEntity();
@@ -635,7 +621,7 @@ class BeanCopierTest {
         assertTrue(copied.getEnabled());
     }
 
-    /** FT-031：来源仅 getXxx 前缀的 boolean getter 按 get 兜底配对 */
+    /** FT-031 */
     @Test
     void beanToBean_shouldFallbackToGetPrefixedBooleanGetter() {
         final GetOnlyBooleanSourceEntity origin = new GetOnlyBooleanSourceEntity();
@@ -650,5 +636,49 @@ class BeanCopierTest {
         assertSame(target, copied);
         assertEquals("keep", copied.getName());
         assertTrue(copied.isActive());
+    }
+
+    /** FT-032 */
+    @Test
+    void recordToBean_creation_shouldUseComponentAccessorsOnly() {
+        final SourceRecordEntity origin = new SourceRecordEntity("bob", 30, true, "extra");
+
+        final TargetBeanEntity copied = BeanCopier.copy(origin, TargetBeanEntity.class);
+
+        assertNotNull(copied);
+        assertNotSame(origin, copied);
+        assertEquals("bob", copied.getName());
+        assertEquals(30, copied.getAge());
+        assertTrue(copied.getEnabled());
+        assertNull(copied.getNote());
+    }
+
+    /** FT-033 */
+    @Test
+    void beanToRecord_shouldRebuildWithNonPublicCanonicalConstructor() throws Exception {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+        @SuppressWarnings("unchecked") final Class<Object> targetClass =
+                (Class<Object>) Class.forName(NON_PUBLIC_RECORD_CLASS);
+
+        final Object copied = BeanCopier.copy(origin, targetClass);
+
+        assertNotNull(copied);
+        final java.lang.reflect.Method nameAccessor = targetClass.getMethod("name");
+        nameAccessor.setAccessible(true);
+        assertEquals("alice", nameAccessor.invoke(copied));
+    }
+
+    /** FT-034 */
+    @Test
+    void beanToBean_shouldNotExcludeSyntheticGetter() {
+        final Object origin = SyntheticGetterSourceEntity.newInstance("syn");
+        final SyntheticTargetEntity target = new SyntheticTargetEntity();
+        target.setToken("old");
+
+        final SyntheticTargetEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals("syn", copied.getToken());
     }
 }

@@ -6,8 +6,7 @@ import lombok.Getter;
  * 夹具 E：外部类，含非静态内部类 {@link ConstructorInnerEntity}。
  * <p>
  * 非静态内部类的构造器由编译器在首参插入外部实例引用，反射参数列表为
- * {@code (ConstructorOuterEntity, int)}；按成员访问范围说明「不入索引」该构造器被排除，
- * 目标类索引空间为空，FT-012 / FT-014 / EB-018 据此断言空 Holder 与查询返回 -1。
+ * {@code (ConstructorOuterEntity, int)}；按成员访问范围说明该构造器放开，调用时需多传外部实例。
  */
 @Getter
 public class ConstructorOuterEntity {
@@ -49,7 +48,7 @@ public class ConstructorOuterEntity {
 
         /**
          * 内部类构造器：反射视角参数为 {@code (ConstructorOuterEntity, int)}，
-         * 首参为外部实例时按不入索引规则排除，不进入索引。
+         * 外部实例作为多出的首参传入后可创建实例。
          *
          * @param innerValue 传入值
          */

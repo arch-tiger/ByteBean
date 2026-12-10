@@ -1,96 +1,160 @@
 package io.github.archtiger.bytebean.core;
 
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
-import io.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
 import java.util.Objects;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-007）。
+ * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-009）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/ConstructorAccessors测试用例.md}，覆盖非法索引、
- * 查询参数边界、类型匹配边界与不支持的目标类型。
+ * 同时承载 {@code ConstructorInvoker测试用例.md} 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
 class ConstructorAccessorsBoundaryTest {
 
-    /**
-     * EB-001：统一索引为负数时抛 IllegalArgumentException。
-     */
-    @Test
-    void eb001_negativeUnifiedIndexThrowsIllegalArgument() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> accessors.newInstance(-1));
-        assertTrue(ex.getMessage().contains("Invalid constructor index: -1"));
+    private static ConstructorAccessors accessorsOf(Class<?> targetClass) {
+        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        assertFalse(holder.isEmpty(), targetClass.getSimpleName() + " 应返回非空 Holder");
+        return Objects.requireNonNull(holder.value());
     }
 
     /**
-     * EB-002：统一索引越界时抛 IllegalArgumentException。
+     * EB-001：负数统一索引抛 IllegalArgumentException，消息含索引值。
      */
     @Test
-    void eb002_tooLargeUnifiedIndexThrowsIllegalArgument() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> accessors.newInstance(9999));
-        assertTrue(ex.getMessage().contains("Invalid constructor index: 9999"));
+    void eb001_negativeUnifiedIndexRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> accessorsOf(ConstructorAllTypesEntity.class).newInstance(-1));
+        assertTrue(e.getMessage().contains("Invalid constructor index: -1"));
     }
 
     /**
-     * EB-003：indexOfParams(Class...) 参数类型数组为 null 时抛 NullPointerException。
+     * EB-002：远超构造器数量的索引抛 IllegalArgumentException。
+     */
+    @Test
+    void eb002_tooLargeUnifiedIndexRejected() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> accessorsOf(ConstructorAllTypesEntity.class).newInstance(9999));
+        assertTrue(e.getMessage().contains("Invalid constructor index: 9999"));
+    }
+
+    /**
+     * EB-003 / ConstructorInvoker EB-029：参数类型数组为 null 抛 NullPointerException。
      */
     @Test
     void eb003_nullParamTypesArrayThrowsNpe() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.indexOfParams((Class<?>[]) null));
+        assertThrows(NullPointerException.class,
+                () -> accessorsOf(ConstructorAllTypesEntity.class).indexOfParams((Class<?>[]) null));
     }
 
     /**
-     * EB-004：indexOfConstructor(Constructor) 传 null 抛 NullPointerException。
+     * EB-004 / ConstructorInvoker EB-031：反射构造器为 null 抛 NullPointerException。
      */
     @Test
     void eb004_nullConstructorThrowsNpe() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.indexOfConstructor((Constructor<?>) null));
+        assertThrows(NullPointerException.class,
+                () -> accessorsOf(ConstructorAllTypesEntity.class).indexOfConstructor((Constructor<?>) null));
     }
 
     /**
-     * EB-005：of(null) / of(int.class) / of(String[].class) 按约定抛异常。
+     * EB-005 / ConstructorInvoker EB-034：of(null) / primitive / 数组分别抛约定异常。
      */
     @Test
-    void eb005_ofNullPrimitiveOrArrayClassThrowsException() {
+    void eb005_ofNullPrimitiveOrArrayThrowsException() {
         assertThrows(NullPointerException.class, () -> ConstructorAccessors.of(null));
         assertThrows(IllegalArgumentException.class, () -> ConstructorAccessors.of(int.class));
         assertThrows(IllegalArgumentException.class, () -> ConstructorAccessors.of(String[].class));
     }
 
     /**
-     * EB-006：primitive 与包装类型查询不互相匹配。
+     * EB-006 / ConstructorInvoker EB-032：primitive 与包装类型查询互不匹配。
      */
     @Test
     void eb006_primitiveAndWrapperTypesDoNotMatch() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(ConstructorVisibilityEntity.class).value());
+        ConstructorAccessors accessors = accessorsOf(ConstructorVisibilityEntity.class);
         assertTrue(accessors.indexOfParams(int.class) >= 0);
         assertEquals(-1, accessors.indexOfParams(Integer.class));
     }
 
     /**
-     * EB-007：空参数类型数组等价于无参构造器查询。
+     * EB-007 / ConstructorInvoker EB-030：空参数类型数组返回无参索引 0。
      */
     @Test
     void eb007_emptyParamTypesArrayMatchesNoArgsConstructor() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
-        assertEquals(0, accessors.indexOfParams(new Class<?>[0]));
+        assertEquals(0, accessorsOf(ConstructorAllTypesEntity.class).indexOfParams(new Class<?>[0]));
+    }
+
+    /**
+     * EB-008：引用类型参数不兼容时，字节码路径 CCE、句柄路径 RuntimeException。
+     */
+    @Test
+    void eb008_incompatibleReferenceArgumentFollowsPathDifference() {
+        Class<?> target = ConstructorAllTypesEntity.class;
+        int index = accessorsOf(target).indexOfParams(String.class);
+        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        assertNotNull(byteCodeInvoker);
+        assertNotNull(handleInvoker);
+
+        assertThrows(ClassCastException.class, () -> byteCodeInvoker.newInstance(index, 123));
+        assertThrows(RuntimeException.class, () -> handleInvoker.newInstance(index, 123));
+    }
+
+    /**
+     * EB-009：基本类型参数为 null 时，字节码路径 NPE、句柄路径 RuntimeException。
+     */
+    @Test
+    void eb009_nullPrimitiveArgumentFollowsPathDifference() {
+        Class<?> target = ConstructorAllTypesEntity.class;
+        int index = accessorsOf(target).indexOfParams(int.class);
+        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        assertNotNull(byteCodeInvoker);
+        assertNotNull(handleInvoker);
+
+        assertThrows(NullPointerException.class, () -> byteCodeInvoker.newInstance(index, new Object[]{null}));
+        assertThrows(RuntimeException.class, () -> handleInvoker.newInstance(index, new Object[]{null}));
+    }
+
+    /**
+     * ConstructorInvoker EB-033：abstract / enum 类在 of() 阶段被拒绝。
+     */
+    @Test
+    void eb033_abstractAndEnumRejectedAtOf() {
+        assertThrows(IllegalArgumentException.class,
+                () -> ConstructorAccessors.of(ResolverAbstractEntity.class));
+        assertThrows(IllegalArgumentException.class,
+                () -> ConstructorAccessors.of(ResolverEnumFixture.class));
+    }
+
+    /**
+     * ConstructorInvoker EB-035：模块未开放时回退或空 Holder，不泄漏访问受限异常。
+     */
+    @Test
+    void eb035_unopenedModuleFallsBackOrReturnsEmptyHolder() {
+        assertDoesNotThrow(() -> {
+            Holder<ConstructorAccessors> holder = ConstructorAccessors.of(java.util.ArrayList.class);
+            if (!holder.isEmpty()) {
+                ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
+                int index = accessors.indexOfParams();
+                assertTrue(index >= 0);
+                assertNotNull(accessors.newInstance(index));
+            }
+        });
     }
 }

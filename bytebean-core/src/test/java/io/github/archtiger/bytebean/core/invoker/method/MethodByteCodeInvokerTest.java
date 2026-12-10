@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.core.invoker.method;
 import java.util.Objects;
 
 /**
- * 字节码路径的完整功能测试（FT-001 ~ FT-037）。
+ * 字节码路径的完整功能测试（FT-001 ~ FT-046）。
  * <p>
  * 用例实现在 {@link MethodInvokerMirrorTests} 中，本类只提供字节码 invoker 工厂。
  */

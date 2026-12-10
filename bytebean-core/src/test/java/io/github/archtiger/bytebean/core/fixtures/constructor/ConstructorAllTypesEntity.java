@@ -3,11 +3,12 @@ package io.github.archtiger.bytebean.core.fixtures.constructor;
 import lombok.Getter;
 
 /**
- * 测试构造器实体类，包含多个构造器用于测试 ConstructorAccess
+ * 夹具 A：全类型构造器实体，覆盖无参、8 种基本类型单参、两种引用类型单参，
+ * 以及 2 / 3 / 4 / 8 参组合。构造器按源码声明顺序排列，用于索引分配与声明顺序校验。
  */
 @Getter
-public class TestConstructorEntity {
-    // Getter 方法
+public class ConstructorAllTypesEntity {
+
     private int intValue;
     private long longValue;
     private float floatValue;
@@ -19,89 +20,86 @@ public class TestConstructorEntity {
     private String stringValue;
     private Integer integerValue;
 
-    // 无参构造器
-    public TestConstructorEntity() {
+    public ConstructorAllTypesEntity() {
     }
 
-    // 单参数构造器
-    public TestConstructorEntity(int intValue) {
+    public ConstructorAllTypesEntity(int intValue) {
         this.intValue = intValue;
     }
 
-    public TestConstructorEntity(long longValue) {
+    public ConstructorAllTypesEntity(long longValue) {
         this.longValue = longValue;
     }
 
-    public TestConstructorEntity(float floatValue) {
+    public ConstructorAllTypesEntity(float floatValue) {
         this.floatValue = floatValue;
     }
 
-    public TestConstructorEntity(double doubleValue) {
+    public ConstructorAllTypesEntity(double doubleValue) {
         this.doubleValue = doubleValue;
     }
 
-    public TestConstructorEntity(boolean booleanValue) {
+    public ConstructorAllTypesEntity(boolean booleanValue) {
         this.booleanValue = booleanValue;
     }
 
-    public TestConstructorEntity(byte byteValue) {
+    public ConstructorAllTypesEntity(byte byteValue) {
         this.byteValue = byteValue;
     }
 
-    public TestConstructorEntity(short shortValue) {
+    public ConstructorAllTypesEntity(short shortValue) {
         this.shortValue = shortValue;
     }
 
-    public TestConstructorEntity(char charValue) {
+    public ConstructorAllTypesEntity(char charValue) {
         this.charValue = charValue;
     }
 
-    public TestConstructorEntity(String stringValue) {
+    public ConstructorAllTypesEntity(String stringValue) {
         this.stringValue = stringValue;
     }
 
-    public TestConstructorEntity(Integer integerValue) {
+    public ConstructorAllTypesEntity(Integer integerValue) {
         this.integerValue = integerValue;
     }
 
-    // 多参数构造器
-    public TestConstructorEntity(int intValue, long longValue) {
+    public ConstructorAllTypesEntity(int intValue, long longValue) {
         this.intValue = intValue;
         this.longValue = longValue;
     }
 
-    public TestConstructorEntity(int intValue, String stringValue) {
+    public ConstructorAllTypesEntity(int intValue, String stringValue) {
         this.intValue = intValue;
         this.stringValue = stringValue;
     }
 
-    public TestConstructorEntity(String stringValue, int intValue) {
+    public ConstructorAllTypesEntity(String stringValue, int intValue) {
         this.stringValue = stringValue;
         this.intValue = intValue;
     }
 
-    public TestConstructorEntity(int intValue, long longValue, double doubleValue) {
+    public ConstructorAllTypesEntity(int intValue, long longValue, double doubleValue) {
         this.intValue = intValue;
         this.longValue = longValue;
         this.doubleValue = doubleValue;
     }
 
-    public TestConstructorEntity(byte byteValue, short shortValue, int intValue, long longValue) {
+    public ConstructorAllTypesEntity(byte byteValue, short shortValue, int intValue, long longValue) {
         this.byteValue = byteValue;
         this.shortValue = shortValue;
         this.intValue = intValue;
         this.longValue = longValue;
     }
 
-    public TestConstructorEntity(float floatValue, double doubleValue, boolean booleanValue, char charValue) {
+    public ConstructorAllTypesEntity(float floatValue, double doubleValue, boolean booleanValue, char charValue) {
         this.floatValue = floatValue;
         this.doubleValue = doubleValue;
         this.booleanValue = booleanValue;
         this.charValue = charValue;
     }
 
-    public TestConstructorEntity(byte byteValue, short shortValue, int intValue, long longValue,
-                                 float floatValue, double doubleValue, boolean booleanValue, char charValue) {
+    public ConstructorAllTypesEntity(byte byteValue, short shortValue, int intValue, long longValue,
+                                     float floatValue, double doubleValue, boolean booleanValue, char charValue) {
         this.byteValue = byteValue;
         this.shortValue = shortValue;
         this.intValue = intValue;
@@ -111,5 +109,4 @@ public class TestConstructorEntity {
         this.booleanValue = booleanValue;
         this.charValue = charValue;
     }
-
 }

@@ -8,7 +8,7 @@ public class ResolverChildEntity extends ResolverParentEntity {
     /** 当前类 private 实例字段，应进入索引。 */
     private String childField = "child";
 
-    /** 与父类同名字段，去重后保留子类声明。 */
+    /** 与父类同名字段，父子各保留一项，子类声明在前。 */
     public String publicField = "child-public";
 
     /** public 无参构造器。 */

@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.core.fixtures.method;
 /**
  * 测试方法实体类，包含各种方法用于测试 MethodAccess
  */
-public class TestMethodEntity {
+public class MethodEntity {
     private int intValue;
     private long longValue;
     private float floatValue;
@@ -15,7 +15,7 @@ public class TestMethodEntity {
     private String stringValue;
     private Integer integerValue;
 
-    public TestMethodEntity() {
+    public MethodEntity() {
     }
 
     // ==================== 无参数方法 ====================
@@ -298,6 +298,19 @@ public class TestMethodEntity {
 
     public Object[] getMixedArray() {
         return new Object[]{intValue, stringValue, booleanValue};
+    }
+
+    /** 聚合层 setValue(int) / getValue() 特化入口使用的状态。 */
+    private int value;
+
+    /** 写入聚合层特化入口使用的状态值。 */
+    public void setValue(int value) {
+        this.value = value;
+    }
+
+    /** 读取聚合层特化入口写入的状态值。 */
+    public int getValue() {
+        return value;
     }
 
     // ==================== 极值返回方法（EB-036 ~ EB-040） ====================

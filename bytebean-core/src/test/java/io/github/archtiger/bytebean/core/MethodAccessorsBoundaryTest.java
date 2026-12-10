@@ -1,6 +1,7 @@
 package io.github.archtiger.bytebean.core;
 
-import io.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
+import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -8,88 +9,98 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-007）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-007、EB-048、EB-050、EB-051）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md}，覆盖非法索引、
- * 空查询条件、空实例与空取值，以及不支持的目标类型。
+ * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md} 与
+ * {@code docs/core/测试用例/MethodInvoker测试用例.md} 的聚合层边界章节。
  */
 class MethodAccessorsBoundaryTest {
 
-    /**
-     * EB-001：统一索引为负数时抛 IllegalArgumentException。
-     */
+    /** EB-001：统一索引为 -1 时全部调用入口抛 IllegalArgumentException。 */
     @Test
-    void eb001_negativeUnifiedIndexThrowsIllegalArgument() {
-        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> accessors.invoke(-1, new TestMethodEntity()));
-        assertTrue(ex.getMessage().contains("Invalid method index: -1"));
+    void eb001AllInvokeEntriesRejectNegativeIndex() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        MethodEntity entity = new MethodEntity();
+        assertIllegalIndex(() -> accessors.invoke(-1, entity));
+        assertIllegalIndex(() -> accessors.invoke(-1, entity, new Object[]{}));
+        assertIllegalIndex(() -> accessors.invoke1(-1, entity, 1));
+        assertIllegalIndex(() -> accessors.invoke2(-1, entity, 1, 2));
+        assertIllegalIndex(() -> accessors.invoke3(-1, entity, 1, 2, 3));
+        assertIllegalIndex(() -> accessors.invoke4(-1, entity, 1, 2, 3, 4));
+        assertIllegalIndex(() -> accessors.invoke5(-1, entity, 1, 2, 3, 4, 5));
+        assertIllegalIndex(() -> accessors.intInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.longInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.floatInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.doubleInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.booleanInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.byteInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.shortInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.charInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.invokeInt1(-1, entity, 1));
+        assertIllegalIndex(() -> accessors.invokeLong1(-1, entity, 1L));
+        assertIllegalIndex(() -> accessors.invokeFloat1(-1, entity, 1.0f));
+        assertIllegalIndex(() -> accessors.invokeDouble1(-1, entity, 1.0));
+        assertIllegalIndex(() -> accessors.invokeBoolean1(-1, entity, true));
+        assertIllegalIndex(() -> accessors.invokeByte1(-1, entity, (byte) 1));
+        assertIllegalIndex(() -> accessors.invokeShort1(-1, entity, (short) 1));
+        assertIllegalIndex(() -> accessors.invokeChar1(-1, entity, 'A'));
     }
 
-    /**
-     * EB-002：统一索引越界时抛 IllegalArgumentException。
-     */
+    /** EB-002：统一索引等于方法总数时抛 IllegalArgumentException，不是数组越界。 */
     @Test
-    void eb002_tooLargeUnifiedIndexThrowsIllegalArgument() {
-        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> accessors.invoke(9999, new TestMethodEntity()));
-        assertTrue(ex.getMessage().contains("Invalid method index: 9999"));
+    void eb002IndexEqualsMethodCount() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        int outOfRange = MethodGroup.of(MethodEntity.class).methodAllList().size();
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> accessors.invoke(outOfRange, new MethodEntity()));
+        assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(error));
     }
 
-    /**
-     * EB-003：参数类型数组为 null 时抛 NullPointerException。
-     */
+    /** EB-003：参数类型数组为 null 时抛 NullPointerException。 */
     @Test
-    void eb003_nullParamTypeArrayThrowsNpe() {
-        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
-        assertThrows(NullPointerException.class, () -> accessors.indexOfNameAndParams("getValue", (Class<?>[]) null));
+    void eb003NullParamTypeArrayThrowsNpe() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        assertThrows(NullPointerException.class,
+                () -> accessors.indexOfNameAndParams("getInt", (Class<?>[]) null));
     }
 
-    /**
-     * EB-004：方法名为 null 抛 NPE，空字符串返回 -1。
-     */
+    /** EB-004：方法名为 null 抛 NPE，空串返回 -1。 */
     @Test
-    void eb004_nullMethodNameThrowsNpeEmptyNameReturnsMinusOne() {
-        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
+    void eb004NullMethodNameThrowsNpeEmptyNameReturnsMinusOne() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
         assertThrows(NullPointerException.class, () -> accessors.indexOfNameAndParams((String) null));
         assertEquals(-1, accessors.indexOfNameAndParams(""));
     }
 
-    /**
-     * EB-005：of(null) / of(int.class) / of(String[].class) 按约定抛异常。
-     */
+    /** EB-005：of(null) / of(primitive) / of(array) 按约定拒绝。 */
     @Test
-    void eb005_ofNullPrimitiveOrArrayClassThrowsException() {
+    void eb005UnsupportedTargetClassRejected() {
         assertThrows(NullPointerException.class, () -> MethodAccessors.of(null));
         assertThrows(IllegalArgumentException.class, () -> MethodAccessors.of(int.class));
         assertThrows(IllegalArgumentException.class, () -> MethodAccessors.of(String[].class));
     }
 
-    /**
-     * EB-006：indexOfMethod(Method) 传 null 抛 NullPointerException。
-     */
+    /** EB-006：indexOfMethod(null) 抛 NullPointerException。 */
     @Test
-    void eb006_nullReflectMethodThrowsNpe() {
-        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
+    void eb006NullReflectMethodThrowsNpe() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
         assertThrows(NullPointerException.class, () -> accessors.indexOfMethod((Method) null));
     }
 
-    /**
-     * EB-007：空实例被拒绝，空取值按目标方法语义处理后仍可正常调用。
-     */
+    /** EB-007：空实例被拒绝，引用类型传 null 按方法语义处理后仍可正常调用。 */
     @Test
-    void eb007_nullInstanceAndNullArgumentHandling() {
-        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(TestMethodEntity.class).value());
+    void eb007NullInstanceAndNullArgumentHandling() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
         int noArgIndex = accessors.indexOfNameAndParams("voidMethod");
         assertThrows(NullPointerException.class, () -> accessors.invoke(noArgIndex, null));
 
-        TestMethodEntity entity = new TestMethodEntity();
+        MethodEntity entity = new MethodEntity();
         int setStringIndex = accessors.indexOfNameAndParams("setString", String.class);
         assertDoesNotThrow(() -> accessors.invoke(setStringIndex, entity, (Object) null));
         int getStringIndex = accessors.indexOfNameAndParams("getString");
@@ -97,5 +108,43 @@ class MethodAccessorsBoundaryTest {
 
         accessors.invoke(setStringIndex, entity, "ok");
         assertEquals("ok", accessors.invoke(getStringIndex, entity));
+    }
+
+    /** EB-048：方法名为 null 抛 NPE，空串按未命中返回 -1。 */
+    @Test
+    void eb048NullNameAndEmptyNameQuery() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        assertThrows(NullPointerException.class, () -> accessors.indexOfNameAndParams((String) null));
+        assertEquals(-1, accessors.indexOfNameAndParams(""));
+    }
+
+    /** EB-050：参数类型数组为 null 抛 NPE。 */
+    @Test
+    void eb050NullParameterTypeArrayQuery() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        assertThrows(NullPointerException.class,
+                () -> accessors.indexOfNameAndParams("getInt", (Class<?>[]) null));
+    }
+
+    /** EB-051：统一索引 -1 与 N 均抛 IAE，消息含索引且不是数组越界。 */
+    @Test
+    void eb051AggregateIndexOutOfRange() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        int methodCount = MethodGroup.of(MethodEntity.class).methodAllList().size();
+        assertIllegalIndex(() -> accessors.invoke(-1, new MethodEntity()));
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> accessors.invoke(methodCount, new MethodEntity()));
+        assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(error));
+        assertTrue(error.getMessage() != null && error.getMessage().contains(Integer.toString(methodCount)));
+    }
+
+    /**
+     * 统一索引越界异常须为 IllegalArgumentException 且消息包含索引值。
+     *
+     * @param action 触发越界的调用
+     */
+    private static void assertIllegalIndex(Runnable action) {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, action::run);
+        assertTrue(error.getMessage() != null && error.getMessage().contains("-1"));
     }
 }

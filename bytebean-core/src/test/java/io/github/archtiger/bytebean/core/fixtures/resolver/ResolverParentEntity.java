@@ -26,7 +26,7 @@ public class ResolverParentEntity implements ResolverDefaultMethodHolderFixture 
     /** transient 字段按普通实例字段处理，应进入索引。 */
     public transient int transientField = 8;
 
-    /** 与子类同签名同返回类型，用于验证去重保留子类声明。 */
+    /** 与子类同签名同返回类型，用于验证父子声明各保留一项、子类在前。 */
     public String getValue() {
         return "parent";
     }

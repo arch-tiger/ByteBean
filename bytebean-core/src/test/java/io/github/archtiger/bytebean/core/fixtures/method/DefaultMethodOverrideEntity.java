@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.fixtures.method;
 
 /**
- * 夹具 N：自行覆写共享约定的默认行为，用于验证同签名只保留实体声明。
+ * 夹具 N：自行覆写共享约定的默认行为，用于验证实体声明与接口默认声明各占一项。
  */
 public class DefaultMethodOverrideEntity implements DefaultMethodHolderFixture {
 

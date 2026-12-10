@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.method.scenario;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
-import io.github.archtiger.bytebean.core.fixtures.method.TestMethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
 
@@ -41,12 +41,12 @@ class MethodInvokerConcurrencyScenarioTest {
                 pool.execute(() -> {
                     try {
                         ready.await();
-                        MethodAccessors accessors = accessors(TestMethodEntity.class);
+                        MethodAccessors accessors = accessors(MethodEntity.class);
                         int getIndex = accessors.indexOfNameAndParams("getInt");
                         int setIndex = accessors.indexOfNameAndParams("setInt", int.class);
                         assertTrue(getIndex >= 0 && setIndex >= 0, "读写方法应可定位");
 
-                        TestMethodEntity entity = new TestMethodEntity();
+                        MethodEntity entity = new MethodEntity();
                         accessors.invokeInt1(setIndex, entity, expectedValue);
                         assertEquals(expectedValue, accessors.intInvoke(getIndex, entity));
                         getIndexes.add(getIndex);
@@ -77,7 +77,7 @@ class MethodInvokerConcurrencyScenarioTest {
     void df005ConcurrentMultipleInstanceReadWrite() throws Exception {
         int threadCount = 8;
         int rounds = 50;
-        MethodAccessors accessors = accessors(TestMethodEntity.class);
+        MethodAccessors accessors = accessors(MethodEntity.class);
         int getIndex = accessors.indexOfNameAndParams("getInt");
         int setIndex = accessors.indexOfNameAndParams("setInt", int.class);
         assertTrue(getIndex >= 0 && setIndex >= 0, "读写方法应可定位");
@@ -93,8 +93,8 @@ class MethodInvokerConcurrencyScenarioTest {
                 pool.execute(() -> {
                     try {
                         ready.await();
-                        TestMethodEntity first = new TestMethodEntity();
-                        TestMethodEntity second = new TestMethodEntity();
+                        MethodEntity first = new MethodEntity();
+                        MethodEntity second = new MethodEntity();
                         for (int round = 0; round < rounds; round++) {
                             int firstValue = workerId * 1000 + round;
                             int secondValue = firstValue + 500;

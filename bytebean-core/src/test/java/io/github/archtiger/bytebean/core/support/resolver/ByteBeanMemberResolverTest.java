@@ -5,14 +5,14 @@ import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverPrivateConstructorOnlyEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverSyntheticEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import org.junit.jupiter.api.Test;
-import org.objectweb.asm.Type;
 
-import java.util.Comparator;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -20,372 +20,309 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-010）。
  * <p>
- * 依据 docs/core/测试用例/ByteBeanMemberResolver测试用例.md 逐条验证字段、方法与构造器的准入、
- * 过滤、排序与元数据标记；规则来源为 README.md「成员访问范围说明」。
+ * 预期取自 README「ByteBean 成员访问范围说明」与 ai-解析器规范：字段、方法、构造器按
+ * 「子类声明在前、父类声明在后、同类内声明顺序」入索引；synthetic 放开且 final 只读。
  */
 class ByteBeanMemberResolverTest {
 
     /**
-     * FT-001：字段规则解析。
-     * <p>
-     * 三级排序为类层级 → 类型描述符 → 字段名；static 排除，父类 private / transient 收录，
-     * 父子同名字段全部保留，final 只读。
+     * FT-001：字段准入、final 只读、static 排除与 synthetic 入索引。
      */
     @Test
-    void resolveFieldsAppliesByteBeanRules() {
-        List<String> names = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
-                .map(access -> access.field().getName())
-                .toList();
-
-        // 子类字段在前；父类 int 字段按描述符排在 String 字段之前，同类型内按字段名升序。
+    void ft001ResolveFieldsHonorsAdmissionAndMetadata() {
+        List<FieldAccessMeta> childFields = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class);
         assertEquals(List.of(
                 "childField",
                 "publicField",
-                "finalField",
+                "publicField",
                 "protectedField",
-                "transientField",
                 "defaultField",
                 "privateField",
-                "publicField"
-        ), names);
-
-        // static 不属于实例成员；父类 private / transient 按可访问实例字段进入索引。
-        assertFalse(names.contains("staticField"));
-        assertTrue(names.contains("privateField"));
-        assertTrue(names.contains("transientField"));
-
-        // 父子同名字段全部保留，子类声明排在父类声明之前。
-        List<FieldAccessMeta> publicFields = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
-                .filter(access -> access.field().getName().equals("publicField"))
-                .toList();
-        assertEquals(2, publicFields.size());
-        assertSame(ResolverChildEntity.class, publicFields.get(0).field().getDeclaringClass());
-        assertTrue(publicFields.get(0).writable());
-        assertSame(ResolverParentEntity.class, publicFields.get(1).field().getDeclaringClass());
-
-        // final 字段可读但不可写。
-        ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
-                .filter(access -> access.field().getName().equals("finalField"))
-                .findFirst()
-                .ifPresentOrElse(access -> assertFalse(access.writable()), () -> {
-                    throw new AssertionError("finalField should exist");
-                });
-    }
-
-    /**
-     * FT-002：方法规则解析。
-     * <p>
-     * 所有权限的实例方法全部进入索引，仅排除 static 与 Object / Record 声明方法；父子同签名方法全部保留。
-     */
-    @Test
-    void resolveMethodsAppliesByteBeanRules() {
-        var accesses = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
-        List<String> names = accesses.stream()
-                .map(access -> access.method().getName())
-                .toList();
-
-        // 按“类层级 → 方法名 → 描述符”排序；全部权限的实例方法均进入索引。
+                "finalField",
+                "transientField"
+        ), childFields.stream().map(access -> access.field().getName()).toList());
         assertEquals(List.of(
-                "childPrivate",
-                "childPublic",
-                "getValue",
-                "overloaded",
-                "overloaded",
-                "getValue",
-                "parentDefault",
-                "parentFinal",
-                "parentPrivate",
-                "parentProtected",
-                "parentPublic",
-                "defaultMethod"
-        ), names);
-        assertTrue(accesses.stream().allMatch(access -> access.invokable()));
+                ResolverChildEntity.class,
+                ResolverChildEntity.class,
+                ResolverParentEntity.class,
+                ResolverParentEntity.class,
+                ResolverParentEntity.class,
+                ResolverParentEntity.class,
+                ResolverParentEntity.class,
+                ResolverParentEntity.class
+        ), childFields.stream().map(access -> access.field().getDeclaringClass()).toList());
+        assertTrue(childFields.stream().noneMatch(access -> access.field().getName().equals("staticField")));
+        assertTrue(childFields.stream().allMatch(access ->
+                access.field().getName().equals("finalField") == !access.writable()));
 
-        // 接口默认方法与 private / protected / 包私有实例方法均应进入索引。
-        assertTrue(names.contains("defaultMethod"));
-        assertTrue(names.contains("childPrivate"));
-        assertTrue(names.contains("parentPrivate"));
-        assertTrue(names.contains("parentProtected"));
-        assertTrue(names.contains("parentDefault"));
-
-        // static 与 Object / Record 声明方法不进入索引。
-        assertFalse(names.contains("parentStatic"));
-        assertFalse(names.contains("childStatic"));
-        assertFalse(names.contains("toString"));
-
-        // 父子同签名方法全部保留，子类声明排在父类声明之前。
-        List<MethodAccessMeta> getValueMethods = accesses.stream()
-                .filter(access -> access.method().getName().equals("getValue"))
-                .toList();
-        assertEquals(2, getValueMethods.size());
-        assertSame(ResolverChildEntity.class, getValueMethods.get(0).method().getDeclaringClass());
-        assertSame(ResolverParentEntity.class, getValueMethods.get(1).method().getDeclaringClass());
+        Class<?> innerClass = ResolverSyntheticEntity.InnerEntity.class;
+        List<FieldAccessMeta> syntheticFields = ByteBeanMemberResolver.resolveFields(innerClass);
+        assertTrue(syntheticFields.stream().anyMatch(access -> access.field().getName().equals("this$0")),
+                "synthetic 字段 this$0 应进入索引");
+        assertTrue(syntheticFields.stream().anyMatch(access -> access.field().getName().equals("x")));
+        FieldAccessMeta outerReference = syntheticFields.stream()
+                .filter(access -> access.field().getName().equals("this$0"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(outerReference.field().isSynthetic());
+        assertFalse(outerReference.writable(), "this$0 同时为 final，按 final 只读");
+        assertTrue(syntheticFields.stream()
+                .filter(access -> access.field().getName().equals("x"))
+                .allMatch(FieldAccessMeta::writable));
     }
 
     /**
-     * FT-003：接口目标类型的方法解析。
+     * FT-002：方法准入、static / Object 排除、synthetic 与桥接放开、同签名并存。
      */
     @Test
-    void resolveMethodsKeepsTargetInterfaceMethods() {
-        List<String> names = ByteBeanMemberResolver.resolveMethods(ResolverTargetInterfaceFixture.class).stream()
+    void ft002ResolveMethodsHonorsAdmissionAndMetadata() {
+        List<MethodAccessMeta> childMethods = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
+        List<String> childDeclaredNames = childMethods.stream()
+                .filter(access -> access.method().getDeclaringClass() == ResolverChildEntity.class)
                 .map(access -> access.method().getName())
                 .toList();
-
-        assertEquals(List.of("abstractMethod", "defaultMethod"), names);
-    }
-
-    /**
-     * FT-004：构造器规则解析。
-     * <p>
-     * 当前类所有权限的构造器全部进入索引；排序按参数数量 → 描述符。
-     */
-    @Test
-    void resolveConstructorsAppliesByteBeanRules() {
-        var accesses = ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class);
-        List<Class<?>[]> parameterTypes = accesses.stream()
-                .map(access -> access.constructor().getParameterTypes())
+        assertEquals(List.of("getValue", "childPublic", "childPrivate", "overloaded", "overloaded"),
+                childDeclaredNames);
+        List<String> parentDeclaredNames = childMethods.stream()
+                .filter(access -> access.method().getDeclaringClass() == ResolverParentEntity.class)
+                .map(access -> access.method().getName())
                 .toList();
+        assertEquals(List.of("getValue", "parentPublic", "parentFinal",
+                "parentProtected", "parentDefault", "parentPrivate"), parentDeclaredNames);
+        assertTrue(childMethods.stream().allMatch(MethodAccessMeta::invokable));
+        assertTrue(childMethods.stream().anyMatch(access -> access.method().getName().equals("defaultMethod")),
+                "接口默认方法应进入索引");
+        assertTrue(childMethods.stream().noneMatch(access -> access.method().getName().equals("childStatic")));
+        assertTrue(childMethods.stream().noneMatch(access -> access.method().getName().equals("parentStatic")));
+        assertTrue(childMethods.stream().noneMatch(access -> access.method().getName().equals("toString")));
+        assertEquals(2, childMethods.stream()
+                .filter(access -> access.method().getName().equals("getValue")).count());
 
-        assertEquals(5, parameterTypes.size());
-        assertArrayEquals(new Class<?>[0], parameterTypes.get(0));
-        assertArrayEquals(new Class<?>[]{double.class}, parameterTypes.get(1));
-        assertArrayEquals(new Class<?>[]{int.class}, parameterTypes.get(2));
-        assertArrayEquals(new Class<?>[]{long.class}, parameterTypes.get(3));
-        assertArrayEquals(new Class<?>[]{String.class}, parameterTypes.get(4));
-        assertTrue(accesses.stream().allMatch(access -> access.invokable()));
+        List<MethodAccessMeta> syntheticMethods =
+                ByteBeanMemberResolver.resolveMethods(ResolverSyntheticEntity.InnerEntity.class);
+        assertTrue(syntheticMethods.stream().anyMatch(access -> access.method().isBridge()),
+                "泛型覆写产生的桥接方法应进入索引");
+        assertTrue(syntheticMethods.stream().anyMatch(access -> access.method().isSynthetic()),
+                "synthetic 方法应进入索引");
+        assertTrue(syntheticMethods.stream().allMatch(MethodAccessMeta::invokable));
     }
 
     /**
-     * FT-005：仅 private 构造器类解析。
-     * <p>
-     * private 构造器不因权限被过滤，仍应返回一个可调用的构造器元数据。
+     * FT-003：接口目标类型的抽象方法与默认方法均可索引。
      */
     @Test
-    void resolveConstructorsKeepsPrivateOnlyClass() {
-        var accesses = ByteBeanMemberResolver.resolveConstructors(ResolverPrivateConstructorOnlyEntity.class);
-
-        assertEquals(1, accesses.size());
-        assertArrayEquals(new Class<?>[0], accesses.get(0).constructor().getParameterTypes());
-        assertTrue(accesses.get(0).invokable());
+    void ft003ResolveMethodsForInterfaceTarget() {
+        List<MethodAccessMeta> methods =
+                ByteBeanMemberResolver.resolveMethods(ResolverTargetInterfaceFixture.class);
+        assertEquals(List.of("abstractMethod", "defaultMethod"),
+                methods.stream().map(access -> access.method().getName()).toList());
+        assertTrue(methods.stream().allMatch(MethodAccessMeta::invokable));
+        assertTrue(methods.stream().noneMatch(access -> access.method().getDeclaringClass() == Object.class));
     }
 
     /**
-     * FT-006：同名字段与同签名方法的并存结论。
-     * <p>
-     * 父子同名字段与同签名覆写方法全部保留，子类声明排在父类声明之前，同一成员对象仅出现一次。
+     * FT-004：构造器仅取目标类声明，按声明顺序排列且无参索引为 0。
      */
     @Test
-    void resolveKeepsChildDeclarationForSameNameMembers() {
-        List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class);
-        List<FieldAccessMeta> publicFields = fields.stream()
-                .filter(access -> access.field().getName().equals("publicField"))
-                .toList();
-        assertEquals(2, publicFields.size());
-        assertSame(ResolverChildEntity.class, publicFields.get(0).field().getDeclaringClass());
-        assertSame(ResolverParentEntity.class, publicFields.get(1).field().getDeclaringClass());
-
-        List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
-        List<MethodAccessMeta> getValueMethods = methods.stream()
-                .filter(access -> access.method().getName().equals("getValue"))
-                .toList();
-        assertEquals(2, getValueMethods.size());
-        assertSame(ResolverChildEntity.class, getValueMethods.get(0).method().getDeclaringClass());
-        assertSame(ResolverParentEntity.class, getValueMethods.get(1).method().getDeclaringClass());
-    }
-
-    /**
-     * FT-007：字段清单排序约定。
-     * <p>
-     * 连续两次解析顺序一致；顺序由类层级、类型描述符、字段名依次决定，名称不重复且不遗漏。
-     */
-    @Test
-    void resolveFieldsOrderIsStableAndSorted() {
-        List<FieldAccessMeta> first = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class);
-        List<FieldAccessMeta> second = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class);
-
-        assertEquals(fieldSignatures(first), fieldSignatures(second));
-
-        // 按排序键重排后应与解析结果一致，避免仅验证“两次相同”却漏掉排序键错误。
-        Comparator<FieldAccessMeta> expectedOrder = Comparator
-                .comparingInt((FieldAccessMeta access) ->
-                        declaringDepth(ResolverChildEntity.class, access.field().getDeclaringClass()))
-                .thenComparing(access -> Type.getDescriptor(access.field().getType()))
-                .thenComparing(access -> access.field().getName());
-        assertEquals(fieldSignatures(first), fieldSignatures(first.stream().sorted(expectedOrder).toList()));
-
-        List<String> names = first.stream().map(access -> access.field().getName()).toList();
-        assertEquals(8, names.size());
-        assertEquals(7, new HashSet<>(names).size());
-        assertEquals(Set.of("childField", "publicField", "finalField", "protectedField",
-                "transientField", "defaultField", "privateField"), new HashSet<>(names));
-    }
-
-    /**
-     * FT-008：方法与构造器清单排序约定。
-     * <p>
-     * 连续两次解析顺序一致；方法按类层级 → 名称 → 描述符、构造器按参数数量 → 描述符排序，无参构造器位于首位。
-     */
-    @Test
-    void resolveMethodsAndConstructorsOrderIsStableAndSorted() {
-        List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
-        List<MethodAccessMeta> methodsAgain = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
-        assertEquals(methodSignatures(methods), methodSignatures(methodsAgain));
-
-        Comparator<MethodAccessMeta> methodOrder = Comparator
-                .comparingInt((MethodAccessMeta access) ->
-                        declaringDepth(ResolverChildEntity.class, access.method().getDeclaringClass()))
-                .thenComparing(access -> access.method().getName())
-                .thenComparing(access -> Type.getMethodDescriptor(access.method()));
-        assertEquals(methodSignatures(methods), methodSignatures(methods.stream().sorted(methodOrder).toList()));
-
-        List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class);
-        List<ConstructorAccessMeta> constructorsAgain = ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class);
-        assertEquals(constructorSignatures(constructors), constructorSignatures(constructorsAgain));
-
-        Comparator<ConstructorAccessMeta> constructorOrder = Comparator
-                .comparingInt((ConstructorAccessMeta access) -> access.constructor().getParameterCount())
-                .thenComparing(access -> Type.getConstructorDescriptor(access.constructor()));
-        assertEquals(constructorSignatures(constructors),
-                constructorSignatures(constructors.stream().sorted(constructorOrder).toList()));
+    void ft004ResolveConstructorsInDeclarationOrder() {
+        List<ConstructorAccessMeta> constructors =
+                ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class);
+        assertEquals(List.of(
+                List.<Class<?>>of(),
+                List.<Class<?>>of(int.class),
+                List.<Class<?>>of(long.class),
+                List.<Class<?>>of(String.class),
+                List.<Class<?>>of(double.class)
+        ), constructors.stream()
+                .map(access -> Arrays.asList(access.constructor().getParameterTypes()))
+                .toList());
+        assertTrue(constructors.stream().allMatch(ConstructorAccessMeta::invokable));
         assertEquals(0, constructors.get(0).constructor().getParameterCount());
     }
 
     /**
-     * FT-009：同一目标类型重复解析一致性。
-     * <p>
-     * 穿插解析其他目标类后，同一类的成员集合、顺序与元数据标识不变，两类清单互不串场。
+     * FT-005：仅 private 无参构造器仍进入索引。
      */
     @Test
-    void repeatedResolveKeepsSameMembersAndMetadata() {
-        List<String> fieldsBefore = fieldSignatures(ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class));
-        List<String> methodsBefore = methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class));
-        List<String> constructorsBefore = constructorSignatures(
-                ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class));
-
-        ByteBeanMemberResolver.resolveFields(ResolverPrivateConstructorOnlyEntity.class);
-        ByteBeanMemberResolver.resolveMethods(ResolverPrivateConstructorOnlyEntity.class);
-        ByteBeanMemberResolver.resolveConstructors(ResolverPrivateConstructorOnlyEntity.class);
-
-        assertEquals(fieldsBefore, fieldSignatures(ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class)));
-        assertEquals(methodsBefore, methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class)));
-        assertEquals(constructorsBefore, constructorSignatures(
-                ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class)));
-
-        // 另一目标类清单只含自身声明成员，不混入前一次解析结果。
-        assertTrue(ByteBeanMemberResolver.resolveFields(ResolverPrivateConstructorOnlyEntity.class).isEmpty());
-        assertTrue(ByteBeanMemberResolver.resolveMethods(ResolverPrivateConstructorOnlyEntity.class).isEmpty());
-        List<ConstructorAccessMeta> otherConstructors =
+    void ft005ResolvePrivateOnlyConstructor() {
+        List<ConstructorAccessMeta> constructors =
                 ByteBeanMemberResolver.resolveConstructors(ResolverPrivateConstructorOnlyEntity.class);
-        assertEquals(1, otherConstructors.size());
-        assertSame(ResolverPrivateConstructorOnlyEntity.class,
-                otherConstructors.get(0).constructor().getDeclaringClass());
+        assertEquals(1, constructors.size());
+        assertArrayEquals(new Class<?>[0], constructors.get(0).constructor().getParameterTypes());
+        assertTrue(constructors.get(0).invokable());
+        assertEquals(0, constructors.get(0).constructor().getParameterCount());
     }
 
     /**
-     * FT-010：深层继承与大量成员的解析完整性。
-     * <p>
-     * 三层继承链每层可访问成员均被收录，父子同名 / 同签名成员各占一项；大规模类型的清单规模与准入结论一致。
+     * FT-006：父子同名 / 同签名成员全部保留，子类在前，反射对象不重复。
      */
     @Test
-    void resolveKeepsAllMembersAcrossHierarchyAndLargeType() {
-        List<FieldAccessMeta> deepFields = ByteBeanMemberResolver.resolveFields(ResolverDeepChildEntity.class);
-        assertEquals(12, deepFields.size());
-        assertEquals(10, deepFields.stream().map(access -> access.field().getName()).distinct().count());
-        assertEquals(Set.of("deepChildField", "publicField", "deepCounter", "deepFinalField",
-                        "childField", "protectedField", "defaultField", "privateField",
-                        "finalField", "transientField"),
-                new HashSet<>(deepFields.stream().map(access -> access.field().getName()).toList()));
-        assertTrue(deepFields.stream().anyMatch(access ->
-                access.field().getDeclaringClass() == ResolverParentEntity.class));
-        assertTrue(deepFields.stream().anyMatch(access ->
-                access.field().getDeclaringClass() == ResolverChildEntity.class));
-        assertTrue(deepFields.stream().anyMatch(access ->
-                access.field().getDeclaringClass() == ResolverDeepChildEntity.class));
-        List<FieldAccessMeta> publicFields = deepFields.stream()
+    void ft006SameNameAndSameSignatureMembersAreKept() {
+        List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class);
+        assertEquals(2, fields.stream().filter(access -> access.field().getName().equals("publicField")).count());
+        assertEquals(ResolverChildEntity.class, fields.stream()
                 .filter(access -> access.field().getName().equals("publicField"))
-                .toList();
-        assertEquals(3, publicFields.size());
-        assertSame(ResolverDeepChildEntity.class, publicFields.get(0).field().getDeclaringClass());
-        assertFalse(deepFields.stream().anyMatch(access -> access.field().getName().equals("deepStaticField")));
+                .findFirst().orElseThrow().field().getDeclaringClass());
+        assertEquals(fields.size(), fields.stream().map(access -> access.field()).distinct().count());
 
-        List<MethodAccessMeta> deepMethods = ByteBeanMemberResolver.resolveMethods(ResolverDeepChildEntity.class);
-        assertEquals(16, deepMethods.size());
-        assertEquals(14, methodSignatures(deepMethods).stream().distinct().count());
-        assertTrue(deepMethods.stream().anyMatch(access ->
-                access.method().getDeclaringClass() == ResolverParentEntity.class));
-        assertTrue(deepMethods.stream().anyMatch(access ->
-                access.method().getDeclaringClass() == ResolverChildEntity.class));
-        assertTrue(deepMethods.stream().anyMatch(access ->
-                access.method().getDeclaringClass() == ResolverDeepChildEntity.class));
-        List<MethodAccessMeta> getValueMethods = deepMethods.stream()
+        List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
+        assertEquals(2, methods.stream().filter(access -> access.method().getName().equals("getValue")).count());
+        assertEquals(ResolverChildEntity.class, methods.stream()
                 .filter(access -> access.method().getName().equals("getValue"))
-                .toList();
-        assertEquals(3, getValueMethods.size());
-        assertSame(ResolverDeepChildEntity.class, getValueMethods.get(0).method().getDeclaringClass());
-        assertFalse(deepMethods.stream().anyMatch(access -> access.method().getName().equals("deepStatic")));
-
-        List<ConstructorAccessMeta> deepConstructors =
-                ByteBeanMemberResolver.resolveConstructors(ResolverDeepChildEntity.class);
-        assertEquals(4, deepConstructors.size());
-        assertEquals(4, constructorSignatures(deepConstructors).stream().distinct().count());
-        assertTrue(deepConstructors.stream().allMatch(access ->
-                access.constructor().getDeclaringClass() == ResolverDeepChildEntity.class && access.invokable()));
-        assertArrayEquals(new Class<?>[0], deepConstructors.get(0).constructor().getParameterTypes());
-        assertArrayEquals(new Class<?>[]{int.class}, deepConstructors.get(1).constructor().getParameterTypes());
-        assertArrayEquals(new Class<?>[]{long.class}, deepConstructors.get(2).constructor().getParameterTypes());
-        assertArrayEquals(new Class<?>[]{String.class}, deepConstructors.get(3).constructor().getParameterTypes());
-
-        List<FieldAccessMeta> largeFields = ByteBeanMemberResolver.resolveFields(LargeFieldsEntity.class);
-        assertEquals(1000, largeFields.size());
-        assertEquals(1000, largeFields.stream().map(access -> access.field().getName()).distinct().count());
-        assertTrue(largeFields.stream().allMatch(access ->
-                access.writable() && access.field().getDeclaringClass() == LargeFieldsEntity.class));
-        assertTrue(ByteBeanMemberResolver.resolveMethods(LargeFieldsEntity.class).isEmpty());
-        List<ConstructorAccessMeta> largeConstructors = ByteBeanMemberResolver.resolveConstructors(LargeFieldsEntity.class);
-        assertEquals(1, largeConstructors.size());
-        assertSame(LargeFieldsEntity.class, largeConstructors.get(0).constructor().getDeclaringClass());
+                .findFirst().orElseThrow().method().getDeclaringClass());
+        assertEquals(methods.size(), methods.stream().map(access -> access.method()).distinct().count());
     }
 
-    /** 把字段元数据映射为含声明类、类型描述符与可写标识的比较键。 */
+    /**
+     * FT-007：字段清单重复解析稳定，大规模字段完整无重复，空清单稳定为空。
+     */
+    @Test
+    void ft007FieldListsAreStableAndComplete() {
+        List<FieldAccessMeta> first = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class);
+        List<FieldAccessMeta> second = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class);
+        assertEquals(fieldSignatures(first), fieldSignatures(second));
+
+        List<FieldAccessMeta> large = ByteBeanMemberResolver.resolveFields(LargeFieldsEntity.class);
+        assertEquals(1000, large.size());
+        assertEquals(1000, large.stream().map(access -> access.field()).distinct().count());
+        assertEquals(1000, large.stream().map(access -> access.field().getName()).distinct().count());
+        assertTrue(large.stream().allMatch(FieldAccessMeta::writable));
+
+        assertTrue(ByteBeanMemberResolver.resolveFields(Object.class).isEmpty());
+        assertTrue(ByteBeanMemberResolver.resolveFields(Object.class).isEmpty());
+    }
+
+    /**
+     * FT-008：方法与构造器清单按声明顺序重复解析一致，构造器无参索引为 0。
+     */
+    @Test
+    void ft008MethodAndConstructorListsAreStableAndOrdered() {
+        List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
+        assertEquals(methodSignatures(methods),
+                methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class)));
+        assertEquals(List.of("getValue", "childPublic", "childPrivate", "overloaded", "overloaded"),
+                methods.stream()
+                        .filter(access -> access.method().getDeclaringClass() == ResolverChildEntity.class)
+                        .map(access -> access.method().getName())
+                        .toList());
+
+        List<ConstructorAccessMeta> constructors =
+                ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class);
+        assertEquals(constructorSignatures(constructors),
+                constructorSignatures(ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class)));
+        assertEquals(List.of(ResolverChildEntity.class), constructors.stream()
+                .map(access -> access.constructor().getDeclaringClass()).distinct().toList());
+        assertEquals(0, constructors.get(0).constructor().getParameterCount());
+    }
+
+    /**
+     * FT-009：交错解析不同目标类后，同一目标类的清单不串场。
+     */
+    @Test
+    void ft009InterleavedResolvesStayIndependent() {
+        for (int round = 0; round < 3; round++) {
+            List<String> childFields = fieldSignatures(ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class));
+            List<String> childMethods = methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class));
+            List<String> childConstructors =
+                    constructorSignatures(ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class));
+
+            assertTrue(ByteBeanMemberResolver.resolveFields(ResolverPrivateConstructorOnlyEntity.class).isEmpty());
+            assertTrue(ByteBeanMemberResolver.resolveMethods(ResolverPrivateConstructorOnlyEntity.class).isEmpty());
+            assertEquals(1, ByteBeanMemberResolver
+                    .resolveConstructors(ResolverPrivateConstructorOnlyEntity.class).size());
+
+            assertEquals(childFields, fieldSignatures(ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class)));
+            assertEquals(childMethods, methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class)));
+            assertEquals(childConstructors, constructorSignatures(
+                    ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class)));
+        }
+    }
+
+    /**
+     * FT-010：三层继承链每层成员完整收录，构造器仅含目标类自身声明。
+     */
+    @Test
+    void ft010DeepHierarchyIsComplete() {
+        List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(ResolverDeepChildEntity.class);
+        assertEquals(12, fields.size());
+        assertEquals(Set.of("deepChildField", "publicField", "deepCounter", "deepFinalField",
+                "childField", "protectedField", "defaultField", "privateField",
+                "finalField", "transientField"), fieldNames(fields));
+        assertEquals(3, fields.stream().filter(access -> access.field().getName().equals("publicField")).count());
+        assertEquals(List.of(
+                ResolverDeepChildEntity.class,
+                ResolverChildEntity.class,
+                ResolverParentEntity.class
+        ), fields.stream()
+                .filter(access -> access.field().getName().equals("publicField"))
+                .map(access -> access.field().getDeclaringClass())
+                .toList());
+        assertTrue(fields.stream().noneMatch(access -> access.field().getName().equals("deepStaticField")));
+
+        List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverDeepChildEntity.class);
+        assertEquals(3, methods.stream().filter(access -> access.method().getName().equals("getValue")).count());
+        assertEquals(List.of(
+                ResolverDeepChildEntity.class,
+                ResolverChildEntity.class,
+                ResolverParentEntity.class
+        ), methods.stream()
+                .filter(access -> access.method().getName().equals("getValue"))
+                .map(access -> access.method().getDeclaringClass())
+                .toList());
+        assertTrue(methods.stream().anyMatch(access -> access.method().getName().equals("deepPublic")));
+        assertTrue(methods.stream().anyMatch(access -> access.method().getName().equals("childPublic")));
+        assertTrue(methods.stream().anyMatch(access -> access.method().getName().equals("parentPublic")));
+        assertTrue(methods.stream().noneMatch(access -> access.method().getName().equals("deepStatic")));
+
+        List<ConstructorAccessMeta> constructors =
+                ByteBeanMemberResolver.resolveConstructors(ResolverDeepChildEntity.class);
+        assertEquals(4, constructors.size());
+        assertTrue(constructors.stream().allMatch(access ->
+                access.constructor().getDeclaringClass() == ResolverDeepChildEntity.class
+                        && access.invokable()));
+        assertEquals(0, constructors.get(0).constructor().getParameterCount());
+        assertEquals(4, constructors.stream().map(access -> access.constructor()).distinct().count());
+    }
+
+    /** 字段清单的稳定比较键：声明类、字段对象、可写标识。 */
     private static List<String> fieldSignatures(List<FieldAccessMeta> accesses) {
         return accesses.stream()
                 .map(access -> access.field().getDeclaringClass().getName()
-                        + "|" + Type.getDescriptor(access.field().getType())
                         + "|" + access.field().getName()
+                        + "|" + access.field().getType().getName()
                         + "|writable=" + access.writable())
                 .toList();
     }
 
-    /** 把方法元数据映射为含名称、描述符与可调用标识的比较键。 */
+    /** 方法清单的稳定比较键：声明类、方法签名与可调用标识。 */
     private static List<String> methodSignatures(List<MethodAccessMeta> accesses) {
         return accesses.stream()
-                .map(access -> access.method().getName()
-                        + "|" + Type.getMethodDescriptor(access.method())
+                .map(access -> access.method().getDeclaringClass().getName()
+                        + "|" + access.method().getName()
+                        + Arrays.toString(access.method().getParameterTypes())
+                        + "|return=" + access.method().getReturnType().getName()
                         + "|invokable=" + access.invokable())
                 .toList();
     }
 
-    /** 把构造器元数据映射为含参数数量、描述符与可调用标识的比较键。 */
+    /** 构造器清单的稳定比较键：声明类、参数类型与可创建标识。 */
     private static List<String> constructorSignatures(List<ConstructorAccessMeta> accesses) {
         return accesses.stream()
-                .map(access -> access.constructor().getParameterCount()
-                        + "|" + Type.getConstructorDescriptor(access.constructor())
+                .map(access -> access.constructor().getDeclaringClass().getName()
+                        + Arrays.toString(access.constructor().getParameterTypes())
                         + "|invokable=" + access.invokable())
                 .toList();
     }
 
-    /** 计算声明类相对目标类的继承深度，用于验证字段排序的类层级维度。 */
-    private static int declaringDepth(Class<?> targetClass, Class<?> declaringClass) {
-        int depth = 0;
-        for (Class<?> current = targetClass; current != null && current != declaringClass; current = current.getSuperclass()) {
-            depth++;
-        }
-        return depth;
+    /** 提取字段名集合，用于核对准入结论。 */
+    private static Set<String> fieldNames(List<FieldAccessMeta> accesses) {
+        Set<String> names = new HashSet<>();
+        accesses.forEach(access -> names.add(access.field().getName()));
+        return names;
     }
 }

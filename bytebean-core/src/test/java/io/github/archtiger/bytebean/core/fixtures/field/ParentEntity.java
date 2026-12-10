@@ -8,7 +8,7 @@ package io.github.archtiger.bytebean.core.fixtures.field;
  * 包私有 defaultField（"parent-default"）、private privateField、public final finalField（42）、
  * static parentStaticField、transient parentTransientField。
  * privateField 初值为 "parent-private"，随继承进入统一索引且可读可写（FT-045 ~ FT-046）；
- * 仅当子类声明同名字段时，本类 private 定义被替换、不入索引（FT-048）。
+ * 子类声明同名字段时父子各占一项，按字段对象仍可精确命中本类声明（FT-048）。
  * 本类同时作为 FT-009「当前类 protected 可读可写」的目标类。
  * 构造器声明为 public，供跨包测试类实例化。
  */

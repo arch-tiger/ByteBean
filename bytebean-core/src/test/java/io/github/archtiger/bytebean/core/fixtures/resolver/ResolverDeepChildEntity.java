@@ -8,7 +8,7 @@ public class ResolverDeepChildEntity extends ResolverChildEntity {
     /** 当前类 private 实例字段，进入索引。 */
     private String deepChildField = "deep-child";
 
-    /** 与父子两层同名字段，三层遮蔽后仅保留当前类声明。 */
+    /** 与父子两层同名字段，三层各保留一项，当前类声明在前。 */
     public String publicField = "deep-public";
 
     /** protected long 实例字段，提供不同类型描述符。 */

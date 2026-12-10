@@ -1,318 +1,348 @@
 package io.github.archtiger.bytebean.core;
 
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOverThresholdEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
-import io.github.archtiger.bytebean.core.fixtures.constructor.TestConstructorEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-016）。
+ * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-017、FT-018）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/ConstructorAccessors测试用例.md}，逐条验证聚合层的
- * 工厂、缓存、索引查询、实例化、两条路径等价性与类级硬约束。
- * 边界用例见 {@link ConstructorAccessorsBoundaryTest}。
+ * 依据 {@code docs/core/测试用例/ConstructorAccessors测试用例.md}；同时承载
+ * {@code ConstructorInvoker测试用例.md} 中属聚合层职责的 FT-017 / FT-018、FT-025 ~ FT-028。
+ * FT-018 是为落实「同类内按声明顺序」新增的顺延编号。
  */
 class ConstructorAccessorsTest {
 
-    /**
-     * 目标类索引空间为空时按查询落空口径返回 -1，避免从空 Holder 取访问器。
-     */
-    private static int constructorIndexOf(Class<?> targetClass, Class<?>... paramTypes) {
+    private static ConstructorAccessors accessorsOf(Class<?> targetClass) {
         Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
-        if (holder.isEmpty()) {
-            return -1;
-        }
-        return Objects.requireNonNull(holder.value()).indexOfParams(paramTypes);
+        assertFalse(holder.isEmpty(), targetClass.getSimpleName() + " 应返回非空 Holder");
+        return Objects.requireNonNull(holder.value());
     }
 
     /**
      * FT-001：of() 对含可访问构造器的类返回非空 Holder。
      */
     @Test
-    void ft001_ofReturnsNonEmptyHolderForEntityWithConstructors() {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(TestConstructorEntity.class);
-        assertFalse(holder.isEmpty(), "含可访问构造器的类应返回非空 Holder");
+    void ft001_ofReturnsNonEmptyHolder() {
+        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorAllTypesEntity.class);
+        assertFalse(holder.isEmpty());
         assertNotNull(holder.value());
     }
 
     /**
-     * FT-002：of() 按目标类缓存，多次取得后索引与实例化结果一致。
+     * FT-002 / ConstructorInvoker FT-025：重复 of() 返回语义一致的访问器，不承诺同一实例。
      */
     @Test
-    void ft002_ofCachesByTargetClass() {
-        Holder<ConstructorAccessors> first = ConstructorAccessors.of(TestConstructorEntity.class);
-        Holder<ConstructorAccessors> second = ConstructorAccessors.of(TestConstructorEntity.class);
-        assertFalse(first.isEmpty());
-        assertFalse(second.isEmpty());
-
-        ConstructorAccessors firstAccessors = Objects.requireNonNull(first.value());
-        ConstructorAccessors secondAccessors = Objects.requireNonNull(second.value());
-        int index = firstAccessors.indexOfParams(int.class);
-        assertEquals(index, secondAccessors.indexOfParams(int.class));
-        assertEquals(42, ((TestConstructorEntity) secondAccessors.newInstance(index, 42)).getIntValue());
-        assertEquals(42, ((TestConstructorEntity) firstAccessors.newInstance(index, 42)).getIntValue());
+    void ft002_repeatedOfKeepsSemantics() {
+        ConstructorAccessors first = accessorsOf(ConstructorAllTypesEntity.class);
+        ConstructorAccessors second = accessorsOf(ConstructorAllTypesEntity.class);
+        int index = first.indexOfParams(int.class);
+        assertEquals(index, second.indexOfParams(int.class));
+        assertEquals(42, ((ConstructorAllTypesEntity) first.newInstance(index, 42)).getIntValue());
+        assertEquals(42, ((ConstructorAllTypesEntity) second.newInstance(index, 42)).getIntValue());
     }
 
     /**
-     * FT-003：indexOfParams(Class...) 按参数类型精确匹配，索引可用于实例化。
+     * FT-003：按参数类型查询索引后实例化，字段为传入值。
      */
     @Test
-    void ft003_indexOfParamsMatches() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
+    void ft003_indexOfParamsAndInstantiate() {
+        ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
         int index = accessors.indexOfParams(int.class);
         assertTrue(index >= 0);
-        assertEquals(42, ((TestConstructorEntity) accessors.newInstance(index, 42)).getIntValue());
+        assertEquals(42, ((ConstructorAllTypesEntity) accessors.newInstance(index, 42)).getIntValue());
     }
 
     /**
-     * FT-004：indexOfConstructor(Constructor) 与按参数类型查询命中同一索引。
+     * FT-004：按反射构造器对象查询与按参数类型查询命中同一索引。
      */
     @Test
     void ft004_indexOfConstructorMatchesParamTypeQuery() throws Exception {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
-        java.lang.reflect.Constructor<?> ctor = TestConstructorEntity.class.getDeclaredConstructor(int.class);
-
-        int byCtor = accessors.indexOfConstructor(ctor);
+        ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
+        int byCtor = accessors.indexOfConstructor(
+                ConstructorAllTypesEntity.class.getDeclaredConstructor(int.class));
         assertTrue(byCtor >= 0);
         assertEquals(accessors.indexOfParams(int.class), byCtor);
     }
 
     /**
-     * FT-005：单参、多参、无参构造器经统一索引与无参入口实例化后字段正确。
+     * FT-005：单参 / 多参 / 无参入口实例化字段正确，无参构造器多传参数被忽略。
      */
     @Test
-    void ft005_instantiateViaUnifiedIndex() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
+    void ft005_instantiateViaUnifiedIndexAndNoArgEntry() {
+        ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
 
-        TestConstructorEntity noArg = (TestConstructorEntity) accessors.newInstance();
+        ConstructorAllTypesEntity noArg = (ConstructorAllTypesEntity) accessors.newInstance();
+        ConstructorAllTypesEntity extraArgs = (ConstructorAllTypesEntity) accessors.newInstance(0, "ignored", 123);
         assertEquals(0, noArg.getIntValue());
+        assertEquals(0, extraArgs.getIntValue());
+        assertNull(extraArgs.getStringValue());
 
-        TestConstructorEntity byInt = (TestConstructorEntity) accessors.newInstance(
-                accessors.indexOfParams(int.class), 99);
-        assertEquals(99, byInt.getIntValue());
-
-        TestConstructorEntity byTwo = (TestConstructorEntity) accessors.newInstance(
+        assertEquals(99, ((ConstructorAllTypesEntity) accessors.newInstance(
+                accessors.indexOfParams(int.class), 99)).getIntValue());
+        ConstructorAllTypesEntity two = (ConstructorAllTypesEntity) accessors.newInstance(
                 accessors.indexOfParams(int.class, long.class), 1, 2L);
-        assertEquals(1, byTwo.getIntValue());
-        assertEquals(2L, byTwo.getLongValue());
-
-        TestConstructorEntity byString = (TestConstructorEntity) accessors.newInstance(
-                accessors.indexOfParams(String.class), "hello");
-        assertEquals("hello", byString.getStringValue());
+        assertEquals(1, two.getIntValue());
+        assertEquals(2L, two.getLongValue());
+        assertEquals("hello", ((ConstructorAllTypesEntity) accessors.newInstance(
+                accessors.indexOfParams(String.class), "hello")).getStringValue());
     }
 
     /**
-     * FT-006：常规规模构造器集合可正常实例化。
+     * FT-006 / ConstructorInvoker FT-027：常规规模下实例化成功，回退不改变对外 API。
      */
     @Test
-    void ft006_commonScaleConstructorsInstantiateCorrectly() {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(TestConstructorEntity.class);
-        assertFalse(holder.isEmpty());
+    void ft006_commonScaleInstantiationKeepsApi() {
+        ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(ConstructorAllTypesEntity.class);
+        assertNotNull(handleInvoker);
 
-        ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
-        TestConstructorEntity byInt = (TestConstructorEntity) accessors.newInstance(
-                accessors.indexOfParams(int.class), 7);
-        assertEquals(7, byInt.getIntValue());
-        TestConstructorEntity byTwo = (TestConstructorEntity) accessors.newInstance(
-                accessors.indexOfParams(int.class, long.class), 8, 9L);
-        assertEquals(8, byTwo.getIntValue());
-        assertEquals(9L, byTwo.getLongValue());
+        int index = accessors.indexOfParams(int.class, long.class);
+        ConstructorAllTypesEntity viaAccessors = (ConstructorAllTypesEntity) accessors.newInstance(index, 7, 8L);
+        ConstructorAllTypesEntity viaHandle = (ConstructorAllTypesEntity) handleInvoker.newInstance(index, 7, 8L);
+        assertEquals(7, viaAccessors.getIntValue());
+        assertEquals(viaHandle.getIntValue(), viaAccessors.getIntValue());
+        assertEquals(viaHandle.getLongValue(), viaAccessors.getLongValue());
     }
 
     /**
-     * FT-007：超过阈值背景规模的构造器集合仍可正常实例化。
+     * FT-007 / ConstructorInvoker FT-028：超阈值规模不改变索引空间与调用语义。
      */
     @Test
-    void ft007_overThresholdConstructorsInstantiateCorrectly() {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorOverThresholdEntity.class);
-        assertFalse(holder.isEmpty());
+    void ft007_overThresholdInstantiationKeepsSemantics() {
+        ConstructorAccessors accessors = accessorsOf(ConstructorOverThresholdEntity.class);
+        int intIndex = accessors.indexOfParams(int.class);
+        int stringIndex = accessors.indexOfParams(String.class);
+        assertTrue(intIndex >= 0 && stringIndex >= 0);
 
-        ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
-        ConstructorOverThresholdEntity instance = (ConstructorOverThresholdEntity) accessors.newInstance(
-                accessors.indexOfParams(int.class), 42);
-        assertEquals(42, instance.getValue());
+        ConstructorOverThresholdEntity byInt = (ConstructorOverThresholdEntity) accessors.newInstance(intIndex, 42);
+        assertEquals(0, byInt.getTypeOrdinal());
+        assertEquals(42, byInt.getValue());
+        assertEquals(8, ((ConstructorOverThresholdEntity)
+                accessors.newInstance(stringIndex, "x")).getTypeOrdinal());
     }
 
     /**
-     * FT-008：两条实现路径实例化同一批构造器，实例字段一致。
+     * FT-008 / ConstructorInvoker FT-026：两条实现路径对同一批构造器产出一致的字段值。
      */
     @Test
     void ft008_bothPathsProduceEquivalentInstances() {
-        Class<?> targetClass = TestConstructorEntity.class;
-        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
-        ConstructorHandleInvoker handleInvoker = ConstructorHandleInvoker.of(targetClass);
-        ConstructorAccessors accessors = Objects.requireNonNull(ConstructorAccessors.of(targetClass).value());
+        Class<?> target = ConstructorAllTypesEntity.class;
+        ConstructorAccessors accessors = accessorsOf(target);
+        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
+        ConstructorHandleInvoker handleInvoker = ConstructorHandleInvoker.of(target);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
         int intIndex = accessors.indexOfParams(int.class);
-        TestConstructorEntity byByteCode = (TestConstructorEntity) byteCodeInvoker.newInstance(intIndex, 42);
-        TestConstructorEntity byHandle = (TestConstructorEntity) handleInvoker.newInstance(intIndex, 42);
+        ConstructorAllTypesEntity byByteCode = (ConstructorAllTypesEntity) byteCodeInvoker.newInstance(intIndex, 42);
+        ConstructorAllTypesEntity byHandle = (ConstructorAllTypesEntity) handleInvoker.newInstance(intIndex, 42);
         assertEquals(42, byByteCode.getIntValue());
         assertEquals(byByteCode.getIntValue(), byHandle.getIntValue());
 
         int twoIndex = accessors.indexOfParams(int.class, long.class);
-        TestConstructorEntity byteCodeTwo = (TestConstructorEntity) byteCodeInvoker.newInstance(twoIndex, 1, 2L);
-        TestConstructorEntity handleTwo = (TestConstructorEntity) handleInvoker.newInstance(twoIndex, 1, 2L);
+        ConstructorAllTypesEntity byteCodeTwo = (ConstructorAllTypesEntity) byteCodeInvoker.newInstance(twoIndex, 1, 2L);
+        ConstructorAllTypesEntity handleTwo = (ConstructorAllTypesEntity) handleInvoker.newInstance(twoIndex, 1, 2L);
         assertEquals(byteCodeTwo.getIntValue(), handleTwo.getIntValue());
         assertEquals(byteCodeTwo.getLongValue(), handleTwo.getLongValue());
 
         int stringIndex = accessors.indexOfParams(String.class);
-        TestConstructorEntity byteCodeString = (TestConstructorEntity) byteCodeInvoker.newInstance(stringIndex, "abc");
-        TestConstructorEntity handleString = (TestConstructorEntity) handleInvoker.newInstance(stringIndex, "abc");
-        assertEquals(byteCodeString.getStringValue(), handleString.getStringValue());
+        assertEquals(((ConstructorAllTypesEntity) byteCodeInvoker.newInstance(stringIndex, "abc")).getStringValue(),
+                ((ConstructorAllTypesEntity) handleInvoker.newInstance(stringIndex, "abc")).getStringValue());
 
         int eightIndex = accessors.indexOfParams(byte.class, short.class, int.class, long.class,
                 float.class, double.class, boolean.class, char.class);
         Object[] args = {(byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A'};
-        TestConstructorEntity byteCodeEight = (TestConstructorEntity) byteCodeInvoker.newInstance(eightIndex, args);
-        TestConstructorEntity handleEight = (TestConstructorEntity) handleInvoker.newInstance(eightIndex, args);
+        ConstructorAllTypesEntity byteCodeEight = (ConstructorAllTypesEntity) byteCodeInvoker.newInstance(eightIndex, args);
+        ConstructorAllTypesEntity handleEight = (ConstructorAllTypesEntity) handleInvoker.newInstance(eightIndex, args);
         assertEquals(byteCodeEight.getByteValue(), handleEight.getByteValue());
         assertEquals(byteCodeEight.getCharValue(), handleEight.getCharValue());
     }
 
     /**
-     * FT-009：abstract 类在取得访问器阶段被拒绝。
+     * FT-009 / ConstructorInvoker FT-017：abstract 类在 of() 阶段抛 IllegalArgumentException。
      */
     @Test
-    void ft009_abstractClassRejected() {
+    void ft009_abstractClassRejectedAtOf() {
         assertThrows(IllegalArgumentException.class,
                 () -> ConstructorAccessors.of(ResolverAbstractEntity.class));
     }
 
     /**
-     * FT-010：enum 类在取得访问器阶段被拒绝。
+     * FT-010 / ConstructorInvoker FT-018：enum 类在 of() 阶段抛 IllegalArgumentException。
      */
     @Test
-    void ft010_enumClassRejected() {
+    void ft010_enumClassRejectedAtOf() {
         assertThrows(IllegalArgumentException.class,
                 () -> ConstructorAccessors.of(ResolverEnumFixture.class));
     }
 
     /**
-     * FT-011：当前类 public / protected / 包私有 / private 构造器均可查询并实例化。
+     * FT-011：四种可见性构造器均可查询并创建。
      */
     @Test
-    void ft011_allVisibilityConstructorsAreIndexableAndCreatable() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(ConstructorVisibilityEntity.class).value());
+    void ft011_allVisibilityConstructorsIndexableAndCreatable() {
+        ConstructorAccessors accessors = accessorsOf(ConstructorVisibilityEntity.class);
 
-        ConstructorVisibilityEntity byPublic = (ConstructorVisibilityEntity) accessors.newInstance(
-                accessors.indexOfParams(int.class), 11);
-        assertEquals("public", byPublic.getVisibilityMarker());
-        assertEquals(11, byPublic.getMarkerValue());
-
-        ConstructorVisibilityEntity byProtected = (ConstructorVisibilityEntity) accessors.newInstance(
-                accessors.indexOfParams(long.class), 22L);
-        assertEquals("protected", byProtected.getVisibilityMarker());
-        assertEquals(22L, byProtected.getMarkerValue());
-
-        ConstructorVisibilityEntity byPackagePrivate = (ConstructorVisibilityEntity) accessors.newInstance(
-                accessors.indexOfParams(String.class), "default");
-        assertEquals("default", byPackagePrivate.getVisibilityMarker());
-        assertEquals("default", byPackagePrivate.getMarkerValue());
-
-        ConstructorVisibilityEntity byPrivate = (ConstructorVisibilityEntity) accessors.newInstance(
-                accessors.indexOfParams(boolean.class), true);
-        assertEquals("private", byPrivate.getVisibilityMarker());
-        assertEquals(true, byPrivate.getMarkerValue());
+        assertEquals("public", ((ConstructorVisibilityEntity) accessors.newInstance(
+                accessors.indexOfParams(int.class), 11)).getVisibilityMarker());
+        assertEquals("protected", ((ConstructorVisibilityEntity) accessors.newInstance(
+                accessors.indexOfParams(long.class), 22L)).getVisibilityMarker());
+        assertEquals("default", ((ConstructorVisibilityEntity) accessors.newInstance(
+                accessors.indexOfParams(String.class), "default")).getVisibilityMarker());
+        assertEquals("private", ((ConstructorVisibilityEntity) accessors.newInstance(
+                accessors.indexOfParams(boolean.class), true)).getVisibilityMarker());
     }
 
     /**
-     * FT-012：可变参数构造器按数组类型整体匹配，展开后的多个类型查询落空。
+     * FT-012：varargs 按数组类型整体匹配，展开查询返回 -1，数组内容完整传入。
      */
     @Test
-    void ft012_varargsConstructorMatchesWholeArrayType() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(ConstructorVarargsEntity.class).value());
-
+    void ft012_varargsMatchesWholeArrayType() {
+        ConstructorAccessors accessors = accessorsOf(ConstructorVarargsEntity.class);
         int index = accessors.indexOfParams(String[].class);
         assertTrue(index >= 0);
+        assertEquals(-1, accessors.indexOfParams(String.class, String.class));
+
         ConstructorVarargsEntity entity = (ConstructorVarargsEntity) accessors.newInstance(index,
                 (Object) new String[]{"a", "b"});
         assertArrayEquals(new String[]{"a", "b"}, entity.getValues());
-        assertEquals(-1, accessors.indexOfParams(String.class, String.class));
     }
 
     /**
-     * FT-013：基础类型与包装类型参数在实例化时自动拆装箱。
+     * FT-013：基本参数传包装值、包装参数传基本值均可实例化。
      */
     @Test
     void ft013_boxedAndPrimitiveArgumentsConvertAutomatically() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
-
-        TestConstructorEntity fromWrapper = (TestConstructorEntity) accessors.newInstance(
-                accessors.indexOfParams(int.class), Integer.valueOf(42));
-        assertEquals(42, fromWrapper.getIntValue());
-
-        TestConstructorEntity fromPrimitive = (TestConstructorEntity) accessors.newInstance(
-                accessors.indexOfParams(Integer.class), 7);
-        assertEquals(Integer.valueOf(7), fromPrimitive.getIntegerValue());
+        ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
+        assertEquals(42, ((ConstructorAllTypesEntity) accessors.newInstance(
+                accessors.indexOfParams(int.class), Integer.valueOf(42))).getIntValue());
+        assertEquals(Integer.valueOf(7), ((ConstructorAllTypesEntity) accessors.newInstance(
+                accessors.indexOfParams(Integer.class), 7)).getIntegerValue());
     }
 
     /**
-     * FT-014：非静态内部类构造器全部被排除，聚合层返回空 Holder，查询返回 -1。
+     * FT-014 / ConstructorInvoker FT-012：非静态内部类构造器多传外部实例可创建，两路径一致。
      */
     @Test
-    void ft014_compilerGeneratedConstructorNotIndexed() {
+    void ft014_nonStaticInnerClassConstructorCreatable() {
         Class<?> innerClass = ConstructorOuterEntity.ConstructorInnerEntity.class;
-        assertTrue(ConstructorAccessors.of(innerClass).isEmpty(),
-                "内部类构造器全部被排除时应返回空 Holder");
-        assertEquals(-1, constructorIndexOf(innerClass, ConstructorOuterEntity.class, int.class),
-                "synthetic 构造器不进入索引，查询返回 -1");
+        ConstructorAccessors accessors = accessorsOf(innerClass);
+        int index = accessors.indexOfParams(ConstructorOuterEntity.class, int.class);
+        assertTrue(index >= 0);
+
+        Object outer = new ConstructorOuterEntity(1);
+        ConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(innerClass);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(innerClass);
+        assertNotNull(byteCodeInvoker);
+        assertNotNull(handleInvoker);
+
+        ConstructorOuterEntity.ConstructorInnerEntity byAccessors =
+                (ConstructorOuterEntity.ConstructorInnerEntity) accessors.newInstance(index, outer, 7);
+        ConstructorOuterEntity.ConstructorInnerEntity byByteCode =
+                (ConstructorOuterEntity.ConstructorInnerEntity) byteCodeInvoker.newInstance(index, outer, 7);
+        ConstructorOuterEntity.ConstructorInnerEntity byHandle =
+                (ConstructorOuterEntity.ConstructorInnerEntity) handleInvoker.newInstance(index, outer, 7);
+        assertEquals(7, byAccessors.getInnerValue());
+        assertEquals(7, byByteCode.getInnerValue());
+        assertEquals(7, byHandle.getInnerValue());
     }
 
     /**
-     * FT-015：父类构造器不进入子类清单，同参数列表命中子类自身构造器。
+     * FT-015 / ConstructorInvoker FT-016：父类构造器不进子类索引，子类自身构造器仍可索引。
      */
     @Test
-    void ft015_parentConstructorsAreNotIndexed() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(ConstructorChildEntity.class).value());
-
+    void ft015_parentConstructorsNotIndexed() {
+        ConstructorAccessors accessors = accessorsOf(ConstructorChildEntity.class);
         assertEquals(-1, accessors.indexOfParams(int.class));
         assertEquals(-1, accessors.indexOfParams(long.class));
         assertEquals(-1, accessors.indexOfParams(boolean.class));
-
         int childIndex = accessors.indexOfParams(String.class);
-        assertTrue(childIndex >= 0, "子类自身构造器应进入索引");
+        assertTrue(childIndex >= 0);
         assertEquals("child", ((ConstructorChildEntity) accessors.newInstance(childIndex, "child")).getChildMarker());
     }
 
     /**
-     * FT-016：按反射构造器对象精确匹配，声明类不同则落空。
+     * FT-016：按反射构造器对象查询时，声明类不同落空。
      */
     @Test
     void ft016_indexOfConstructorMatchesExactly() throws Exception {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(TestConstructorEntity.class).value());
-        java.lang.reflect.Constructor<?> own = TestConstructorEntity.class.getDeclaredConstructor(int.class);
-        java.lang.reflect.Constructor<?> foreign =
-                ConstructorVisibilityEntity.class.getDeclaredConstructor(int.class);
+        ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
         int byType = accessors.indexOfParams(int.class);
         assertTrue(byType >= 0);
-        assertEquals(byType, accessors.indexOfConstructor(own));
-        assertEquals(-1, accessors.indexOfConstructor(foreign));
+        assertEquals(byType, accessors.indexOfConstructor(
+                ConstructorAllTypesEntity.class.getDeclaredConstructor(int.class)));
+        assertEquals(-1, accessors.indexOfConstructor(
+                ConstructorVisibilityEntity.class.getDeclaredConstructor(int.class)));
+    }
+
+    /**
+     * FT-017 / ConstructorInvoker EB-035：模块未开放时回退或空 Holder，不向调用方泄漏访问异常。
+     */
+    @Test
+    void ft017_unopenedModuleFallsBackOrReturnsEmptyHolder() {
+        assertDoesNotThrow(() -> {
+            Holder<ConstructorAccessors> holder = ConstructorAccessors.of(java.util.ArrayList.class);
+            if (!holder.isEmpty()) {
+                ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
+                int index = accessors.indexOfParams();
+                assertTrue(index >= 0);
+                assertNotNull(accessors.newInstance(index));
+            }
+        });
+    }
+
+    /**
+     * FT-018：构造器索引同类内按声明顺序分配（无参索引 0 为实现约定）。
+     */
+    @Test
+    void ft018_constructorsFollowDeclarationOrder() {
+        Class<?> target = ConstructorAllTypesEntity.class;
+        ConstructorAccessors accessors = accessorsOf(target);
+        List<Class<?>[]> orderedParams = new ArrayList<>();
+        orderedParams.add(new Class<?>[0]);
+        orderedParams.addAll(List.of(
+                new Class<?>[]{int.class}, new Class<?>[]{long.class}, new Class<?>[]{float.class},
+                new Class<?>[]{double.class}, new Class<?>[]{boolean.class}, new Class<?>[]{byte.class},
+                new Class<?>[]{short.class}, new Class<?>[]{char.class}, new Class<?>[]{String.class},
+                new Class<?>[]{Integer.class}, new Class<?>[]{int.class, long.class},
+                new Class<?>[]{int.class, String.class}, new Class<?>[]{String.class, int.class},
+                new Class<?>[]{int.class, long.class, double.class},
+                new Class<?>[]{byte.class, short.class, int.class, long.class},
+                new Class<?>[]{float.class, double.class, boolean.class, char.class},
+                new Class<?>[]{byte.class, short.class, int.class, long.class,
+                        float.class, double.class, boolean.class, char.class}));
+
+        int previous = -1;
+        for (Class<?>[] paramTypes : orderedParams) {
+            int index = accessors.indexOfParams(paramTypes);
+            assertTrue(index >= 0, "声明的构造器应可索引：" + Arrays.toString(paramTypes));
+            assertTrue(index > previous, "同类内按声明顺序递增：" + Arrays.toString(paramTypes));
+            previous = index;
+        }
     }
 }

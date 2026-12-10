@@ -5,18 +5,21 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.NamingBoundaryEnt
 import io.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedGetterSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedSetterTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceRecordEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.SyntheticBridgeNamingEntity;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanNamingUtil 完整功能测试（FT-001 ~ FT-011）。
+ * BeanNamingUtil 完整功能测试（FT-001 ~ FT-012）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanNamingUtil测试用例.md。
  */
@@ -63,10 +66,13 @@ class BeanNamingUtilTest {
 
     /** FT-005 */
     @Test
-    void getterMap_shouldExcludeCovariantBridgeMethod() {
+    void getterMap_shouldKeepSubclassDeclarationOnCovariantOverride() {
         final Map<String, Method> getters = BeanNamingUtil.getterMap(ExtendedNameEntity.class);
 
+        assertTrue(Arrays.stream(ExtendedNameEntity.class.getDeclaredMethods())
+                .anyMatch(method -> method.getName().equals("getData") && method.isBridge()));
         assertEquals(String.class, getters.get("getData").getReturnType());
+        assertFalse(getters.get("getData").isBridge());
     }
 
     /** FT-006 */
@@ -135,5 +141,23 @@ class BeanNamingUtilTest {
         assertTrue(BeanNamingUtil.isGetterWithIs(NamingBoundaryEntity.class.getMethod("isW")));
         assertFalse(BeanNamingUtil.isSetter(NamingBoundaryEntity.class.getMethod("set")));
         assertTrue(BeanNamingUtil.isSetter(NamingBoundaryEntity.class.getMethod("setA", String.class)));
+    }
+
+    /** FT-012 */
+    @Test
+    void getterMap_shouldNotFilterSyntheticOrBridgeEntries() {
+        final Map<String, Method> getters =
+                BeanNamingUtil.getterMap(SyntheticBridgeNamingEntity.entityType());
+
+        final Method synthetic = getters.get("synthetic");
+        assertNotNull(synthetic);
+        assertTrue(synthetic.isSynthetic());
+        assertEquals(String.class, synthetic.getReturnType());
+
+        final Method bridge = getters.get("bridge");
+        assertNotNull(bridge);
+        assertTrue(bridge.isBridge());
+        assertTrue(bridge.isSynthetic());
+        assertEquals(String.class, bridge.getReturnType());
     }
 }

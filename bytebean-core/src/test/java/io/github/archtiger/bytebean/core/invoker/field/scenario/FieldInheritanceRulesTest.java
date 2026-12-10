@@ -47,6 +47,11 @@ class FieldInheritanceRulesTest {
             assertTrue(names.contains(name), name + " 应进入统一索引空间");
         }
         assertFalse(names.contains("parentStaticField"), "static 字段不应进入统一索引空间");
+        assertEquals(2, names.stream().filter("publicField"::equals).count(),
+                "父子同名字段应全部保留，各占一项");
+        assertEquals(ChildEntity.class, ByteBeanMemberResolver.resolveFields(ChildEntity.class).stream()
+                .filter(access -> access.field().getName().equals("publicField"))
+                .findFirst().orElseThrow().field().getDeclaringClass(), "同名字段子类声明应排在前面");
 
         final FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class)).value();
         for (String name : included) {

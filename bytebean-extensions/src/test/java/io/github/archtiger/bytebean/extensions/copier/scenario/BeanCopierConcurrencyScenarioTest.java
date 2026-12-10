@@ -152,7 +152,7 @@ class BeanCopierConcurrencyScenarioTest {
                 final List<String> actual = futures.get(t).get();
                 assertEquals(rounds, actual.size());
                 for (int r = 0; r < rounds; r++) {
-                    assertEquals("t" + t + "-" + r + ":null", actual.get(r));
+                    assertEquals("t" + t + "-" + r + ":" + (t * 1000 + r), actual.get(r));
                 }
             }
         } finally {

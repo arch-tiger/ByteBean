@@ -6,20 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * {@link ConstructorHandleInvoker} 极端边界情况测试（MethodHandle 路径镜像文件）。
- * <p>
- * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md} 第二部分，
- * 承载 {@code EB-001 ~ EB-028}；用例方法由 {@link AbstractConstructorInvokerBoundaryTest} 提供，
- * 本文件提供 MethodHandle 路径的 invoker 与非法索引断言钩子。
- * 完整功能用例见 {@link ConstructorHandleInvokerTest}。
+ * EB-001 ~ EB-018 的 MethodHandle 路径镜像文件。
+ * 用例方法由 {@link AbstractConstructorInvokerBoundaryTest} 提供，本文件提供路径差异断言钩子。
  */
 class ConstructorHandleInvokerBoundaryTest extends AbstractConstructorInvokerBoundaryTest {
 
     /**
-     * MethodHandle 路径钩子：以 {@code ConstructorHandleInvoker.of} 构建基础 invoker。
+     * 以 MethodHandle 实现构建本路径的基础 invoker。
      *
      * @param targetClass 目标类
-     * @return MethodHandle 路径基础 invoker
+     * @return 句柄路径 invoker
      */
     @Override
     protected ConstructorInvoker invokerFor(Class<?> targetClass) {
@@ -27,16 +23,34 @@ class ConstructorHandleInvokerBoundaryTest extends AbstractConstructorInvokerBou
     }
 
     /**
-     * MethodHandle 路径非法索引断言：按公共约定 5 校验异常类型与消息。
+     * 非法索引断言：句柄路径同样抛 IllegalArgumentException，消息含索引值。
      *
-     * @param index      被传入的非法索引
-     * @param invocation 触发非法调用的动作
+     * @param index      非法索引
+     * @param invocation 触发调用的动作
      */
     @Override
     protected void assertInvalidIndexRejected(int index, Executable invocation) {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, invocation,
-                "MethodHandle 路径非法索引应抛 IllegalArgumentException");
-        assertEquals("Invalid constructor index: " + index, e.getMessage(),
-                "异常消息应符合公共约定 5 的格式");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, invocation);
+        assertEquals("Invalid constructor index: " + index, e.getMessage());
+    }
+
+    /**
+     * 引用类型不兼容断言：README 允许句柄路径包成 RuntimeException。
+     *
+     * @param invocation 触发调用的动作
+     */
+    @Override
+    protected void assertTypeMismatchRejected(Executable invocation) {
+        assertThrows(RuntimeException.class, invocation);
+    }
+
+    /**
+     * 基本类型参数为 null 断言：README 允许句柄路径包成 RuntimeException。
+     *
+     * @param invocation 触发调用的动作
+     */
+    @Override
+    protected void assertPrimitiveNullRejected(Executable invocation) {
+        assertThrows(RuntimeException.class, invocation);
     }
 }

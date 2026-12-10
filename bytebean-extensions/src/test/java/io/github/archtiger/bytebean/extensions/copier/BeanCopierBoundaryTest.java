@@ -1,39 +1,44 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
-import io.github.archtiger.bytebean.extensions.fixtures.entity.GetterlessSourceEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.ExtendedNameEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.CovariantDataTargetEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.DualBooleanGetterSourceEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.IntValueSourceEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.NoSetterTargetEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedGetterSourceEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedSetterTargetEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.PrimitiveRecordTargetEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.RecordTargetEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceBeanEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.StaticAccessorSourceEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.TargetBeanEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.UnmatchedSourceEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.WideCtorRecordTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.AbstractBeanTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.BoxedValueSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.CovariantDataTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.DualBooleanGetterSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.EmptyRecordTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.EnumBeanTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.ExtendedNameEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.GetterlessSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.HiddenFieldChildEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.PrivateNoArgCtorBeanEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.PrimitiveSetterTargetEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.PublicArgsOnlyBeanEntity;
-import io.github.archtiger.bytebean.extensions.fixtures.entity.SetterInterfaceTarget;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.IntValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.NoSetterTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.NonPublicGetterSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.NonPublicSetterTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.ObjectMethodTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.ObjectOnlySourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedGetterSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedSetterTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.PrimitiveRecordTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.PrimitiveSetterTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.PrivateNoArgCtorBeanEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.PublicArgsOnlyBeanEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.PublicFieldSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.RecordTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.SetterInterfaceTarget;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceRecordEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.StaticAccessorSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.SubTypeValueTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.TargetBeanEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.UnmatchedSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.WideCtorRecordTargetEntity;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -41,9 +46,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 极端边界测试（EB-001 ~ EB-038）。
+ * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-044）。
  * <p>
- * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
+ * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md；废弃编号 EB-009、EB-017 不保留。
  */
 class BeanCopierBoundaryTest {
 
@@ -55,6 +60,7 @@ class BeanCopierBoundaryTest {
 
         final NullPointerException exception =
                 assertThrows(NullPointerException.class, () -> BeanCopier.copyInto(null, target));
+
         assertTrue(exception.getMessage().contains("origin"));
         assertEquals("old", target.getName());
     }
@@ -67,6 +73,7 @@ class BeanCopierBoundaryTest {
 
         final NullPointerException exception =
                 assertThrows(NullPointerException.class, () -> BeanCopier.copyInto(origin, null));
+
         assertTrue(exception.getMessage().contains("target"));
     }
 
@@ -96,7 +103,7 @@ class BeanCopierBoundaryTest {
         assertEquals("keep", copied.getTitle());
     }
 
-    /** EB-005：重建时 primitive 组件收到 null，异常类型以实测回填 */
+    /** EB-005 */
     @Test
     void beanToRecord_withMissingPrimitiveComponentValue_shouldThrowOnRebuild() {
         assertThrows(NullPointerException.class,
@@ -105,9 +112,9 @@ class BeanCopierBoundaryTest {
 
     /** EB-006 */
     @Test
-    void beanToRecord_withFullyUnmatchedSource_shouldRebuildAllNullRecord() {
+    void beanToRecord_withFullyUnmatchedSource_shouldFillAllNullComponents() {
         final UnmatchedSourceEntity origin = new UnmatchedSourceEntity();
-        origin.setLabel("only-label");
+        origin.setLabel("only");
 
         final RecordTargetEntity copied = BeanCopier.copy(origin, RecordTargetEntity.class);
 
@@ -116,9 +123,9 @@ class BeanCopierBoundaryTest {
         assertNull(copied.city());
     }
 
-    /** EB-007：修复项，重构前同名重载会使 toMap 抛 IllegalStateException */
+    /** EB-007 */
     @Test
-    void beanToBean_withOverloadedGetter_shouldCopyWithoutException() {
+    void beanToBean_withOverloadedGetter_shouldPairNoArgGetter() {
         final OverloadedGetterSourceEntity origin = new OverloadedGetterSourceEntity();
         origin.setAge(33);
 
@@ -131,7 +138,7 @@ class BeanCopierBoundaryTest {
         assertEquals(33, copied.getAge());
     }
 
-    /** EB-008：修复项，setter 同名多参重载不应影响单参配对 */
+    /** EB-008 */
     @Test
     void beanToBean_withOverloadedSetter_shouldPairSingleArgSetter() {
         final SourceBeanEntity origin = new SourceBeanEntity();
@@ -146,9 +153,9 @@ class BeanCopierBoundaryTest {
         assertEquals("alice", copied.getName());
     }
 
-    /** EB-010：父子协变返回值同名 getter，子类声明优先 */
+    /** EB-010 */
     @Test
-    void beanToBean_withCovariantGetter_shouldPreferSubclassDeclaration() {
+    void beanToBean_withCovariantGetter_shouldKeepSubclassDeclaration() {
         final ExtendedNameEntity origin = new ExtendedNameEntity();
         origin.setData("child-data");
 
@@ -173,13 +180,14 @@ class BeanCopierBoundaryTest {
         assertEquals("old", copied.getName());
     }
 
-    /** EB-012：修复项，重建应走规范构造器而非参数最多的 public 构造器 */
+    /** EB-012 */
     @Test
-    void beanToRecord_withWiderExtraConstructor_shouldStillUseCanonicalConstructor() {
+    void beanToRecord_withExtraWideConstructor_shouldUseCanonicalConstructor() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("canonical");
 
-        final WideCtorRecordTargetEntity copied = BeanCopier.copy(origin, WideCtorRecordTargetEntity.class);
+        final WideCtorRecordTargetEntity copied =
+                BeanCopier.copy(origin, WideCtorRecordTargetEntity.class);
 
         assertEquals("canonical", copied.name());
     }
@@ -190,51 +198,49 @@ class BeanCopierBoundaryTest {
         final IntValueSourceEntity origin = new IntValueSourceEntity();
         origin.setValue(42);
 
-        final PrimitiveRecordTargetEntity copied = BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class);
+        final PrimitiveRecordTargetEntity copied =
+                BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class);
 
         assertEquals(42, copied.value());
     }
 
-    // --- 以下为方案 A（Record 目标报错）新增边界测试 ---
-
-    /** EB-014：实例入口传 Record 目标，Fail Fast 抛异常并引导改用 Class 入口 */
+    /** EB-014 */
     @Test
     void copyInto_withRecordInstanceTarget_shouldThrowIllegalArgumentException() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("alice");
+        final RecordTargetEntity recordTarget = new RecordTargetEntity("old", 30, "sh");
 
-        final RecordTargetEntity recordInstance = new RecordTargetEntity("old", 30, "sh");
+        final IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class, () -> BeanCopier.copyInto(origin, recordTarget));
 
-        final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> BeanCopier.copyInto(origin, recordInstance));
-
-        // 错误消息必须指明问题（Record 不可变）和修复方向（改用 Class 入口）
         assertTrue(exception.getMessage().contains("Record"));
         assertTrue(exception.getMessage().contains("copy(origin, RecordTargetEntity.class)"));
     }
 
-    /** EB-015：Class 入口传 null Class，抛 NPE */
+    /** EB-015 */
     @Test
     void copy_withNullTargetClass_shouldThrowNpe() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("alice");
 
-        final NullPointerException exception = assertThrows(NullPointerException.class,
-                () -> BeanCopier.copy(origin, (Class<TargetBeanEntity>) null));
+        final NullPointerException exception =
+                assertThrows(NullPointerException.class,
+                        () -> BeanCopier.copy(origin, (Class<TargetBeanEntity>) null));
 
         assertTrue(exception.getMessage().contains("targetClass"));
     }
 
-    /** EB-016：Class 入口传 null origin，抛 NPE */
+    /** EB-016 */
     @Test
-    void copy_withNullOriginAndClassTarget_shouldThrowNpe() {
-        final NullPointerException exception = assertThrows(NullPointerException.class,
-                () -> BeanCopier.copy(null, TargetBeanEntity.class));
+    void copy_withNullOrigin_shouldThrowNpe() {
+        final NullPointerException exception =
+                assertThrows(NullPointerException.class, () -> BeanCopier.copy(null, TargetBeanEntity.class));
 
         assertTrue(exception.getMessage().contains("origin"));
     }
 
-    /** EB-018：Bean 目标仅有 public 有参构造器，缺少无参构造器 */
+    /** EB-018 */
     @Test
     void copyToBeanClass_withPublicArgsConstructorOnly_shouldThrowIllegalArgumentException() {
         final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -243,28 +249,28 @@ class BeanCopierBoundaryTest {
         assertTrue(exception.getMessage().contains("no-arg constructor"));
     }
 
-    /** EB-019：abstract 类目标不可实例化 */
+    /** EB-019 */
     @Test
     void copyToAbstractBeanClass_shouldThrowIllegalArgumentException() {
         assertThrows(IllegalArgumentException.class,
                 () -> BeanCopier.copy(new SourceBeanEntity(), AbstractBeanTargetEntity.class));
     }
 
-    /** EB-020：interface 目标不可实例化 */
+    /** EB-020 */
     @Test
     void copyToInterfaceClass_shouldThrowIllegalArgumentException() {
         assertThrows(IllegalArgumentException.class,
                 () -> BeanCopier.copy(new SourceBeanEntity(), SetterInterfaceTarget.class));
     }
 
-    /** EB-021：enum 目标不可实例化 */
+    /** EB-021 */
     @Test
     void copyToEnumClass_shouldThrowIllegalArgumentException() {
         assertThrows(IllegalArgumentException.class,
                 () -> BeanCopier.copy(new SourceBeanEntity(), EnumBeanTargetEntity.class));
     }
 
-    /** EB-022：包装 getter 与 primitive setter 严格不匹配，不做拆箱 */
+    /** EB-022 */
     @Test
     void copyInto_withBoxedGetterAndPrimitiveSetter_shouldSkipUnboxing() {
         final BoxedValueSourceEntity origin = new BoxedValueSourceEntity();
@@ -279,7 +285,7 @@ class BeanCopierBoundaryTest {
         assertEquals(0, copied.getValue());
     }
 
-    /** EB-023：包装 getter 与 primitive Record 组件不匹配，组件传 null 后拆箱失败 */
+    /** EB-023 */
     @Test
     void copyToRecord_withBoxedGetterForPrimitiveComponent_shouldThrowNpe() {
         final BoxedValueSourceEntity origin = new BoxedValueSourceEntity();
@@ -289,9 +295,9 @@ class BeanCopierBoundaryTest {
                 () -> BeanCopier.copy(origin, PrimitiveRecordTargetEntity.class));
     }
 
-    /** EB-024：父子同名字段 + 同签名 getter，子类声明优先 */
+    /** EB-024 */
     @Test
-    void copyInto_withHiddenFieldChildGetter_shouldPreferChildDeclaration() {
+    void copyInto_withHiddenFieldChildGetter_shouldKeepChildDeclaration() {
         final HiddenFieldChildEntity origin = new HiddenFieldChildEntity();
         origin.setData("child");
 
@@ -304,9 +310,9 @@ class BeanCopierBoundaryTest {
         assertEquals("child", copied.getData());
     }
 
-    /** EB-025：origin 与 target 为同一实例的自复制 */
+    /** EB-025 */
     @Test
-    void copyInto_withSameOriginAndTarget_shouldReturnSameInstanceWithoutChange() {
+    void copyInto_withSameOriginAndTarget_shouldReturnSameInstance() {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("alice");
         origin.setEnabled(true);
@@ -316,10 +322,10 @@ class BeanCopierBoundaryTest {
         assertSame(origin, copied);
         assertEquals("alice", copied.getName());
         assertNull(copied.getAge());
-        assertEquals(true, copied.getEnabled());
+        assertTrue(copied.getEnabled());
     }
 
-    /** EB-026：零组件 Record 目标重建 */
+    /** EB-026 */
     @Test
     void copyToZeroComponentRecord_shouldCreateInstance() {
         final EmptyRecordTargetEntity copied =
@@ -328,7 +334,7 @@ class BeanCopierBoundaryTest {
         assertNotNull(copied);
     }
 
-    /** EB-027：Bean 目标仅有 private 无参构造器，可由 core 受控访问创建 */
+    /** EB-027 */
     @Test
     void copyToBeanClass_withPrivateNoArgConstructorOnly_shouldCreateInstance() {
         final SourceBeanEntity origin = new SourceBeanEntity();
@@ -341,66 +347,65 @@ class BeanCopierBoundaryTest {
         assertEquals("alice", copied.getName());
     }
 
-    // ========================================================================
-    // Converter 边界用例（EB-028 ~ EB-037）
-    // ========================================================================
-
-    /** EB-028：registry 存在但无匹配 converter，类型 mismatch 字段跳过 */
+    /** EB-028 */
     @Test
     void copyInto_withRegistryNoMatchingConverter_mismatchField_shouldSkip() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
         origin.setName("alice");
         origin.setValue("42");
+
         final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
         target.setName("old");
         target.setValue(50);
 
-        // 注册的是 String→String 和 Integer→Integer，没注册 String→Integer
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, String.class, s -> s))
-                .register(Converter.of(Integer.class, Integer.class, v -> v));
+                .register(Converter.of(String.class, String.class, value -> value))
+                .register(Converter.of(Integer.class, Integer.class, value -> value));
 
         final MismatchValueTargetEntity copied = BeanCopier.copyInto(origin, target, registry);
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
-        // 无匹配 converter → mismatch 跳过 → 保持原值
         assertEquals(50, copied.getValue());
     }
 
-    /** EB-029：converter 内部抛 RuntimeException，执行期原样传播 */
+    /** EB-029 */
     @Test
-    void copyInto_withConverterThrowingException_shouldPropagate() {
+    void copyInto_withConverterThrowingException_shouldPropagateWithoutRollback() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
         origin.setName("alice");
         origin.setValue("42");
+
         final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
         target.setName("old");
         target.setValue(50);
 
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, Integer.class, v -> {
+                .register(Converter.of(String.class, Integer.class, value -> {
                     throw new IllegalStateException("boom");
                 }));
 
-        final IllegalStateException ex = assertThrows(IllegalStateException.class,
+        final IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> BeanCopier.copyInto(origin, target, registry));
-        assertEquals("boom", ex.getMessage());
+
+        assertEquals("boom", exception.getMessage());
+        assertEquals("alice", target.getName());
+        assertEquals(50, target.getValue());
     }
 
-    /** EB-030：converter 返回 null，就地写跳过 setter */
+    /** EB-030 */
     @Test
-    void copyInto_withConverterReturningNull_setter_shouldSkip() {
+    void copyInto_withConverterReturningNull_shouldSkipSetter() {
         final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
         origin.setName("alice");
         origin.setValue("42");
+
         final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
         target.setName("old");
         target.setValue(50);
 
-        // converter 无论输入什么都返回 null → 就地写跳过 setter → 保持原值
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, Integer.class, v -> null));
+                .register(Converter.of(String.class, Integer.class, value -> null));
 
         final MismatchValueTargetEntity copied = BeanCopier.copyInto(origin, target, registry);
 
@@ -409,119 +414,157 @@ class BeanCopierBoundaryTest {
         assertEquals(50, copied.getValue());
     }
 
-    /** EB-031：copyInto + registry + Record 目标仍然抛 IllegalArgumentException */
+    /** EB-031 */
     @Test
-    void copyIntoRecordTarget_withRegistry_shouldThrowIllegalArgumentException() {
+    void copyIntoRecordTarget_withRegistry_shouldStillThrowIllegalArgumentException() {
         final SourceRecordEntity origin = new SourceRecordEntity("alice", 25, true, "extra");
         final RecordTargetEntity recordTarget = new RecordTargetEntity("old", 30, "bj");
-
         final ConverterRegistry registry = new ConverterRegistry()
-                .register(Converter.of(String.class, String.class, s -> s.toUpperCase()));
+                .register(Converter.of(String.class, String.class, String::toUpperCase));
 
-        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> BeanCopier.copyInto(origin, recordTarget, registry));
-        assertTrue(ex.getMessage().contains("Record"));
-        assertTrue(ex.getMessage().contains("copy(origin"));
+        final IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class,
+                        () -> BeanCopier.copyInto(origin, recordTarget, registry));
+
+        assertTrue(exception.getMessage().contains("Record"));
+        assertTrue(exception.getMessage().contains("copy(origin"));
     }
 
-    /** EB-032：Registry.register(null) 抛 NullPointerException */
+    /** EB-032 */
     @Test
     void registry_registerNullConverter_shouldThrowNpe() {
-        final NullPointerException ex = assertThrows(NullPointerException.class,
-                () -> new ConverterRegistry().register(null));
-        assertTrue(ex.getMessage().contains("converter must not be null"));
+        final NullPointerException exception =
+                assertThrows(NullPointerException.class, () -> new ConverterRegistry().register(null));
+
+        assertTrue(exception.getMessage().contains("converter must not be null"));
     }
 
-    /** EB-033：Registry.registerAll(null) 抛 NullPointerException */
+    /** EB-033 */
     @Test
     void registry_registerAllNull_shouldThrowNpe() {
-        final NullPointerException ex = assertThrows(NullPointerException.class,
-                () -> new ConverterRegistry().registerAll(null));
-        assertTrue(ex.getMessage().contains("converters must not be null"));
+        final NullPointerException exception =
+                assertThrows(NullPointerException.class, () -> new ConverterRegistry().registerAll(null));
+
+        assertTrue(exception.getMessage().contains("converters must not be null"));
     }
 
-    /** EB-034：在 ConverterRegistry.empty() 单例上调用 register 抛 UnsupportedOperationException */
+    /** EB-034 */
     @Test
-    void registry_emptySingleton_register_shouldThrowUoe() {
+    void registry_emptySingleton_register_shouldThrowUnsupportedOperationException() {
         assertThrows(UnsupportedOperationException.class,
                 () -> ConverterRegistry.empty().register(
                         Converter.of(String.class, Integer.class, Integer::parseInt)));
     }
 
-    /** EB-035：Converter.of 参数 null 校验 */
+    /** EB-035：fromType 为 null */
     @Test
     void converter_of_withNullFromType_shouldThrowNpe() {
-        final NullPointerException ex = assertThrows(NullPointerException.class,
+        final NullPointerException exception = assertThrows(NullPointerException.class,
                 () -> Converter.<String, Integer>of(null, Integer.class, Integer::parseInt));
-        assertTrue(ex.getMessage().contains("fromType must not be null"));
+
+        assertTrue(exception.getMessage().contains("fromType must not be null"));
     }
 
+    /** EB-035：toType 为 null */
     @Test
     void converter_of_withNullToType_shouldThrowNpe() {
-        final NullPointerException ex = assertThrows(NullPointerException.class,
+        final NullPointerException exception = assertThrows(NullPointerException.class,
                 () -> Converter.<String, Integer>of(String.class, null, Integer::parseInt));
-        assertTrue(ex.getMessage().contains("toType must not be null"));
+
+        assertTrue(exception.getMessage().contains("toType must not be null"));
     }
 
+    /** EB-035：转换函数为 null */
     @Test
     void converter_of_withNullFunction_shouldThrowNpe() {
-        final NullPointerException ex = assertThrows(NullPointerException.class,
+        final NullPointerException exception = assertThrows(NullPointerException.class,
                 () -> Converter.<String, Integer>of(String.class, Integer.class, null));
-        assertTrue(ex.getMessage().contains("fn must not be null"));
+
+        assertTrue(exception.getMessage().contains("fn must not be null"));
     }
 
-    /** EB-036：Registry.register 时 converter.getKey() 返回 null 或内部字段为 null */
+    /** EB-036：getKey 返回 null */
     @Test
     void registry_registerConverterWithNullKey_shouldThrowIae() {
-        // 不通过 Converter.of 工厂，直接构造 Converter 实例使 getKey() 返回 null
         final Converter<String, Integer> nullKeyConverter = new Converter<>() {
-            @Override public ConverterKey getKey() { return null; }
-            @Override public Integer convert(String from) { return Integer.parseInt(from); }
+            @Override
+            public ConverterKey getKey() {
+                return null;
+            }
+
+            @Override
+            public Integer convert(String from) {
+                return Integer.parseInt(from);
+            }
         };
 
-        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> new ConverterRegistry().register(nullKeyConverter));
-        assertTrue(ex.getMessage().contains("converter.getKey() must return a non-null ConverterKey"));
+        final IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class,
+                        () -> new ConverterRegistry().register(nullKeyConverter));
+
+        assertTrue(exception.getMessage().contains("converter.getKey() must return a non-null ConverterKey"));
     }
 
+    /** EB-036：ConverterKey.fromType 为 null */
     @Test
     void registry_registerConverterWithNullFromType_shouldThrowIae() {
-        // getKey() 返回 ConverterKey(null, Integer.class)
         final Converter<String, Integer> nullFromTypeConverter = new Converter<>() {
-            @Override public ConverterKey getKey() { return new ConverterKey(null, Integer.class); }
-            @Override public Integer convert(String from) { return Integer.parseInt(from); }
+            @Override
+            public ConverterKey getKey() {
+                return new ConverterKey(null, Integer.class);
+            }
+
+            @Override
+            public Integer convert(String from) {
+                return Integer.parseInt(from);
+            }
         };
 
-        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> new ConverterRegistry().register(nullFromTypeConverter));
-        assertTrue(ex.getMessage().contains("non-null fromType/toType"));
+        final IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class,
+                        () -> new ConverterRegistry().register(nullFromTypeConverter));
+
+        assertTrue(exception.getMessage().contains("non-null fromType/toType"));
     }
 
+    /** EB-036：ConverterKey.toType 为 null */
     @Test
     void registry_registerConverterWithNullToType_shouldThrowIae() {
-        // getKey() 返回 ConverterKey(String.class, null)
         final Converter<String, Integer> nullToTypeConverter = new Converter<>() {
-            @Override public ConverterKey getKey() { return new ConverterKey(String.class, null); }
-            @Override public Integer convert(String from) { return Integer.parseInt(from); }
+            @Override
+            public ConverterKey getKey() {
+                return new ConverterKey(String.class, null);
+            }
+
+            @Override
+            public Integer convert(String from) {
+                return Integer.parseInt(from);
+            }
         };
 
-        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> new ConverterRegistry().register(nullToTypeConverter));
-        assertTrue(ex.getMessage().contains("non-null fromType/toType"));
+        final IllegalArgumentException exception =
+                assertThrows(IllegalArgumentException.class,
+                        () -> new ConverterRegistry().register(nullToTypeConverter));
+
+        assertTrue(exception.getMessage().contains("non-null fromType/toType"));
     }
 
-    /** EB-037：Registry.registerAll 列表含 null 元素 */
+    /** EB-037 */
     @Test
-    void registry_registerAllWithNullElement_shouldThrowNpe() {
-        final NullPointerException ex = assertThrows(NullPointerException.class,
-                () -> new ConverterRegistry().registerAll(Arrays.asList(
+    void registry_registerAllWithNullElement_shouldKeepPreviouslyRegisteredConverter() {
+        final ConverterRegistry registry = new ConverterRegistry();
+
+        final NullPointerException exception = assertThrows(NullPointerException.class,
+                () -> registry.registerAll(Arrays.asList(
                         Converter.of(String.class, Integer.class, Integer::parseInt),
-                        null
-                )));
-        assertTrue(ex.getMessage().contains("converter must not be null"));
+                        null)));
+
+        assertTrue(exception.getMessage().contains("converter must not be null"));
+        assertNotNull(registry.lookup(new ConverterKey(String.class, Integer.class)));
+        assertNull(registry.lookup(new ConverterKey(Integer.class, String.class)));
     }
 
-    /** EB-038：同一属性 isXxx 与 getXxx 并存时 is 优先 */
+    /** EB-038 */
     @Test
     void beanToBean_withBothIsAndGetGetter_shouldPreferIsGetter() {
         final DualBooleanGetterSourceEntity origin = new DualBooleanGetterSourceEntity();
@@ -533,5 +576,118 @@ class BeanCopierBoundaryTest {
 
         assertSame(target, copied);
         assertTrue(copied.isActive());
+    }
+
+    /** EB-039 */
+    @Test
+    void beanToBean_withNonPublicGetters_shouldCopyOnlyPublicGetter() {
+        final NonPublicGetterSourceEntity origin = new NonPublicGetterSourceEntity();
+        origin.setName("alice");
+        origin.setAge(20);
+        origin.setEnabled(true);
+        origin.setNote("x");
+
+        final TargetBeanEntity target = new TargetBeanEntity();
+        target.setName("old");
+        target.setAge(0);
+        target.setEnabled(false);
+        target.setNote("");
+
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals("alice", copied.getName());
+        assertEquals(0, copied.getAge());
+        assertEquals(false, copied.getEnabled());
+        assertEquals("", copied.getNote());
+    }
+
+    /** EB-040 */
+    @Test
+    void beanToBean_withNonPublicSetters_shouldWriteOnlyPublicSetter() {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+        origin.setAge(20);
+        origin.setEnabled(true);
+
+        final NonPublicSetterTargetEntity target = new NonPublicSetterTargetEntity();
+        target.initValues("old", 0, false, "");
+
+        final NonPublicSetterTargetEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals("alice", copied.getName());
+        assertEquals(0, copied.getAge());
+        assertEquals(false, copied.getEnabled());
+        assertEquals("", copied.getNote());
+    }
+
+    /** EB-041 */
+    @Test
+    void copyInto_withRegistryOnlyForAssignableTypePair_shouldSkipMismatch() {
+        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
+        origin.setName("alice");
+        origin.setValue("42");
+
+        final SubTypeValueTargetEntity target = new SubTypeValueTargetEntity();
+        target.setName("old");
+        target.setValue(0);
+
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(Object.class, Object.class, value -> 99));
+
+        final SubTypeValueTargetEntity copied = BeanCopier.copyInto(origin, target, registry);
+
+        assertSame(target, copied);
+        assertEquals("alice", copied.getName());
+        assertEquals(0, copied.getValue());
+    }
+
+    /** EB-042 */
+    @Test
+    void copyToRecordClass_withConverterThrowingException_shouldPropagate() {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(String.class, String.class, value -> {
+                    throw new IllegalStateException("rebuild-boom");
+                }));
+
+        final IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> BeanCopier.copy(origin, RecordTargetEntity.class, registry));
+
+        assertEquals("rebuild-boom", exception.getMessage());
+        assertEquals("alice", origin.getName());
+    }
+
+    /** EB-043 */
+    @Test
+    void beanToBean_withPublicFieldButNoGetter_shouldSkipField() {
+        final PublicFieldSourceEntity origin = new PublicFieldSourceEntity();
+        origin.name = "alice";
+
+        final TargetBeanEntity target = new TargetBeanEntity();
+        target.setName("old");
+
+        final TargetBeanEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals("old", copied.getName());
+    }
+
+    /** EB-044 */
+    @Test
+    void beanToBean_withObjectDeclaredMethodsOnly_shouldSkipThem() {
+        final ObjectMethodTargetEntity target = new ObjectMethodTargetEntity();
+        target.setToString("old");
+        target.setName("keep");
+
+        final ObjectMethodTargetEntity copied =
+                BeanCopier.copyInto(new ObjectOnlySourceEntity(), target);
+
+        assertSame(target, copied);
+        assertEquals("old", target.getToString());
+        assertEquals("keep", target.getName());
     }
 }

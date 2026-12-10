@@ -19,10 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-019）。
+ * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-020）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，逐条验证聚合层的
  * 工厂、缓存、索引查询、统一索引读写与规模等价性。边界用例见 {@link FieldAccessorsBoundaryTest}。
@@ -340,5 +341,26 @@ class FieldAccessorsTest {
         accessors.set(parentIndex, entity, "parent-value");
         assertEquals("child-value", entity.publicField);
         assertEquals("parent-value", ((ParentEntity) entity).publicField);
+    }
+
+    /**
+     * FT-020：字节码路径创建失败时回退到 VarHandle，调用方 API 与读写语义不变。
+     * <p>
+     * 大规模夹具的字段数超过字节码生成阈值，{@code FieldByteCodeInvoker.of} 返回 null；
+     * 聚合入口仍应返回非空 Holder，按名查询与统一索引读写结果与直接访问一致。
+     */
+    @Test
+    void ft020_byteCodeFailureFallsBackToVarHandle() {
+        assertNull(FieldByteCodeInvoker.of(LargeFieldsEntity.class),
+                "超过字节码生成阈值时基础字节码 invoker 应创建失败");
+
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(LargeFieldsEntity.class).value());
+        int index = accessors.getterIndexOfName("field1");
+        assertTrue(index >= 0);
+
+        LargeFieldsEntity entity = new LargeFieldsEntity();
+        accessors.set(index, entity, 456);
+        assertEquals(456, accessors.get(index, entity));
+        assertEquals(456, entity.field1);
     }
 }

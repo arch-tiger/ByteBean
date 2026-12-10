@@ -20,7 +20,7 @@ public class SameSignatureChildEntity extends MethodParentEntity {
         return "child-parentDefault";
     }
 
-    /** private 方法不可被覆写，但同签名声明会在索引去重时替换父类条目。 */
+    /** private 方法不可被覆写，但同签名声明与父类声明各占一项。 */
     private String parentPrivate() {
         return "child-parentPrivate";
     }

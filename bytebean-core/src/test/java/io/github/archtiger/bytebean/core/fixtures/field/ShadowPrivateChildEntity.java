@@ -3,13 +3,11 @@ package io.github.archtiger.bytebean.core.fixtures.field;
 /**
  * 夹具 L（子类）：声明 public int dupPrivate，遮蔽父类 {@link ShadowPrivateParentEntity#dupPrivate}（private String）。
  * <p>
- * 关键验证点：以本类为目标类时，索引空间中 dupPrivate 应只出现 1 次——保留子类 public int 声明，
- * 丢弃父类 private String 声明。同名字段当前类优先、替换父类定义，与方法规则「同签名方法子类优先替换」对称。
+ * 关键验证点：以本类为目标类时，父子相同名称的 dupPrivate 各占一项，子类声明排在前面。
  * 用例 FT-048 验证：
  * <ul>
- *   <li>dupPrivate getter 索引 ≥ 0 且为 int 类型（值 7），不是 String；</li>
- *   <li>dupPrivate setter 索引 ≥ 0，写入后子类值变化；</li>
- *   <li>父类 private String dupPrivate 不进入索引空间（被同名替换丢弃）。</li>
+ *   <li>按名命中子类 public int 声明（值 7），写入只改子类字段；</li>
+ *   <li>父类 private String 声明保留独立索引，按父类字段对象可精确读写。</li>
  * </ul>
  */
 public class ShadowPrivateChildEntity extends ShadowPrivateParentEntity {

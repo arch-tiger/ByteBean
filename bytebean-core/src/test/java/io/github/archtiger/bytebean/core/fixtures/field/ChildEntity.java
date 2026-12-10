@@ -4,12 +4,11 @@ package io.github.archtiger.bytebean.core.fixtures.field;
  * 夹具 C：子类实体，继承 {@link ParentEntity}。
  * <p>
  * 声明两个字段：当前类 private childField（"child"）与父类同名 public publicField
- * （"child-public"，遮蔽父类同名字段，父类定义被替换、不入索引）。
- * 索引空间按「声明类层级 → 类型描述符 → 字段名」分配，共 8 个字段：
- * 0 childField（子类 String）、1 publicField（子类 String）、
- * 2 finalField（父类 int，只读）、3 protectedField（父类 int）、
- * 4 defaultField（父类 String）、5 parentTransientField（父类 String）、
- * 6 privateField（父类 private String，可读可写）、7 publicOnly（父类 String）。
+ * （"child-public"），父子同名字段全部保留、子类在前。
+ * 索引空间按「子类声明在前、父类声明在后、同类内声明顺序」分配，共 9 个字段：
+ * 0 childField（子类）、1 publicField（子类）、2 publicField（父类）、3 publicOnly、
+ * 4 protectedField、5 defaultField、6 privateField、7 finalField（只读）、
+ * 8 parentTransientField。
  * 父类 static 字段 parentStaticField 不进入索引空间。
  * 构造器声明为 public，供跨包测试类实例化。
  */
