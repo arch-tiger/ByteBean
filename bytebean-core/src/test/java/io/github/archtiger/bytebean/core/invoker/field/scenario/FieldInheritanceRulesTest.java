@@ -4,17 +4,20 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateChildEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateParentEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -53,7 +56,7 @@ class FieldInheritanceRulesTest {
     }
 
     /**
-     * DF-002：子类同名字段替换父类 private 定义，索引空间中该名称只保留一次且归子类所有。
+     * DF-002：子类与父类同名字段并存，父子各占一个索引，按名查询命中子类、按字段对象可命中父类。
      */
     @Test
     void df002_parentPrivateSameNameShadowedInIndex() {
@@ -62,11 +65,13 @@ class FieldInheritanceRulesTest {
                 .filter(access -> access.field().getName().equals("dupPrivate"))
                 .toList();
 
-        assertEquals(1, matches.size(), "同名字段在索引空间中只应出现一次");
+        assertEquals(2, matches.size(), "父子同名字段应各占一项");
         assertEquals(ShadowPrivateChildEntity.class, matches.get(0).field().getDeclaringClass(),
-                "应保留子类声明，父类 private 定义被替换");
-        assertEquals(int.class, matches.get(0).field().getType(),
-                "应保留子类 int 字段，而不是父类 private String 字段");
+                "子类声明应排在父类声明之前");
+        assertEquals(int.class, matches.get(0).field().getType(), "子类声明应为 int 字段");
+        assertEquals(ShadowPrivateParentEntity.class, matches.get(1).field().getDeclaringClass(),
+                "父类声明应保留在索引中");
+        assertEquals(String.class, matches.get(1).field().getType(), "父类声明应为 String 字段");
 
         final FieldAccessors accessors =
                 Objects.requireNonNull(FieldAccessors.of(ShadowPrivateChildEntity.class)).value();
@@ -74,6 +79,16 @@ class FieldInheritanceRulesTest {
         assertTrue(getterIndex >= 0, "dupPrivate getter 索引应有效");
         assertEquals(getterIndex, accessors.setterIndexOfName("dupPrivate"),
                 "同名可写字段的 getter / setter 索引应一致");
+
+        try {
+            final Field parentField = ShadowPrivateParentEntity.class.getDeclaredField("dupPrivate");
+            final int parentIndex = accessors.getterIndexOfField(parentField);
+            assertTrue(parentIndex >= 0, "父类同名字段应有有效索引");
+            assertNotEquals(getterIndex, parentIndex, "父子同名字段索引应不同");
+            assertEquals("parent-private-dup", accessors.get(parentIndex, new ShadowPrivateChildEntity()));
+        } catch (NoSuchFieldException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /**

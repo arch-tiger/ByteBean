@@ -16,6 +16,7 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -186,7 +187,7 @@ class MethodAccessorsTest {
     }
 
     /**
-     * FT-013：按反射方法对象精确匹配，被覆写的父类方法对象不命中。
+     * FT-013：按反射方法对象精确匹配，被覆写的父类方法对象命中独立索引。
      */
     @Test
     void ft013_indexOfMethodMatchesExactly() throws Exception {
@@ -196,7 +197,9 @@ class MethodAccessorsTest {
         int byName = accessors.indexOfNameAndParams("parentPublic");
         assertTrue(byName >= 0);
         assertEquals(byName, accessors.indexOfMethod(childMethod));
-        assertEquals(-1, accessors.indexOfMethod(parentMethod));
+        int parentIndex = accessors.indexOfMethod(parentMethod);
+        assertTrue(parentIndex >= 0);
+        assertNotEquals(byName, parentIndex);
     }
 
     /**

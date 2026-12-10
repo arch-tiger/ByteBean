@@ -8,6 +8,7 @@ import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -191,15 +192,18 @@ abstract class MethodInvokerMirrorTests {
     }
 
     /**
-     * FT-016：同签名方法当前类优先，父类定义不入索引。
+     * FT-016：父子同签名方法全部进入索引，子类声明排在父类之前，按名查询命中子类实现。
      */
     @Test
     void ft016SameSignatureChildWins() {
         MethodGroup group = MethodGroup.of(SameSignatureChildEntity.class);
         for (String name : new String[]{"parentPublic", "parentProtected", "parentDefault", "parentPrivate", "parentToString"}) {
-            assertEquals(1, group.methodAllList().stream()
+            List<MethodIdentify> matches = group.methodAllList().stream()
                     .filter(identify -> identify.access().method().getName().equals(name))
-                    .count(), name);
+                    .toList();
+            assertEquals(2, matches.size(), name);
+            assertSame(SameSignatureChildEntity.class, matches.get(0).access().method().getDeclaringClass(), name);
+            assertSame(MethodParentEntity.class, matches.get(1).access().method().getDeclaringClass(), name);
         }
         SameSignatureChildEntity entity = new SameSignatureChildEntity();
         assertEquals("child-parentPublic", invoker(SameSignatureChildEntity.class)

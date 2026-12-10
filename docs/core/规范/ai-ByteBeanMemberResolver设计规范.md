@@ -6,25 +6,25 @@
 
 | 入口 | 输入 | 输出 | 主要职责 |
 | :--- | :--- | :--- | :--- |
-| `resolveFields(Class<?>)` | 目标类 | `List<FieldAccessMeta>` | 过滤 static 与 synthetic、同名字段去重、标记 writable、三级排序 |
-| `resolveMethods(Class<?>)` | 目标类 | `List<MethodAccessMeta>` | 过滤 static、Object 声明、synthetic 与桥接方法、同签名去重、标记 invokable、按名称+描述符排序 |
+| `resolveFields(Class<?>)` | 目标类 | `List<FieldAccessMeta>` | 过滤 static 与 synthetic、标记 writable、三级排序 |
+| `resolveMethods(Class<?>)` | 目标类 | `List<MethodAccessMeta>` | 过滤 static、Object / Record 声明、synthetic 与桥接方法、标记 invokable、按声明类层级+名称+描述符排序 |
 | `resolveConstructors(Class<?>)` | 目标类 | `List<ConstructorAccessMeta>` | 校验类可构造、收录按规则准入的声明构造器（排除 synthetic）、标记 invokable、按参数数量+描述符排序 |
 
 ## 2. 字段规则
 
 1. 从原始视图收集目标类与父类链上的候选实例字段，后续过滤与排序都以解析结果为准。
-2. 过滤阶段跳过 `static` 字段与编译器生成的 `synthetic` 字段（如 `this$0`、`val$xxx`）；`synthetic` 过滤必须在同名字段去重之前执行。
+2. 过滤阶段跳过 `static` 字段与编译器生成的 `synthetic` 字段（如 `this$0`、`val$xxx`）。
 3. 写入元数据：`final` 字段标记 `writable=false`，其余字段标记 `writable=true`；`transient` 不做特殊处理。
-4. 父子同名字段按**字段名**去重，原始视图中子类在前，保留子类声明。
+4. 父子同名字段全部保留，不做按名去重；原始视图中子类在前，排序后仍保证子类声明先于父类声明。
 5. 三级排序：① 声明类层级（目标类字段在前，父类依次靠后）② 字段类型描述符升序 ③ 字段名升序。
 
 ## 3. 方法规则
 
 1. 从原始视图收集当前类、继承链与接口默认方法的实例方法候选，过滤阶段按规则排除不参与索引的方法。
-2. 过滤阶段跳过 `synthetic` 与桥接方法，不进入后续去重与排序；`final` / `abstract` / `native` 不做额外过滤。
-3. 同签名方法由 `ReflectUtil` 原始视图去重，保留子类声明。
+2. 过滤阶段跳过 static、Object / Record 声明、synthetic 与桥接方法，不进入后续排序；`final` / `abstract` / `native` 不做额外过滤。
+3. 父子同签名方法全部保留，不做按签名去重；原始视图按声明层级收集，重复出现的同一方法对象只保留首次出现。
 4. 所有进入列表的方法均标记 `invokable=true`；运行时模块授权失败由 invoker 层处理，不在解析阶段预判。
-5. 排序按「方法名 → 方法描述符」，该顺序是 `MethodGroup` 分桶与全局索引分配的基础，不得随意调整。
+5. 排序按「声明类层级（子类在前）→ 方法名 → 方法描述符」，该顺序是 `MethodGroup` 分桶与全局索引分配的基础，不得随意调整。
 
 ## 4. 构造器规则
 
@@ -41,8 +41,8 @@
 | 校验层 | 三个入口 | `targetClass` 为 null | `NullPointerException` |
 | 校验层 | 三个入口 | primitive / void / 数组 | `IllegalArgumentException` |
 | 校验层 | `resolveConstructors` | abstract 类 / enum 类 | `IllegalArgumentException` |
-| 过滤层 | `resolveFields` | static 字段、synthetic 字段、同名字段的父类声明 | 跳过当前成员 |
-| 过滤层 | `resolveMethods` | static 方法、Object 声明方法、synthetic 方法、桥接方法 | 跳过当前成员 |
+| 过滤层 | `resolveFields` | static 字段、synthetic 字段 | 跳过当前成员 |
+| 过滤层 | `resolveMethods` | static 方法、Object / Record 声明方法、synthetic 方法、桥接方法 | 跳过当前成员 |
 | 过滤层 | `resolveConstructors` | synthetic 构造器 | 跳过当前成员 |
 
 ## 6. 不变量
@@ -54,6 +54,7 @@
 | INV-03 | 方法列表顺序是 `MethodGroup` 分桶基础，排序规则变更必须同步更新索引相关用例 |
 | INV-04 | private 成员与 private 构造器在解析阶段与其他权限一视同仁 |
 | INV-05 | 构造器列表不包含父类构造器 |
+| INV-06 | 列表内同一成员对象只出现一次；父子同名 / 同签名属于不同对象，不受此约束 |
 
 ## 7. 对应用例文档
 

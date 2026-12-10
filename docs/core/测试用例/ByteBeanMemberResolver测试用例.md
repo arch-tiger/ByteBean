@@ -2,7 +2,7 @@
 
 本文档是 `ByteBeanMemberResolver` 字段/方法/构造器解析规则的**唯一用例来源**，依据 [`../../../README.md`](../../../README.md) 与 `ByteBeanMemberResolver` 公开 API 契约（入口签名与 Javadoc）推导，不参考实现代码、调用链或现有测试。
 
-测试代码组织遵循 [`../../测试规范.md`](../../测试规范.md)：本模块为 `support/resolver` 镜像测试，完整功能测试由 `ByteBeanMemberResolverTest` 承载，极端边界测试由 `ByteBeanMemberResolverBoundaryTest` 承载（EB-001 ~ EB-005）。
+测试代码组织遵循 [`../../测试规范.md`](../../测试规范.md)：本模块为 `support/resolver` 镜像测试，完整功能测试由 `ByteBeanMemberResolverTest` 承载，极端边界测试由 `ByteBeanMemberResolverBoundaryTest` 承载（EB-001 ~ EB-006）。
 
 ---
 
@@ -23,7 +23,7 @@
 | `resolveMethods(Class<?>)` | `List<MethodAccessMeta>`（`MethodAccessMeta(method, invokable)`） |
 | `resolveConstructors(Class<?>)` | `List<ConstructorAccessMeta>`（`ConstructorAccessMeta(constructor, invokable)`） |
 
-公开 Javadoc 契约：`null` → `NullPointerException`；primitive/void/数组 → `IllegalArgumentException`；abstract/enum（仅构造器）→ `IllegalArgumentException`；排序约定（字段：类层级 → 类型描述符 → 字段名；方法：方法名 → 方法描述符；构造器：参数数量 → 构造器描述符，无参构造器索引 0）。
+公开 Javadoc 契约：`null` → `NullPointerException`；primitive/void/数组 → `IllegalArgumentException`；abstract/enum（仅构造器）→ `IllegalArgumentException`；排序约定（字段：类层级 → 类型描述符 → 字段名；方法：类层级 → 方法名 → 方法描述符；构造器：参数数量 → 构造器描述符，无参构造器索引 0）。
 
 优先级：P0 表示成员访问范围约束主路径，P1 表示硬约束与异常边界。
 每条用例均包含被测对象、前置条件、输入、预期输出、预期副作用、优先级与规则依据。
@@ -44,6 +44,7 @@
 | `ResolverTargetInterfaceFixture` | 接口目标类型：抽象方法 + 默认方法 |
 | `ResolverAbstractEntity` | abstract 类，验证构造器解析的类级别硬约束 |
 | `ResolverEnumFixture` | enum 类型，验证构造器解析的类级别硬约束 |
+| `ResolverRecordEntity` | 记录类，验证 `Record` 声明方法被过滤、记录类自身生成的覆写与访问器保留 |
 
 ---
 
@@ -54,7 +55,7 @@
 - **被测对象**：`ByteBeanMemberResolver.resolveFields`
 - **前置条件**：夹具 `ResolverChildEntity`
 - **输入**：`resolveFields(ResolverChildEntity.class)`
-- **预期输出**：字段名顺序为 `childField, publicField, finalField, protectedField, transientField, defaultField, privateField`；`staticField` 不出现；`privateField` / `transientField` 出现；`publicField` 的声明类为 `ResolverChildEntity`；`finalField.writable() == false`
+- **预期输出**：字段名顺序为 `childField, publicField, finalField, protectedField, transientField, defaultField, privateField, publicField`；`staticField` 不出现；`privateField` / `transientField` 出现；两个 `publicField` 各占一项，子类声明在前、父类声明在后；`finalField.writable() == false`
 - **预期副作用**：无
 - **优先级**：P0
 - **规则依据**：`【成员访问范围·字段】` + `【本文档约定】`三级排序
@@ -64,7 +65,7 @@
 - **被测对象**：`ByteBeanMemberResolver.resolveMethods`
 - **前置条件**：夹具 `ResolverChildEntity`
 - **输入**：`resolveMethods(ResolverChildEntity.class)`
-- **预期输出**：方法名顺序为 `childPrivate, childPublic, defaultMethod, getValue, overloaded, overloaded, parentDefault, parentFinal, parentPrivate, parentProtected, parentPublic`；全部 `invokable() == true`；`parentStatic` / `childStatic` 不出现；`getValue` 只出现一次且声明类为 `ResolverChildEntity`
+- **预期输出**：方法名顺序为 `childPrivate, childPublic, getValue, overloaded, overloaded, getValue, parentDefault, parentFinal, parentPrivate, parentProtected, parentPublic, defaultMethod`；全部 `invokable() == true`；`parentStatic` / `childStatic` / `toString` 不出现；两个 `getValue` 各占一项，子类声明在前、父类声明在后
 - **预期副作用**：无
 - **优先级**：P0
 - **规则依据**：`【成员访问范围·方法】`实例方法条款 + `【本文档约定】`名称+描述符排序
@@ -99,15 +100,15 @@
 - **优先级**：P0
 - **规则依据**：`【成员访问范围·构造器】`当前类 private 条款
 
-### FT-006 同名字段与同签名方法的替换结论
+### FT-006 同名字段与同签名方法的并存结论
 
 - **被测对象**：`resolveFields` / `resolveMethods`
 - **前置条件**：夹具 `ResolverChildEntity`（父子含同名字段与同签名覆写方法）
 - **输入**：`resolveFields(ResolverChildEntity.class)` / `resolveMethods(ResolverChildEntity.class)`
-- **预期输出**：同名字段只保留子类定义、父类定义不出现；同签名方法只保留子类覆写版本；清单中每项仅一份
+- **预期输出**：父子同名 / 同签名成员全部保留，各占一项，子类声明排在父类声明之前；同一成员对象仅出现一次
 - **预期副作用**：无
 - **优先级**：P0
-- **规则依据**：`【成员访问范围·字段】`「父子同名字段当前类优先、替换父类定义」+ `【成员访问范围·方法】`「同签名当前类优先」
+- **规则依据**：`【成员访问范围·字段】`「父子同名字段全部进入索引、按名查询命中子类声明」+ `【成员访问范围·方法】`「父子同签名方法全部进入索引、按名查询命中子类声明」
 
 ### FT-007 字段清单排序约定
 
@@ -124,7 +125,7 @@
 - **被测对象**：`resolveMethods` / `resolveConstructors`
 - **前置条件**：夹具 `ResolverChildEntity`（含重载方法与多个参数数量不同的构造器）
 - **输入**：`resolveMethods(ResolverChildEntity.class)` / `resolveConstructors(ResolverChildEntity.class)`，连续调用两次
-- **预期输出**：两次清单顺序一致；方法按方法名 → 描述符排序，构造器按参数数量 → 描述符排序，无参构造器位于构造器清单首位
+- **预期输出**：两次清单顺序一致；方法按类层级 → 方法名 → 描述符排序，构造器按参数数量 → 描述符排序，无参构造器位于构造器清单首位
 - **预期副作用**：无
 - **优先级**：P1
 - **规则依据**：`【本文档约定】`方法 / 构造器排序约定
@@ -144,16 +145,16 @@
 - **被测对象**：三个 `resolveXxx` 入口
 - **前置条件**：夹具 `ResolverDeepChildEntity`（DeepChild → Child → Parent 三层继承，每层含多类成员）与 `LargeFieldsEntity`（1000 字段）
 - **输入**：分别解析上述两个目标类的字段 / 方法 / 构造器清单
-- **预期输出**：每层可访问成员均被收录、无遗漏无重复；被替换的父类定义不出现；大规模类型清单规模与准入结论一致
+- **预期输出**：每层可访问成员均被收录；父子同名 / 同签名成员各占一项（子类在前），同一成员对象不重复；大规模类型清单规模与准入结论一致
 - **预期副作用**：无
 - **优先级**：P1
 - **规则依据**：`【成员访问范围·字段】`/`【成员访问范围·方法】`/`【成员访问范围·构造器】`收录范围
 
 ---
 
-## 四、极端边界测试（EB-001 ~ EB-005）
+## 四、极端边界测试（EB-001 ~ EB-006）
 
-> EB-001 ~ EB-005 与 `ByteBeanMemberResolverTest` 同包镜像，由 `ByteBeanMemberResolverBoundaryTest` 承载。
+> EB-001 ~ EB-006 与 `ByteBeanMemberResolverTest` 同包镜像，由 `ByteBeanMemberResolverBoundaryTest` 承载。
 
 ### EB-001 null 目标类
 
@@ -205,6 +206,16 @@
 - **优先级**：P1
 - **规则依据**：`【成员访问范围·字段】`static 条款 + `【成员访问范围·方法】`Object 声明方法排除条款
 
+### EB-006 记录类声明方法过滤
+
+- **被测对象**：`resolveMethods`
+- **前置条件**：夹具 `ResolverRecordEntity`
+- **输入**：`resolveMethods(ResolverRecordEntity.class)`
+- **预期输出**：不含声明类为 `java.lang.Record` 的方法；`toString` / `hashCode` / `equals` / `name` / `age` 均由记录类自身声明并保留
+- **预期副作用**：无
+- **优先级**：P1
+- **规则依据**：`【成员访问范围·方法】`Record 声明方法排除条款
+
 ---
 
 ## 五、业务场景映射
@@ -214,6 +225,7 @@
 | 框架扫描实体成员 | FT-001 ~ FT-005 | 字段 / 方法 / 构造器准入、过滤、排序与索引元数据 |
 | 接口目标与 abstract / enum 配置校验 | FT-003、EB-001 ~ EB-004 | 校验层拒绝 null / primitive / 数组 / abstract / enum |
 | 空成员类型 | EB-005 | 返回空列表，不抛异常 |
+| 记录类方法准入 | EB-006 | `Record` 声明方法排除，记录类自身覆写保留 |
 
 ### 业务测试点映射（BT → 用例）
 
@@ -222,12 +234,12 @@
 | 业务测试点 | 对应用例 | 覆盖说明 |
 | :--- | :--- | :--- |
 | BT-001 字段清单准入完整性 | FT-001 | 各归属与可见性字段解析 |
-| BT-002 方法清单准入完整性 | FT-002、FT-003 | 当前类、继承链、接口默认方法解析 |
+| BT-002 方法清单准入完整性 | FT-002、FT-003、EB-006 | 当前类、继承链、接口默认方法与记录类解析 |
 | BT-003 构造器清单准入完整性 | FT-004、FT-005 | 全部权限与私有构造器解析 |
-| BT-004 同名字段与同签名方法替换 | FT-006 | 当前类定义替换父类定义 |
+| BT-004 同名字段与同签名方法的并存结论 | FT-006 | 父子同名 / 同签名各占一项，子类声明在前 |
 | BT-005 清单元数据语义 | FT-001 ~ FT-005 | 可写/可调用标识随解析结果返回 |
 | BT-006 字段清单排序约定 | FT-007 | 类层级 → 类型描述符 → 字段名 |
-| BT-007 方法与构造器清单排序约定 | FT-008 | 名称/描述符与参数数量排序 |
+| BT-007 方法与构造器清单排序约定 | FT-008 | 类层级/名称/描述符与参数数量排序 |
 | BT-008 无可用成员目标类型 | EB-005 | 返回空列表 |
 | BT-009 空引用与不支持的目标类型 | EB-001、EB-002 | null / primitive / 数组拒绝 |
 | BT-010 不可实例化与枚举类型构造器解析 | EB-003、EB-004 | abstract / enum 构造器解析拒绝 |

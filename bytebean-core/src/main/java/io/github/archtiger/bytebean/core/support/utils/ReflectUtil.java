@@ -32,7 +32,8 @@ public final class ReflectUtil {
             newCache(ReflectUtil::collectFields);
 
     /**
-     * 方法原始视图缓存：目标类及父类链声明的方法、接口默认方法，按 methodUniqueKey 去重，子类优先。
+     * 方法原始视图缓存：目标类及父类链声明的方法、接口默认方法；父子同签名方法全部保留，子类在前，
+     * 同一方法对象沿父类链与多层接口重复出现时只保留首次出现。
      */
     private static final LoadingCache<Class<?>, List<Method>> METHODS_CACHE =
             newCache(ReflectUtil::collectMethods);
@@ -104,7 +105,7 @@ public final class ReflectUtil {
      * <p>
      * 普通类：目标类及父类链声明的方法、接口默认方法和 Object 方法；
      * 接口类型：直接返回 {@code beanClass.getMethods()}。
-     * 按 methodUniqueKey 去重，子类声明优先。
+     * 父子同签名方法全部保留，子类声明在前；同一方法对象只保留首次出现。
      *
      * @param beanClass 目标类，非 null
      * @return 不可变方法列表
@@ -191,24 +192,20 @@ public final class ReflectUtil {
         return List.copyOf(fields);
     }
 
-    // 收集方法原始视图：接口直接 getMethods()，普通类沿父类链 + 接口默认方法，按 methodUniqueKey 去重
+    // 收集方法原始视图：接口直接 getMethods()，普通类沿父类链 + 接口默认方法
     private static List<Method> collectMethods(Class<?> beanClass) {
         if (beanClass.isInterface()) {
             return toList(beanClass.getMethods());
         }
 
-        Map<String, Method> result = new LinkedHashMap<>();
+        Set<Method> result = new LinkedHashSet<>();
         Class<?> searchType = beanClass;
         while (searchType != null) {
-            for (Method method : searchType.getDeclaredMethods()) {
-                result.putIfAbsent(methodUniqueKey(method), method);
-            }
-            for (Method method : getDefaultMethodsFromInterface(searchType)) {
-                result.putIfAbsent(methodUniqueKey(method), method);
-            }
+            Collections.addAll(result, searchType.getDeclaredMethods());
+            result.addAll(getDefaultMethodsFromInterface(searchType));
             searchType = searchType.getSuperclass();
         }
-        return List.copyOf(result.values());
+        return List.copyOf(result);
     }
 
     // 收集构造器原始视图：仅目标类自身声明
@@ -236,19 +233,6 @@ public final class ReflectUtil {
             }
         }
         return false;
-    }
-
-    // 方法唯一键：返回类型#方法名:参数类型1,参数类型2...
-    private static String methodUniqueKey(Method method) {
-        StringBuilder key = new StringBuilder()
-                .append(method.getReturnType().getName())
-                .append('#')
-                .append(method.getName());
-        Class<?>[] parameterTypes = method.getParameterTypes();
-        for (int i = 0; i < parameterTypes.length; i++) {
-            key.append(i == 0 ? ':' : ',').append(parameterTypes[i].getName());
-        }
-        return key.toString();
     }
 
     // 反射列表不常驻：弱键弱值让值被 GC 后下次访问重算，条目随 Class 卸载清理

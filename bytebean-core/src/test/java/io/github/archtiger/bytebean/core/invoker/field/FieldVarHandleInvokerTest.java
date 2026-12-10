@@ -347,9 +347,9 @@ class FieldVarHandleInvokerTest {
     }
 
     /**
-     * FT-048：父类 private 同名字段被替换（夹具 L 的 {@code dupPrivate}），
-     * 索引空间中 {@code dupPrivate} 只出现 1 次（保留子类 {@code public int dupPrivate}），
-     * 读到子类值 7，写入后仅子类值变化，父类 {@code private String dupPrivate} 不进入索引。
+     * FT-048：父类 private 同名字段并存（夹具 L 的 {@code dupPrivate}），
+     * 父子同名字段各占一个索引；按名查询命中子类 {@code public int dupPrivate}，
+     * 按父类字段对象查询命中 {@code private String dupPrivate}，两者读写互不影响。
      */
     @Test
     void ft048_parentPrivateSameNameFieldReplaced() throws Exception {
@@ -365,18 +365,27 @@ class FieldVarHandleInvokerTest {
         assertTrue(indexOf(ShadowPrivateChildEntity.class, "dupPrivate") >= 0, "dupPrivate getter 索引应有效");
         assertTrue(getterIdx >= 0, "dupPrivate 声明类内局部索引应有效");
         assertEquals(getterIdx, setterIdx, "getter / setter 应共用同一索引");
-        assertEquals(1L, ByteBeanMemberResolver.resolveFields(ShadowPrivateChildEntity.class).stream()
+        assertEquals(2L, ByteBeanMemberResolver.resolveFields(ShadowPrivateChildEntity.class).stream()
                 .filter(e -> e.field().getName().equals("dupPrivate")).count(),
-                "索引空间中 dupPrivate 只应出现一次");
-        // 读到子类声明（int 值 7），不是父类 private String
+                "父子同名 dupPrivate 应各占一项");
+        // 按名查询命中子类声明（int 值 7），不是父类 private String
         assertEquals(7, invoker.getInt(getterIdx, child), "应读到子类字段的 int 值 7");
-        // 写入子类字段，父类 private String 字段不受影响
+        // 写入子类字段
         invoker.setInt(setterIdx, child, 99);
         assertEquals(99, child.dupPrivate, "写入后仅子类字段应变为 99");
+
+        // 按父类字段对象查询得到另一有效索引，读写只影响父类字段
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ShadowPrivateChildEntity.class)).value();
         Field parentField = ShadowPrivateParentEntity.class.getDeclaredField("dupPrivate");
+        int parentIndex = accessors.setterIndexOfField(parentField);
+        assertTrue(parentIndex >= 0, "父类同名字段应有有效索引");
+        assertNotEquals(accessors.getterIndexOfName("dupPrivate"), accessors.getterIndexOfField(parentField),
+                "父子同名字段索引应不同");
+        assertEquals("parent-private-dup", accessors.get(parentIndex, child));
+        accessors.set(parentIndex, child, "parent-updated");
         parentField.setAccessible(true);
-        assertEquals("parent-private-dup", parentField.get(child),
-                "父类 private 同名字段应保持初值 parent-private-dup");
+        assertEquals("parent-updated", parentField.get(child), "父类同名字段应被更新");
+        assertEquals(99, child.dupPrivate, "子类同名字段不受父类写入影响");
     }
 
     /**

@@ -264,7 +264,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     // 校验统一索引边界
     private void checkIndex(int index) {
-        if (index < 0 || index >= fieldIndexes.size()) {
+        if (index < 0 || index >= fieldInvokers.length) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
         }
     }

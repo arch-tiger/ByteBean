@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-010）。
  * <p>
  * 依据 docs/core/测试用例/ByteBeanMemberResolver测试用例.md 逐条验证字段、方法与构造器的准入、
- * 过滤、去重、排序与元数据标记；规则来源为 README.md「成员访问范围说明」。
+ * 过滤、排序与元数据标记；规则来源为 README.md「成员访问范围说明」。
  */
 class ByteBeanMemberResolverTest {
 
@@ -35,7 +35,7 @@ class ByteBeanMemberResolverTest {
      * FT-001：字段规则解析。
      * <p>
      * 三级排序为类层级 → 类型描述符 → 字段名；static 排除，父类 private / transient 收录，
-     * 同名字段保留子类声明，final 只读。
+     * 父子同名字段全部保留，final 只读。
      */
     @Test
     void resolveFieldsAppliesByteBeanRules() {
@@ -51,7 +51,8 @@ class ByteBeanMemberResolverTest {
                 "protectedField",
                 "transientField",
                 "defaultField",
-                "privateField"
+                "privateField",
+                "publicField"
         ), names);
 
         // static 不属于实例成员；父类 private / transient 按可访问实例字段进入索引。
@@ -59,16 +60,14 @@ class ByteBeanMemberResolverTest {
         assertTrue(names.contains("privateField"));
         assertTrue(names.contains("transientField"));
 
-        // 同名字段去重后保留子类声明，且子类 public 字段可写。
-        ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
+        // 父子同名字段全部保留，子类声明排在父类声明之前。
+        List<FieldAccessMeta> publicFields = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
                 .filter(access -> access.field().getName().equals("publicField"))
-                .findFirst()
-                .ifPresentOrElse(access -> {
-                    assertSame(ResolverChildEntity.class, access.field().getDeclaringClass());
-                    assertTrue(access.writable());
-                }, () -> {
-                    throw new AssertionError("publicField should exist");
-                });
+                .toList();
+        assertEquals(2, publicFields.size());
+        assertSame(ResolverChildEntity.class, publicFields.get(0).field().getDeclaringClass());
+        assertTrue(publicFields.get(0).writable());
+        assertSame(ResolverParentEntity.class, publicFields.get(1).field().getDeclaringClass());
 
         // final 字段可读但不可写。
         ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class).stream()
@@ -82,7 +81,7 @@ class ByteBeanMemberResolverTest {
     /**
      * FT-002：方法规则解析。
      * <p>
-     * 所有权限的实例方法全部进入索引，仅排除 static 与 Object 声明方法；同签名覆写保留子类声明。
+     * 所有权限的实例方法全部进入索引，仅排除 static 与 Object / Record 声明方法；父子同签名方法全部保留。
      */
     @Test
     void resolveMethodsAppliesByteBeanRules() {
@@ -91,19 +90,20 @@ class ByteBeanMemberResolverTest {
                 .map(access -> access.method().getName())
                 .toList();
 
-        // 按“方法名 + 描述符”排序；全部权限的实例方法均进入索引。
+        // 按“类层级 → 方法名 → 描述符”排序；全部权限的实例方法均进入索引。
         assertEquals(List.of(
                 "childPrivate",
                 "childPublic",
-                "defaultMethod",
                 "getValue",
                 "overloaded",
                 "overloaded",
+                "getValue",
                 "parentDefault",
                 "parentFinal",
                 "parentPrivate",
                 "parentProtected",
-                "parentPublic"
+                "parentPublic",
+                "defaultMethod"
         ), names);
         assertTrue(accesses.stream().allMatch(access -> access.invokable()));
 
@@ -114,18 +114,18 @@ class ByteBeanMemberResolverTest {
         assertTrue(names.contains("parentProtected"));
         assertTrue(names.contains("parentDefault"));
 
-        // static 与 Object 声明方法不进入索引。
+        // static 与 Object / Record 声明方法不进入索引。
         assertFalse(names.contains("parentStatic"));
         assertFalse(names.contains("childStatic"));
         assertFalse(names.contains("toString"));
 
-        // 同签名覆写只保留子类声明。
-        accesses.stream()
+        // 父子同签名方法全部保留，子类声明排在父类声明之前。
+        List<MethodAccessMeta> getValueMethods = accesses.stream()
                 .filter(access -> access.method().getName().equals("getValue"))
-                .findFirst()
-                .ifPresentOrElse(access -> assertSame(ResolverChildEntity.class, access.method().getDeclaringClass()), () -> {
-                    throw new AssertionError("getValue should exist");
-                });
+                .toList();
+        assertEquals(2, getValueMethods.size());
+        assertSame(ResolverChildEntity.class, getValueMethods.get(0).method().getDeclaringClass());
+        assertSame(ResolverParentEntity.class, getValueMethods.get(1).method().getDeclaringClass());
     }
 
     /**
@@ -176,9 +176,9 @@ class ByteBeanMemberResolverTest {
     }
 
     /**
-     * FT-006：同名字段与同签名方法的替换结论。
+     * FT-006：同名字段与同签名方法的并存结论。
      * <p>
-     * 父子同名字段与同签名覆写方法均只保留子类定义，清单内每项仅一份。
+     * 父子同名字段与同签名覆写方法全部保留，子类声明排在父类声明之前，同一成员对象仅出现一次。
      */
     @Test
     void resolveKeepsChildDeclarationForSameNameMembers() {
@@ -186,15 +186,17 @@ class ByteBeanMemberResolverTest {
         List<FieldAccessMeta> publicFields = fields.stream()
                 .filter(access -> access.field().getName().equals("publicField"))
                 .toList();
-        assertEquals(1, publicFields.size());
+        assertEquals(2, publicFields.size());
         assertSame(ResolverChildEntity.class, publicFields.get(0).field().getDeclaringClass());
+        assertSame(ResolverParentEntity.class, publicFields.get(1).field().getDeclaringClass());
 
         List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
         List<MethodAccessMeta> getValueMethods = methods.stream()
                 .filter(access -> access.method().getName().equals("getValue"))
                 .toList();
-        assertEquals(1, getValueMethods.size());
+        assertEquals(2, getValueMethods.size());
         assertSame(ResolverChildEntity.class, getValueMethods.get(0).method().getDeclaringClass());
+        assertSame(ResolverParentEntity.class, getValueMethods.get(1).method().getDeclaringClass());
     }
 
     /**
@@ -218,7 +220,7 @@ class ByteBeanMemberResolverTest {
         assertEquals(fieldSignatures(first), fieldSignatures(first.stream().sorted(expectedOrder).toList()));
 
         List<String> names = first.stream().map(access -> access.field().getName()).toList();
-        assertEquals(7, names.size());
+        assertEquals(8, names.size());
         assertEquals(7, new HashSet<>(names).size());
         assertEquals(Set.of("childField", "publicField", "finalField", "protectedField",
                 "transientField", "defaultField", "privateField"), new HashSet<>(names));
@@ -227,7 +229,7 @@ class ByteBeanMemberResolverTest {
     /**
      * FT-008：方法与构造器清单排序约定。
      * <p>
-     * 连续两次解析顺序一致；方法按名称 → 描述符、构造器按参数数量 → 描述符排序，无参构造器位于首位。
+     * 连续两次解析顺序一致；方法按类层级 → 名称 → 描述符、构造器按参数数量 → 描述符排序，无参构造器位于首位。
      */
     @Test
     void resolveMethodsAndConstructorsOrderIsStableAndSorted() {
@@ -236,7 +238,9 @@ class ByteBeanMemberResolverTest {
         assertEquals(methodSignatures(methods), methodSignatures(methodsAgain));
 
         Comparator<MethodAccessMeta> methodOrder = Comparator
-                .comparing((MethodAccessMeta access) -> access.method().getName())
+                .comparingInt((MethodAccessMeta access) ->
+                        declaringDepth(ResolverChildEntity.class, access.method().getDeclaringClass()))
+                .thenComparing(access -> access.method().getName())
                 .thenComparing(access -> Type.getMethodDescriptor(access.method()));
         assertEquals(methodSignatures(methods), methodSignatures(methods.stream().sorted(methodOrder).toList()));
 
@@ -286,12 +290,12 @@ class ByteBeanMemberResolverTest {
     /**
      * FT-010：深层继承与大量成员的解析完整性。
      * <p>
-     * 三层继承链每层可访问成员均被收录且被替换的父类定义不出现；大规模类型的清单规模与准入结论一致。
+     * 三层继承链每层可访问成员均被收录，父子同名 / 同签名成员各占一项；大规模类型的清单规模与准入结论一致。
      */
     @Test
     void resolveKeepsAllMembersAcrossHierarchyAndLargeType() {
         List<FieldAccessMeta> deepFields = ByteBeanMemberResolver.resolveFields(ResolverDeepChildEntity.class);
-        assertEquals(10, deepFields.size());
+        assertEquals(12, deepFields.size());
         assertEquals(10, deepFields.stream().map(access -> access.field().getName()).distinct().count());
         assertEquals(Set.of("deepChildField", "publicField", "deepCounter", "deepFinalField",
                         "childField", "protectedField", "defaultField", "privateField",
@@ -306,12 +310,12 @@ class ByteBeanMemberResolverTest {
         List<FieldAccessMeta> publicFields = deepFields.stream()
                 .filter(access -> access.field().getName().equals("publicField"))
                 .toList();
-        assertEquals(1, publicFields.size());
+        assertEquals(3, publicFields.size());
         assertSame(ResolverDeepChildEntity.class, publicFields.get(0).field().getDeclaringClass());
         assertFalse(deepFields.stream().anyMatch(access -> access.field().getName().equals("deepStaticField")));
 
         List<MethodAccessMeta> deepMethods = ByteBeanMemberResolver.resolveMethods(ResolverDeepChildEntity.class);
-        assertEquals(14, deepMethods.size());
+        assertEquals(16, deepMethods.size());
         assertEquals(14, methodSignatures(deepMethods).stream().distinct().count());
         assertTrue(deepMethods.stream().anyMatch(access ->
                 access.method().getDeclaringClass() == ResolverParentEntity.class));
@@ -322,7 +326,7 @@ class ByteBeanMemberResolverTest {
         List<MethodAccessMeta> getValueMethods = deepMethods.stream()
                 .filter(access -> access.method().getName().equals("getValue"))
                 .toList();
-        assertEquals(1, getValueMethods.size());
+        assertEquals(3, getValueMethods.size());
         assertSame(ResolverDeepChildEntity.class, getValueMethods.get(0).method().getDeclaringClass());
         assertFalse(deepMethods.stream().anyMatch(access -> access.method().getName().equals("deepStatic")));
 

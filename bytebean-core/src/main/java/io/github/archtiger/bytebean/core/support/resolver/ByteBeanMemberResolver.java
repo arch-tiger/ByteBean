@@ -31,12 +31,11 @@ import java.util.*;
  *  ──────────────       ─────────────────────    ───────────────────────────────
  *  resolveFields        validateCommon            shouldSkipField:
  *                      (primitive/void/数组)      ├─ static 字段
- *                                                 ├─ synthetic 字段（编译器合成，非业务属性）
- *                                                 └─ 同名字段（父类被遮蔽）
+ *                                                 └─ synthetic 字段（编译器合成，非业务属性）
  *
  *  resolveMethods       validateCommon            shouldSkipMethod:
  *                      (primitive/void/数组)      ├─ static 方法
- *                                                 ├─ Object 类声明的方法
+ *                                                 ├─ Object / Record 类声明的方法
  *                                                 ├─ synthetic 方法（编译器合成）
  *                                                 └─ 桥接方法（泛型擦除生成）
  *
@@ -64,9 +63,9 @@ public final class ByteBeanMemberResolver {
      * 规则：
      * <ul>
      *   <li>校验：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
-     *   <li>过滤：{@link #shouldSkipField(Field, Set)} 排除 static、synthetic + 同名字段（当前类优先、替换父类）；</li>
+     *   <li>过滤：{@link #shouldSkipField(Field)} 排除 static、synthetic；</li>
      *   <li>属性：final 字段 {@link FieldAccessMeta#writable()} 为 false，其余均为 true；</li>
-     *   <li>所有权限（含父类 private）、transient 字段全部收录；synthetic 字段是编译器实现细节，排除在索引之外。</li>
+     *   <li>所有权限（含父类 private）、transient 字段全部收录；父子同名字段全部保留；synthetic 字段是编译器实现细节，排除在索引之外。</li>
      * </ul>
      * 排序三级原则：类层级优先（子类在前）→ 类型描述符升序 → 字段名升序。
      * 同一声明类的字段因此连续排列。
@@ -84,11 +83,10 @@ public final class ByteBeanMemberResolver {
             return Collections.emptyList();
         }
 
-        final Set<String> seenNames = new HashSet<>();
         final List<FieldAccessMeta> result = new ArrayList<>();
 
         for (Field field : rawFields) {
-            if (shouldSkipField(field, seenNames)) {
+            if (shouldSkipField(field)) {
                 continue;
             }
             boolean writable = !Modifier.isFinal(field.getModifiers());
@@ -129,12 +127,12 @@ public final class ByteBeanMemberResolver {
      * 规则：
      * <ul>
      *   <li>校验：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
-     *   <li>过滤：{@link #shouldSkipMethod(Method)} 排除 static 方法、Object 类声明的方法、synthetic 方法和桥接方法；</li>
+     *   <li>过滤：{@link #shouldSkipMethod(Method)} 排除 static 方法、Object / Record 类声明的方法、synthetic 方法和桥接方法；</li>
      *   <li>所有权限（含 private）、final、abstract、native 方法均收录，标记为可调用；</li>
      *   <li>synthetic 方法和桥接方法由编译器生成（泛型擦除、lambda 等场景），不属于业务代码，排除在索引之外；</li>
-     *   <li>同签名方法去重由 ReflectUtil 原始视图自动完成。</li>
+     *   <li>父子同签名方法全部保留，不做按签名去重。</li>
      * </ul>
-     * 排序：按方法名 → 方法描述符。返回列表顺序是下游 MethodGroup 分桶和索引分配的基础，不可调整。
+     * 排序：按声明类层级（子类在前）→ 方法名 → 方法描述符。返回列表顺序是下游 MethodGroup 分桶和索引分配的基础，不可调整。
      *
      * @param targetClass 目标类
      * @return 方法访问元数据列表；无可用方法时返回空列表
@@ -158,7 +156,9 @@ public final class ByteBeanMemberResolver {
         }
 
         result.sort(Comparator
-                .comparing((MethodAccessMeta access) -> access.method().getName())
+                .comparingInt((MethodAccessMeta access) ->
+                        declaringClassDepth(targetClass, access.method().getDeclaringClass()))
+                .thenComparing(access -> access.method().getName())
                 .thenComparing(access -> Type.getMethodDescriptor(access.method()))
         );
 
@@ -262,29 +262,18 @@ public final class ByteBeanMemberResolver {
     /**
      * 字段成员过滤：判断单个字段是否应跳过。
      * <p>
-     * 三条规则（按判断顺序）：
+     * 两条规则：
      * <ul>
      *   <li>static 字段不属于实例成员，直接跳过；</li>
-     *   <li>synthetic 字段是编译器合成的实现细节（如非静态内部类的 {@code this$0}），不属于业务属性，直接跳过；</li>
-     *   <li>同名字段（父类被遮蔽的）跳过：原始视图按继承链排列（子类在前），{@code seenNames} 记录已收录的字段名，
-     *       首次出现的就是子类声明；后续同名字段（父类的）被跳过。</li>
+     *   <li>synthetic 字段是编译器合成的实现细节（如非静态内部类的 {@code this$0}），不属于业务属性，直接跳过。</li>
      * </ul>
-     * synthetic 判断必须在 {@code seenNames.add} 之前执行，否则被排除的合成字段会先占用名字。
+     * 父子同名字段不做按名去重，两者都保留，排序保证子类声明在前。
      *
-     * @param field     当前遍历到的字段
-     * @param seenNames 已收录的字段名集合
+     * @param field 当前遍历到的字段
      * @return {@code true} 表示跳过当前字段，{@code false} 表示应收录
      */
-    private static boolean shouldSkipField(Field field, Set<String> seenNames) {
-        if (Modifier.isStatic(field.getModifiers())) {
-            return true;
-        }
-        // synthetic 字段由编译器生成，放在 seenNames.add 之前避免占用名字空间
-        if (field.isSynthetic()) {
-            return true;
-        }
-        // seenNames.add 返回 true 表示首次出现 → 收录；false 表示已见过 → 跳过
-        return !seenNames.add(field.getName());
+    private static boolean shouldSkipField(Field field) {
+        return Modifier.isStatic(field.getModifiers()) || field.isSynthetic();
     }
 
     /**
@@ -295,7 +284,7 @@ public final class ByteBeanMemberResolver {
      *   <li>static 方法不属于实例成员，直接跳过；</li>
      *   <li>synthetic 方法是编译器合成的实现细节，源码中无对应声明，跳过；</li>
      *   <li>桥接方法是泛型擦除生成的适配层，签名和返回类型被擦除，调用行为不符合用户预期，跳过；</li>
-     *   <li>Object 类声明的方法因 JVM 字节码/MethodHandle 校验限制无法有效处理，跳过；
+     *   <li>Object / Record 类声明的方法因 JVM 字节码/MethodHandle 校验限制无法有效处理，跳过；
      *       子类自行覆写的 toString()/hashCode() 等 declaringClass 是子类，仍按普通实例方法收录。</li>
      * </ul>
      *
@@ -314,7 +303,8 @@ public final class ByteBeanMemberResolver {
         if (method.isBridge()) {
             return true;
         }
-        return method.getDeclaringClass() == Object.class;
+        final Class<?> declaringClass = method.getDeclaringClass();
+        return declaringClass == Object.class || declaringClass == Record.class;
     }
 
     /**

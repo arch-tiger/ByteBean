@@ -203,8 +203,8 @@ class ReflectUtilTest {
     }
 
     /**
-     * 验证 {@link ReflectUtil#getMethods(Class)} 返回 Hutool 语义的完整方法视图：
-     * 包含目标类、父类链、Object 方法和接口默认方法，并按唯一键去重。
+     * 验证 {@link ReflectUtil#getMethods(Class)} 返回原始方法视图：
+     * 包含目标类、父类链、Object 方法和接口默认方法；同一方法对象只保留首次出现。
      */
     @Test
     void getMethodsReturnsHutoolRawView() {
@@ -227,15 +227,13 @@ class ReflectUtilTest {
                 "toString"
         )));
 
-        // 子类覆写的 getValue 与父类 getValue 唯一键相同，只保留子类声明
-        assertEquals(1, methods.stream()
+        // 子类覆写的 getValue 与父类 getValue 是不同方法对象，两者都在原始视图中，子类在前
+        List<Method> getValueMethods = methods.stream()
                 .filter(method -> method.getName().equals("getValue"))
-                .count());
-        Method getValue = methods.stream()
-                .filter(method -> method.getName().equals("getValue"))
-                .findFirst()
-                .orElseThrow();
-        assertSame(ChildMethods.class, getValue.getDeclaringClass());
+                .toList();
+        assertEquals(2, getValueMethods.size());
+        assertSame(ChildMethods.class, getValueMethods.get(0).getDeclaringClass());
+        assertSame(ChildMethods.class.getSuperclass(), getValueMethods.get(1).getDeclaringClass());
     }
 
     /**

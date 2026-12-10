@@ -17,6 +17,7 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -327,8 +328,17 @@ class FieldAccessorsTest {
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
         Field childField = ChildEntity.class.getDeclaredField("publicField");
         Field parentField = ParentEntity.class.getDeclaredField("publicField");
-        assertTrue(accessors.getterIndexOfField(childField) >= 0);
-        assertEquals(accessors.getterIndexOfName("publicField"), accessors.getterIndexOfField(childField));
-        assertEquals(-1, accessors.getterIndexOfField(parentField));
+        int byName = accessors.getterIndexOfName("publicField");
+        assertTrue(byName >= 0);
+        assertEquals(byName, accessors.getterIndexOfField(childField));
+        int parentIndex = accessors.getterIndexOfField(parentField);
+        assertTrue(parentIndex >= 0);
+        assertNotEquals(byName, parentIndex);
+
+        ChildEntity entity = new ChildEntity();
+        entity.publicField = "child-value";
+        accessors.set(parentIndex, entity, "parent-value");
+        assertEquals("child-value", entity.publicField);
+        assertEquals("parent-value", ((ParentEntity) entity).publicField);
     }
 }

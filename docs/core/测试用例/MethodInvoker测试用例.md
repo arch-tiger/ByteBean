@@ -11,7 +11,7 @@
 
 ### 0.1 编写依据
 
-本文档以 [`../../../README.md`](../../../README.md#方法访问范围)「方法访问范围」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可索引 / 可调用」成立，标记 `❌` 的行由完整功能测试验证其「不参与」规则成立；带「替换 / 不进入索引」说明的行还需验证同签名替换后的索引归属；非法索引、`null`、参数类型不符、极端取值等**表格之外**的冲击则由极端边界测试验证拦截行为。此外，被测对象的**公开 API 签名与 Javadoc**（`MethodInvoker` 接口、`MethodAccessors.of`、`indexOfNameAndParams` / `indexOfMethod` 入口等）作为第二类预期来源。
+本文档以 [`../../../README.md`](../../../README.md#方法访问范围)「方法访问范围」**表格的每一行**为起点：表格中标记 `✅` 的行由完整功能测试验证其「可索引 / 可调用」成立，标记 `❌` 的行由完整功能测试验证其「不参与」规则成立；带「同名并存」说明的行还需验证同签名并存后的索引归属；非法索引、`null`、参数类型不符、极端取值等**表格之外**的冲击则由极端边界测试验证拦截行为。此外，被测对象的**公开 API 签名与 Javadoc**（`MethodInvoker` 接口、`MethodAccessors.of`、`indexOfNameAndParams` / `indexOfMethod` 入口等）作为第二类预期来源。
 
 成员访问范围说明与公开 API 均未规定的行为（异常消息、重载匹配口径、索引分配顺序、分桶策略、空字符串查询口径等）一律在本文档中显式约定，并标注为 `【本文档约定】`，不冒充成员访问范围说明契约。
 
@@ -40,8 +40,8 @@
 ### 0.4 公共约定
 
 1. 方法索引是 ByteBean 定义的成员下标（非 JVM 数组下标）；非法索引与非法调用统一抛 `IllegalArgumentException`。`【公开 API】`（`MethodInvoker` Javadoc：索引超出范围抛 `IllegalArgumentException`；非法调用的具体异常形式见下）
-2. 方法查询入参为 `null`（方法名、参数类型数组或反射方法对象）时抛 `NullPointerException`；查询不到（方法名不存在、参数类型不匹配，或方法因 `static` / `Object` 声明、被同签名替换而未进入索引）时，`indexOfNameAndParams(name, paramTypes)` / `indexOfMethod(method)` 返回 `-1`；空字符串按未命中处理；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【成员访问范围·方法】`
-3. **重载匹配口径**：方法查询必须同时匹配**方法名 + 参数类型列表**（精确匹配，不做多态兼容或自动拓宽）。同一方法名下参数类型列表不同的重载方法各自占用独立索引。`【本文档约定】`（成员访问范围说明只说「当前类优先」，未规定重载口径）
+2. 方法查询入参为 `null`（方法名、参数类型数组或反射方法对象）时抛 `NullPointerException`；查询不到（方法名不存在、参数类型不匹配，或方法因 `static` / `Object` 声明而未进入索引）时，`indexOfNameAndParams(name, paramTypes)` / `indexOfMethod(method)` 返回 `-1`；父子同签名方法时按名查询命中子类声明，按方法对象查询可命中父类声明；空字符串按未命中处理；不提供抛异常的「严格查询」入口，由调用方自行处理 `-1`。`【成员访问范围·方法】`
+3. **重载匹配口径**：方法查询必须同时匹配**方法名 + 参数类型列表**（精确匹配，不做多态兼容或自动拓宽）。同一方法名下参数类型列表不同的重载方法各自占用独立索引。`【本文档约定】`（成员访问范围说明只说「按名查询命中子类声明」，未规定重载口径）
 4. **两层索引空间**：`MethodAccessors` 对外持有「目标类 + 全部父类 + 接口默认方法」的**统一索引空间**；基础 `MethodInvoker` 只持有「单个声明类自己声明的方法」的**局部索引空间**。`MethodAccessors` 在路由时完成「统一索引 → 声明类 + 局部索引」转换。两层索引都从 0 连续分配，无跳号、无重复。`【本文档约定】`
 5. **索引分配顺序**：先按参数数量分桶（0 参 → 1 参 → 2 参 → 3 参 → 4 参 → 5 参 → 其他参数数量）；桶内排序规则：
    - 0 参桶：按**返回值类型权重**排序（基本类型 `int > long > float > double > boolean > byte > short > char`，其余所有类型统一排最后）；同权重内保持上游顺序。
@@ -80,7 +80,7 @@
 | :--- | :--- | :--- | :--- |
 | 当前类实例方法（全部权限） | 正常收录 | FT-004 ~ FT-006 | — |
 | 父类实例方法（全部权限） | 随继承获得 | FT-007 ~ FT-009 | — |
-| 同签名替换 | 子类定义保留、父类不入索引 | FT-007、FT-016 | —（正向断言覆盖） |
+| 同签名并存 | 父子各占一个索引，按名查询命中子类 | FT-007、FT-016 | —（正向断言覆盖） |
 | `static` 排除 | 查询返回 -1 | FT-012 | —（由 FT 的 -1 断言覆盖） |
 | `Object` 声明方法排除 | 查询返回 -1 | FT-013、FT-014 | —（由 FT 的 -1 断言覆盖） |
 | 子类覆写的 Object 方法 | 按普通方法处理 | FT-015 | — |
@@ -99,8 +99,8 @@
 | :--- | :--- | :--- |
 | **A** `TestMethodEntity`（已存在） | 当前类包含：8 种返回类型的 getter（int / long / float / double / boolean / byte / short / char / String / Integer）、对应的 setter、多参数方法（2~8 参）、全基本类型参数方法、递归方法、数组参数方法，以及返回各基本类型极值的 getter | 基础调用、基本类型特化 API、参数数量 0~8、返回值类型、EB-036 ~ EB-040 极值 |
 | **B** `MethodParentEntity` | 父类，包含：`public void parentPublic()`、`protected void parentProtected()`、包私有 `void parentDefault()`、`private void parentPrivate()`、`public final void parentFinal()`、`public static void parentStatic()`、`public void parentToString()` | 父类权限规则、static 排除、final 修饰符 |
-| **C** `MethodChildEntity extends B` | 子类，包含：`public void childPublic()`、`private void childPrivate()`、**同签名覆写** `public void parentPublic()`（遮蔽父类） | 当前类 private 方法、同签名替换规则 |
-| **D** `SameSignatureChildEntity extends MethodParentEntity` | 子类，**同签名覆写**父类所有非 static、非 final 方法（`parentPublic`、`parentProtected`、`parentDefault`、`parentPrivate`、`parentToString`） | 同签名方法当前类优先的完整验证 |
+| **C** `MethodChildEntity extends B` | 子类，包含：`public void childPublic()`、`private void childPrivate()`、**同签名覆写** `public void parentPublic()`（遮蔽父类） | 当前类 private 方法、同签名并存规则 |
+| **D** `SameSignatureChildEntity extends MethodParentEntity` | 子类，**同签名覆写**父类所有非 static、非 final 方法（`parentPublic`、`parentProtected`、`parentDefault`、`parentPrivate`、`parentToString`） | 同签名并存的完整验证 |
 | **E** `ModifierMethodEntity` / `ConcreteModifierEntity` | 抽象父类包含 `public final void finalMethod()`、`public abstract String abstractMethod()`、`public native void nativeMethod()`；具体子类实现抽象方法 | final / abstract / native 修饰符规则 |
 | **F** `OverloadEntity` | 包含多组重载方法：`public void process(int)` / `public void process(String)` / `public void process(int, String)` | 重载精确匹配规则 |
 | **G** `NoMethodEntity` | 不声明任何实例方法（可仅有 `static` 方法或无方法） | 空方法类边界 |
@@ -138,16 +138,16 @@
 | FT-005 | 当前类 `private` 方法可索引可调用 | 夹具 C，索引 `childPrivate()` 并调用 | 返回有效索引（≥ 0）；调用成功 | `【成员访问范围·方法】`当前类（全部权限） |
 | FT-006 | 当前类 `protected` / 包私有方法可调用 | 夹具 C（继承自 B），索引 `parentProtected()` / `parentDefault()` 并调用 | 均返回有效索引且调用成功 | `【成员访问范围·方法】`当前类 |
 
-## 3.3 父类方法权限规则与同签名替换（FT-007 ~ FT-009、FT-016）
+## 3.3 父类方法权限规则与同签名并存（FT-007 ~ FT-009、FT-016）
 
-对应 [`../../../README.md`](../../../README.md#方法访问范围)「父类」与「同签名替换」条款，规则正文见 README.md。
+对应 [`../../../README.md`](../../../README.md#方法访问范围)「父类」与「同签名并存」条款，规则正文见 README.md。
 
 | 用例编号 | 用例场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | FT-007 | 父类 `public` / `protected` / 包私有 / `private` 方法可调用 | 夹具 C，索引并调用父类的 `parentPublic()`、`parentProtected()`、`parentDefault()`、`parentPrivate()` | 均返回有效索引且调用成功 | `【成员访问范围·方法】`父类 |
 | FT-008 | 父类 `private` 方法随继承可索引 | 夹具 C，`indexOfNameAndParams("parentPrivate")` | 返回 ≥ 0 的有效索引 | `【成员访问范围·方法】`父类（全部权限） |
 | FT-009 | 父类链方法整体可访问 | 夹具 C，批量查询全部 4 种权限的父类方法索引 | 均返回 ≥ 0 的有效索引 | `【成员访问范围·方法】`父类 |
-| FT-016 | 同签名方法当前类优先、父类不入索引 | 夹具 D（`SameSignatureChildEntity extends B`），批量查询 `parentPublic` / `parentProtected` / `parentDefault` / `parentPrivate` / `parentToString` 的索引；调用这些方法并观察实际执行的是子类还是父类实现 | 每个方法名在索引空间中只出现 1 次（保留子类）；调用时执行的是子类实现（可通过覆写体中的标志位或返回值断言）；父类同签名方法不进入索引 | `【成员访问范围·方法】`父类行「若子类有同签名方法，父类定义被替换、不进入索引」 |
+| FT-016 | 同签名方法按名查询命中子类、父类声明仍在索引 | 夹具 D（`SameSignatureChildEntity extends B`），批量按名查询 `parentPublic` / `parentProtected` / `parentDefault` / `parentPrivate` / `parentToString` 的索引并调用；再按父类方法对象查询并调用 | 每个方法名按名查询命中子类声明，调用执行子类实现（可通过覆写体中的标志位或返回值断言）；按父类方法对象查询得到另一有效索引，调用执行父类实现 | `【成员访问范围·方法】`父类行「父子同签名方法全部进入索引，按名查询命中子类声明」+「按反射方法对象入口可命中被子类覆写的父类方法」 |
 
 ## 3.4 不入索引规则（FT-012 ~ FT-015）
 
@@ -334,7 +334,7 @@
 
 # 第三部分 · 领域功能测试（`DF-xxx`）
 
-映射业务测试分析文档 `BT-014 ~ BT-018`。一致性用例以「JDK 反射按声明层级逐层收集、依《ByteBean 成员访问范围说明》过滤并按『名称 + 参数类型列表』去重（离目标最近者优先）」为基准，被测入口为 `ByteBeanMemberResolver.resolveMethods` 与 `MethodAccessors`；只比较集合成员，不比较顺序或索引值。并发用例的线程数、同步方式、判定标准与可重复触发条件依 `../../测试规范.md` §5.6 约定写明。
+映射业务测试分析文档 `BT-014 ~ BT-018`。一致性用例以「JDK 反射按声明层级逐层收集、依《ByteBean 成员访问范围说明》过滤，父子同签名方法各占一项、同一方法对象只保留首次出现」为基准，被测入口为 `ByteBeanMemberResolver.resolveMethods` 与 `MethodAccessors`；只比较集合成员，不比较顺序或索引值。并发用例的线程数、同步方式、判定标准与可重复触发条件依 `../../测试规范.md` §5.6 约定写明。
 
 ## 5.1 方法发现一致性（DF-001 ~ DF-003）
 
@@ -342,11 +342,11 @@
 
 | 项 | 内容 |
 | :--- | :--- |
-| 被测对象 | 方法发现入口在三层继承链上的收录与同签名去重结果 |
+| 被测对象 | 方法发现入口在三层继承链上的收录与同签名并存结果 |
 | 前置条件 | 夹具 M（再派生类 → 派生类 → 基准类）；各层含不同可见性实例方法；中层覆写基准类的 `parentPublic()`；基准类含 `parentStatic()` |
 | 输入 | 以 M 为目标构造基准集合，分别取 `ByteBeanMemberResolver.resolveMethods(M.class)` 与 `MethodAccessors.of(M.class)` 的索引查询结果 |
-| 预期结果 | 两入口按「名称 + 参数类型」得到的集合与基准集合完全相等；三层实例方法均收录；`parentPublic()` 仅保留中层声明且调用返回中层覆写结果；`parentStatic()` 查询返回 `-1` |
-| 依据 | `【成员访问范围·方法】`继承链、同签名当前类优先、`static` 排除；`【本文档约定】`查询返回形式 |
+| 预期结果 | 两入口按「名称 + 参数类型 + 声明类」得到的集合与基准集合完全相等；三层实例方法均收录；`parentPublic()` 各层各占一项，按名查询命中中层声明且调用返回中层覆写结果，按父类方法对象可调用父类实现；`parentStatic()` 查询返回 `-1` |
+| 依据 | `【成员访问范围·方法】`继承链、同签名并存、`static` 排除；`【本文档约定】`查询返回形式 |
 | 优先级 | P0 |
 | 承载文件 | `invoker/method/scenario/MethodDiscoveryConsistencyTest` |
 
@@ -357,8 +357,8 @@
 | 被测对象 | 方法发现入口对未覆写与已覆写接口默认方法的收录结果 |
 | 前置条件 | 夹具 H 的 `DefaultMethodImplEntity` 未覆写默认方法；夹具 N 自行覆写同名同参默认方法 |
 | 输入 | 分别以两个实体为目标构造含接口默认方法的基准集合，取两入口的发现结果与索引查询结果，并调用 `defaultMethod()` |
-| 预期结果 | 两入口集合与各自基准集合相等；未覆写时收录接口默认方法且调用返回 `"default-method"`；已覆写时同名同参仅保留实体声明且调用返回 `"override-method"` |
-| 依据 | `【成员访问范围·方法】`接口默认方法、同签名当前类优先；`【本文档约定】`查询返回形式 |
+| 预期结果 | 两入口集合与各自基准集合相等；未覆写时收录接口默认方法且调用返回 `"default-method"`；已覆写时按名查询命中实体声明且调用返回 `"override-method"`，接口默认方法仍可按方法对象定位 |
+| 依据 | `【成员访问范围·方法】`接口默认方法、同签名并存；`【本文档约定】`查询返回形式 |
 | 优先级 | P1 |
 | 承载文件 | `invoker/method/scenario/MethodDiscoveryConsistencyTest` |
 
@@ -410,7 +410,7 @@
 | :--- | :--- | :--- |
 | 方法 · 当前类实例方法（全部权限） | FT-004 ~ FT-006 | ✅ |
 | 方法 · 父类实例方法（全部权限） | FT-007 ~ FT-009 | ✅ |
-| 方法 · 同签名替换 | FT-007、FT-016 | ✅ |
+| 方法 · 同签名并存 | FT-007、FT-016 | ✅ |
 | 方法 · static 排除 | FT-012 | ✅ |
 | 方法 · Object 声明方法排除 | FT-013、FT-014 | ✅ |
 | 方法 · 子类覆写的 Object 方法 | FT-015 | ✅ |
@@ -449,7 +449,7 @@
 | 业务场景 | 对应用例 | 覆盖的对外契约 |
 | :--- | :--- | :--- |
 | 规则引擎动态调用 getter / setter | FT-004 ~ FT-009、FT-024 ~ FT-037 | 全部实例方法可索引可调用；基本类型特化与多参入口 |
-| 框架回调与接口默认方法 | FT-015、FT-044 | 同签名当前类优先；接口 default 方法按接口 owner 路由 |
+| 框架回调与接口默认方法 | FT-015、FT-044 | 同签名并存、按名查询命中子类；接口 default 方法按接口 owner 路由 |
 | 插件化多参数调用 | FT-035 ~ FT-037、EB-052 | 0~多参调用；>10 参路径结果一致 |
 | 配置按方法名 / 参数类型定位调用点 | FT-021 ~ FT-023、EB-015 ~ EB-022 | 精确匹配、不拓宽、不装箱兼容 |
 
@@ -462,7 +462,7 @@
 | BT-001 当前类各可见性实例方法 | FT-004 ~ FT-006 | 公开/私有/受保护/包内实例方法 |
 | BT-002 父类实例方法 | FT-007 ~ FT-009、FT-043 | 父类各权限与继承链 |
 | BT-003 接口默认方法 | FT-044 | 接口默认方法调用 |
-| BT-004 同签名覆写当前类优先 | FT-016 | 子类定义替换父类定义 |
+| BT-004 同签名覆写按名查询命中子类 | FT-016 | 父子同签名各占一项，子类声明在前 |
 | BT-005 重载精确匹配 | FT-021 ~ FT-023 | 按参数类型精确匹配 |
 | BT-006 属于类型本身的方法不参与 | FT-012 | static 方法不进索引 |
 | BT-007 通用根类型方法排除与覆写 | FT-013 ~ FT-015 | Object 方法排除、覆写按普通方法处理 |
@@ -472,7 +472,7 @@
 | BT-011 非法位置编号拦截 | EB-001 ~ EB-006 | 负数/越界/极值统一拦截 |
 | BT-012 空实例与参数不符拦截 | EB-015 ~ EB-026 | 实例为空、参数类型不符 |
 | BT-013 重复调用状态一致 | EB-041 ~ EB-045 | 连续/交替/多实例/递归调用 |
-| BT-014 多层对象关系下的方法发现一致性 | DF-001 | 三层继承链收录与同签名去重 |
+| BT-014 多层对象关系下的方法发现一致性 | DF-001 | 三层继承链收录与同签名并存 |
 | BT-015 共享行为约定提供的默认能力一致性 | DF-002 | 接口默认方法收录与覆写 |
 | BT-016 泛型兼容适配动作的排除一致性 | DF-003 | 桥接 / 合成方法排除 |
 | BT-017 并发首次定位同一类型的一致性 | DF-004 | 16 线程统一放行、索引与读写结果一致 |

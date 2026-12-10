@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
+import java.lang.reflect.Field;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -746,25 +747,33 @@ class FieldVarHandleInvokerBoundaryTest {
     /**
      * EB-049：同名但类型不同的字段（夹具 K）。
      * <p>
-     * 索引空间中 {@code dup} 只出现 1 次（保留子类 int 字段），读取得 7；
-     * 父类 String {@code dup} 不入索引。
+     * 父子同名字段各占一个索引：按名查询命中子类 int 字段，读取得 7；
+     * 父类 String {@code dup} 按字段对象查询得到另一索引，读取得 {@code "parent-dup"}。
      */
     @Test
-    void eb049_sameNameDifferentTypeFieldKeepsChildDeclaration() {
-        FieldVarHandleInvoker sameNameInvoker = FieldVarHandleInvoker.of(SameNameDiffTypeChildEntity.class);
+    void eb049_sameNameDifferentTypeFieldKeepsChildDeclaration() throws Exception {
         SameNameDiffTypeChildEntity child = new SameNameDiffTypeChildEntity();
 
-        // 直接观察字段收集结果：dup 只保留子类 int 声明，父类 String 版本不入索引
+        // 直接观察字段收集结果：父子 dup 各占一项，子类声明在前
         List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(SameNameDiffTypeChildEntity.class);
-        assertEquals(1, fields.size(), "索引空间中 dup 应只出现 1 次");
-        assertEquals("dup", fields.get(0).field().getName(), "唯一字段应为 dup");
-        assertEquals(int.class, fields.get(0).field().getType(), "保留的应为子类 int 字段");
+        assertEquals(2, fields.size(), "父子同名 dup 应各占一项");
+        assertEquals("dup", fields.get(0).field().getName());
+        assertEquals(int.class, fields.get(0).field().getType(), "子类 int 字段应在前");
+        assertEquals("dup", fields.get(1).field().getName());
+        assertEquals(String.class, fields.get(1).field().getType(), "父类 String 字段应在后");
 
-        // 经索引读取子类 int 字段，值为 7
+        // 按名查询命中子类 int 字段，值为 7
         FieldAccessors factory = Objects.requireNonNull(FieldAccessors.of(SameNameDiffTypeChildEntity.class)).value();
         int dupIndex = factory.getterIndexOfName("dup");
         assertTrue(dupIndex >= 0, "dup 应有有效索引");
-        assertEquals(7, sameNameInvoker.getInt(dupIndex, child), "应读得子类 int 字段值 7");
+        assertEquals(7, factory.getInt(dupIndex, child), "应读得子类 int 字段值 7");
+
+        // 按父类字段对象查询得到另一有效索引，读取得父类字段值
+        Field parentField = SameNameDiffTypeParentEntity.class.getDeclaredField("dup");
+        int parentIndex = factory.getterIndexOfField(parentField);
+        assertTrue(parentIndex >= 0, "父类字段对象应有有效索引");
+        assertNotEquals(dupIndex, parentIndex, "父子同名字段索引应不同");
+        assertEquals("parent-dup", factory.get(parentIndex, child));
     }
 
     /**
@@ -796,7 +805,7 @@ class FieldVarHandleInvokerBoundaryTest {
     /**
      * EB-054：聚合层非法统一索引在读写入口先于读写被拦截（夹具 C）。
      * <p>
-     * 统一索引 -1 与 8（等于字段总数）均抛 IllegalArgumentException 且消息带出索引；
+     * 统一索引 -1 与 9（等于字段总数）均抛 IllegalArgumentException 且消息带出索引；
      * 拦截发生在字段写入前，实例状态不变。
      */
     @Test
@@ -806,7 +815,7 @@ class FieldVarHandleInvokerBoundaryTest {
         ChildEntity child = new ChildEntity();
 
         assertInvalidFieldIndex(() -> accessors.get(-1, child), -1);
-        assertInvalidFieldIndex(() -> accessors.setInt(8, child, 11), 8);
+        assertInvalidFieldIndex(() -> accessors.setInt(9, child, 11), 9);
 
         assertEquals("child-public", child.publicField, "拦截后子类字段不应变化");
         assertEquals(10, accessors.getInt(accessors.getterIndexOfName("protectedField"), child),

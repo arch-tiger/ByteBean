@@ -136,7 +136,7 @@ public final class MethodAccessors implements MethodInvoker {
 
     // 校验统一索引边界
     private void checkIndex(int index) {
-        if (index < 0 || index >= methodIndexes.size()) {
+        if (index < 0 || index >= methodInvokers.length) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
         }
     }

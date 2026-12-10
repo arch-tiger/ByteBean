@@ -133,7 +133,7 @@ public static final String CANNOT_WRITE_FIELD_PREFIX   = "Cannot write field at 
 
 `FieldAccessors` 做四件事：
 
-1. **拉取全量字段**：`ByteBeanMemberResolver.resolveFields(targetClass)` 返回目标类 + 全部父类的字段列表（按类层级 → 类型描述符 → 字段名排序，子类同名字段替换父类）。
+1. **拉取全量字段**：`ByteBeanMemberResolver.resolveFields(targetClass)` 返回目标类 + 全部父类的字段列表（按类层级 → 类型描述符 → 字段名排序，父子同名字段全部保留、子类在前）。
 2. **建立索引空间**：遍历字段列表，分配 0..M-1 的统一索引。
 3. **路由到正确的基础 invoker**：每个字段根据 `declaringClass` 决定走哪个基础 invoker。
 4. **转换索引层**：记录每个统一索引在声明类内的局部索引，转发时使用局部索引，不能直接透传统一索引。
@@ -185,7 +185,7 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 
 其中 `localIndexMapFor(declaringClass)` 与基础 invoker 完全同源：`resolveFields(declaringClass).filter(f -> f.field().getDeclaringClass() == declaringClass)`，再按解析器已排好的类内顺序编号。
 
-**游标推算反例**：
+**映射口径示例**：
 
 ```
 统一索引 / 字段 / 声明类 / 父类局部索引
@@ -196,12 +196,13 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 4  defaultField          Parent   2
 5  parentTransientField  Parent   3
 6  privateField          Parent   4
-7  publicOnly            Parent   6
+7  publicField           Parent   5
+8  publicOnly            Parent   6
 ```
 
-`ParentEntity` 自身的字段表里还有被子类遮蔽的 `publicField`（父类局部索引 5），统一列表中没有它，但父类基础 invoker 仍持有该下标。因此 `publicOnly` 必须查表得到 `6`；若沿用游标法会错成 `5`，实际读到 `publicField`。
+父子同名字段 `publicField` 各占一个统一索引，子类声明排在父类声明之前。局部索引一律查 `localIndexMaps` 得到，不从统一索引游标推算。
 
-> **前提条件**：`resolveFields` 的三级排序（类层级 → 类型描述符 → 字段名）保证统一索引稳定、同声明类字段有序；聚合层与基础 invoker 各自按同一解析表达式重建声明类字段表并显式映射局部索引。由于不再依赖「统一列表的连续段等于声明类自身字段表」，父类字段被遮蔽导致统一列表缺项时也不会错位。
+> **前提条件**：`resolveFields` 的三级排序（类层级 → 类型描述符 → 字段名）保证统一索引稳定、同声明类字段有序；聚合层与基础 invoker 各自按同一解析表达式重建声明类字段表并显式映射局部索引。显式映射不依赖「统一列表的连续段等于声明类自身字段表」这一当前成立的对齐关系，解析口径变化时不会静默错位。
 
 ### 2.5 字段访问范围落实点
 
@@ -212,7 +213,7 @@ for (int i = 0; i < fieldAccessMetaList.size(); i++) {
 | 实例字段可访问性 | `resolveFields` 已做过滤，`FieldAccessors` 只消费结果 |
 | static 排除 | resolver 层排除，`fieldAccessMetaList` 不含 static |
 | final 只读 | `writable[i]` 标记 + getter / setter 索引分离查询 |
-| 父子同名字段替换 | resolver 层已替换，`fieldAccessMetaList` 不含被遮蔽的父类字段 |
+| 父子同名字段全部入索引 | resolver 层不做按名去重，`fieldAccessMetaList` 含被遮蔽的父类字段，按名查询靠排序命中子类声明 |
 | 父类 private 可访问 | 路由到父类的基础 invoker 间接访问，父类 invoker 因是 nestmate 而能访问 private |
 
 ### 2.6 索引查询表
@@ -257,7 +258,7 @@ String privateValue = (String) accessors.get(privateIndex, child);
 | 编号 | 约束 | 违反后果 |
 | :--- | :--- | :--- |
 | F-INV-01 | 基础 FieldInvoker 必须过滤掉 `declaringClass != targetClass` 的字段 | 父类字段在基础层产生索引，与统一索引冲突 |
-| F-INV-02 | 聚合层必须与基础 invoker 同源重建声明类局部字段表并显式映射局部索引，不得用统一列表游标推算 | 父类字段被子类遮蔽时统一列表缺项导致局部索引错位，读到错误字段 |
+| F-INV-02 | 聚合层必须与基础 invoker 同源重建声明类局部字段表并显式映射局部索引，不得用统一列表游标推算 | 解析口径变化使统一列表与声明类字段表不再逐项对齐时，游标推算会静默读到错误字段 |
 | F-INV-03 | 每个字段必须被路由到其 `declaringClass` 对应的基础 invoker | 对父类 private 字段调用子类 invoker，因不是 nestmate 而访问失败 |
 | F-INV-04 | 基础 invoker 失败时聚合层必须有回退路径（字节码失败回退 VarHandle） | 目标类无法被访问 |
 | F-INV-05 | 两条路径的异常消息必须由 `MessagePrefixes` 常量统一 | 相同错误产生不同消息，上层难以统一处理 |
@@ -276,11 +277,11 @@ String privateValue = (String) accessors.get(privateIndex, child);
 
 ### 3.2 索引层实现
 
-**全局统一索引**由 `MethodGroup.of(targetClass)` 生成，范围是 `ByteBeanMemberResolver.resolveMethods(targetClass)` 的结果。上游已按「方法名 → 描述符」排序并完成同签名去重（子类优先），`MethodGroup` 再做 0/1 参重排与分桶。
+**全局统一索引**由 `MethodGroup.of(targetClass)` 生成，范围是 `ByteBeanMemberResolver.resolveMethods(targetClass)` 的结果。上游已按「声明类层级（子类在前）→ 方法名 → 描述符」排序，父子同签名方法全部保留，`MethodGroup` 再做 0/1 参重排与分桶，同权重内保持上游顺序。
 
 `indexOfNameAndParams(name, paramTypes)` 按「方法名 + 参数类型」匹配；`indexOfNameAndReturnType(name, returnType, paramTypes)` 按「方法名 + 返回类型 + 参数类型」匹配，返回类型按 `Class` 引用相等判定；`indexOfMethod(method)` 按 `Method.equals`（声明类、名字、参数类型、返回类型）精确匹配。三者查询不到时返回 `-1`（`ExceptionCode.INVALID_INDEX`）。
 
-`methodUniqueKey` 含返回类型，同名同参数但返回类型不同的方法（子类协变 override 与父类原方法）可同时入索引，此时 `indexOfNameAndParams(name, paramTypes)` 命中按「方法名 → 方法描述符」排序的第一个，需用返回类型消歧时走 `indexOfNameAndReturnType`。
+父子同签名方法都在索引中，`indexOfNameAndParams(name, paramTypes)` 命中统一索引顺序的第一个，即声明类层级最靠前的子类声明；子类声明不满足返回类型约束时，`indexOfNameAndReturnType` 可命中父类同签名方法。
 
 **声明类局部索引**由基础 invoker 对 `MethodGroup.of(declaringClass)` 调用 `filterDeclared(declaringClass)` 得到，只保留 `method().getDeclaringClass() == declaringClass` 的方法并重新连续编号；它只用于基础 invoker 的 `tableswitch` / MethodHandle 数组下标。
 
@@ -294,7 +295,7 @@ String privateValue = (String) accessors.get(privateIndex, child);
 | 父类 public / protected / 包私有方法 | 父类 | 父类基础 invoker |
 | 父类 private 方法 | 父类 | 父类基础 invoker，生成类与声明类是 nestmate，使用 `INVOKEVIRTUAL` 精确调用 |
 | 接口 default 方法 | 接口 | 接口基础 invoker，`INVOKEINTERFACE` |
-| 子类覆写父类方法 | 只保留子类声明 | 子类基础 invoker |
+| 子类覆写父类方法 | 子类与父类声明都在全局列表 | 各自路由到声明类基础 invoker |
 | 按规则不进入索引的方法 | 不在全局列表 | 不路由 |
 
 ### 3.4 基础 invoker 契约
@@ -325,7 +326,7 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 | M-INV-02 | `MethodAccessors` 接收统一索引，越界在路由前抛 `IllegalArgumentException` |
 | M-INV-03 | 同一声明类方法在全局与局部视图中的相对顺序一致 |
 | M-INV-04 | 父类方法不会被重新注册到子类基础 invoker |
-| M-INV-05 | override 去重只发生在全局视图；局部视图不负责去重 |
+| M-INV-05 | 全局视图不做 override 去重，父子同签名方法各有全局索引；局部视图按声明类独立建立，不参与全局去重 |
 | M-INV-06 | 两条实现路径共享相同的局部索引空间，调用结果必须一致 |
 | M-INV-07 | `indexOfMethod(Method)` 按 `Method.equals` 精确匹配，不得退化为 name + paramTypes 模糊比较；否则同签名不同声明类或仅返回类型不同的方法会命中错误索引 |
 | M-INV-08 | `indexOfNameAndReturnType` 的返回类型按 `Class` 引用相等判定，不得退化为可赋值比较；否则协变 override 场景会命中父类方法 |
@@ -433,10 +434,10 @@ MethodHandle 路径不超过 10 个参数时使用预置的 `invokeExact` 特化
 
 | 维度 | 字段域 | 方法域 |
 | :--- | :--- | :--- |
-| 全局列表顺序 | 按「类层级 → 类型描述符 → 字段名」排序，同声明类连续 | 按「方法名 → 方法描述符」排序，**不按声明类层级** |
+| 全局列表顺序 | 按「类层级 → 类型描述符 → 字段名」排序，同声明类连续 | 按「声明类层级 → 方法名 → 方法描述符」排序，子类在前 |
 | 局部索引建立 | `resolveFields(declaringClass).filter(declaringClass == targetClass)` 重建声明类字段表，以**字段名**为键显式映射 | `MethodGroup.of(declaringClass).filterDeclared(declaringClass)` 重建局部视图，以 **`Method` 对象**为键显式映射 |
 | 基础 invoker 建表口径 | 字节码 / VarHandle 均用同一 `resolveFields(...).filter(...)` 表达式重建，两条路径同源 | 字节码 / MethodHandle 均用同一 `filterDeclared` 表达式重建，两条路径同源 |
-| 对排序的依赖 | 三级排序保证统一索引稳定与类内有序；不依赖「统一列表连续段等于声明类自身字段表」 | **不依赖**同一声明类连续；父类与子类方法交错排列也不会错位 |
+| 对排序的依赖 | 三级排序保证统一索引稳定与类内有序；不依赖「统一列表连续段等于声明类自身字段表」 | 不依赖同一声明类连续；父类与子类方法交错排列也不会错位，但依赖声明类层级顺序保证按名查询命中子类 |
 | 映射缺失保护 | 局部映射查不到字段时抛 `IllegalStateException` 快速失败 | 局部映射查不到方法时抛 `IllegalStateException` 快速失败 |
 
 ---
