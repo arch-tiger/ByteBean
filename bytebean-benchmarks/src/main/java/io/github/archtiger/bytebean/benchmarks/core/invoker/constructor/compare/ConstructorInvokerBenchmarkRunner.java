@@ -12,12 +12,13 @@ import java.util.concurrent.Future;
 /**
  * ConstructorInvoker JMH 基准统一启动器。
  * <p>
- * 管理构造器包的性能对比基准（参数规模 10 / 100 / 200 / 250），与字段域、方法域共用同一字段数 N
- * （见 docs/测试规范.md 4.2.1）。四者共用同一测量口径，在此登记以便一次性对比参数规模对调用机制开销的影响。
+ * 管理构造器包的性能对比基准：无参构造补充点与参数规模 10 / 100 / 200 / 250。
+ * 四个规模点与字段域、方法域共用同一字段数 N（见 docs/测试规范.md 4.2.1），共用同一测量口径；
+ * 无参补充点承接 ReflectASM（ConstructorAccess 只支持无参构造）的五类对照，与 N 规模点分开记录。
  * constructor.degrade 下的 ConstructorInvokerDegradeScoreBenchmark 属于降级评分基准，
  * 由 core 包的 DegradeScoreBenchmarkRunner 统一管理，此处不重复登记。
  * <p>
- * 四个规模的基准类并行启动——每个类独立 fork 自己的 JMH 子进程，互不干扰，
+ * 五个基准类并行启动——每个类独立 fork 自己的 JMH 子进程，互不干扰，
  * 并行跑可显著缩短构造器领域的总测试耗时。
  *
  * @author ByteBean Dev
@@ -32,12 +33,13 @@ public final class ConstructorInvokerBenchmarkRunner {
 
     /**
      * 返回构造器包性能对比基准的类名列表，供上层 runner 聚合。
-     * 按参数规模升序排列，便于报告中 10 / 100 / 200 / 250 参数结果相邻对照。
+     * 无参补充点在前，随后按参数规模升序排列，便于报告中相邻对照。
      *
      * @return 构造器包性能对比基准类名
      */
     public static String[] benchmarkClasses() {
         return new String[]{
+                ConstructorInvokerNoArgBenchmark.class.getName(),
                 ConstructorInvoker10Benchmark.class.getName(),
                 ConstructorInvoker100Benchmark.class.getName(),
                 ConstructorInvoker200Benchmark.class.getName(),

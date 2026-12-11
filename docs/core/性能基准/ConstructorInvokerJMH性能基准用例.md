@@ -1,6 +1,6 @@
 # ConstructorInvoker JMH 性能基准用例
 
-> 本文档只覆盖构造器实例化域的 JMH 基准（`PF-003`），与功能测试用例文档 **完全分离**，也不与其他域的性能基准混写。
+> 本文档只覆盖构造器实例化域的 JMH 基准（`PF-003`，含无参构造补充点），与功能测试用例文档 **完全分离**，也不与其他域的性能基准混写。
 > 组织与编写约束以 `../../工程规范.md` 3.4 节为准；基准代码只负责可复现地测量，不承担正确性验证（正确性由 `FT` / `EB` / `DF` 保证）。
 
 ---
@@ -22,9 +22,12 @@
 | `DIRECT` | 直接 `new` 构造器（编译期静态绑定） | `@Setup` 无需准备，方法体内直接调用 |
 | `REFLECT` | 传统反射 `Constructor.newInstance` | `@Setup(Level.Trial)` 一次性 `setAccessible(true)` |
 | `METHODHANDLE` | JDK 9+ `MethodHandle.findConstructor` | `@Setup` 用 `lookup.findConstructor` 创建句柄 |
+| `REFLECTASM` | ReflectASM `ConstructorAccess` | `@Setup` 用 `ConstructorAccess.get(Class)` 创建，仅无参构造点适用 |
 | `BYTEBEAN` | ByteBean `ConstructorAccessors` | `@Setup` 由 `of(Class)` 创建并按参数类型定位索引 |
 
 > **不设 `VARHANDLE` 行**：`VarHandle` 只能读写字段，不能创建实例。本基准只测量「创建对象」的速度，不纳入字段访问方式。
+
+> **REFLECTASM 适用范围**：ReflectASM 的 `ConstructorAccess` 只支持无参构造，故 `REFLECTASM` 仅在无参构造补充点接入；N 参数基准（10 / 100 / 200 / 250）延续四类对照，不纳入该方式。`【性能对照设计 3】`
 
 ### 0.3 输入规模
 
@@ -58,6 +61,18 @@
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；不写绝对耗时作为跨环境硬指标 |
 
+### 无参构造补充点
+
+在 N 参数基准之外单列无参构造基准，承接 `REFLECTASM` 这一仅在无参形态可用的对照方式，使构造器域覆盖五类对照。
+
+| 项目 | 内容 |
+| :--- | :--- |
+| 编号 / 被测点 | `PF-003` 无参补充点：无参构造实例化，五类方式横向对比（DIRECT / REFLECT / METHODHANDLE / REFLECTASM / BYTEBEAN） |
+| 输入 | 无参构造夹具 `ConstructorNoArgEntity`，构造器写入可回读的 `sum` 字段 |
+| 对照基线 | `DIRECT`（直接 `new`）为主基线；`REFLECT` 为传统基线 |
+| 指标 / JMH 配置 | 与 N 参数基准一致：平均耗时（ns/op）、`AverageTime`、`NANOSECONDS`、`@State(Scope.Benchmark)` |
+| 判定标准 | 同上；`REFLECTASM` 与 `BYTEBEAN` 相对 `DIRECT` 的比值在区间内登记，不作绝对耗时硬指标 |
+
 ---
 
 ## 二、用例清单
@@ -66,6 +81,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | PF-003-01 | N 参数直接构造 | `DIRECT` 从共用 `Object[]` 逐项取参并强转，调用手写实体构造器，`Blackhole` 消费 `sum` | 实例创建成功，不抛异常 | `【用户约定】` |
 | PF-003-02 | 传统反射构造 | `REFLECT` 用预解析的 `Constructor.newInstance(arguments)` | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
+| PF-003-03 | ReflectASM 无参构造 | `REFLECTASM` 用 `ConstructorAccess.newInstance()` 创建无参实例，`Blackhole` 消费 `sum` | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】`、`【性能对照设计 3】` |
 | PF-003-04 | MethodHandle 构造 | `METHODHANDLE` 用预生成的 `asSpreader` + `invokeExact` 调用 | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 | PF-003-05 | ByteBean Accessor 构造 | `BYTEBEAN` 用 `ConstructorAccessors` 按参数类型索引实例化 | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 

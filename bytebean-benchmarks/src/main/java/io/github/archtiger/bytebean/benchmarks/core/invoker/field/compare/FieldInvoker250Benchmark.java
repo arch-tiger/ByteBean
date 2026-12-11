@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.field.compare;
 
+import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field250Entity;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -24,8 +25,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * 单字段读 / 写性能基准（JMH 用例 PF-001，规模 N = 250）。
  * <p>
- * 四种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
- * VARHANDLE（JDK 原生 VarHandle）、BYTEBEAN（FieldAccessors）。
+ * 五种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
+ * VARHANDLE（JDK 原生 VarHandle）、REFLECTASM（ReflectASM FieldAccess）、BYTEBEAN（FieldAccessors）。
  * 被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
  * <p>
  * 规模按分区选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/测试规范.md 4.2.1。原 465 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
@@ -42,7 +43,7 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class FieldInvoker250Benchmark {
 
-    /** 四种方式共同读写的字段名。 */
+    /** 五种方式共同读写的字段名。 */
     private static final String FIELD_NAME = "field5";
 
     /** 预先装箱的写入值，避免基准方法内构造临时对象。 */
@@ -51,7 +52,7 @@ public class FieldInvoker250Benchmark {
     /** 字段初始真实值，避免读基准全程读 null 被常量折叠。 */
     private static final Integer INIT_VALUE = 42;
 
-    /** 四种方式共用的实体实例。 */
+    /** 五种方式共用的实体实例。 */
     private Field250Entity entity;
 
     /** 预热后的反射字段对象。 */
@@ -65,6 +66,10 @@ public class FieldInvoker250Benchmark {
 
     /** 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。 */
     private Object[] setterArgs;
+
+    /** ReflectASM 字段访问器与 field5 的索引。 */
+    private FieldAccess reflectasmFieldAccess;
+    private int reflectasmFieldIndex;
 
     /** ByteBean 字段访问器与 field5 的统一索引。 */
     private FieldAccessors fieldAccessors;
@@ -89,6 +94,12 @@ public class FieldInvoker250Benchmark {
         varHandle = entityLookup
                 .findVarHandle(entityClass, FIELD_NAME, Integer.class);
         setterArgs = new Object[]{WRITE_VALUE};
+
+        reflectasmFieldAccess = FieldAccess.get(entityClass);
+        reflectasmFieldIndex = reflectasmFieldAccess.getIndex(FIELD_NAME);
+        if (reflectasmFieldIndex < 0) {
+            throw new IllegalStateException("Cannot find field by ReflectASM: " + FIELD_NAME);
+        }
 
         fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
         fieldIndex = fieldAccessors.getterIndexOfName(FIELD_NAME);
@@ -164,6 +175,27 @@ public class FieldInvoker250Benchmark {
     @Benchmark
     public void varHandleSet(Blackhole blackhole) {
         varHandle.set(entity, WRITE_VALUE);
+        blackhole.consume(readBackHandle.get(entity));
+    }
+
+    /**
+     * PF-001-04：ReflectASM FieldAccess 按索引读。
+     *
+     * @return 字段当前值
+     */
+    @Benchmark
+    public Object reflectasmGet() {
+        return reflectasmFieldAccess.get(entity, reflectasmFieldIndex);
+    }
+
+    /**
+     * PF-001-04：ReflectASM FieldAccess 按索引写，统一 VarHandle 回读。
+     *
+     * @param blackhole 消费写入后的字段值
+     */
+    @Benchmark
+    public void reflectasmSet(Blackhole blackhole) {
+        reflectasmFieldAccess.set(entity, reflectasmFieldIndex, WRITE_VALUE);
         blackhole.consume(readBackHandle.get(entity));
     }
 
