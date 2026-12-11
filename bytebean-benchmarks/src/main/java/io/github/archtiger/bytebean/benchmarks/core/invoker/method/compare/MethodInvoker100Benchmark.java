@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
+import com.esotericsoftware.reflectasm.MethodAccess;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -29,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 100）。
  * <p>
  * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、
- * METHODHANDLE（invokeExact）、BYTEBEAN（MethodAccessors）。被测实体为 benchmarks 自维护的手写夹具，遍历其全部
+ * METHODHANDLE（invokeExact）、REFLECTASM（MethodAccess）、BYTEBEAN（MethodAccessors）。被测实体为 benchmarks 自维护的手写夹具，遍历其全部
  * getFieldX / setFieldX 方法，规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与字段域、构造器域共用字段数 N（见 docs/测试规范.md 4.2.1）；250 的 score≈0.137 位于回退区，阈值附近的密集扫描由 method.degrade 下的 MethodInvokerDegradeScoreBenchmark 覆盖。
  * <p>
  * 所有 setter 路径在遍历后统一读回全部字段交给 Blackhole，保证写操作不会被 JIT 消除，
@@ -74,6 +75,13 @@ public class MethodInvoker100Benchmark {
     /** setter 路径状态读回使用的 VarHandle 列表，保证所有路径消费同一份状态。 */
     private List<VarHandle> fieldVarHandles;
 
+    /** ReflectASM 方法访问器与全部 getter / setter 的索引。 */
+    private MethodAccess reflectasmMethodAccess;
+    private int[] reflectasmGetterIndexes;
+    private int[] reflectasmSetterIndexes;
+    /** 预分配的空参数数组，getter 调用避免 varargs 每次分配。 */
+    private static final Object[] NO_ARGS = new Object[0];
+
     /** ByteBean 方法访问器与全部 getter / setter 的统一索引。 */
     private MethodAccessors methodAccessors;
     private int[] getterIndexes;
@@ -102,11 +110,14 @@ public class MethodInvoker100Benchmark {
         fieldVarHandles = new ArrayList<>(FIELD_COUNT);
         getterIndexes = new int[FIELD_COUNT];
         setterIndexes = new int[FIELD_COUNT];
+        reflectasmGetterIndexes = new int[FIELD_COUNT];
+        reflectasmSetterIndexes = new int[FIELD_COUNT];
         setterValues = new Object[FIELD_COUNT];
         setterArgs = new Object[FIELD_COUNT][];
 
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
+        reflectasmMethodAccess = MethodAccess.get(entityClass);
         methodAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
 
         for (int i = 1; i <= FIELD_COUNT; i++) {
@@ -131,6 +142,11 @@ public class MethodInvoker100Benchmark {
             fieldVarHandles.get(i - 1).set(entity, setterValues[i - 1]);
             setterArgs[i - 1] = new Object[]{setterValues[i - 1]};
 
+            reflectasmGetterIndexes[i - 1] = reflectasmMethodAccess.getIndex(getterName);
+            reflectasmSetterIndexes[i - 1] = reflectasmMethodAccess.getIndex(setterName, fieldType);
+            if (reflectasmGetterIndexes[i - 1] < 0 || reflectasmSetterIndexes[i - 1] < 0) {
+                throw new IllegalStateException("Cannot find ReflectASM getter/setter for field: " + fieldName);
+            }
             getterIndexes[i - 1] = methodAccessors.indexOfNameAndParams(getterName);
             setterIndexes[i - 1] = methodAccessors.indexOfNameAndParams(setterName, fieldType);
             // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
@@ -459,6 +475,31 @@ public class MethodInvoker100Benchmark {
     public void methodHandleSet(Blackhole blackhole) throws Throwable {
         for (int i = 0; i < FIELD_COUNT; i++) {
             setterHandles.get(i).invokeExact(entity, setterValues[i]);
+        }
+        consumeAllFields(blackhole);
+    }
+
+    /**
+     * PF-002-07：ReflectASM MethodAccess 按索引遍历全部 getter。
+     *
+     * @param blackhole 消费每个 getter 的返回值
+     */
+    @Benchmark
+    public void reflectasmGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(reflectasmMethodAccess.invoke(entity, reflectasmGetterIndexes[i], NO_ARGS));
+        }
+    }
+
+    /**
+     * PF-002-07：ReflectASM MethodAccess 按索引遍历全部 setter，复用预分配参数数组。
+     *
+     * @param blackhole 消费读回的字段值
+     */
+    @Benchmark
+    public void reflectasmSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            reflectasmMethodAccess.invoke(entity, reflectasmSetterIndexes[i], setterArgs[i]);
         }
         consumeAllFields(blackhole);
     }

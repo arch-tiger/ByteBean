@@ -25,7 +25,7 @@
 | `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | ✅ | `@Setup` 用 `MethodAccess.get` 创建并缓存索引 |
 | `BYTEBEAN` | ByteBean `MethodAccessors` | ✅ | `@Setup` 由 `of(Class)` 创建并缓存索引 |
 
-> **覆盖说明**：`REFLECTASM` 对照由多参数代表点 `MethodInvoker100ManyParameterBenchmark` 提供，主规模分区基准不重复实现。`【工程规范 3.4.5】`
+> **覆盖说明**：`REFLECTASM` 在四个主规模基准（N = 10 / 100 / 200 / 250）中按索引遍历全部 getter / setter，与其余四类同场对比；多参数代表点 `MethodInvoker100ManyParameterBenchmark` 另行覆盖五参数方法调用形态。`【工程规范 3.4.5】`
 
 ### 0.3 规模维度
 
@@ -42,6 +42,7 @@
 - **DIRECT 为理论下界**：直接调用是编译期静态绑定的理想值；其方法体按字段逐条展开、可编译期内联，业务运行期按索引动态分派拿不到。只作参考标尺，不作对等实现。`【性能对照设计 4】`
 - **目标字段初始化**：`@Setup` 用各类型写入值初始化实体全部字段，读基准消费真实状态，避免全 `null` 被常量折叠；五类路径读写同一实体、同一批字段。`【性能对照设计 4】`
 - **统一回读口径**：所有 setter 路径写完后统一用预解析 `VarHandle` 列表回读全部字段交给 `Blackhole`，读回开销在各路径一致，不依赖直接 getter。`【性能对照设计 4】`
+- **参数数组预分配**：`REFLECTASM` 与 `REFLECT` 的 setter 复用 `@Setup` 预分配的 `Object[]`，getter 复用共享空数组，避免 varargs 分配被计入调用机制差异。`【性能对照设计 4】`
 
 ---
 
@@ -67,7 +68,7 @@
 | PF-002-02 | 批量传统反射调用 | `REFLECT` 用预热后的 `Method.invoke` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-04 | 批量 MethodHandle 调用 | `METHODHANDLE` 用 `invokeExact` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-05 | 批量 ByteBean Accessor 调用 | `BYTEBEAN` 用 `MethodAccessors` 按索引遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
-| PF-002-07 | ReflectASM 方法调用 | `REFLECTASM` 由独立基准用 `MethodAccess` 按索引调用 | 与 `DIRECT` 行为一致 | `【工程规范 3.4.5】` |
+| PF-002-07 | ReflectASM 方法调用 | `REFLECTASM` 在主规模基准用 `MethodAccess` 按索引遍历全部 getter / setter，setter 复用预分配参数数组并统一回读 | 与 `DIRECT` 行为一致 | `【用户约定】`、`【性能对照设计 4】` |
 
 ---
 
