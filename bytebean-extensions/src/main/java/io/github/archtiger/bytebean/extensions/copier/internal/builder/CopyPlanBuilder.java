@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.extensions.copier.internal.builder;
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.extensions.copier.Converter;
 import io.github.archtiger.bytebean.extensions.copier.ConverterKey;
 import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
@@ -16,7 +17,6 @@ import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * 复制计划骨架：收敛「就地写」与「Record 重建」两种写入策略共用的配对与执行逻辑，
@@ -71,8 +71,14 @@ public final class CopyPlanBuilder {
 
         final Class<?> originClass = key.originClass();
         final Class<?> targetClass = key.targetClass();
-        final MethodAccessors originMethodAccessors = Objects.requireNonNull(MethodAccessors.of(originClass)).value();
-        final MethodAccessors targetMethodAccessors = Objects.requireNonNull(MethodAccessors.of(targetClass)).value();
+        final Holder<MethodAccessors> originHolder = MethodAccessors.of(originClass);
+        final Holder<MethodAccessors> targetHolder = MethodAccessors.of(targetClass);
+        if (originHolder.isEmpty() || targetHolder.isEmpty()) {
+            // 任一侧无可访问方法时不可能形成 getter/setter 配对，返回空计划。
+            return (origin, target, registry) -> target;
+        }
+        final MethodAccessors originMethodAccessors = originHolder.value();
+        final MethodAccessors targetMethodAccessors = targetHolder.value();
         final Map<String, Method> targetSetterMap = BeanNamingUtil.setterMap(targetClass);
 
         final List<CopyAction> actions = new ArrayList<>();
@@ -85,14 +91,13 @@ public final class CopyPlanBuilder {
                 return;
             }
 
-            final String getterName = getterMethod.getName();
-            final int originGetterIndex = originMethodAccessors.indexOfNameAndParams(getterName);
+            final int originGetterIndex = originMethodAccessors.indexOfMethod(getterMethod);
             if (originGetterIndex == ExceptionCode.INVALID_INDEX) {
-                // 视图与索引不一致（如同名遮蔽后索引查询失败）时保守跳过。
+                // 视图方法不在访问器索引中时保守跳过。
                 return;
             }
 
-            final int targetSetterIndex = targetMethodAccessors.indexOfNameAndParams(setterName, setterParamType);
+            final int targetSetterIndex = targetMethodAccessors.indexOfMethod(setterMethod);
             if (targetSetterIndex == ExceptionCode.INVALID_INDEX) {
                 return;
             }
@@ -180,7 +185,9 @@ public final class CopyPlanBuilder {
 
         final Class<?> originClass = key.originClass();
         final Class<?> targetClass = key.targetClass();
-        final MethodAccessors originMethodAccessors = Objects.requireNonNull(MethodAccessors.of(originClass)).value();
+        final Holder<MethodAccessors> originHolder = MethodAccessors.of(originClass);
+        // 来源无方法时所有分量按缺失处理，保持重建时 null / 拆箱语义。
+        final MethodAccessors originMethodAccessors = originHolder.isEmpty() ? null : originHolder.value();
 
         final RecordComponent[] recordComponents = targetClass.getRecordComponents();
         final int componentCount = recordComponents.length;
@@ -191,14 +198,14 @@ public final class CopyPlanBuilder {
             final RecordComponent component = recordComponents[i];
             componentTypes[i] = component.getType();
             final Method getterMethod = lookupGetter(originGetterMap, component.getName());
-            if (getterMethod == null) {
+            if (originMethodAccessors == null || getterMethod == null) {
                 // 来源缺失：INVALID_INDEX，执行期传 null。
                 getterIndexArray[i] = ExceptionCode.INVALID_INDEX;
                 continue;
             }
 
-            // 宽松配对：不判断类型匹配，直接查索引。
-            final int getterIndex = originMethodAccessors.indexOfNameAndParams(getterMethod.getName());
+            // 宽松配对：不判断类型匹配，按 Method 精确查索引。
+            final int getterIndex = originMethodAccessors.indexOfMethod(getterMethod);
             if (getterIndex == ExceptionCode.INVALID_INDEX) {
                 getterIndexArray[i] = ExceptionCode.INVALID_INDEX;
                 continue;
@@ -208,7 +215,11 @@ public final class CopyPlanBuilder {
             getterReturnTypeArray[i] = getterMethod.getReturnType();
         }
 
-        final ConstructorAccessors constructorAccessors = Objects.requireNonNull(ConstructorAccessors.of(targetClass)).value();
+        final Holder<ConstructorAccessors> constructorHolder = ConstructorAccessors.of(targetClass);
+        if (constructorHolder.isEmpty()) {
+            throw new IllegalStateException("No accessible constructor for record: " + targetClass.getName());
+        }
+        final ConstructorAccessors constructorAccessors = constructorHolder.value();
         final int canonicalConstructorIndex = constructorAccessors.indexOfParams(componentTypes);
         if (canonicalConstructorIndex == ExceptionCode.INVALID_INDEX) {
             throw new IllegalStateException("Canonical constructor not found for record: " + targetClass.getName());
