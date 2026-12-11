@@ -31,7 +31,7 @@
 | `BYTECODE` | `ConstructorByteCodeInvoker` | ✅ 被测实现 | `@Setup(Level.Trial)` 由生成类直接创建 |
 | `METHODHANDLE` | `ConstructorHandleInvoker` | ✅ 降级基线 | `@Setup(Level.Trial)` 由同一生成类直接创建 |
 
-> **例外登记**：本基准只回答「字节码路径 vs 普通回退路径谁更快」，不纳入直接构造 / 传统反射 / Hutool 三类对照；它们已由 `PF-003`（`ConstructorInvokerJMH性能基准用例.md`）覆盖，且不影响策略选择结论。`【工程规范 3.4.5 例外机制】`
+> **例外登记**：本基准只回答「字节码路径 vs 普通回退路径谁更快」，不纳入直接构造 / 传统反射两类对照；它们已由 `PF-003`（`ConstructorInvokerJMH性能基准用例.md`）覆盖，且不影响策略选择结论。`【工程规范 3.4.5 例外机制】`
 
 ### 0.3 输入与规模
 

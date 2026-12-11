@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
-import cn.hutool.core.util.ReflectUtil;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
@@ -17,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 五参数方法调用性能基准（JMH 用例 PF-002 的多参数代表点，规模 N = 100）。
  * <p>
- * 对比 MethodHandle、传统反射、ReflectASM、ByteBean MethodAccessors 与 Hutool 五种方式，
+ * 对比 MethodHandle、传统反射、ReflectASM、ByteBean MethodAccessors 四种方式，
  * 被测方法固定为手写夹具 {@code Field100Entity#setFiveFields}，所有字段均为 {@code Integer}。
  *
  * @author ZIJIDELU
@@ -49,9 +48,6 @@ public class MethodInvoker100ManyParameterBenchmark {
     // ========== MethodInvokerFactory ==========
     private MethodAccessors methodAccessors;
     private int methodInvokerHelperSetterIndex;
-
-    // ========== Hutool ReflectUtil ==========
-    private Method hutoolSetter;
 
     private static final Integer V1 = 1;
     private static final Integer V2 = 2;
@@ -86,7 +82,6 @@ public class MethodInvoker100ManyParameterBenchmark {
         methodInvokerHelperSetterIndex = methodAccessors.indexOfNameAndParams(methodName,
             Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
 
-        hutoolSetter = reflectionSetter;
     }
 
     // ==================== MethodHandle ====================
@@ -129,16 +124,6 @@ public class MethodInvoker100ManyParameterBenchmark {
         bh.consume(entity);
     }
 
-    // ==================== Hutool ReflectUtil ====================
-
-    @Benchmark
-    public void test_Hutool_Setter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            ReflectUtil.invoke(entity, hutoolSetter, V1, V2, V3, V4, V5);
-        }
-        bh.consume(entity);
-    }
-
     @TearDown(Level.Trial)
     public void tearDown() {
         entity = null;
@@ -154,9 +139,6 @@ public class MethodInvoker100ManyParameterBenchmark {
 
         // MethodInvokerFactory
         methodAccessors = null;
-
-        // Hutool ReflectUtil
-        hutoolSetter = null;
     }
 
     public static void main(String[] args) throws Exception {

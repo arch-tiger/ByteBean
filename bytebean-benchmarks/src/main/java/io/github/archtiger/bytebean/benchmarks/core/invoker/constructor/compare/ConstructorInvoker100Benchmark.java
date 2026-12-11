@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.constructor.compare;
 
-import cn.hutool.core.util.ReflectUtil;
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Constructor100Entity;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -29,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 100 参数构造器实例化性能对比（JMH 用例 PF-003）。
  * <p>
- * 五类方式横向对比：直接调用、传统反射、Hutool ReflectUtil、MethodHandle、ByteBean Accessor。
+ * 四类方式横向对比：直接调用、传统反射、MethodHandle、ByteBean Accessor。
  * 本基准只测量「创建对象」的开销，不纳入字段读写方式；用例见 {@code docs/性能基准/ConstructorInvokerJMH性能基准用例.md} PF-003。
  * <p>
  * <b>公平性约定</b>：
@@ -65,7 +64,7 @@ public class ConstructorInvoker100Benchmark {
     /** 1..100 的装箱参数数组，在 Setup 中创建一次，所有路径共用同一份输入。 */
     private Object[] arguments;
 
-    /** 手写实体的 Class，Hutool 路径按 Class 实例化时复用。 */
+    /** 手写实体的 Class。 */
     private Class<?> entityClass;
 
     /** 所有路径共用的 sum 字段句柄，保证实例状态消费口径一致。 */
@@ -162,16 +161,6 @@ public class ConstructorInvoker100Benchmark {
     @Benchmark
     public void reflection(Blackhole blackhole) throws Exception {
         blackhole.consume((int) sumHandle.get(reflectiveConstructor.newInstance(arguments)));
-    }
-
-    /**
-     * Hutool ReflectUtil：高层反射 API，包含其内部的参数适配开销。
-     *
-     * @param blackhole 消费实例字段
-     */
-    @Benchmark
-    public void hutool(Blackhole blackhole) {
-        blackhole.consume((int) sumHandle.get(ReflectUtil.newInstance(entityClass, arguments)));
     }
 
     /**

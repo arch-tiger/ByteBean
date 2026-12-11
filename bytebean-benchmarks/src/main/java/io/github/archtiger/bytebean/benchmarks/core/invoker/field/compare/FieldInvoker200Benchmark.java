@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.field.compare;
 
-import cn.hutool.core.util.ReflectUtil;
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field200Entity;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -25,8 +24,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * 单字段读 / 写性能基准（JMH 用例 PF-001，规模 N = 200）。
  * <p>
- * 五种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
- * HUTOOL（ReflectUtil）、VARHANDLE（JDK 原生 VarHandle）、BYTEBEAN（FieldAccessors）。
+ * 四种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
+ * VARHANDLE（JDK 原生 VarHandle）、BYTEBEAN（FieldAccessors）。
  * 被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
  * <p>
  * 规模按分区选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/测试规范.md 4.2.1。原 465 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
@@ -43,13 +42,16 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class FieldInvoker200Benchmark {
 
-    /** 五种方式共同读写的字段名。 */
+    /** 四种方式共同读写的字段名。 */
     private static final String FIELD_NAME = "field5";
 
     /** 预先装箱的写入值，避免基准方法内构造临时对象。 */
     private static final Integer WRITE_VALUE = 999;
 
-    /** 五种方式共用的实体实例。 */
+    /** 字段初始真实值，避免读基准全程读 null 被常量折叠。 */
+    private static final Integer INIT_VALUE = 42;
+
+    /** 四种方式共用的实体实例。 */
     private Field200Entity entity;
 
     /** 预热后的反射字段对象。 */
@@ -57,6 +59,9 @@ public class FieldInvoker200Benchmark {
 
     /** JDK 原生 VarHandle，由 privateLookupIn 取得实体 nest 权限后创建。 */
     private VarHandle varHandle;
+
+    /** 所有写路径统一回读字段状态的句柄，口径与写路径解耦。 */
+    private VarHandle readBackHandle;
 
     /** 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。 */
     private Object[] setterArgs;
@@ -91,6 +96,10 @@ public class FieldInvoker200Benchmark {
         if (fieldIndex < 0) {
             throw new IllegalStateException("Cannot find field: " + FIELD_NAME);
         }
+        // 读基准消费真实字段状态，避免全 null 被常量折叠；与写入值不同以便区分读/写态
+        entity.field5 = INIT_VALUE;
+        // 回读句柄与被测 varHandle 独立创建，写路径不复用同一变量
+        readBackHandle = entityLookup.findVarHandle(entityClass, FIELD_NAME, Integer.class);
     }
 
     /**
@@ -111,7 +120,7 @@ public class FieldInvoker200Benchmark {
     @Benchmark
     public void directSet(Blackhole blackhole) {
         entity.setField5(WRITE_VALUE);
-        blackhole.consume(entity.getField5());
+        blackhole.consume(readBackHandle.get(entity));
     }
 
     /**
@@ -134,28 +143,7 @@ public class FieldInvoker200Benchmark {
     @Benchmark
     public void reflectSet(Blackhole blackhole) throws IllegalAccessException {
         reflectField.set(entity, WRITE_VALUE);
-        blackhole.consume(entity.getField5());
-    }
-
-    /**
-     * PF-001-04：Hutool 按字段名读。
-     *
-     * @return 字段当前值
-     */
-    @Benchmark
-    public Object hutoolGet() {
-        return ReflectUtil.getFieldValue(entity, FIELD_NAME);
-    }
-
-    /**
-     * PF-001-04：Hutool 按字段名写。
-     *
-     * @param blackhole 消费写入后的字段值
-     */
-    @Benchmark
-    public void hutoolSet(Blackhole blackhole) {
-        ReflectUtil.setFieldValue(entity, FIELD_NAME, WRITE_VALUE);
-        blackhole.consume(entity.getField5());
+        blackhole.consume(readBackHandle.get(entity));
     }
 
     /**
@@ -176,7 +164,7 @@ public class FieldInvoker200Benchmark {
     @Benchmark
     public void varHandleSet(Blackhole blackhole) {
         varHandle.set(entity, WRITE_VALUE);
-        blackhole.consume(entity.getField5());
+        blackhole.consume(readBackHandle.get(entity));
     }
 
     /**
@@ -197,7 +185,7 @@ public class FieldInvoker200Benchmark {
     @Benchmark
     public void byteBeanSet(Blackhole blackhole) {
         fieldAccessors.set(fieldIndex, entity, WRITE_VALUE);
-        blackhole.consume(entity.getField5());
+        blackhole.consume(readBackHandle.get(entity));
     }
 
     /**

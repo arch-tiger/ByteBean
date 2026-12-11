@@ -16,7 +16,6 @@
         3. lombok：benchmarks 自维护的 fixtures 实体在 main 下使用 @Setter @Getter，需 compile scope
         4. jmh-core：JMH 注解（@Benchmark 等）与 Main 入口，main 源码直接引用
         5. reflectasm：MethodInvoker*ReflectASMBenchmark 对比基准使用
-        6. hutool-core：ReflectUtil 对比基准使用
     -->
     <dependencies>
         <!-- 正常依赖：本模块无显式测试作用域依赖 -->
@@ -48,11 +47,6 @@
         <dependency>
             <groupId>com.esotericsoftware</groupId>
             <artifactId>reflectasm</artifactId>
-        </dependency>
-        <!-- Hutool ReflectUtil：字段访问对比基准 -->
-        <dependency>
-            <groupId>cn.hutool</groupId>
-            <artifactId>hutool-core</artifactId>
         </dependency>
     </dependencies>
 

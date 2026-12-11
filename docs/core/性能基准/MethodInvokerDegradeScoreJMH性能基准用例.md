@@ -31,7 +31,7 @@
 | `BYTECODE` | `MethodByteCodeInvoker` | ✅ 被测实现 | `@Setup(Level.Trial)` 由生成类直接创建 |
 | `METHODHANDLE` | `MethodHandleInvoker` | ✅ 降级基线 | `@Setup(Level.Trial)` 由同一生成类直接创建 |
 
-> **例外登记**：本基准只回答「字节码路径 vs 普通回退路径谁更快」，不纳入直接调用 / 传统反射 / Hutool 三类对照；它们已由 `PF-002`（`MethodInvokerJMH性能基准用例.md`）覆盖，且不影响策略选择结论。`【工程规范 3.4.5 例外机制】`
+> **例外登记**：本基准只回答「字节码路径 vs 普通回退路径谁更快」，不纳入直接调用 / 传统反射两类对照；它们已由 `PF-002`（`MethodInvokerJMH性能基准用例.md`）覆盖，且不影响策略选择结论。`【工程规范 3.4.5 例外机制】`
 >
 > **历史调用点例外**：`K > 10` 的组合在历史基准中未参与测量。`MethodHandleInvoker.call()` 对不超过 10 个参数使用 `invokeExact` 特化入口，超过 10 个参数使用 `invokeWithArguments`；历史调用点未展开参数数组，把参数数组作为单个实参传入，抛 `WrongMethodTypeException`，回退基线不可用。该异常是调用点用法错误，不是 >10 参路径的设计限制；>10 参分支不在 JMH 中测量，由测试代码 `EB-052` 覆盖。剔除组合已登记在 `性能报告/MethodInvokerDegradeScoreJMH性能报告.md`。`【工程规范 3.4.5 例外机制】`
 

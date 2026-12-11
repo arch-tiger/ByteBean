@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
-import cn.hutool.core.util.ReflectUtil;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entity;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -29,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 批量 getter / setter 调用性能基准（JMH 用例 PF-002，规模 N = 10）。
  * <p>
- * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、HUTOOL（ReflectUtil.invoke）、
+ * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、
  * METHODHANDLE（invokeExact）、BYTEBEAN（MethodAccessors）。被测实体为 benchmarks 自维护的手写夹具，遍历其全部
  * getFieldX / setFieldX 方法，规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与字段域、构造器域共用字段数 N（见 docs/测试规范.md 4.2.1）；250 的 score≈0.137 位于回退区，阈值附近的密集扫描由 method.degrade 下的 MethodInvokerDegradeScoreBenchmark 覆盖。
  * <p>
@@ -61,14 +60,14 @@ public class MethodInvoker10Benchmark {
     private static final Short WRITE_VALUE_SHORT = (short) 100;
     private static final Byte WRITE_VALUE_BYTE = (byte) 100;
 
-    /** 六种方式共用的实体实例。 */
+    /** 五种方式共用的实体实例。 */
     private Field10Entity entity;
 
     /** 预热后的 getter / setter MethodHandle 列表。 */
     private List<MethodHandle> getterHandles;
     private List<MethodHandle> setterHandles;
 
-    /** 预热后的反射方法列表，Hutool 路径复用同一批 Method 对象。 */
+    /** 预热后的反射方法列表。 */
     private List<Method> reflectGetters;
     private List<Method> reflectSetters;
 
@@ -128,6 +127,8 @@ public class MethodInvoker10Benchmark {
                     .asType(MethodType.methodType(void.class, entityClass, Object.class)));
             fieldVarHandles.add(entityLookup.findVarHandle(entityClass, fieldName, fieldType));
             setterValues[i - 1] = valueForType(fieldType);
+            // 读基准消费真实字段状态，避免全 null 被常量折叠；五类路径读写同一实体同一批字段
+            fieldVarHandles.get(i - 1).set(entity, setterValues[i - 1]);
             setterArgs[i - 1] = new Object[]{setterValues[i - 1]};
 
             getterIndexes[i - 1] = methodAccessors.indexOfNameAndParams(getterName);
@@ -250,31 +251,6 @@ public class MethodInvoker10Benchmark {
     public void reflectSet(Blackhole blackhole) throws ReflectiveOperationException {
         for (int i = 0; i < FIELD_COUNT; i++) {
             reflectSetters.get(i).invoke(entity, setterArgs[i]);
-        }
-        consumeAllFields(blackhole);
-    }
-
-    /**
-     * PF-002-03：Hutool ReflectUtil 遍历全部 getter。
-     *
-     * @param blackhole 消费每个 getter 的返回值
-     */
-    @Benchmark
-    public void hutoolGet(Blackhole blackhole) {
-        for (int i = 0; i < FIELD_COUNT; i++) {
-            blackhole.consume(ReflectUtil.invoke(entity, reflectGetters.get(i)));
-        }
-    }
-
-    /**
-     * PF-002-03：Hutool ReflectUtil 遍历全部 setter。
-     *
-     * @param blackhole 消费读回的字段值
-     */
-    @Benchmark
-    public void hutoolSet(Blackhole blackhole) {
-        for (int i = 0; i < FIELD_COUNT; i++) {
-            ReflectUtil.invoke(entity, reflectSetters.get(i), setterArgs[i]);
         }
         consumeAllFields(blackhole);
     }

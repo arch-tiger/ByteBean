@@ -31,8 +31,8 @@
 | `BYTECODE` | `FieldByteCodeInvoker` 的 `get` / `set` | ✅ 被测实现 | `@Setup(Level.Trial)` 由动态类直接创建 |
 | `VARHANDLE` | `FieldVarHandleInvoker` 的 `get` / `set` | ✅ 降级基线 | `@Setup(Level.Trial)` 由同一动态类直接创建 |
 
-> **例外登记**：本基准只回答「字节码路径 vs VarHandle 回退路径谁更快」，不纳入直接调用 / 传统反射 /
-> Hutool 三类字段域对照；它们已由 `PF-001`（`FieldInvokerJMH性能基准用例.md`）覆盖。MethodHandle
+> **例外登记**：本基准只回答「字节码路径 vs VarHandle 回退路径谁更快」，不纳入直接调用 / 传统反射
+> 两类字段域对照；它们已由 `PF-001`（`FieldInvokerJMH性能基准用例.md`）覆盖。MethodHandle
 > 测的是方法调用路径，由 `PF-002`（`MethodInvokerJMH性能基准用例.md`）覆盖，不影响本基准的策略选择结论。
 > `【工程规范 3.4.5 例外机制】`
 

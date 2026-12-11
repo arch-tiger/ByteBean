@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.benchmarks.core.fixtures.entity;
 /**
  * 10 参数构造器基准夹具（JMH 用例 PF-003）。
  * <p>
- * 构造器接收 10 个 {@code int} 参数，用于比较直接调用、传统反射、Hutool ReflectUtil、
+ * 构造器接收 10 个 {@code int} 参数，用于比较直接调用、传统反射、
  * MethodHandle 与 ByteBean {@code ConstructorAccessors} 的实例化开销。
  * 字段仅保留参数个数与累加和，用于确认参数确实传入；字段为 public，便于基准消费实例状态。
  * 本类不含其他构造器，保证「参数类型数组 → 索引」映射唯一。

@@ -50,7 +50,6 @@ public final class BenchmarkChartGenerator {
         final Map<String, String> m = new HashMap<>();
         m.put("direct", "#3366ff");
         m.put("reflect", "#ff9933");
-        m.put("hutool", "#9966ff");
         m.put("varHandle", "#00cccc");
         m.put("methodHandle", "#ff3333");
         m.put("byteBean", "#33cc33");

@@ -21,7 +21,6 @@
 | :--- | :--- | :--- |
 | `DIRECT` | 直接 `new` 构造器（编译期静态绑定） | `@Setup` 无需准备，方法体内直接调用 |
 | `REFLECT` | 传统反射 `Constructor.newInstance` | `@Setup(Level.Trial)` 一次性 `setAccessible(true)` |
-| `HUTOOL` | Hutool `ReflectUtil.newInstance` | `@Setup` 准备参数数组 |
 | `METHODHANDLE` | JDK 9+ `MethodHandle.findConstructor` | `@Setup` 用 `lookup.findConstructor` 创建句柄 |
 | `BYTEBEAN` | ByteBean `ConstructorAccessors` | `@Setup` 由 `of(Class)` 创建并按参数类型定位索引 |
 
@@ -35,10 +34,15 @@
 
 ### 0.4 公平性约定与基准编写约束
 
-- **统一输入源**：五种方式共用同一个 `Object[] arguments`（N 个装箱 Integer，N = 10 / 100 / 200 / 250）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【工程规范】`
+- **统一输入源**：四种方式共用同一个 `Object[] arguments`（N 个装箱 Integer，N = 10 / 100 / 200 / 250）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【工程规范】`
 - **消费对象状态**：所有路径都消费实例的 `sum` 字段，而不是只消费对象引用，强制 JIT 完成构造与字段计算，避免直接调用被标量替换优化成近乎零成本。`【工程规范】`
 - **MethodHandle 正常用法**：用预生成的 `asSpreader(Object[].class, N)` + `invokeExact`，不用 `invokeWithArguments` 这种最慢的调用形式。`【工程规范】`
 - 输入数据通过 `@State` 承载；准备与清理放入 `@Setup` / `@TearDown`，基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造。`【工程规范】`
+
+### 0.5 公平性口径
+
+- **DIRECT 为理论下界**：`new` 构造器是编译期静态绑定的理想值，参数从共享 `Object[]` 逐项拆箱与其他路径同口径，但调用点静态已知、可内联；只作参考标尺，不作对等实现。`【性能对照设计 4】`
+- **统一状态消费**：所有路径构造完成后用同一个 `sum` 字段句柄回读交给 `Blackhole`，强制 JIT 完成构造与字段计算，避免 DIRECT 路径被标量替换成近乎零成本。`【性能对照设计 4】`
 
 ---
 
@@ -46,12 +50,12 @@
 
 | 项目 | 内容 |
 | :--- | :--- |
-| 编号 / 被测点 | `PF-003`：N 参数构造器实例化（N = 10 / 100 / 200 / 250），五类方式横向对比 |
+| 编号 / 被测点 | `PF-003`：N 参数构造器实例化（N = 10 / 100 / 200 / 250），四类方式横向对比 |
 | 对照基线 | `DIRECT`（直接 `new`）为主基线；`REFLECT` 为传统基线 |
 | 输入与规模 | benchmarks 自维护的手写构造器实体，构造器接收 N 个 `int` 参数 |
 | 指标 | 平均耗时（ns/op），主指标 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(3)`、`@State(Scope.Benchmark)` |
-| 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |
+| 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；不写绝对耗时作为跨环境硬指标 |
 
 ---
@@ -62,7 +66,6 @@
 | :--- | :--- | :--- | :--- | :--- |
 | PF-003-01 | N 参数直接构造 | `DIRECT` 从共用 `Object[]` 逐项取参并强转，调用手写实体构造器，`Blackhole` 消费 `sum` | 实例创建成功，不抛异常 | `【用户约定】` |
 | PF-003-02 | 传统反射构造 | `REFLECT` 用预解析的 `Constructor.newInstance(arguments)` | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
-| PF-003-03 | Hutool 构造 | `HUTOOL` 用 `ReflectUtil.newInstance(Class, arguments)` | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 | PF-003-04 | MethodHandle 构造 | `METHODHANDLE` 用预生成的 `asSpreader` + `invokeExact` 调用 | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 | PF-003-05 | ByteBean Accessor 构造 | `BYTEBEAN` 用 `ConstructorAccessors` 按参数类型索引实例化 | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 

@@ -21,7 +21,6 @@
 | :--- | :--- | :--- | :--- |
 | `DIRECT` | 直接调用 getter / setter（编译期静态绑定） | ✅ 主基线 | `@Setup` 无需准备，方法体内直接调用 |
 | `REFLECT` | 传统反射 `Method.invoke` | ✅ 传统基线 | `@Setup(Level.Trial)` 一次性解析方法 |
-| `HUTOOL` | Hutool `ReflectUtil.invoke` | ✅ | `@Setup` 准备方法对象 |
 | `METHODHANDLE` | JDK 9+ `MethodHandle.invokeExact` | ✅ | `@Setup` 用 `lookup.unreflect` 创建句柄 |
 | `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | ✅ | `@Setup` 用 `MethodAccess.get` 创建并缓存索引 |
 | `BYTEBEAN` | ByteBean `MethodAccessors` | ✅ | `@Setup` 由 `of(Class)` 创建并缓存索引 |
@@ -38,6 +37,12 @@
 - 一次只变一个变量：同一基准点内，各方式的输入规模、JMH 配置完全相同。`【工程规范】`
 - 基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造；准备与清理放入 `@Setup` / `@TearDown`。`【工程规范】`
 
+### 0.5 公平性口径
+
+- **DIRECT 为理论下界**：直接调用是编译期静态绑定的理想值；其方法体按字段逐条展开、可编译期内联，业务运行期按索引动态分派拿不到。只作参考标尺，不作对等实现。`【性能对照设计 4】`
+- **目标字段初始化**：`@Setup` 用各类型写入值初始化实体全部字段，读基准消费真实状态，避免全 `null` 被常量折叠；五类路径读写同一实体、同一批字段。`【性能对照设计 4】`
+- **统一回读口径**：所有 setter 路径写完后统一用预解析 `VarHandle` 列表回读全部字段交给 `Blackhole`，读回开销在各路径一致，不依赖直接 getter。`【性能对照设计 4】`
+
 ---
 
 ## 一、基准定义（`PF-002`）
@@ -49,7 +54,7 @@
 | 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 200 / 250，方法数 2N），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
 | 指标 | 平均耗时（ns/op），主指标 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
-| 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17、Hutool 5.8.42；机器 / CPU 记录于运行报告 |
+| 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记 |
 
 ---
@@ -58,9 +63,8 @@
 
 | 编号 | 场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| PF-002-01 | 批量方法直接调用 | `DIRECT` 遍历实体全部 getter / setter | 每个方法返回写入值，不抛异常 | `【用户约定】` |
+| PF-002-01 | 批量方法直接调用 | `DIRECT` 逐条展开调用实体全部 getter / setter，setter 后统一 `VarHandle` 回读 | 每个方法返回写入值，不抛异常 | `【用户约定】`、`【性能对照设计 4】` |
 | PF-002-02 | 批量传统反射调用 | `REFLECT` 用预热后的 `Method.invoke` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
-| PF-002-03 | 批量 Hutool 调用 | `HUTOOL` 用 `ReflectUtil.invoke` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-04 | 批量 MethodHandle 调用 | `METHODHANDLE` 用 `invokeExact` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-05 | 批量 ByteBean Accessor 调用 | `BYTEBEAN` 用 `MethodAccessors` 按索引遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-07 | ReflectASM 方法调用 | `REFLECTASM` 由独立基准用 `MethodAccess` 按索引调用 | 与 `DIRECT` 行为一致 | `【工程规范 3.4.5】` |
