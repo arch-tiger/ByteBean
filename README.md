@@ -339,7 +339,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-core</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
@@ -349,7 +349,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-extensions</artifactId>
-    <version>0.5.0</version>
+    <version>0.5.1</version>
 </dependency>
 ```
 
