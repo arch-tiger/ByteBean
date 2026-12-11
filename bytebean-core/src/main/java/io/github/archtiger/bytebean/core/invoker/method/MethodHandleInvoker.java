@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
-import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -18,12 +18,16 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
-    /** 无参调用的共享空数组；接口允许 null 参数数组表示无参，零长数组可安全共享。 */
+    /**
+     * 无参调用的共享空数组；接口允许 null 参数数组表示无参，零长数组可安全共享。
+     */
     private static final Object[] EMPTY_ARGUMENTS = new Object[0];
 
     private final MethodHandle[] methodHandles;
 
-    /** 与方法句柄同索引对应的方法声明返回类型，用于基本类型返回值特化入口的前置校验。 */
+    /**
+     * 与方法句柄同索引对应的方法声明返回类型，用于基本类型返回值特化入口的前置校验。
+     */
     private final Class<?>[] declaredReturnTypes;
 
     private MethodHandleInvoker(MethodHandle[] methodHandles, Class<?>[] declaredReturnTypes) {
@@ -86,6 +90,10 @@ public final class MethodHandleInvoker implements MethodInvoker {
         }
     }
 
+    private static IllegalArgumentException argumentMismatch(int index, RuntimeException cause) {
+        return new IllegalArgumentException("Method argument types do not match at index " + index, cause);
+    }
+
     private Object call(int index, Object instance, Object... arguments) {
         checkIndex(index);
         // 接口约定 null 参数数组表示无参方法，先归一为空数组，避免读取 length 时 NPE。
@@ -95,14 +103,22 @@ public final class MethodHandleInvoker implements MethodInvoker {
                 case 0 -> methodHandles[index].invokeExact(instance);
                 case 1 -> methodHandles[index].invokeExact(instance, actualArguments[0]);
                 case 2 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1]);
-                case 3 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2]);
-                case 4 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3]);
-                case 5 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4]);
-                case 6 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5]);
-                case 7 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6]);
-                case 8 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7]);
-                case 9 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7], actualArguments[8]);
-                case 10 -> methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7], actualArguments[8], actualArguments[9]);
+                case 3 ->
+                        methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2]);
+                case 4 ->
+                        methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3]);
+                case 5 ->
+                        methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4]);
+                case 6 ->
+                        methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5]);
+                case 7 ->
+                        methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6]);
+                case 8 ->
+                        methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7]);
+                case 9 ->
+                        methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7], actualArguments[8]);
+                case 10 ->
+                        methodHandles[index].invokeExact(instance, actualArguments[0], actualArguments[1], actualArguments[2], actualArguments[3], actualArguments[4], actualArguments[5], actualArguments[6], actualArguments[7], actualArguments[8], actualArguments[9]);
                 default -> {
                     // invokeWithArguments 只展开一层数组，接收者与实参必须放在同一个扁平数组中。
                     // 若写成 (instance, arguments)，整个 arguments 会被当作第二个实参，实参数量与句柄类型不符。
@@ -115,7 +131,86 @@ public final class MethodHandleInvoker implements MethodInvoker {
         } catch (ClassCastException | WrongMethodTypeException e) {
             // asType/invokeExact 的参数适配失败属于调用参数与句柄签名不匹配，按对外契约转 IAE；
             // NullPointerException 由后续 RuntimeException 分支原样保留，拆箱 null 与 null 实例仍是 NPE
-            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
+            throw argumentMismatch(index, e);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    // 固定参数入口直接 invokeExact，不经过 Object... 数组，避免每次调用分配参数数组。
+    private Object call0(int index, Object instance) {
+        checkIndex(index);
+        try {
+            return methodHandles[index].invokeExact(instance);
+        } catch (ClassCastException | WrongMethodTypeException e) {
+            throw argumentMismatch(index, e);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private Object call1(int index, Object instance, Object arg1) {
+        checkIndex(index);
+        try {
+            return methodHandles[index].invokeExact(instance, arg1);
+        } catch (ClassCastException | WrongMethodTypeException e) {
+            throw argumentMismatch(index, e);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private Object call2(int index, Object instance, Object arg1, Object arg2) {
+        checkIndex(index);
+        try {
+            return methodHandles[index].invokeExact(instance, arg1, arg2);
+        } catch (ClassCastException | WrongMethodTypeException e) {
+            throw argumentMismatch(index, e);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private Object call3(int index, Object instance, Object arg1, Object arg2, Object arg3) {
+        checkIndex(index);
+        try {
+            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3);
+        } catch (ClassCastException | WrongMethodTypeException e) {
+            throw argumentMismatch(index, e);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private Object call4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4) {
+        checkIndex(index);
+        try {
+            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3, arg4);
+        } catch (ClassCastException | WrongMethodTypeException e) {
+            throw argumentMismatch(index, e);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private Object call5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5) {
+        checkIndex(index);
+        try {
+            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3, arg4, arg5);
+        } catch (ClassCastException | WrongMethodTypeException e) {
+            throw argumentMismatch(index, e);
         } catch (RuntimeException e) {
             throw e;
         } catch (Throwable e) {
@@ -130,32 +225,32 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     @Override
     public Object invoke(int index, Object instance) {
-        return call(index, instance);
+        return call0(index, instance);
     }
 
     @Override
     public Object invoke1(int index, Object instance, Object arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 
     @Override
     public Object invoke2(int index, Object instance, Object arg1, Object arg2) {
-        return call(index, instance, arg1, arg2);
+        return call2(index, instance, arg1, arg2);
     }
 
     @Override
     public Object invoke3(int index, Object instance, Object arg1, Object arg2, Object arg3) {
-        return call(index, instance, arg1, arg2, arg3);
+        return call3(index, instance, arg1, arg2, arg3);
     }
 
     @Override
     public Object invoke4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4) {
-        return call(index, instance, arg1, arg2, arg3, arg4);
+        return call4(index, instance, arg1, arg2, arg3, arg4);
     }
 
     @Override
     public Object invoke5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5) {
-        return call(index, instance, arg1, arg2, arg3, arg4, arg5);
+        return call5(index, instance, arg1, arg2, arg3, arg4, arg5);
     }
 
     @Override
@@ -240,41 +335,41 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     @Override
     public Object invokeInt1(int index, Object instance, int arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 
     @Override
     public Object invokeLong1(int index, Object instance, long arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 
     @Override
     public Object invokeFloat1(int index, Object instance, float arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 
     @Override
     public Object invokeDouble1(int index, Object instance, double arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 
     @Override
     public Object invokeBoolean1(int index, Object instance, boolean arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 
     @Override
     public Object invokeByte1(int index, Object instance, byte arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 
     @Override
     public Object invokeShort1(int index, Object instance, short arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 
     @Override
     public Object invokeChar1(int index, Object instance, char arg) {
-        return call(index, instance, arg);
+        return call1(index, instance, arg);
     }
 }
