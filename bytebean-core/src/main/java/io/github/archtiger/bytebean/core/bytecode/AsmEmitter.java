@@ -213,6 +213,11 @@ final class AsmEmitter implements ByteCodeEmitter {
     }
 
     @Override
+    public void ifIntGreaterOrEqual(ByteCodeLabel target) {
+        mv.visitJumpInsn(Opcodes.IF_ICMPGE, target.label);
+    }
+
+    @Override
     public void invokeConstructor(Class<?> owner, Class<?>... parameterTypes) {
         StringBuilder desc = new StringBuilder("(");
         for (Class<?> parameterType : parameterTypes) {

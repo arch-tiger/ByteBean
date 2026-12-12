@@ -22,7 +22,7 @@ final class FieldGetterByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 字段列表，按全局索引顺序排列 */
+    /** 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段 */
     private final List<FieldAccessMeta> fields;
 
     public FieldGetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields) {

@@ -203,6 +203,13 @@ public interface ByteCodeEmitter {
     void ifIntEqual(ByteCodeLabel target);
 
     /**
+     * 发出 {@code IF_ICMPGE}：弹出栈顶两个 int，先压入的值大于等于后压入的值时跳转到目标标记。
+     *
+     * @param target 跳转目标（须已在本方法内打点或稍后打点）
+     */
+    void ifIntGreaterOrEqual(ByteCodeLabel target);
+
+    /**
      * 发出 {@code INVOKESPECIAL <init>}：按参数类型拼出构造器描述符并调用目标类构造器。
      * <p>
      * 调用前栈序需为 {@code [..., objectref, arg1, arg2...]}（长型参数占两格）。

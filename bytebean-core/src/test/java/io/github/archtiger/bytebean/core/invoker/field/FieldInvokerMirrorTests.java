@@ -607,14 +607,14 @@ abstract class FieldInvokerMirrorTests {
     @Test
     void ft049UnifiedIndexesReadAndWriteParentFields() {
         FieldAccessors accessors = accessorsFor(ChildEntity.class);
-        assertEquals(4, accessors.getterIndexOfName("protectedField"));
+        assertEquals(2, accessors.getterIndexOfName("protectedField"));
         assertEquals(6, accessors.getterIndexOfName("privateField"));
         ChildEntity child = new ChildEntity();
-        assertEquals(10, accessors.getInt(4, child));
+        assertEquals(10, accessors.getInt(2, child));
         assertEquals("parent-private", accessors.get(6, child));
-        accessors.setInt(4, child, 11);
+        accessors.setInt(2, child, 11);
         accessors.set(6, child, "modified");
-        assertEquals(11, accessors.getInt(4, child));
+        assertEquals(11, accessors.getInt(2, child));
         assertEquals("modified", accessors.get(6, child));
     }
 

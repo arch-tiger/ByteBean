@@ -3,7 +3,7 @@
 ## 1. 依据与范围
 
 - 契约来源：[`README.md`](../../../README.md) 的「模块与能力」「公共 API」「索引查询方法命名规则」「ByteBean 成员访问范围说明」「异常访问」。本文件规定 core 三大访问器的索引、路由、执行、回退与异常落点。
-- 成员准入与排序由 [`ai-ByteBeanMemberResolver设计规范.md`](./ai-ByteBeanMemberResolver设计规范.md) 定义；降级评分常量与公式由 [`ai-ByteCodeBudgetScore设计规范.md`](./ai-ByteCodeBudgetScore设计规范.md) 定义；本文件只消费两者结果，不重写规则。
+- 成员准入与排序由 [`ai-ByteBeanMemberResolver设计规范.md`](./ai-ByteBeanMemberResolver设计规范.md) 定义；降级评分常量与公式由 [`ai-ByteCodeBudgetScore设计规范.md`](./ai-ByteCodeBudgetScore设计规范.md) 定义；字段索引布局与分派算法由 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md) 定义；本文件只消费三者结果，不重写规则。
 - README 未声明的索引查询细节、生成管线、参数上限处理等标为「实现约定」，集中在 §5。
 
 ## 2. 公共入口与调用模型
@@ -36,7 +36,7 @@
 - 类骨架由 `ByteCodeSkeleton` 展开：public final 类、父类 `Object`、实现对应 invoker 接口，并显式发出 public 无参构造器；生成类以 `getDeclaredConstructor().newInstance()` 实例化。
 - 方法体由 `MethodBodyWriter` 经 `ByteCodeEmitter` 发出；ASM 类型只存在于 `core.bytecode` 包内的 `ByteCodeSkeleton` / `ByteCodeEmitter` / `ByteCodeLabel` / `AsmEmitter`。ASM 经 shade relocation 内嵌，栈映射帧与 maxStack / maxLocals 由 `COMPUTE_FRAMES | COMPUTE_MAXS` 计算。
 - 字节码路径通过 `privateLookupIn(targetClass, ...).defineHiddenClass(bytes, true, NESTMATE)` 取得目标类私有访问权；handle 路径通过 `privateLookupIn` 取得同等访问权。
-- 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；越界、可写性、特化类型的校验顺序固定为「索引边界 → 可写性 → 特化类型」。
+- 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；字节码路径的索引边界、可写性、特化类型校验全部在 `FieldByteCodeInvoker` 完成，顺序固定为「索引边界 → 可写性 → 特化类型」，生成方法只保留分派与不可达兜底。
 
 ## 3. 领域规则
 
@@ -54,6 +54,8 @@
 4. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。
 
 **两种基础实现**（实现约定）：`FieldByteCodeInvoker` 以 `tableswitch` 分支访问；`FieldVarHandleInvoker` 持 `VarHandle[]`，并维护 `writable[]` 与 `fieldTypes[]`。阈值触发与生成失败时返回 `null`，由聚合层回退 VarHandle。
+
+**字段校验与分派**（实现约定）：索引区间校验在 `FieldByteCodeInvoker`——构造时按同源字段列表算出各入口的局部索引区间（通用 `get` 为 `[0, N)`、通用 `set` 为 `[0, W)`、特化 getter 为该类型的可写段与不可写段、特化 setter 为该类型的可写段），委托前校验并抛异常。生成方法只做实例强转与连续段分派：通用 `get` 表 `0..N-1`、通用 `set` 表 `0..W-1`、特化 getter 为可写段接不可写段两张表、特化 setter 为该类型的可写段；default 仅作不可达兜底。算法见 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md)。
 
 **异常映射**（README）：
 
@@ -76,6 +78,7 @@
 | F-INV-04 | 字节码失败或评分超阈值时回退 VarHandle，调用方 API 不变 |
 | F-INV-05 | 两条路径对同一错误使用统一消息前缀 |
 | F-INV-06 | getter / setter 索引按可写性分离，final 字段不产生 setter 索引 |
+| F-INV-07 | 写入器与 `FieldByteCodeInvoker` 的校验区间只依赖同一声明类字段列表的排序（可写组在前、不可写组在后、组内按类型分段），两者必须同源；排序口径变化必须同步写入器、Java 校验与算法文档 |
 
 ### 3.2 方法域
 
@@ -171,7 +174,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 目标方法自身异常 | 原样透出，不包装或转换 | 仅参数适配阶段的 `ClassCastException` / `WrongMethodTypeException` 转 `IllegalArgumentException`，目标方法抛出的异常原样透出 | README 契约 + 实现约定 | 保留；不得把业务异常改写为适配异常 |
 | synthetic / 桥接成员准入 | 字段、方法、构造器均放开 | 解析器按普通成员收录 | README 契约 | 见 `ai-ByteBeanMemberResolver设计规范.md` §5 |
-| 同一声明类内排序 | 按声明顺序 | 以 class 文件成员顺序为准 | README 契约 | 见解析器规范 §5 |
+| 同一声明类内排序 | 可写性 → 字段类型 → 声明顺序 | 以 class 文件成员顺序作为最后一级键 | README 契约 | 见解析器规范 §5 |
 | 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径创建失败由聚合层转空 `Holder` | README 契约 | 已修正；不泄漏访问异常 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
 | 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、声明顺序无关 | README 契约 | 已修正；不再绑定索引 0 |
@@ -179,7 +182,8 @@
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
 | 消息前缀与校验顺序 | 未声明 | `MessagePrefixes` 统一；边界 → 可写性 → 特化类型 | 实现约定 | 保留 |
-| 字段方法体裁剪 | 未声明 | 基本类型特化方法在目标类无该类型字段时只生成抛异常方法体，不再发实例强转与 `tableswitch`；有匹配字段时，非匹配索引的 `tableswitch` 表项直接指向兜底标签，不单独占 label 与 `goto`；setter 侧存在不可写字段时保留分派，以维持不可写优先；通用 `set` 的不可写索引表项同样直接指向不可写兜底标签 | 实现约定 | 保留；异常类型与消息不变，仅「实例类型不符 + 该基本类型零匹配字段」由 `ClassCastException` 归入 `IllegalArgumentException`，与 handle 路径一致 |
+| 字段校验落点 | 未声明 | 索引边界、可写性、特化类型全部在 `FieldByteCodeInvoker` 校验并抛异常；生成方法只留实例强转与连续段分派，default 为不可达兜底；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
+| 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 
 ## 6. 测试文档
 

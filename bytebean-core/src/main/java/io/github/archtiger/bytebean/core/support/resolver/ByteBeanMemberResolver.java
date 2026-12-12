@@ -71,7 +71,8 @@ public final class ByteBeanMemberResolver {
      *   <li>属性：final 字段 {@link FieldAccessMeta#writable()} 为 false，其余均为 true；</li>
      *   <li>所有权限（含父类 private）、transient、synthetic 字段全部收录；父子同名字段全部保留。</li>
      * </ul>
-     * 排序按类层级稳定排序（子类在前），同一声明类内保留反射视图的声明顺序。
+     * 排序按类层级稳定排序（子类在前）；同一声明类内按「可写性 → 字段类型段位 → 声明顺序」排列，
+     * 使 final 字段连续排在尾部、同类型字段各自连续，供字节码写入器按索引区间分派。
      *
      * @param targetClass 目标类
      * @return 字段访问元数据列表；无可用字段时返回空列表
@@ -99,9 +100,33 @@ public final class ByteBeanMemberResolver {
         result.sort(Comparator
                 .comparingInt((FieldAccessMeta access) ->
                         declaringClassDepth(targetClass, access.field().getDeclaringClass()))
+                .thenComparingInt(access -> access.writable() ? 0 : 1)
+                .thenComparingInt(access -> typeRank(access.field().getType()))
                 .thenComparingInt(access -> fieldOrder(access.field().getDeclaringClass(), access.field())));
 
         return result;
+    }
+
+    // 字段类型段位：八种基本类型各占一段，引用类型归为一段；段位决定同类型字段在索引空间中连续
+    private static int typeRank(Class<?> type) {
+        if (type == byte.class) {
+            return 0;
+        } else if (type == short.class) {
+            return 1;
+        } else if (type == int.class) {
+            return 2;
+        } else if (type == long.class) {
+            return 3;
+        } else if (type == float.class) {
+            return 4;
+        } else if (type == double.class) {
+            return 5;
+        } else if (type == boolean.class) {
+            return 6;
+        } else if (type == char.class) {
+            return 7;
+        }
+        return 8;
     }
 
     // 计算声明类在目标类继承链中的层级深度，目标类自身为 0

@@ -12,8 +12,9 @@ import java.util.List;
 /**
  * {@code FieldInvoker.setXxx(int, Object, <primitive>)} 的字节码实现。
  * <p>
- * 为指定基本类型字段生成无拆箱的写入字节码。指令一律通过
- * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
+ * 只对该基本类型在可写区内的连续段发一张跳转表；索引边界、可写性与类型校验由
+ * {@code FieldByteCodeInvoker} 在委托前完成，default 分支仅作不可达兜底。
+ * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */
@@ -22,7 +23,7 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 字段列表，按全局索引顺序排列 */
+    /** 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段 */
     private final List<FieldAccessMeta> fields;
 
     /** 目标基本类型，只匹配此类型的字段 */
@@ -39,13 +40,23 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
         // 方法签名: void setXxx(int index, Object instance, <primitive> value)
         // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object instance  slot 3=<primitive> value  slot 3+slotSize=Target castedInstance
 
-        int castedInstanceSlot = 3 + ByteCodeEmitter.slotSize(primitiveType);
+        final int castedInstanceSlot = 3 + ByteCodeEmitter.slotSize(primitiveType);
 
-        // 目标类既没有该基本类型的字段、也没有不可写字段：任何索引都只能落到类型不符兜底，
-        // 方法体只留抛异常；存在不可写字段时必须保留分派，以维持「不可写优先于类型不符」
-        boolean anyNotWritable = fields.stream().anyMatch(access -> !access.writable());
-        if (!anyNotWritable
-                && fields.stream().noneMatch(access -> access.field().getType() == primitiveType)) {
+        // 依赖 resolveFields 的排序：可写区 [0, W) 内该基本类型的字段构成一个连续段
+        final int writableCount = (int) fields.stream().filter(FieldAccessMeta::writable).count();
+        int low = -1;
+        int high = -1;
+        for (int i = 0; i < writableCount; i++) {
+            if (fields.get(i).field().getType() == primitiveType) {
+                if (low < 0) {
+                    low = i;
+                }
+                high = i;
+            }
+        }
+
+        // 可写区没有该类型字段：Java 层已拒绝所有索引，方法体只留兜底
+        if (low < 0) {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
             return;
         }
@@ -55,34 +66,20 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
         e.checkCast(targetClass);
         e.store(castedInstanceSlot, targetClass);
 
+        final ByteCodeLabel defaultLabel = e.newLabel();
+
         e.load(1, int.class);
 
-        ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel notWritableLabel = anyNotWritable ? e.newLabel() : null;
-        ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
-        // 不可写与类型不符的索引表项直接指向对应兜底标签，不单独占 label 与 goto
+        final ByteCodeLabel[] labels = new ByteCodeLabel[high - low + 1];
         for (int i = 0; i < labels.length; i++) {
-            FieldAccessMeta access = fields.get(i);
-            if (!access.writable()) {
-                labels[i] = notWritableLabel;
-            } else if (access.field().getType() != primitiveType) {
-                labels[i] = defaultLabel;
-            } else {
-                labels[i] = e.newLabel();
-            }
+            labels[i] = e.newLabel();
         }
 
-        e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
+        e.tableSwitch(low, high, defaultLabel, labels);
 
-        for (int i = 0; i < fields.size(); i++) {
-            FieldAccessMeta access = fields.get(i);
-            Field f = access.field();
-
-            // 不可写优先于类型不匹配；两者都已由表项直接指向兜底
-            if (!access.writable() || f.getType() != primitiveType) {
-                continue;
-            }
-            e.mark(labels[i]);
+        for (int i = low; i <= high; i++) {
+            final Field f = fields.get(i).field();
+            e.mark(labels[i - low]);
 
             e.load(castedInstanceSlot, targetClass);
             e.load(3, primitiveType);
@@ -90,14 +87,8 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
             e.returnValue(void.class);
         }
 
-        // 索引越界 / 类型不匹配兜底
+        // 不可达兜底：合法索引已在 Java 层放行
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
-
-        // 仅在确实存在不可写字段时发出，无 final 字段的类不增加字节码体积
-        if (anyNotWritable) {
-            e.mark(notWritableLabel);
-            e.throwInvalidIndexViaFactory(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX);
-        }
     }
 }

@@ -15,7 +15,7 @@
 | `【本文档约定】` | README 与设计规范未约束的测试层可判定口径 |
 
 **核心口径（纠正旧版）**：
-1. 聚合层解析目标类 + 全部父类字段，按「子类声明在前、父类声明在后、同类内按声明顺序」分配统一索引；基础 `FieldInvoker` 只接受声明类局部索引，两层不得混用。
+1. 聚合层解析目标类 + 全部父类字段，按「子类声明在前、父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组，组内按声明顺序」分配统一索引；基础 `FieldInvoker` 只接受声明类局部索引，两层不得混用。
 2. 当前类 / 父类全部权限实例字段可读可写；`final` 只读、`static` 排除；synthetic 字段放开且可写，若同时 `final` 则按 `final` 只读；`transient` 按普通字段处理。
 3. 查询：名称 / 类型 / 反射字段对象为 `null` 抛 `NullPointerException`；未命中、名称匹配但类型不符、`final` 字段走 setter 维度返回 `-1`；getter 维度对 `final` 仍返回有效索引。
 4. 调用：统一索引越界抛 `IllegalArgumentException`，消息 `Invalid field index: <index>`，不用 `IndexOutOfBoundsException` / `ArrayIndexOutOfBoundsException`。

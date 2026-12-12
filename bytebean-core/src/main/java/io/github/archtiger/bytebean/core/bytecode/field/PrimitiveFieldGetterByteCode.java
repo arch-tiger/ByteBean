@@ -22,7 +22,7 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 字段列表，按全局索引顺序排列 */
+    /** 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段 */
     private final List<FieldAccessMeta> fields;
 
     /** 目标基本类型，只匹配此类型的字段 */
@@ -39,9 +39,32 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
         // 方法签名: <primitive> getXxx(int index, Object instance)
         // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object instance  slot 3=Target castedInstance
 
+        // 依赖 resolveFields 的排序：同类型字段在可写区与不可写区各占一个连续段
+        int writableLow = -1;
+        int writableHigh = -1;
+        int finalLow = -1;
+        int finalHigh = -1;
+        for (int i = 0; i < fields.size(); i++) {
+            FieldAccessMeta access = fields.get(i);
+            if (access.field().getType() != primitiveType) {
+                continue;
+            }
+            if (access.writable()) {
+                if (writableLow < 0) {
+                    writableLow = i;
+                }
+                writableHigh = i;
+            } else {
+                if (finalLow < 0) {
+                    finalLow = i;
+                }
+                finalHigh = i;
+            }
+        }
+
         // 目标类没有该基本类型的字段：任何索引都只能落到类型不符兜底，
         // 方法体只留抛异常，省掉强转、tableswitch 与全部分支
-        if (fields.stream().noneMatch(access -> access.field().getType() == primitiveType)) {
+        if (writableLow < 0 && finalLow < 0) {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
             return;
         }
@@ -51,29 +74,49 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
         e.checkCast(targetClass);
         e.store(3, targetClass);
 
-        e.load(1, int.class);
-
         ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
-        // 类型不符的索引表项直接指向兜底标签，不单独占 label 与 goto
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = fields.get(i).field().getType() == primitiveType ? e.newLabel() : defaultLabel;
+        // 可写段未命中时落到不可写段；没有不可写段时直接落到越界兜底
+        ByteCodeLabel finalSegmentLabel = finalLow >= 0 ? e.newLabel() : defaultLabel;
+
+        if (writableLow >= 0) {
+            e.load(1, int.class);
+
+            ByteCodeLabel[] labels = new ByteCodeLabel[writableHigh - writableLow + 1];
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = e.newLabel();
+            }
+
+            e.tableSwitch(writableLow, writableHigh, finalSegmentLabel, labels);
+
+            for (int i = writableLow; i <= writableHigh; i++) {
+                Field f = fields.get(i).field();
+                e.mark(labels[i - writableLow]);
+
+                e.load(3, targetClass);
+                e.getField(targetClass, f.getName(), f.getType());
+                e.returnValue(primitiveType);
+            }
         }
 
-        e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
+        if (finalLow >= 0) {
+            e.mark(finalSegmentLabel);
+            e.load(1, int.class);
 
-        for (int i = 0; i < fields.size(); i++) {
-            Field f = fields.get(i).field();
-
-            // 类型校验：只处理指定基本类型的字段，其余索引已由表项直接指向兜底
-            if (f.getType() != primitiveType) {
-                continue;
+            ByteCodeLabel[] labels = new ByteCodeLabel[finalHigh - finalLow + 1];
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = e.newLabel();
             }
-            e.mark(labels[i]);
 
-            e.load(3, targetClass);
-            e.getField(targetClass, f.getName(), f.getType());
-            e.returnValue(primitiveType);
+            e.tableSwitch(finalLow, finalHigh, defaultLabel, labels);
+
+            for (int i = finalLow; i <= finalHigh; i++) {
+                Field f = fields.get(i).field();
+                e.mark(labels[i - finalLow]);
+
+                e.load(3, targetClass);
+                e.getField(targetClass, f.getName(), f.getType());
+                e.returnValue(primitiveType);
+            }
         }
 
         // 索引越界 / 类型不匹配兜底

@@ -195,7 +195,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 - 非 `static` 内部类构造器调用时要多传一个外部类实例。
 - 子类自行覆写的 `Object` / `Record` 同名方法按普通实例方法处理。
 - 构造器不继承，父类构造器不进入索引。
-- 索引按类结构排序：子类声明在前，父类声明在后，同类内按声明顺序。
+- 索引按类结构排序：子类声明在前，父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组（`byte`、`short`、`int`、`long`、`float`、`double`、`boolean`、`char`、引用类型），组内按声明顺序。
 - 调用模型见「模块与能力」。
 
 ### 字段访问范围

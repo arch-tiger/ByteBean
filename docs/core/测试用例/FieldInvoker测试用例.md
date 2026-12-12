@@ -16,7 +16,7 @@
 
 **核心口径（纠正旧版）**：
 1. 当前类 / 父类全部权限实例字段可读可写；`final` 只读、`static` 排除；synthetic 字段放开且可写，**若同时 `final` 则按 `final` 只读**；`transient` 按普通字段处理。
-2. 索引按「子类声明在前、父类声明在后、同类内按声明顺序」分配，**不再按类型描述符 / 字段名重排**；统一索引与局部索引各自从 0 连续分配、互不混用。
+2. 索引按「子类声明在前、父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组（`byte`、`short`、`int`、`long`、`float`、`double`、`boolean`、`char`、引用类型），组内按声明顺序」分配，**不再按类型描述符 / 字段名重排**；统一索引与局部索引各自从 0 连续分配、互不混用。
 3. 查询：名称 / 类型 / 反射字段对象为 `null` 抛 `NullPointerException`；未命中、名称匹配但类型不符、`final` 字段走 setter 维度均返回 `-1`；getter 维度对 `final` 仍返回有效索引。
 4. 调用：索引越界、写入 `final`、特化入口类型不符抛 `IllegalArgumentException`（边界 → 可写性 → 特化类型）；实例为 `null` 抛 `NullPointerException`；通用入口写入不兼容值抛 `ClassCastException`；向基本类型字段写 `null` 抛 `NullPointerException`。
 5. 回退：字节码 invoker 创建失败，或评分超阈值导致其创建失败时，回退到 VarHandle 实现，调用方 API 不变；只有访问器最终创建失败或目标类无可访问成员时，`of()` 才返回空 `Holder`。
@@ -44,9 +44,9 @@
 | K `SameNameDiffTypeChildEntity extends SameNameDiffTypeParentEntity` | 父类 `String dup`("parent-dup")、子类 `int dup`(7) |
 | L `ShadowPrivateChildEntity extends ShadowPrivateParentEntity` | 父类 `private String dupPrivate`、子类 `public int dupPrivate`(7) |
 
-**夹具 A 统一索引（按声明顺序）**：0 `byteField`、1 `shortField`、2 `intField`、3 `longField`、4 `floatField`、5 `doubleField`、6 `booleanField`、7 `charField`、8 `stringField`、9 `integerField`。
+**夹具 A 统一索引**：0 `byteField`、1 `shortField`、2 `intField`、3 `longField`、4 `floatField`、5 `doubleField`、6 `booleanField`、7 `charField`、8 `stringField`、9 `integerField`。
 
-**夹具 C 统一索引（按声明顺序）**：0 `childField`(子类)、1 `publicField`(子类)、2 `publicField`(父类)、3 `publicOnly`(父类)、4 `protectedField`(父类)、5 `defaultField`(父类)、6 `privateField`(父类)、7 `finalField`(父类，只读)、8 `parentTransientField`(父类)；`parentStaticField` 不入索引。
+**夹具 C 统一索引**：0 `childField`(子类)、1 `publicField`(子类)、2 `protectedField`(父类)、3 `publicField`(父类)、4 `publicOnly`(父类)、5 `defaultField`(父类)、6 `privateField`(父类)、7 `parentTransientField`(父类)、8 `finalField`(父类，只读)；`parentStaticField` 不入索引。
 
 ---
 
@@ -106,7 +106,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | FT-018 | `FieldAccessors` 查询 + 读取 | 夹具 C | 按名查询 `publicField` 并读取 | 命中子类声明，读得 `"child-public"` | 无 | P0 | `【成员访问范围·字段】`同名并存条款 |
 | FT-019 | 聚合层 + 两侧基础 invoker | 夹具 C | 按名写入 `publicField`；再按父类字段对象写入 | 按名写入只改子类；按父类字段对象写入只改父类，父类仍为 `"parent-public"` 直到被显式改写 | 两侧互不干扰 | P0 | `【ai-访问器规范】`§3.1 路由 |
-| FT-036 | `FieldAccessors` 查询入口 | 夹具 A | 逐字段查询 getter 索引 | 索引 0..9 依次为 `byteField`、`shortField`、`intField`、`longField`、`floatField`、`doubleField`、`booleanField`、`charField`、`stringField`、`integerField`（同类内按声明顺序） | 无 | P0 | `【ai-规范】`排序条款 |
+| FT-036 | `FieldAccessors` 查询入口 | 夹具 A | 逐字段查询 getter 索引 | 索引 0..9 依次为 `byteField`、`shortField`、`intField`、`longField`、`floatField`、`doubleField`、`booleanField`、`charField`、`stringField`、`integerField`（可写字段按类型分组、组内按声明顺序） | 无 | P0 | `【ai-规范】`排序条款 |
 | FT-037 | `FieldAccessors` 查询入口 | 夹具 A | 取全部字段索引 | 索引集合恰为 {0..9}，无重复、无跳号 | 无 | P0 | `【ai-访问器规范】`§3.1 |
 | FT-038 | `FieldAccessors` 查询入口 | 夹具 A | 对同一字段多次查询索引 | 每次返回相同索引 | 无 | P0 | `【ai-访问器规范】`INV-04 |
 
@@ -140,7 +140,7 @@
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| FT-049 | `FieldAccessors` 统一索引读写入口 | 夹具 C 的 9 字段索引空间 | 取 `protectedField`/`privateField` 索引（期望 4 / 6），分别 `getInt`/`get` 读取并 `setInt`/`set` 写入后读回 | 索引分别为 4 / 6；读得 `10` / `"parent-private"`；写入后读得 `11` / `"modified"`，不命中相邻父类字段 | 只改这两个父类字段 | P0 | `【成员访问范围·字段】`父类 protected / private + `【ai-访问器规范】`§3.1 |
+| FT-049 | `FieldAccessors` 统一索引读写入口 | 夹具 C 的 9 字段索引空间 | 取 `protectedField`/`privateField` 索引（期望 2 / 6），分别 `getInt`/`get` 读取并 `setInt`/`set` 写入后读回 | 索引分别为 2 / 6；读得 `10` / `"parent-private"`；写入后读得 `11` / `"modified"`，不命中相邻父类字段 | 只改这两个父类字段 | P0 | `【成员访问范围·字段】`父类 protected / private + `【ai-访问器规范】`§3.1 |
 
 ---
 
