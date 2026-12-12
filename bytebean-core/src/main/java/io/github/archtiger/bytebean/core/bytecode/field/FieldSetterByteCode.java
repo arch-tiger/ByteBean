@@ -34,6 +34,8 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         // 方法签名: void set(int index, Object instance, Object value)
         // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object instance  slot 3=Object value  slot 4=Target castedInstance
 
+        boolean anyNotWritable = fields.stream().anyMatch(access -> !access.writable());
+
         // instance 强转放在 switch 外部一次完成
         e.load(2, Object.class);
         e.checkCast(targetClass);
@@ -42,23 +44,23 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         e.load(1, int.class);
 
         ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel notWritableLabel = e.newLabel();
+        ByteCodeLabel notWritableLabel = anyNotWritable ? e.newLabel() : null;
         ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
+        // 不可写字段（如 final）的表项直接指向不可写兜底，与索引越界区分消息，不单独占 label 与 goto
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = fields.get(i).writable() ? e.newLabel() : notWritableLabel;
+        }
 
         e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
 
-        boolean hasNotWritable = false;
         for (int i = 0; i < fields.size(); i++) {
             FieldAccessMeta access = fields.get(i);
-            e.mark(labels[i]);
 
-            // 拒绝写入不可写字段（如 final）：跳到独立兜底，与索引越界区分消息
+            // 不可写索引已由表项直接指向兜底
             if (!access.writable()) {
-                e.gotoLabel(notWritableLabel);
-                hasNotWritable = true;
                 continue;
             }
+            e.mark(labels[i]);
 
             e.load(4, targetClass);
             e.load(3, Object.class);
@@ -72,7 +74,7 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
 
         // 仅在确实存在不可写字段时发出，无 final 字段的类不增加字节码体积
-        if (hasNotWritable) {
+        if (anyNotWritable) {
             e.mark(notWritableLabel);
             e.throwInvalidIndex(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX);
         }

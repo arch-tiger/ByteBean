@@ -179,7 +179,7 @@
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
 | 消息前缀与校验顺序 | 未声明 | `MessagePrefixes` 统一；边界 → 可写性 → 特化类型 | 实现约定 | 保留 |
-| 字段特化方法体裁剪 | 未声明 | 基本类型特化方法在目标类无该类型字段时只生成抛异常方法体，不再发实例强转与 `tableswitch`；有匹配字段时，非匹配索引的 `tableswitch` 表项直接指向兜底标签，不单独占 label 与 `goto`；setter 侧存在不可写字段时保留分派，以维持不可写优先 | 实现约定 | 保留；异常类型与消息不变，仅「实例类型不符 + 该基本类型零匹配字段」由 `ClassCastException` 归入 `IllegalArgumentException`，与 handle 路径一致 |
+| 字段方法体裁剪 | 未声明 | 基本类型特化方法在目标类无该类型字段时只生成抛异常方法体，不再发实例强转与 `tableswitch`；有匹配字段时，非匹配索引的 `tableswitch` 表项直接指向兜底标签，不单独占 label 与 `goto`；setter 侧存在不可写字段时保留分派，以维持不可写优先；通用 `set` 的不可写索引表项同样直接指向不可写兜底标签 | 实现约定 | 保留；异常类型与消息不变，仅「实例类型不符 + 该基本类型零匹配字段」由 `ClassCastException` 归入 `IllegalArgumentException`，与 handle 路径一致 |
 
 ## 6. 测试文档
 
