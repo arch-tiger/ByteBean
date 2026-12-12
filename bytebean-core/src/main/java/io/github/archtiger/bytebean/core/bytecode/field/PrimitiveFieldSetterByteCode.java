@@ -41,6 +41,15 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
 
         int castedInstanceSlot = 3 + ByteCodeEmitter.slotSize(primitiveType);
 
+        // 目标类既没有该基本类型的字段、也没有不可写字段：任何索引都只能落到类型不符兜底，
+        // 方法体只留抛异常；存在不可写字段时必须保留分派，以维持「不可写优先于类型不符」
+        boolean anyNotWritable = fields.stream().anyMatch(access -> !access.writable());
+        if (!anyNotWritable
+                && fields.stream().noneMatch(access -> access.field().getType() == primitiveType)) {
+            e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+            return;
+        }
+
         // instance 强转放在 switch 外部一次完成
         e.load(2, Object.class);
         e.checkCast(targetClass);
@@ -49,30 +58,31 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
         e.load(1, int.class);
 
         ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel notWritableLabel = e.newLabel();
+        ByteCodeLabel notWritableLabel = anyNotWritable ? e.newLabel() : null;
         ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
+        // 不可写与类型不符的索引表项直接指向对应兜底标签，不单独占 label 与 goto
+        for (int i = 0; i < labels.length; i++) {
+            FieldAccessMeta access = fields.get(i);
+            if (!access.writable()) {
+                labels[i] = notWritableLabel;
+            } else if (access.field().getType() != primitiveType) {
+                labels[i] = defaultLabel;
+            } else {
+                labels[i] = e.newLabel();
+            }
+        }
 
         e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
 
-        boolean hasNotWritable = false;
         for (int i = 0; i < fields.size(); i++) {
             FieldAccessMeta access = fields.get(i);
             Field f = access.field();
+
+            // 不可写优先于类型不匹配；两者都已由表项直接指向兜底
+            if (!access.writable() || f.getType() != primitiveType) {
+                continue;
+            }
             e.mark(labels[i]);
-
-            // 拒绝处理：不可写字段优先于类型不匹配，与 VarHandle 路径校验顺序一致
-            if (!access.writable()) {
-                e.gotoLabel(notWritableLabel);
-                hasNotWritable = true;
-                continue;
-            }
-
-            // 类型校验：只处理指定基本类型的字段
-            if (f.getType() != primitiveType) {
-                e.gotoLabel(defaultLabel);
-                continue;
-            }
 
             e.load(castedInstanceSlot, targetClass);
             e.load(3, primitiveType);
@@ -85,7 +95,7 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
         e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
 
         // 仅在确实存在不可写字段时发出，无 final 字段的类不增加字节码体积
-        if (hasNotWritable) {
+        if (anyNotWritable) {
             e.mark(notWritableLabel);
             e.throwInvalidIndex(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX);
         }

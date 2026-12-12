@@ -39,6 +39,13 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
         // 方法签名: <primitive> getXxx(int index, Object instance)
         // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object instance  slot 3=Target castedInstance
 
+        // 目标类没有该基本类型的字段：任何索引都只能落到类型不符兜底，
+        // 方法体只留抛异常，省掉强转、tableswitch 与全部分支
+        if (fields.stream().noneMatch(access -> access.field().getType() == primitiveType)) {
+            e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+            return;
+        }
+
         // instance 强转放在 switch 外部一次完成
         e.load(2, Object.class);
         e.checkCast(targetClass);
@@ -48,19 +55,21 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
 
         ByteCodeLabel defaultLabel = e.newLabel();
         ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
+        // 类型不符的索引表项直接指向兜底标签，不单独占 label 与 goto
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = fields.get(i).field().getType() == primitiveType ? e.newLabel() : defaultLabel;
+        }
 
         e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < fields.size(); i++) {
             Field f = fields.get(i).field();
-            e.mark(labels[i]);
 
-            // 类型校验：只处理指定基本类型的字段
+            // 类型校验：只处理指定基本类型的字段，其余索引已由表项直接指向兜底
             if (f.getType() != primitiveType) {
-                e.gotoLabel(defaultLabel);
                 continue;
             }
+            e.mark(labels[i]);
 
             e.load(3, targetClass);
             e.getField(targetClass, f.getName(), f.getType());
