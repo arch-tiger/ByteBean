@@ -13,11 +13,7 @@ import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Method;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * 方法访问器集合，聚合目标类及其继承链上的全部可访问方法，
@@ -25,8 +21,8 @@ import java.util.Objects;
  * <p>
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
  * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
- * 内部使用 {@link Method} 对象为键显式映射局部索引，即使父类与子类方法
- * 在全局列表中交错排列也不会导致两层索引错位。
+ * 统一索引按声明类分组（子类在前），当前类方法占前缀段且局部索引与统一索引相同，
+ * 可直接转发当前类 invoker；其余索引经 {@link Method} 键映射的局部索引转发。
  * <p>
  * 不可变：全部字段为 final，可安全跨线程共享。
  * 使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除。
@@ -46,8 +42,14 @@ public final class MethodAccessors implements MethodInvoker {
 
     /**
      * 按声明类路由的基础访问器数组，同一声明类的方法共享同一个 invoker 实例。
+     * 当前类方法占前缀段，该段各项均为 methodInvokers[0]。
      */
     private final MethodInvoker[] methodInvokers;
+
+    /**
+     * 当前类声明的方法数，即统一索引前缀段长度。
+     */
+    private final int primaryCount;
 
     /**
      * 统一索引对应的声明类内局部索引数组。
@@ -63,13 +65,16 @@ public final class MethodAccessors implements MethodInvoker {
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
      * @param methodInvokers 按声明类路由的基础访问器数组
+     * @param primaryCount   当前类声明的方法数
      * @param localIndexes   声明类内局部索引数组
      * @param methodIndexes  反射方法对象到统一索引的映射
      */
     private MethodAccessors(MethodInvoker[] methodInvokers,
+                            int primaryCount,
                             int[] localIndexes,
                             Map<Method, Integer> methodIndexes) {
         this.methodInvokers = methodInvokers;
+        this.primaryCount = primaryCount;
         this.localIndexes = localIndexes;
         this.methodIndexes = methodIndexes;
     }
@@ -88,6 +93,13 @@ public final class MethodAccessors implements MethodInvoker {
             }
             final int methodCount = methodGroup.methodAllList().size();
 
+            int primaryCount = 0;
+            for (MethodIdentify identify : methodGroup.methodAllList()) {
+                if (identify.access().method().getDeclaringClass() != targetClass) {
+                    break;
+                }
+                primaryCount++;
+            }
             final MethodInvoker[] methodInvokers = new MethodInvoker[methodCount];
             final int[] localIndexes = new int[methodCount];
             final Map<Method, Integer> methodIndexes = new LinkedHashMap<>(methodCount);
@@ -114,8 +126,8 @@ public final class MethodAccessors implements MethodInvoker {
                 methodIndexes.put(method, i);
             }
 
-            return Holder.of(new MethodAccessors(methodInvokers, localIndexes,
-                    Collections.unmodifiableMap(methodIndexes)));
+            return Holder.of(new MethodAccessors(methodInvokers, primaryCount,
+                    localIndexes, Collections.unmodifiableMap(methodIndexes)));
         });
     }
 
@@ -134,11 +146,18 @@ public final class MethodAccessors implements MethodInvoker {
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 
-    // 校验统一索引边界
-    private void checkIndex(int index) {
-        if (index < 0 || index >= methodInvokers.length) {
+    // 校验索引并判定是否落在当前类前缀段；上界只对非前缀索引校验
+    private boolean isPrimaryIndex(int index) {
+        if (index < 0) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
         }
+        if (index < primaryCount) {
+            return true;
+        }
+        if (index >= methodInvokers.length) {
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
+        }
+        return false;
     }
 
     /**
@@ -167,9 +186,9 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 按方法名、返回类型与参数类型精确匹配统一索引。
      *
-     * @param methodName  方法名，非 null
-     * @param returnType  返回类型，非 null，按 Class 引用相等判定
-     * @param paramTypes  参数类型列表，非 null，按声明顺序精确匹配
+     * @param methodName 方法名，非 null
+     * @param returnType 返回类型，非 null，按 Class 引用相等判定
+     * @param paramTypes 参数类型列表，非 null，按声明顺序精确匹配
      * @return 匹配的统一索引；未匹配到时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
      * @throws NullPointerException methodName、returnType 或 paramTypes 为 null
      */
@@ -205,139 +224,185 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invoke(index, instance, args);
+        }
         return methodInvokers[index].invoke(localIndexes[index], instance, args);
     }
 
     @Override
     public Object invoke(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invoke(index, instance);
+        }
         return methodInvokers[index].invoke(localIndexes[index], instance);
     }
 
     @Override
     public Object invoke1(int index, Object instance, Object arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invoke1(index, instance, arg0);
+        }
         return methodInvokers[index].invoke1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public int intInvoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].intInvoke(index, instance, args);
+        }
         return methodInvokers[index].intInvoke(localIndexes[index], instance, args);
     }
 
     @Override
     public long longInvoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].longInvoke(index, instance, args);
+        }
         return methodInvokers[index].longInvoke(localIndexes[index], instance, args);
     }
 
     @Override
     public float floatInvoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].floatInvoke(index, instance, args);
+        }
         return methodInvokers[index].floatInvoke(localIndexes[index], instance, args);
     }
 
     @Override
     public double doubleInvoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].doubleInvoke(index, instance, args);
+        }
         return methodInvokers[index].doubleInvoke(localIndexes[index], instance, args);
     }
 
     @Override
     public boolean booleanInvoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].booleanInvoke(index, instance, args);
+        }
         return methodInvokers[index].booleanInvoke(localIndexes[index], instance, args);
     }
 
     @Override
     public byte byteInvoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].byteInvoke(index, instance, args);
+        }
         return methodInvokers[index].byteInvoke(localIndexes[index], instance, args);
     }
 
     @Override
     public short shortInvoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].shortInvoke(index, instance, args);
+        }
         return methodInvokers[index].shortInvoke(localIndexes[index], instance, args);
     }
 
     @Override
     public char charInvoke(int index, Object instance, Object... args) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].charInvoke(index, instance, args);
+        }
         return methodInvokers[index].charInvoke(localIndexes[index], instance, args);
     }
 
     @Override
     public Object invokeInt1(int index, Object instance, int arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invokeInt1(index, instance, arg0);
+        }
         return methodInvokers[index].invokeInt1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public Object invokeLong1(int index, Object instance, long arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invokeLong1(index, instance, arg0);
+        }
         return methodInvokers[index].invokeLong1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public Object invokeFloat1(int index, Object instance, float arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invokeFloat1(index, instance, arg0);
+        }
         return methodInvokers[index].invokeFloat1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public Object invokeDouble1(int index, Object instance, double arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invokeDouble1(index, instance, arg0);
+        }
         return methodInvokers[index].invokeDouble1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public Object invokeBoolean1(int index, Object instance, boolean arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invokeBoolean1(index, instance, arg0);
+        }
         return methodInvokers[index].invokeBoolean1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public Object invokeByte1(int index, Object instance, byte arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invokeByte1(index, instance, arg0);
+        }
         return methodInvokers[index].invokeByte1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public Object invokeShort1(int index, Object instance, short arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invokeShort1(index, instance, arg0);
+        }
         return methodInvokers[index].invokeShort1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public Object invokeChar1(int index, Object instance, char arg0) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invokeChar1(index, instance, arg0);
+        }
         return methodInvokers[index].invokeChar1(localIndexes[index], instance, arg0);
     }
 
     @Override
     public Object invoke2(int index, Object instance, Object arg0, Object arg1) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invoke2(index, instance, arg0, arg1);
+        }
         return methodInvokers[index].invoke2(localIndexes[index], instance, arg0, arg1);
     }
 
     @Override
     public Object invoke3(int index, Object instance, Object arg0, Object arg1, Object arg2) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invoke3(index, instance, arg0, arg1, arg2);
+        }
         return methodInvokers[index].invoke3(localIndexes[index], instance, arg0, arg1, arg2);
     }
 
     @Override
     public Object invoke4(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invoke4(index, instance, arg0, arg1, arg2, arg3);
+        }
         return methodInvokers[index].invoke4(localIndexes[index], instance, arg0, arg1, arg2, arg3);
     }
 
     @Override
     public Object invoke5(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3, Object arg4) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return methodInvokers[0].invoke5(index, instance, arg0, arg1, arg2, arg3, arg4);
+        }
         return methodInvokers[index].invoke5(localIndexes[index], instance, arg0, arg1, arg2, arg3, arg4);
     }
 }

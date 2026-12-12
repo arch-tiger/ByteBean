@@ -12,11 +12,7 @@ import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Field;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
 /**
  * 字段访问器集合，聚合目标类及其父类的所有可访问字段，
@@ -25,6 +21,7 @@ import java.util.Objects;
  * 内部将统一索引映射到具体声明类的基础 invoker（优先字节码、失败回退 VarHandle），
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
  * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
+ * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组。
  * <p>
  * 使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除。
  *
@@ -43,8 +40,14 @@ public final class FieldAccessors implements FieldInvoker {
 
     /**
      * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
+     * 当前类字段占前缀段，该段各项均为 fieldInvokers[0]。
      */
     private final FieldInvoker[] fieldInvokers;
+
+    /**
+     * 当前类声明的字段数，即统一索引前缀段长度。
+     */
+    private final int primaryCount;
 
     /**
      * 字段可写标记数组，按统一索引顺序排列。
@@ -66,15 +69,18 @@ public final class FieldAccessors implements FieldInvoker {
      * 三份并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
      *
      * @param fieldInvokers 按字段声明类路由的基础访问器数组
+     * @param primaryCount  当前类声明的字段数
      * @param writable      字段可写标记数组
      * @param localIndexes  声明类内局部索引数组
      * @param fieldIndexes  反射字段对象到统一索引的映射
      */
     private FieldAccessors(FieldInvoker[] fieldInvokers,
+                           int primaryCount,
                            boolean[] writable,
                            int[] localIndexes,
                            Map<Field, Integer> fieldIndexes) {
         this.fieldInvokers = fieldInvokers;
+        this.primaryCount = primaryCount;
         this.writable = writable;
         this.localIndexes = localIndexes;
         this.fieldIndexes = fieldIndexes;
@@ -101,6 +107,12 @@ public final class FieldAccessors implements FieldInvoker {
             final int[] localIndexes = new int[fieldAccessMetaList.size()];
             final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldAccessMetaList.size());
             final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
+
+            int primaryCount = 0;
+            while (primaryCount < fieldAccessMetaList.size()
+                    && fieldAccessMetaList.get(primaryCount).field().getDeclaringClass() == targetClass) {
+                primaryCount++;
+            }
 
             Class<?> currentClass = targetClass;
             FieldInvoker currentInvoker = invokerFor(targetClass);
@@ -129,8 +141,8 @@ public final class FieldAccessors implements FieldInvoker {
                 fieldIndexes.put(field, i);
             }
 
-            return Holder.of(new FieldAccessors(fieldInvokers, writable, localIndexes,
-                    Collections.unmodifiableMap(fieldIndexes)));
+            return Holder.of(new FieldAccessors(fieldInvokers, primaryCount,
+                    writable, localIndexes, Collections.unmodifiableMap(fieldIndexes)));
         });
     }
 
@@ -262,118 +274,170 @@ public final class FieldAccessors implements FieldInvoker {
         return index;
     }
 
-    // 校验统一索引边界
-    private void checkIndex(int index) {
-        if (index < 0 || index >= fieldInvokers.length) {
+    // 校验索引并判定是否落在当前类前缀段；上界只对非前缀索引校验
+    private boolean isPrimaryIndex(int index) {
+        if (index < 0) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
         }
+        if (index < primaryCount) {
+            return true;
+        }
+        if (index >= fieldInvokers.length) {
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
+        }
+        return false;
     }
 
     @Override
     public Object get(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].get(index, instance);
+        }
         return fieldInvokers[index].get(localIndexes[index], instance);
     }
 
     @Override
     public void set(int index, Object instance, Object value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].set(index, instance, value);
+            return;
+        }
         fieldInvokers[index].set(localIndexes[index], instance, value);
     }
 
     @Override
     public byte getByte(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].getByte(index, instance);
+        }
         return fieldInvokers[index].getByte(localIndexes[index], instance);
     }
 
     @Override
     public short getShort(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].getShort(index, instance);
+        }
         return fieldInvokers[index].getShort(localIndexes[index], instance);
     }
 
     @Override
     public int getInt(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].getInt(index, instance);
+        }
         return fieldInvokers[index].getInt(localIndexes[index], instance);
     }
 
     @Override
     public long getLong(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].getLong(index, instance);
+        }
         return fieldInvokers[index].getLong(localIndexes[index], instance);
     }
 
     @Override
     public float getFloat(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].getFloat(index, instance);
+        }
         return fieldInvokers[index].getFloat(localIndexes[index], instance);
     }
 
     @Override
     public double getDouble(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].getDouble(index, instance);
+        }
         return fieldInvokers[index].getDouble(localIndexes[index], instance);
     }
 
     @Override
     public boolean getBoolean(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].getBoolean(index, instance);
+        }
         return fieldInvokers[index].getBoolean(localIndexes[index], instance);
     }
 
     @Override
     public char getChar(int index, Object instance) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            return fieldInvokers[0].getChar(index, instance);
+        }
         return fieldInvokers[index].getChar(localIndexes[index], instance);
     }
 
     @Override
     public void setByte(int index, Object instance, byte value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].setByte(index, instance, value);
+            return;
+        }
         fieldInvokers[index].setByte(localIndexes[index], instance, value);
     }
 
     @Override
     public void setShort(int index, Object instance, short value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].setShort(index, instance, value);
+            return;
+        }
         fieldInvokers[index].setShort(localIndexes[index], instance, value);
     }
 
     @Override
     public void setInt(int index, Object instance, int value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].setInt(index, instance, value);
+            return;
+        }
         fieldInvokers[index].setInt(localIndexes[index], instance, value);
     }
 
     @Override
     public void setLong(int index, Object instance, long value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].setLong(index, instance, value);
+            return;
+        }
         fieldInvokers[index].setLong(localIndexes[index], instance, value);
     }
 
     @Override
     public void setFloat(int index, Object instance, float value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].setFloat(index, instance, value);
+            return;
+        }
         fieldInvokers[index].setFloat(localIndexes[index], instance, value);
     }
 
     @Override
     public void setDouble(int index, Object instance, double value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].setDouble(index, instance, value);
+            return;
+        }
         fieldInvokers[index].setDouble(localIndexes[index], instance, value);
     }
 
     @Override
     public void setBoolean(int index, Object instance, boolean value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].setBoolean(index, instance, value);
+            return;
+        }
         fieldInvokers[index].setBoolean(localIndexes[index], instance, value);
     }
 
     @Override
     public void setChar(int index, Object instance, char value) {
-        checkIndex(index);
+        if (isPrimaryIndex(index)) {
+            fieldInvokers[0].setChar(index, instance, value);
+            return;
+        }
         fieldInvokers[index].setChar(localIndexes[index], instance, value);
     }
 }

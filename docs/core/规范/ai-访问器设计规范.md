@@ -50,8 +50,9 @@
 
 1. 聚合层用 `resolveFields(targetClass)` 的结果按列表顺序分配统一索引 `0..M-1`。
 2. 按 `declaringClass` 路由到对应声明类基础 invoker，并把统一索引转换为声明类内局部索引后转发。
-3. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤后同源重建，以字段名为键显式映射；不得用统一列表游标推算（实现约定，防止解析口径变化时静默读错字段）。
-4. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。
+3. 当前类字段占统一索引前缀段 `[0, C)`（`C` 为当前类字段数），该段局部索引与统一索引相同：聚合层直接用 `fieldInvokers[0]` 转发当前类 invoker，不按索引查逐字段路由数组；其余索引按路由数组转发（实现约定）。
+4. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤后同源重建，以字段名为键显式映射；不得用统一列表游标推算（实现约定，防止解析口径变化时静默读错字段）。
+5. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。
 
 **两种基础实现**（实现约定）：`FieldByteCodeInvoker` 以 `tableswitch` 分支访问；`FieldVarHandleInvoker` 持 `VarHandle[]`，并维护 `writable[]` 与 `fieldTypes[]`。阈值触发与生成失败时返回 `null`，由聚合层回退 VarHandle。
 
@@ -88,10 +89,11 @@
 
 **索引与路由**：
 
-1. 统一索引来自 `resolveMethods(targetClass)`，按类层级升序；同一声明类内按声明顺序（实现细化见 §5）。
+1. 统一索引按声明类分组（子类在前），组内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），0/1 参桶按类型权重重排，其余桶保留声明顺序（实现约定）。
 2. `indexOfNameAndParams` 命中统一顺序中首个匹配；`indexOfNameAndReturnType` 在名 + 参数类型上追加返回类型约束；`indexOfMethod` 按 `Method.equals` 精确匹配（返回类型按 `Class` 引用相等判定，实现约定）。
-3. 基础 invoker 在 `MethodGroup.of(declaringClass)` 上按声明类过滤，建立局部索引空间；聚合层保存每个统一索引的 `MethodInvoker` 与 `localIndex`，转发前先校验全局索引。
-4. 父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时子类与父类声明各有索引，分别路由到声明类基础 invoker。
+3. 当前类方法占统一索引前缀段 `[0, C)`（`C` 为当前类方法数），该段局部索引与统一索引相同：聚合层直接用 `methodInvokers[0]` 转发当前类 invoker，不按索引查路由数组；其余索引按路由数组转发（实现约定）。
+4. 基础 invoker 在 `MethodGroup.of(declaringClass)` 上按声明类过滤，建立局部索引空间；聚合层保存每个统一索引的 `MethodInvoker` 与 `localIndex`，转发前先校验全局索引。
+5. 父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时子类与父类声明各有索引，分别路由到声明类基础 invoker。
 
 **调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。
 
@@ -178,6 +180,7 @@
 | 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径创建失败由聚合层转空 `Holder` | README 契约 | 已修正；不泄漏访问异常 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
 | 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、声明顺序无关 | README 契约 | 已修正；不再绑定索引 0 |
+| 无参索引命中 `newInstance(int, Object...)` | 未声明内部路由 | `ConstructorAccessors` 构建期记录无参构造器索引，命中时转调独立的 `newInstance()`，跳过索引分派与参数处理 | 实现约定 | 保留；对外异常与「无参构造器忽略多传参数」语义不变 |
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |

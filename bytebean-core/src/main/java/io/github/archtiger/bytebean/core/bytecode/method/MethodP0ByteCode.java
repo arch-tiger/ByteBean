@@ -50,8 +50,8 @@ final class MethodP0ByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        // method0List 内的索引在全局索引空间中是连续区间（MethodGroup 按桶顺序连续分配），
-        // 因此 low / high 直接取首尾元素的全局索引
+        // 单声明类的 method0List 索引在其局部索引空间中连续（MethodGroup 组内按桶顺序连续分配），
+        // 因此 low / high 直接取首尾元素的局部索引
         if (!methodIdentifyList.isEmpty()) {
             e.tableSwitch(methodIdentifyList.get(0).index(),
                     methodIdentifyList.get(methodIdentifyList.size() - 1).index(), defaultLabel, labels);
