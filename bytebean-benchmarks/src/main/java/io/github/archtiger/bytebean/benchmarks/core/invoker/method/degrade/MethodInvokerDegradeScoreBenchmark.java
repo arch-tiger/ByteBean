@@ -21,7 +21,6 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
-import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
@@ -35,10 +34,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@link MethodByteCodeInvoker}（字节码路径）与 {@link MethodHandleInvoker}（回退路径），
  * 用完全相同的实例、参数数组与末端方法索引测量单次调用耗时。
  * <p>
- * generator 内部持有体积预算评分阈值 {@code BYTE_CODE_BUDGET_SCORE_THRESHOLD = 0.13}，
+ * generator 内部持有体积预算评分阈值 {@code METHOD_BYTE_CODE_BUDGET_SCORE_THRESHOLD = 0.13}，
  * 超过该值时 {@code MethodByteCodeInvoker.of()} 正常返回 null——这是生产环境的正确降级行为。
- * 本基准接受 generator 的降级结果，BYTECODE 路径在阈值以上自动不可测，
- * 曲线直接展示：阈值左侧 BYTECODE 平缓、阈值以上 BYTECODE 不可测、Handle 路径全程稳定。
+ * 本基准接受 generator 的降级结果，BYTECODE 路径在阈值以上返回哨兵值 {@code -1}，
+ * 绘图与加速比必须剔除该值；校准运行按用例文档临时放开阈值，使全量规模点可测。
  * <p>
  * 参数数 K 取 0 / 5：K=0 让所有规模点 score 较低（N=600 时 score≈0.11），全不降级；
  * K=5 让 N≥150 跨过阈值（score≈0.16），直接展示阈值两侧的性能变化。
@@ -159,28 +158,32 @@ public class MethodInvokerDegradeScoreBenchmark {
         targetIndex = methodCount - 1;
     }
 
+    /** 降级不可测哨兵值；绘图与加速比计算必须剔除该值。 */
+    private static final double DEGRADED = -1D;
+
     /**
      * PF-004-01：字节码路径单次调用。
      * <p>
-     * generator 降级（score > 0.13）时 byteCodeInvoker 为 null，本方法直接跳过调用。
+     * generator 降级（score > 0.13）时返回 {@link #DEGRADED}，不产生耗时数据。
      *
-     * @param blackhole 消费调用返回值，避免 JIT 消除分派调用
+     * @return 调用结果的非空标记；降级时返回哨兵值
      */
     @Benchmark
-    public void byteCode(Blackhole blackhole) {
-        if (byteCodeInvoker != null) {
-            blackhole.consume(byteCodeInvoker.invoke(targetIndex, entity, arguments));
+    public double byteCode() {
+        if (byteCodeInvoker == null) {
+            return DEGRADED;
         }
+        return byteCodeInvoker.invoke(targetIndex, entity, arguments) == null ? 0D : 1D;
     }
 
     /**
      * PF-004-02：MethodHandle 回退路径单次调用。
      *
-     * @param blackhole 消费调用返回值，避免 JIT 消除分派调用
+     * @return 调用结果的非空标记
      */
     @Benchmark
-    public void methodHandle(Blackhole blackhole) {
-        blackhole.consume(handleInvoker.invoke(targetIndex, entity, arguments));
+    public double methodHandle() {
+        return handleInvoker.invoke(targetIndex, entity, arguments) == null ? 0D : 1D;
     }
 
     /**

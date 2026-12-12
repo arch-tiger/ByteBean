@@ -1,6 +1,7 @@
 # FieldInvoker JMH 性能基准用例
 
-> 本文档只覆盖字段访问域的 JMH 基准（`PF-001`），与功能测试用例文档 `../测试用例/FieldInvoker测试用例.md` **完全分离**，也不与其他域的性能基准混写。
+> 本文档只覆盖字段访问域的 **API 层** JMH 基准（`PF-001`）：ByteBean 侧测完整 `FieldAccessors` 对外入口，含统一索引路由与边界校验等生产级功能开销。机制层（裸生成类）见 `FieldRawInvokerJMH性能基准用例.md`（`PF-008`），两层数据不得比较。
+> 本文档与功能测试用例文档 `../测试用例/FieldInvoker测试用例.md` **完全分离**，也不与其他域的性能基准混写。
 > 组织与编写约束以 `../规范` 第 4 节为准；基准代码只负责可复现地测量，不承担正确性验证（正确性由 `FT` / `EB` / `DF` 保证）。
 
 ---
@@ -55,7 +56,7 @@
 | 对照基线 | `DIRECT`（直接调用）为主基线；`REFLECT` 为传统基线 |
 | 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 200 / 250），字段名 `field5`；单字段读、单字段写 |
 | 指标 | 平均耗时（ns/op），主指标；吞吐仅作辅助 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；不写绝对耗时作为跨环境硬指标 |
 
@@ -77,4 +78,4 @@
 
 ## 三、结果报告
 
-实测数据与结论不在本文档记录。首次运行后建立独立的性能测试报告文档 ``，本文档只维护用例定义与判定标准。
+实测数据与结论不在本文档记录，见独立的性能测试报告（按命名规则建立 `性能报告/FieldInvokerJMH性能报告.md`）；本文档只维护用例定义与判定标准。

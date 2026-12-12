@@ -95,7 +95,7 @@ public class ConstructorInvokerNoArgBenchmark {
 
     /** 传统反射：使用预先解析并 setAccessible 的无参构造器。 */
     @Benchmark
-    public void reflection(Blackhole blackhole) throws Exception {
+    public void reflect(Blackhole blackhole) throws Exception {
         blackhole.consume((int) sumHandle.get(reflectiveConstructor.newInstance()));
     }
 

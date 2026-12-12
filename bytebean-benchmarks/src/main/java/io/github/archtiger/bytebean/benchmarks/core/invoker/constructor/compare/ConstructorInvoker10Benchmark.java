@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
  * 10 参数构造器实例化性能对比（JMH 用例 PF-003 的同构补充）。
  * <p>
  * 四类方式横向对比：直接调用、传统反射、MethodHandle、ByteBean Accessor。
- * 测量口径与 100 参数基准一致，参数规模取统一区间 10 / 100 / 200 / 250 的 10，与字段数 N 对齐（见 docs/测试规范.md 4.2.1）。
+ * 测量口径与 100 参数基准一致，参数规模取统一区间 10 / 100 / 200 / 250 的 10，与字段数 N 对齐（见 docs/core/性能基准/性能对照设计.md）。
  * 现有用例文档仅覆盖 100 参数场景（PF-003），本基准不另立用例编号。
  * <p>
  * <b>公平性约定</b>：
@@ -140,7 +140,7 @@ public class ConstructorInvoker10Benchmark {
      * @throws Exception 反射调用失败时抛出
      */
     @Benchmark
-    public void reflection(Blackhole blackhole) throws Exception {
+    public void reflect(Blackhole blackhole) throws Exception {
         blackhole.consume((int) sumHandle.get(reflectiveConstructor.newInstance(arguments)));
     }
 

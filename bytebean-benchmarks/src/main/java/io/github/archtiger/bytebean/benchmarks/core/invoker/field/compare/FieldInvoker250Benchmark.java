@@ -29,11 +29,11 @@ import java.util.concurrent.TimeUnit;
  * VARHANDLE（JDK 原生 VarHandle）、REFLECTASM（ReflectASM FieldAccess）、BYTEBEAN（FieldAccessors）。
  * 被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
  * <p>
- * 规模按分区选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/测试规范.md 4.2.1。原 465 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
+ * 规模按分区选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/core/性能基准/性能对照设计.md。原 450 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
  * 写入路径统一消费实体状态字段，避免 JIT 将写操作消除；用例定义与判定标准见
- * {@code docs/性能基准/FieldInvokerJMH性能基准用例.md}。
+ * {@code docs/core/性能基准/FieldInvokerJMH性能基准用例.md}。
  *
- * @author ZIJIDELU
+ * @author ByteBean Dev
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -64,9 +64,6 @@ public class FieldInvoker250Benchmark {
     /** 所有写路径统一回读字段状态的句柄，口径与写路径解耦。 */
     private VarHandle readBackHandle;
 
-    /** 预分配的反射参数数组，避免 Method.invoke 每次调用时创建 varargs 数组。 */
-    private Object[] setterArgs;
-
     /** ReflectASM 字段访问器与 field5 的索引。 */
     private FieldAccess reflectasmFieldAccess;
     private int reflectasmFieldIndex;
@@ -93,7 +90,6 @@ public class FieldInvoker250Benchmark {
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
         varHandle = entityLookup
                 .findVarHandle(entityClass, FIELD_NAME, Integer.class);
-        setterArgs = new Object[]{WRITE_VALUE};
 
         reflectasmFieldAccess = FieldAccess.get(entityClass);
         reflectasmFieldIndex = reflectasmFieldAccess.getIndex(FIELD_NAME);

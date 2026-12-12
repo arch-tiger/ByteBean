@@ -55,6 +55,7 @@
 - 结果由 `Blackhole` 消费，写入路径读回字段值后再消费，避免 JIT 消除写操作。`【工程规范】`
 - 基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造；类生成放在 `@Setup`。`【工程规范】`
 - 动态生成类作为本基准专用夹具，类名带序号避免重复注入；规模点 300 同时以静态文件 `Field300Entity` 落在 `fixtures/entity`。`【工程规范 3.8 例外：规模矩阵无法全部用固定夹具枚举】`
+- 未临时放开阈值时，超阈值的 `BYTECODE` 点返回哨兵值 `-1` 表示不可测，不是性能数据；绘图与加速比计算必须剔除该值。`【性能对照设计 5】`
 
 ---
 
@@ -66,7 +67,7 @@
 | 对照基线 | `VARHANDLE`（普通回退 invoker） |
 | 输入与规模 | 动态类：1 ~ 450 个 `int` 字段，格式 `N` |
 | 指标 | 平均耗时（ns/op），主指标；判定量 `R = BYTECODE / VARHANDLE`，`R > 1` 表示字节码更慢；读 / 写分别计算 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Thread)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Thread)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | 在误差区间不重叠且 `R > 1` 的最小字段数处判定为性能拐点；写入路径优先（分派方法体最宽）；若区间内不出现，记录 `R` 趋势与拐点下界 |
 

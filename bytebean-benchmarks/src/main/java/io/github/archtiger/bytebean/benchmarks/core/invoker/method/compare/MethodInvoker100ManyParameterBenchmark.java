@@ -1,26 +1,41 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import com.esotericsoftware.reflectasm.MethodAccess;
-import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
-import org.openjdk.jmh.annotations.*;
+import io.github.archtiger.bytebean.core.MethodAccessors;
+import org.openjdk.jmh.annotations.Benchmark;
+import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.Fork;
+import org.openjdk.jmh.annotations.Level;
+import org.openjdk.jmh.annotations.Measurement;
+import org.openjdk.jmh.annotations.Mode;
+import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Scope;
+import org.openjdk.jmh.annotations.Setup;
+import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
-import java.lang.reflect.Method;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.invoke.VarHandle;
+import java.lang.reflect.Method;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 五参数方法调用性能基准（JMH 用例 PF-002 的多参数代表点，规模 N = 100）。
+ * 五参数方法调用性能基准（JMH 用例 PF-002-08，规模 N = 100）。
  * <p>
- * 对比 MethodHandle、传统反射、ReflectASM、ByteBean MethodAccessors 四种方式，
- * 被测方法固定为手写夹具 {@code Field100Entity#setFiveFields}，所有字段均为 {@code Integer}。
+ * 五类方式横向对比：DIRECT（编译期静态绑定，理论下界）、REFLECT（Method.invoke）、
+ * METHODHANDLE（invokeExact）、REFLECTASM（MethodAccess）、BYTEBEAN（MethodAccessors）。
+ * 被测方法固定为 {@code Field100Entity#setFiveFields}，写入 field1~field5；五条路径共用同一
+ * {@code Object[]} 入参，写后统一用预解析 VarHandle 回读五个字段交给 Blackhole。
+ * <p>
+ * 一次基准调用只触发一次方法调用，与 PF-002 主规模基准的「每次调用遍历全部成员」口径一致；
+ * 用例定义与判定标准见 {@code docs/core/性能基准/MethodInvokerJMH性能基准用例.md}。
  *
- * @author ZIJIDELU
- * @datetime 2026/1/16
+ * @author ByteBean Dev
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -30,117 +45,121 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class MethodInvoker100ManyParameterBenchmark {
 
-    /** 每轮基准内重复调用次数，与夹具字段数一致。 */
-    private static final int TEST_COUNT = 100;
+    /** 五条路径共用的入参，只在类初始化时装箱一次。 */
+    private static final Object[] ARGUMENTS = {1, 2, 3, 4, 5};
 
+    /** 被测方法名与参数类型，五条路径按同一签名定位。 */
+    private static final String METHOD_NAME = "setFiveFields";
+    private static final Class<?>[] PARAMETER_TYPES = {
+            Integer.class, Integer.class, Integer.class, Integer.class, Integer.class
+    };
+
+    /** 五条路径共用的实体实例。 */
     private Field100Entity entity;
 
-    // ========== MethodHandle ==========
-    private MethodHandle methodHandleSetter;
-
-    // ========== Reflection ==========
+    /** 预热后的反射方法对象。 */
     private Method reflectionSetter;
 
-    // ========== ReflectASM ==========
+    /** 预热后的 MethodHandle，入参统一为 Object，调用点无需按字段类型分支。 */
+    private MethodHandle methodHandleSetter;
+
+    /** ReflectASM 方法访问器与索引。 */
     private MethodAccess reflectasmMethodAccess;
     private int reflectasmSetterIndex;
 
-    // ========== MethodInvokerFactory ==========
+    /** ByteBean 方法访问器与索引。 */
     private MethodAccessors methodAccessors;
-    private int methodInvokerHelperSetterIndex;
+    private int byteBeanSetterIndex;
 
-    private static final Integer V1 = 1;
-    private static final Integer V2 = 2;
-    private static final Integer V3 = 3;
-    private static final Integer V4 = 4;
-    private static final Integer V5 = 5;
+    /** 五个被写入字段的公共回读句柄，所有路径共用。 */
+    private VarHandle[] readBackHandles;
 
+    /**
+     * 一次性准备实体、方法对象、句柄、索引与回读句柄，基准方法内不做准备工作。
+     *
+     * @throws Throwable 方法或句柄解析失败时抛出
+     */
     @Setup(Level.Trial)
     public void setup() throws Throwable {
-        // 五参数方法由手写夹具 Field100Entity 直接提供
         final Class<?> entityClass = Field100Entity.class;
         entity = new Field100Entity();
 
-        // 初始化 MethodHandle
-        MethodHandles.Lookup lookup = MethodHandles.lookup();
-
-        String methodName = "setFiveFields";
-
-        reflectionSetter = entityClass.getMethod(methodName,
-            Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
-
-        // 接收者必须绑定实体具体类型，与调用点 entity 的静态类型精确匹配
+        reflectionSetter = entityClass.getMethod(METHOD_NAME, PARAMETER_TYPES);
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
         methodHandleSetter = lookup.unreflect(reflectionSetter).asType(
                 MethodType.methodType(void.class, entityClass,
-                        Integer.class, Integer.class, Integer.class, Integer.class, Integer.class));
+                        Object.class, Object.class, Object.class, Object.class, Object.class));
 
         reflectasmMethodAccess = MethodAccess.get(entityClass);
-        reflectasmSetterIndex = reflectasmMethodAccess.getIndex(methodName,
-            Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
+        reflectasmSetterIndex = reflectasmMethodAccess.getIndex(METHOD_NAME, PARAMETER_TYPES);
+        if (reflectasmSetterIndex < 0) {
+            throw new IllegalStateException("Cannot find ReflectASM setter: " + METHOD_NAME);
+        }
 
         methodAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
-        methodInvokerHelperSetterIndex = methodAccessors.indexOfNameAndParams(methodName,
-            Integer.class, Integer.class, Integer.class, Integer.class, Integer.class);
-
-    }
-
-    // ==================== MethodHandle ====================
-
-    @Benchmark
-    public void test_MethodHandle_Setter(Blackhole bh) throws Throwable   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            methodHandleSetter.invokeExact(entity, V1, V2, V3, V4, V5);
+        byteBeanSetterIndex = methodAccessors.indexOfNameAndParams(METHOD_NAME, PARAMETER_TYPES);
+        if (byteBeanSetterIndex < 0) {
+            throw new IllegalStateException("Cannot find ByteBean setter: " + METHOD_NAME);
         }
-        bh.consume(entity);
-    }
 
-    // ==================== Reflection ====================
-
-    @Benchmark
-    public void test_Reflection_Setter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            reflectionSetter.invoke(entity, V1, V2, V3, V4, V5);
+        final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
+        readBackHandles = new VarHandle[ARGUMENTS.length];
+        for (int i = 0; i < ARGUMENTS.length; i++) {
+            readBackHandles[i] = entityLookup.findVarHandle(entityClass, "field" + (i + 1), Integer.class);
+            readBackHandles[i].set(entity, ARGUMENTS[i]);
         }
-        bh.consume(entity);
     }
 
-    // ==================== ReflectASM ====================
-
-    @Benchmark
-    public void test_ReflectASM_Setter(Blackhole bh) {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            reflectasmMethodAccess.invoke(entity, reflectasmSetterIndex, V1, V2, V3, V4, V5);
+    /**
+     * 读回五个被写入字段交给 Blackhole，保证五条路径承担相同的状态消费开销。
+     *
+     * @param blackhole 消费字段当前值
+     */
+    private void consumeWrittenFields(Blackhole blackhole) {
+        for (VarHandle handle : readBackHandles) {
+            blackhole.consume(handle.get(entity));
         }
-        bh.consume(entity);
     }
 
-    // ==================== MethodInvokerFactory ====================
-
+    /** PF-002-08：直接调用，理论下界。 */
     @Benchmark
-    public void test_MethodInvokerHelper_Setter(Blackhole bh) throws Exception   {
-        for (int i = 0; i < TEST_COUNT; i++) {
-            methodAccessors.invoke5(methodInvokerHelperSetterIndex, entity, V1, V2, V3, V4, V5);
-        }
-        bh.consume(entity);
+    public void directSet(Blackhole blackhole) {
+        entity.setFiveFields((Integer) ARGUMENTS[0], (Integer) ARGUMENTS[1], (Integer) ARGUMENTS[2],
+                (Integer) ARGUMENTS[3], (Integer) ARGUMENTS[4]);
+        consumeWrittenFields(blackhole);
     }
 
-    @TearDown(Level.Trial)
-    public void tearDown() {
-        entity = null;
-
-        // MethodHandle
-        methodHandleSetter = null;
-
-        // Reflection
-        reflectionSetter = null;
-
-        // ReflectASM
-        reflectasmMethodAccess = null;
-
-        // MethodInvokerFactory
-        methodAccessors = null;
+    /** PF-002-08：传统反射调用，复用预分配参数数组。 */
+    @Benchmark
+    public void reflectSet(Blackhole blackhole) throws Exception {
+        reflectionSetter.invoke(entity, ARGUMENTS);
+        consumeWrittenFields(blackhole);
     }
 
+    /** PF-002-08：MethodHandle 精确调用。 */
+    @Benchmark
+    public void methodHandleSet(Blackhole blackhole) throws Throwable {
+        methodHandleSetter.invokeExact(entity, ARGUMENTS[0], ARGUMENTS[1], ARGUMENTS[2],
+                ARGUMENTS[3], ARGUMENTS[4]);
+        consumeWrittenFields(blackhole);
+    }
+
+    /** PF-002-08：ReflectASM 按索引调用。 */
+    @Benchmark
+    public void reflectasmSet(Blackhole blackhole) {
+        reflectasmMethodAccess.invoke(entity, reflectasmSetterIndex, ARGUMENTS);
+        consumeWrittenFields(blackhole);
+    }
+
+    /** PF-002-08：ByteBean MethodAccessors 按索引调用。 */
+    @Benchmark
+    public void byteBeanSet(Blackhole blackhole) {
+        methodAccessors.invoke5(byteBeanSetterIndex, entity, ARGUMENTS[0], ARGUMENTS[1],
+                ARGUMENTS[2], ARGUMENTS[3], ARGUMENTS[4]);
+        consumeWrittenFields(blackhole);
+    }
+
+    /** 以完整类名运行该基准，避免与其他基准互相干扰。 */
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{MethodInvoker100ManyParameterBenchmark.class.getName()});
     }

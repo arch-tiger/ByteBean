@@ -19,7 +19,6 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
-import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -34,10 +33,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@link FieldByteCodeInvoker}（字节码路径）与 {@link FieldVarHandleInvoker}（回退路径），
  * 取末端字段索引覆盖 tableswitch 最宽分支，用同一实例与同一写入值测量单次读 / 写耗时。
  * <p>
- * generator 内部持有数量阈值 {@code FIELD_SHARDING_THRESHOLD_VALUE = 465}，
+ * generator 内部持有数量阈值 {@code FIELD_SHARDING_THRESHOLD_VALUE = 450}，
  * 超过该值时 {@code FieldByteCodeInvoker.of()} 正常返回 null——这是生产环境的正确降级行为。
- * 本基准接受 generator 的降级结果，BYTECODE 路径在阈值上沿以上自动不可测，
- * 基准重点覆盖阈值两侧的连续区间，画出完整性能曲线后即可直接观察拐点位置。
+ * 本基准接受 generator 的降级结果，BYTECODE 路径在阈值上沿以上返回哨兵值 {@code -1}，
+ * 绘图与加速比必须剔除该值；校准运行按用例文档临时放开阈值，使全量规模点可测。
  * <p>
  * 判定标准见 {@code docs/core/性能基准/FieldInvokerDegradeScoreJMH性能基准用例.md}。
  *
@@ -65,7 +64,7 @@ public class FieldInvokerDegradeScoreBenchmark {
             "550", "600", "650", "700", "750", "800", "1000"})
     public int fieldCount;
 
-    /** 字节码路径访问器；generator 降级（N > 465）时为 null，BYTECODE 基准自动跳过。 */
+    /** 字节码路径访问器；generator 降级（N > 450）时为 null，BYTECODE 基准自动跳过。 */
     private FieldByteCodeInvoker byteCodeInvoker;
 
     /** VarHandle 回退路径访问器，所有规模点都可建立。 */
@@ -109,54 +108,57 @@ public class FieldInvokerDegradeScoreBenchmark {
         }
     }
 
+    /** 降级不可测哨兵值；绘图与加速比计算必须剔除该值。 */
+    private static final double DEGRADED = -1D;
+
     /**
      * PF-006-01：字节码路径单字段读。
      * <p>
-     * generator 降级（fieldCount > 465）时 byteCodeInvoker 为 null，本方法直接跳过调用。
+     * generator 降级（fieldCount > 450）时返回 {@link #DEGRADED}，不产生耗时数据。
      *
-     * @param blackhole 消费读取值
+     * @return 读取值；降级时返回哨兵值
      */
     @Benchmark
-    public void byteCodeGet(Blackhole blackhole) {
-        if (byteCodeInvoker != null) {
-            blackhole.consume(byteCodeInvoker.get(targetIndex, entity));
+    public double byteCodeGet() {
+        if (byteCodeInvoker == null) {
+            return DEGRADED;
         }
+        return ((Number) byteCodeInvoker.get(targetIndex, entity)).doubleValue();
     }
 
     /**
      * PF-006-02：字节码路径单字段写，随后用公共 VarHandle 读回字段状态。
-     * <p>
-     * generator 降级时直接跳过。
      *
-     * @param blackhole 消费读回值，避免 JIT 消除写操作
+     * @return 读回值；降级时返回哨兵值
      */
     @Benchmark
-    public void byteCodeSet(Blackhole blackhole) {
-        if (byteCodeInvoker != null) {
-            byteCodeInvoker.set(targetIndex, entity, WRITE_VALUE);
-            blackhole.consume(readBackHandle.get(entity));
+    public double byteCodeSet() {
+        if (byteCodeInvoker == null) {
+            return DEGRADED;
         }
+        byteCodeInvoker.set(targetIndex, entity, WRITE_VALUE);
+        return ((Number) readBackHandle.get(entity)).doubleValue();
     }
 
     /**
      * PF-006-03：VarHandle 回退路径单字段读。
      *
-     * @param blackhole 消费读取值
+     * @return 读取值
      */
     @Benchmark
-    public void varHandleGet(Blackhole blackhole) {
-        blackhole.consume(varHandleInvoker.get(targetIndex, entity));
+    public double varHandleGet() {
+        return ((Number) varHandleInvoker.get(targetIndex, entity)).doubleValue();
     }
 
     /**
      * PF-006-03：VarHandle 回退路径单字段写，读回口径与字节码路径一致。
      *
-     * @param blackhole 消费读回值
+     * @return 读回值
      */
     @Benchmark
-    public void varHandleSet(Blackhole blackhole) {
+    public double varHandleSet() {
         varHandleInvoker.set(targetIndex, entity, WRITE_VALUE);
-        blackhole.consume(readBackHandle.get(entity));
+        return ((Number) readBackHandle.get(entity)).doubleValue();
     }
 
     /**

@@ -21,7 +21,6 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
-import org.openjdk.jmh.infra.Blackhole;
 
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
@@ -34,10 +33,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * {@link ConstructorByteCodeInvoker}（字节码路径）与 {@link ConstructorHandleInvoker}（回退路径），
  * 用完全相同的参数数组与末端构造器索引测量单次实例化耗时。
  * <p>
- * generator 内部持有体积预算评分阈值 {@code BYTE_CODE_BUDGET_SCORE_THRESHOLD = 0.13}，
+ * generator 内部持有体积预算评分阈值 {@code CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD = 0.12}，
  * 超过该值时 {@code ConstructorByteCodeInvoker.of()} 正常返回 null——这是生产环境的正确降级行为。
- * 本基准接受 generator 的降级结果，BYTECODE 路径在阈值以上自动不可测，
- * 曲线直接展示：阈值左侧 BYTECODE 平缓、阈值以上 BYTECODE 不可测、Handle 路径全程稳定。
+ * 本基准接受 generator 的降级结果，BYTECODE 路径在阈值以上返回哨兵值 {@code -1}，
+ * 绘图与加速比必须剔除该值；校准运行按用例文档临时放开阈值，使全量规模点可测。
  * <p>
  * 动态类使用 {@link ConstructorStrategy.Default#NO_CONSTRUCTORS} 关闭 Byte Buddy 的
  * 隐式无参构造器，精确控制构造器总数为 N；首参从引用类型池轮换保证签名唯一
@@ -121,7 +120,7 @@ public class ConstructorInvokerDegradeScoreBenchmark {
     /**
      * 按规模点生成动态类并初始化两条访问路径。
      * <p>
-     * generator 降级（score > 0.13）时 byteCodeInvoker 为 null，这是正常现象，不抛异常；
+     * generator 降级（score > 0.12）时 byteCodeInvoker 为 null，这是正常现象，不抛异常；
      * 只有硬约束失败（ASM 异常、类装载失败、估算体积 > 64KB）才是真问题。
      *
      * @throws IllegalStateException 动态类生成失败时抛出
@@ -143,28 +142,32 @@ public class ConstructorInvokerDegradeScoreBenchmark {
         targetIndex = constructorCount - 1;
     }
 
+    /** 降级不可测哨兵值；绘图与加速比计算必须剔除该值。 */
+    private static final double DEGRADED = -1D;
+
     /**
      * PF-005-01：字节码路径单次实例化。
      * <p>
-     * generator 降级（score > 0.13）时 byteCodeInvoker 为 null，本方法直接跳过调用。
+     * generator 降级（score > 0.12）时返回 {@link #DEGRADED}，不产生耗时数据。
      *
-     * @param blackhole 消费实例，避免 JIT 消除实例化与分派调用
+     * @return 实例存在标记；降级时返回哨兵值
      */
     @Benchmark
-    public void byteCode(Blackhole blackhole) {
-        if (byteCodeInvoker != null) {
-            blackhole.consume(byteCodeInvoker.newInstance(targetIndex, arguments));
+    public double byteCode() {
+        if (byteCodeInvoker == null) {
+            return DEGRADED;
         }
+        return byteCodeInvoker.newInstance(targetIndex, arguments) == null ? 0D : 1D;
     }
 
     /**
      * PF-005-02：MethodHandle 回退路径单次实例化。
      *
-     * @param blackhole 消费实例，避免 JIT 消除实例化与分派调用
+     * @return 实例存在标记
      */
     @Benchmark
-    public void methodHandle(Blackhole blackhole) {
-        blackhole.consume(handleInvoker.newInstance(targetIndex, arguments));
+    public double methodHandle() {
+        return handleInvoker.newInstance(targetIndex, arguments) == null ? 0D : 1D;
     }
 
     /**

@@ -53,7 +53,8 @@ public final class BenchmarkChartGenerator {
         m.put("varHandle", "#00cccc");
         m.put("methodHandle", "#ff3333");
         m.put("byteBean", "#33cc33");
-        // ConstructorInvoker 用 reflection 代替 reflect
+        m.put("reflectasm", "#9933cc");
+        // 兼容历史 CSV 中的旧标签
         m.put("reflection", "#ff9933");
         COLOR_MAP = m;
     }

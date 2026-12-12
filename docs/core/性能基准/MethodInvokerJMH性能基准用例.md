@@ -1,6 +1,7 @@
 # MethodInvoker JMH 性能基准用例
 
-> 本文档只覆盖方法调用域的 JMH 基准（`PF-002`），与功能测试用例文档 **完全分离**，也不与其他域的性能基准混写。
+> 本文档只覆盖方法调用域的 **API 层** JMH 基准（`PF-002`）：ByteBean 侧测完整 `MethodAccessors` 对外入口，含统一索引路由、入口归属校验与异常包装等生产级功能开销。机制层（裸生成类）见 `MethodRawInvokerJMH性能基准用例.md`（`PF-009`），两层数据不得比较。
+> 本文档与功能测试用例文档 **完全分离**，也不与其他域的性能基准混写。
 > 组织与编写约束以 `../../工程规范.md` 3.4 节为准；基准代码只负责可复现地测量，不承担正确性验证（正确性由 `FT` / `EB` / `DF` 保证）。
 
 ---
@@ -54,7 +55,7 @@
 | 对照基线 | `DIRECT` 为主基线；`REFLECT` 为传统基线 |
 | 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 200 / 250，方法数 2N），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
 | 指标 | 平均耗时（ns/op），主指标 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记 |
 
@@ -69,9 +70,10 @@
 | PF-002-04 | 批量 MethodHandle 调用 | `METHODHANDLE` 用 `invokeExact` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-05 | 批量 ByteBean Accessor 调用 | `BYTEBEAN` 用 `MethodAccessors` 按索引遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-07 | ReflectASM 方法调用 | `REFLECTASM` 在主规模基准用 `MethodAccess` 按索引遍历全部 getter / setter，setter 复用预分配参数数组并统一回读 | 与 `DIRECT` 行为一致 | `【用户约定】`、`【性能对照设计 4】` |
+| PF-002-08 | 五参数方法调用 | 规模 N = 100 的实体上调用 `setFiveFields`，五类方式共用同一 `Object[]` 入参与同一批目标字段，写后统一 `VarHandle` 回读；一次基准调用只触发一次方法调用 | 各路径写入同一状态，不抛异常 | `【用户约定】`、`【性能对照设计 4、5】` |
 
 ---
 
 ## 三、结果报告
 
-实测数据与结论不在本文档记录。首次运行后建立独立的性能测试报告文档 ``，本文档只维护用例定义与判定标准。
+实测数据与结论不在本文档记录，见独立的性能测试报告（按命名规则建立 `性能报告/MethodInvokerJMH性能报告.md`）；本文档只维护用例定义与判定标准。

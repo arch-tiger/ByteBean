@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
  * 200 参数构造器实例化性能对比（JMH 用例 PF-003 的同构补充）。
  * <p>
  * 四类方式横向对比：直接调用、传统反射、MethodHandle、ByteBean Accessor。
- * 测量口径与其他规模点一致，参数规模取统一区间 10 / 100 / 200 / 250 的 200，与字段数 N 对齐（见 docs/测试规范.md 4.2.1）。
+ * 测量口径与其他规模点一致，参数规模取统一区间 10 / 100 / 200 / 250 的 200，与字段数 N 对齐（见 docs/core/性能基准/性能对照设计.md）。
  * 现有用例文档仅覆盖 100 参数场景（PF-003），本基准不另立用例编号。
  * <p>
  * <b>规模约束</b>：200 个 int 参数加 this 共 201 个参数槽，低于 JVM 实例方法 255 槽上限；
@@ -185,7 +185,7 @@ public class ConstructorInvoker200Benchmark {
      * @throws Exception 反射调用失败时抛出
      */
     @Benchmark
-    public void reflection(Blackhole blackhole) throws Exception {
+    public void reflect(Blackhole blackhole) throws Exception {
         blackhole.consume((int) sumHandle.get(reflectiveConstructor.newInstance(arguments)));
     }
 

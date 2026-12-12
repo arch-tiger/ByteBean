@@ -3,23 +3,17 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 import io.github.archtiger.bytebean.benchmarks.core.BenchmarkChartGenerator;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 /**
  * MethodInvoker JMH 基准统一启动器。
  * <p>
  * 管理方法包全部性能对比基准：按 Bean 场景统一区间选取的 10 / 100 / 200 / 250
- * （实际方法数为字段数 N 的两倍，见 docs/测试规范.md 4.2.1），以及多参数独立对比基准。
+ * （实际方法数为字段数 N 的两倍，见 docs/core/性能基准/性能对照设计.md），以及多参数独立对比基准。
  * 阈值附近的密集扫描由 method.degrade 下的 MethodInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
  * <p>
- * 五个基准类并行启动——每个类独立 fork 自己的 JMH 子进程，互不干扰，
- * 并行跑可显著缩短方法领域的总测试耗时。
+ * 五个基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
  *
- * @author ArchTiger
+ * @author ByteBean Dev
  * @date 2026/1/21 21:23
  */
 public class MethodInvokerBenchmarkRunner {
@@ -43,51 +37,34 @@ public class MethodInvokerBenchmarkRunner {
     }
 
     /**
-     * 并行运行方法包全部性能对比基准。
-     * 每个 benchmark class 独立 fork 子进程执行。
+     * 串行运行全部基准类。
      *
      * @param args JMH 运行参数（未使用，基准配置写在各类注解上）
-     * @throws Exception 全部基准执行完毕后，若任一子任务抛异常则重新抛出
+     * @throws Exception 任一基准执行失败时抛出
      */
     public static void main(String[] args) throws Exception {
-        // 并行跑多个 JMH Runner 需要跳过文件锁检查，每个线程独立 fork JMH 子进程做测量
-        System.setProperty("jmh.ignoreLock", "true");
-
-        // 先 resolve 成绝对路径，避免 Runner 从不同 cwd 启动时找不到结果目录
         final String resultDir = new File(RESULT_DIR).getAbsolutePath();
         new File(resultDir).mkdirs();
 
         final String[] classes = benchmarkClasses();
         final long start = System.currentTimeMillis();
-        System.out.printf("[INFO] MethodInvokerBenchmarkRunner 启动，%d 个 benchmark 并行执行%n", classes.length);
-
-        final ExecutorService executor = Executors.newFixedThreadPool(classes.length);
-        try {
-            final List<Future<Void>> futures = new ArrayList<>(classes.length);
-            for (String cls : classes) {
-                futures.add(executor.submit(() -> runOne(cls, resultDir)));
-            }
-            for (Future<Void> future : futures) {
-                future.get();
-            }
-            System.out.printf("[INFO] MethodInvokerBenchmarkRunner 全部完成，耗时 %.1f s%n",
-                    (System.currentTimeMillis() - start) / 1000.0);
-
-            BenchmarkChartGenerator.generate(resultDir);
-        } finally {
-            executor.shutdown();
+        System.out.printf("[INFO] MethodInvokerBenchmarkRunner 启动，%d 个 benchmark 串行执行%n", classes.length);
+        for (String cls : classes) {
+            runOne(cls, resultDir);
         }
+        System.out.printf("[INFO] MethodInvokerBenchmarkRunner 全部完成，耗时 %.1f s%n",
+                (System.currentTimeMillis() - start) / 1000.0);
+
+        BenchmarkChartGenerator.generate(resultDir);
     }
 
     /**
      * 执行单个 benchmark class 的 JMH 任务，统一封装 START / DONE / FAIL 三态输出。
-     * 返回类型为 Void，使 lambda 匹配 ExecutorService.submit(Callable) 重载，得到 Future<Void>。
      *
      * @param cls       完整类名
      * @param resultDir 结果输出目录（绝对路径）
-     * @return null
      */
-    private static Void runOne(String cls, String resultDir) throws Exception {
+    private static void runOne(String cls, String resultDir) throws Exception {
         final String shortName = cls.substring(cls.lastIndexOf('.') + 1);
         final String csvPath = resultDir + File.separator + shortName + ".csv";
         System.out.printf("[START] %s%n", shortName);
@@ -99,6 +76,5 @@ public class MethodInvokerBenchmarkRunner {
             System.out.printf("[FAIL]  %s  - %s%n", shortName, t.getMessage());
             throw t;
         }
-        return null;
     }
 }

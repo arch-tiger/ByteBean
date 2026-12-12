@@ -49,6 +49,7 @@
 - 输入由 `@State` 承载，结果由 `Blackhole.consume` 消费，避免 JIT 常量折叠与死代码消除。`【工程规范】`
 - 基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造；类生成放在 `@Setup`。`【工程规范】`
 - 动态生成类作为本基准专用夹具，类名带序号避免重复注入；静态夹具统一放 `fixtures/entity`。`【工程规范 3.8 例外：规模矩阵无法用固定夹具枚举】`
+- 未临时放开阈值时，超阈值的 `BYTECODE` 点返回哨兵值 `-1` 表示不可测，不是性能数据；绘图与加速比计算必须剔除该值。`【性能对照设计 5】`
 
 ---
 
@@ -60,7 +61,7 @@
 | 对照基线 | `METHODHANDLE`（普通回退 invoker） |
 | 输入与规模 | 动态类：`1x1` ~ `20x150`，格式为 `NxK` |
 | 指标 | 平均耗时（ns/op），主指标；判定量 `R = BYTECODE / METHODHANDLE`，`R > 1` 表示字节码更慢 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(1)`、`@State(Scope.Thread)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Thread)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | 在误差区间不重叠且 `R > 1` 的最小组合处判定为性能交叉点；其评分值作为构造器侧降级阈值 |
 
