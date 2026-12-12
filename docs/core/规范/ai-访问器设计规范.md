@@ -49,8 +49,8 @@
 **索引与路由**：
 
 1. 聚合层用 `resolveFields(targetClass)` 的结果按列表顺序分配统一索引 `0..M-1`。
-2. 按 `declaringClass` 路由到对应声明类基础 invoker，并把统一索引转换为声明类内局部索引后转发。
-3. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤后同源重建，以字段名为键显式映射；不得用统一列表游标推算（实现约定，防止解析口径变化时静默读错字段）。
+2. 按 `declaringClass` 路由到对应声明类基础 invoker，并把统一索引转换为声明类内局部索引后转发；同一声明类在统一索引中连续成段，路由按段起点完成（实现约定）。
+3. 局部索引在热路径上由「统一索引 − 段起点」推导；构造期必须用 `resolveFields(declaringClass)` 按声明类过滤、以字段名为键的同源映射逐字段校验推导值，不一致即创建失败（实现约定，防止解析口径变化时静默读错字段）。
 4. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。
 
 **两种基础实现**（实现约定）：`FieldByteCodeInvoker` 以 `tableswitch` 分支访问；`FieldVarHandleInvoker` 持 `VarHandle[]`，并维护 `writable[]` 与 `fieldTypes[]`。阈值触发与生成失败时返回 `null`，由聚合层回退 VarHandle。
@@ -73,7 +73,7 @@
 | 编号 | 约束 |
 | :--- | :--- |
 | F-INV-01 | 基础 invoker 只接受 `declaringClass == targetClass` 的字段局部索引 |
-| F-INV-02 | 局部索引必须与基础 invoker 同源重建，不得用统一列表游标推算 |
+| F-INV-02 | 局部索引由段起点推导时，构造期必须用同源映射逐字段校验；校验失败即创建失败，不得仅依赖排序假设 |
 | F-INV-03 | 每个统一索引路由到其声明类对应的基础 invoker |
 | F-INV-04 | 字节码失败或评分超阈值时回退 VarHandle，调用方 API 不变 |
 | F-INV-05 | 两条路径对同一错误使用统一消息前缀 |
@@ -183,6 +183,7 @@
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
 | 消息前缀与校验顺序 | 未声明 | `MessagePrefixes` 统一；边界 → 可写性 → 特化类型 | 实现约定 | 保留 |
 | 字段校验落点 | 未声明 | 索引边界、可写性、特化类型全部在 `FieldByteCodeInvoker` 校验并抛异常；生成方法只留实例强转与连续段分派，default 为不可达兜底；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
+| 聚合层路由结构 | 未声明 | 统一索引按声明类连续分段，热路径按段起点选择基础 invoker 并推导局部索引；构造期用同源映射逐字段校验 | 实现约定 | 保留；统一索引、异常类型与消息不变 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 
 ## 6. 测试文档
