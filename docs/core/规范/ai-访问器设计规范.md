@@ -3,7 +3,7 @@
 ## 1. 依据与范围
 
 - 契约来源：[`README.md`](../../../README.md) 的「模块与能力」「公共 API」「索引查询方法命名规则」「ByteBean 成员访问范围说明」「异常访问」。本文件规定 core 三大访问器的索引、路由、执行、回退与异常落点。
-- 成员准入与排序由 [`ai-ByteBeanMemberResolver设计规范.md`](./ai-ByteBeanMemberResolver设计规范.md) 定义；降级评分常量与公式由 [`ai-ByteCodeBudgetScore设计规范.md`](./ai-ByteCodeBudgetScore设计规范.md) 定义；字段索引布局与分派算法由 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md) 定义；方法分派算法由 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md) 定义；本文件只消费四者结果，不重写规则。
+- 成员准入与排序由 [`ai-ByteBeanMemberResolver设计规范.md`](./ai-ByteBeanMemberResolver设计规范.md) 定义；降级评分常量与公式由 [`ai-ByteCodeBudgetScore设计规范.md`](./ai-ByteCodeBudgetScore设计规范.md) 定义；字段索引布局与分派算法由 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md) 定义；方法分派算法由 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md) 定义；构造器数量校验上移算法由 [`../算法/Constructor字节码算法.md`](../算法/Constructor字节码算法.md) 定义；本文件只消费五者结果，不重写规则。
 - README 未声明的索引查询细节、生成管线、参数上限处理等标为「实现约定」，集中在 §5。
 
 ## 2. 公共入口与调用模型
@@ -132,7 +132,7 @@
 
 - `newInstance(int, Object...)` 先校验索引边界，再按目标构造器形参逐项 `unboxOrCast`；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
 - `newInstance()` 是独立的零参入口：直接调用目标类的无参构造器，不校验索引、不组装参数数组；目标类不存在无参构造器时抛 `IllegalArgumentException`，消息为 `No no-arg constructor: <目标类全限定名>`（README）。
-- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 走 `tableswitch` 分支、参数数量校验与 `invokespecial <init>`；生成期异常返回失败结果，由聚合层回退 MethodHandle。
+- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 走 `tableswitch` 分支与 `invokespecial <init>`，参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回失败结果，由聚合层回退 MethodHandle。
 - 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
 
 **异常映射**（README）：
@@ -188,6 +188,7 @@
 | 消息前缀与校验顺序 | 未声明 | `MessagePrefixes` 统一；边界 → 可写性 → 特化类型 | 实现约定 | 保留 |
 | 字段校验落点 | 未声明 | 索引边界、可写性、特化类型全部在 `FieldByteCodeInvoker` 校验并抛异常；生成方法只留实例强转与连续段分派，default 为不可达兜底；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
 | 方法校验落点 | 未声明 | 入口归属校验与序号换算在 `MethodByteCodeInvoker`：定长 / 单参特化按连续区间换算，返回类型特化按构造期映射表换算；生成方法只按 `0..k-1` 分派，default 为不可达兜底；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
+| 构造器数量校验落点 | 未声明 | 索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，索引越界兜底不变 | 实现约定 | 保留；异常类型与消息逐字不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 
 ## 6. 测试文档

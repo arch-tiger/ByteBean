@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.bytecode;
 
-import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -225,30 +224,6 @@ final class AsmEmitter implements ByteCodeEmitter {
         }
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, Type.getInternalName(owner), "<init>",
                 desc.append(")V").toString(), false);
-    }
-
-    @Override
-    public void throwArgumentCountMismatch(int expected) {
-        mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
-        mv.visitInsn(Opcodes.DUP);
-        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
-        mv.visitLdcInsn(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
-                "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
-        mv.visitInsn(Opcodes.SWAP);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
-                "(I)Ljava/lang/StringBuilder;", false);
-        mv.visitLdcInsn(MessagePrefixes.ARG_COUNT_EXPECTED_INFIX + expected);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
-                "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
-        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",
-                "()Ljava/lang/String;", false);
-        mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
-        mv.visitInsn(Opcodes.DUP_X1);
-        mv.visitInsn(Opcodes.SWAP);
-        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>",
-                "(Ljava/lang/String;)V", false);
-        mv.visitInsn(Opcodes.ATHROW);
     }
 
     @Override

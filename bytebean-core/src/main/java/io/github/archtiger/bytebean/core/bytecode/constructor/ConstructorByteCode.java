@@ -54,22 +54,7 @@ final class ConstructorByteCode implements MethodBodyWriter {
 
             Class<?>[] paramTypes = constructor.getParameterTypes();
 
-            // 校验参数数量（对齐 JDK 原生反射的 IllegalArgumentException）。
-            // 原实现不校验 args 长度：少传时 AALOAD 越界抛 ArrayIndexOutOfBoundsException，
-            // 多传时静默忽略多余参数并实例化成功（违反参数数量不符必须拦截的契约）。
-            // 无参构造器跳过校验（EB-014 契约：无参构造器不读取 args，args 为 null 也应调用成功）。
-            if (paramTypes.length > 0) {
-                ByteCodeLabel argCountOk = e.newLabel();
-                e.load(2, Object[].class);
-                e.arrayLength();
-                e.pushInt(paramTypes.length);
-                e.ifIntEqual(argCountOk);
-                e.load(2, Object[].class);
-                e.arrayLength();
-                e.throwArgumentCountMismatch(paramTypes.length);
-                e.mark(argCountOk);
-            }
-
+            // 参数数量校验已上移到 ConstructorByteCodeInvoker，生成分支只做取参与构造调用。
             for (int j = 0; j < paramTypes.length; j++) {
                 e.load(2, Object[].class);
                 e.pushInt(j);

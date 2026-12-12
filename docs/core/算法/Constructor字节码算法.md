@@ -1,0 +1,99 @@
+# Constructor 字节码算法
+
+本文档记录构造器访问器（`ConstructorInvoker`）生成类的分派与校验算法。索引布局与调用契约见 [`ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md)，本文只消费其结果，不新增对外行为。
+
+本文档记录校验从生成方法上移到 `ConstructorByteCodeInvoker` 的增量算法，**已落地**。它取代此前「异常构造下沉为生成类私有工厂」的版本（该版本已被实测证明对小类净增大，见 §5）。
+
+设计中曾计划把取参的 `ALOAD 2` 改为单字节 `ALOAD_2`；实测确认 ASM 的 `visitVarInsn(ALOAD, 2)` 已自动编码为单字节，两种写法 `code_length` 相同，该优化无收益，不纳入实现。
+
+## 一、要解决的问题
+
+生成类只有 2 个方法：带索引的 `newInstance(int, Object...)` 与独立的 `newInstance()`。前者对全部构造器发一张 `tableswitch 0..C-1`，不存在方法域那种「特化入口只命中索引子集、却覆盖全量表」的结构，因此方法域的表体收窄优化不适用。
+
+上一版把每个带参构造器内联的异常构造下沉为私有静态工厂，调用点降到 8 字节，但全类要多付 37 字节工厂体和约 42~114 字节常量池 / 方法元数据开销。实测结论（§5）：方法体每带参构造器省 28 字节，class 总字节在带参构造器少于约 6 个时反而增大 39~123 字节。
+
+本增量彻底移走这段校验：生成类只保留分派与构造调用，校验在唯一的调用方 `ConstructorByteCodeInvoker` 完成。这样既消去每个带参分支的 15 字节（比较块 7 + 失败调用点 8），也消去工厂体与其常量池开销，小类不再变大。
+
+## 二、生成方法结构
+
+索引来自 `ByteBeanMemberResolver.resolveConstructors(targetClass)`，仅目标类自身声明的构造器；局部索引即生成方法的 `tableswitch` 下标，无跨类扩展、无分组、无入口序号换算。
+
+- `newInstance(int, Object...)`：一张 `0..C-1` 全量表，覆盖全部索引。C 恒 ≥ 1——无构造器时生成器直接返回失败结果，不走生成流程。
+- `newInstance()`：独立的零参入口，不走索引分派。无参构造器由生成期按参数个数 0 定位，与索引和声明顺序无关（C-INV-02、C-INV-08）。
+- `ConstructorAccessors` 在构建期记录无参索引 `noArgIndex`，命中时转调 `newInstance()`，跳过带索引入口。该快路径已落地，本文不改。
+- 索引边界校验在 `ConstructorAccessors` 与两个基础 invoker 中都存在；基础 invoker 的校验保留，因为镜像测试直接调用基础 invoker，不经过聚合层。
+
+构造器域**不需要**特化入口序号换算：只有一个带索引入口认领全部索引，没有「索引子集归属」判断可搬。
+
+## 三、各方法的分派算法
+
+### Java 层 newInstance(int, Object...)
+
+`ConstructorByteCodeInvoker` 构造时按与生成器同源的 `resolveConstructors(targetClass)` 结果建立 `int[] parameterCounts`：下标为局部索引，值为该构造器的参数个数。
+
+1. 索引越界（`index < 0 || index >= parameterCounts.length`）抛 `IllegalArgumentException`，消息 `Invalid constructor index: <index>`，与生成类 default 分支逐字一致。
+2. 取 `expected = parameterCounts[index]`；`expected == 0`（无参构造器）直接委托，不读取 `args`，多传参数与 `args == null` 均被忽略（C-INV-05、EB-014）。
+3. `expected > 0` 时读 `args.length`：`args == null` 自然抛 `NullPointerException`，与现状一致；长度不等抛 `IllegalArgumentException`，消息按 `WRONG_ARGUMENT_COUNT_PREFIX + actual + ARG_COUNT_EXPECTED_INFIX + expected` 拼接，与 `ConstructorHandleInvoker.wrongArgumentCount` 同源、逐字一致。
+4. 校验通过后委托生成类的 `newInstance(int, Object...)`，不做索引换算。
+
+### 生成类 newInstance(int, Object...)
+
+1. `iload 1` → `tableswitch 0..C-1` → default 内联 `throwInvalidIndex`（`Invalid constructor index: <index>`）。全类仅一个调用点，不改用工厂。
+2. 每个分支：`new` + `dup` → 逐项取参 → `invokespecial <init>` → `areturn`。**不含任何参数数量校验**。
+3. 取参序列由 `ALOAD 2` + `pushInt(j)` + `arrayLoad` + `unboxOrCast` 构成，与改造前一致；ASM 已把 slot 2 的 `ALOAD` 编码为单字节，无优化空间。
+4. 目标构造器自身的异常原样透出，不在本层捕获。
+
+### 零参入口 newInstance()
+
+生成期判定无参构造器是否存在：存在则发出 `new` + `dup` + `invokespecial <init>` + `areturn`（已最简）；不存在则发出固定消息的 `IllegalArgumentException`。保持独立实现，不转发到带索引入口（C-INV-08）。本文不改动该方法。
+
+## 四、行为等价性
+
+| 输入 | 落点 | 结果 |
+| :--- | :--- | :--- |
+| 统一索引越界（负数、等于 C、极值） | Java 层边界校验 | `IllegalArgumentException`，`Invalid constructor index: <index>` |
+| 无参索引 + 任意参数（含多余参数、`null`） | Java 层跳过校验 + 生成分支跳过取参 | 正常实例化，参数被忽略（C-INV-05） |
+| 带参索引 + 参数数量不符 | Java 层校验 | `IllegalArgumentException`，消息与改造前逐字一致 |
+| 带参索引 + `args == null` | Java 层读 `args.length` | `NullPointerException`，与现状一致 |
+| 实参类型不符 / 目标构造器自身抛异常 | `unboxOrCast` / 目标构造器 | 保持现状，本文不触及 |
+
+校验顺序仍为「索引边界 → 实例创建前的数量校验 → 类型适配 → 调用」，抛异常时机略早于改造前（在 `new` 之前），但 `new` 与数量校验均无可见副作用，对外可观察行为不变。MethodHandle 路径的既有差异（`args == null` 且带参时抛 `IllegalArgumentException`）保留。
+
+常量池变化：改造前每个不同期望个数对应一个字符串常量，改造后两个消息前缀与句柄路径共用，不再为每个期望个数生成字符串。
+
+## 五、体积成本
+
+记比较块 7 字节、失败调用点 8 字节、工厂体 37 字节，C 为带参构造器数：
+
+| 项 | 改造前（下沉工厂版） | 改造后（校验上移） |
+| :--- | :--- | :--- |
+| 每个带参构造器的数量校验 | 比较块 7 + 调用点 8 | 无（移出生成类） |
+| 异常工厂 | 37 + 常量池开销 42~114 | 无 |
+| 索引越界兜底 | 内联约 30 | 内联约 30（不变） |
+| `tableswitch 0..C-1` | 4C+13 | 4C+13（不变） |
+
+带索引方法体净省 `15×C` 字节，class 总字节再省去 37 字节工厂体与其常量池开销。收益对所有 C 为正，包括 C=1 的小类——消除了上一版「小类变大」的缺陷。降级评分只估算单个最宽方法体，`CONSTRUCTOR_MEMBER_BASE_BYTES` 已按校验块保守计入，下沉后实际更短，评分高估方向不变，公式与阈值均不改。
+
+### 实测校准
+
+用 git 工作树分别编译落地前（原始内联版 HEAD）与落地后两版，另取上一轮实测的下沉工厂版数据，以相同的现有夹具生成 invoker；导出 class 字节解析 `Code` 属性取真实 `code_length`，非 JMH、非公式推算。夹具评分均远低于 0.12 阈值，走字节码路径。
+
+| 夹具（带参构造器数 C） | class 原始 → 工厂 → 上移 | 原始→上移 | 带索引方法体 原始 → 工厂 → 上移 |
+| :--- | :--- | ---: | :--- |
+| NoArgNotFirstEntity（1） | 1056 → 1179 → 919 | **省 137** | 118 → 90 → 77 |
+| VarargsEntity（2） | 1325 → 1402 → 1109 | 省 216 | 171 → 115 → 89 |
+| VisibilityEntity（4） | 1557 → 1596 → 1237 | 省 320 | 289 → 177 → 125 |
+| AllTypesEntity（17） | 3315 → 2919 → 2129 | 省 1186（35.8%） | 1263 → 788 → 565 |
+| OverThresholdEntity（21） | 3744 → 3307 → 2387 | 省 1357（36.2%） | 1307 → 719 → 446 |
+
+三版对比揭示两点：下沉工厂版在小类上净增大（C=1 时 1056→1179），校验上移版则对所有规模都净省，C=1 相对原始版省 137 字节、相对工厂版省 260 字节，彻底消除了小类缺陷；规模越大收益越显著，C=21 相对原始版省 1357 字节。带索引方法体的下降与 `15×C` 估算同向（C=17 实测省 698，估算 255——差值来自消除的字符串常量与栈帧元数据，估算只计指令字节）。数字只对这五个夹具成立；本轮未跑 JMH。
+
+## 六、落地要点
+
+- 本文已落地；改动实现须用户在当前会话授权。
+- `ConstructorByteCodeInvoker` 新增 `int[] parameterCounts` 与校验方法；`of()` 中在生成成功后按同源 resolver 结果建表。
+- `ConstructorByteCode` 删除数量校验块，取参保持 `load(2, Object[].class)` 不变；索引越界兜底与零参入口不动。
+- `ByteCodeEmitter` / `AsmEmitter` 删除 `throwArgumentCountMismatchViaFactory` 与工厂体写入；`ByteCodeSkeleton` 删除 `ARG_COUNT_MISMATCH_FACTORY_*` 与 `defineArgumentCountMismatchFactory()`；生成器删除工厂定义代码。原 `throwInvalidIndex` 内联版保留（只一处调用，改工厂净亏）。
+- 不新增压参接口：ASM 已把 `visitVarInsn(ALOAD, 2)` 编码为单字节，实测两种写法 `code_length` 相同。
+- 索引布局、`resolveConstructors`、`ConstructorAccessors` 的路由与 `noArgIndex` 快路径、README 契约、C-INV-01~08 与降级评分均不改；FT/EB/DF 现有用例已覆盖数量不符与非法索引，无需改测试。
+- 不跑 JMH，不读性能报告。

@@ -1,23 +1,41 @@
 package io.github.archtiger.bytebean.core.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
+import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
+import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
+import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * 基于字节码生成实现的构造器访问器，通过 {@link ConstructorByteCodeInvokerGenerator} 获取生成类并委托。
  * 生成失败时 {@link #of(Class)} 返回 null，上层应回退到 MethodHandle 路径。
+ * <p>
+ * 参数数量校验在本类完成：构造时按与生成器同源的构造器列表建立参数个数表，委托前校验索引与实参个数；
+ * 生成方法只保留分派与构造调用，避免每个带参分支内联校验与全类异常工厂的体积开销。
+ * 异常类型与消息与 MethodHandle 路径同源，索引边界校验先于数量校验。
  */
 public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
     private final ConstructorInvoker constructorInvoker;
 
-    private ConstructorByteCodeInvoker(ConstructorInvoker constructorInvoker) {
+    /**
+     * 局部索引 → 该构造器的参数个数，与生成类 tableswitch 下标同源
+     */
+    private final int[] parameterCounts;
+
+    private ConstructorByteCodeInvoker(ConstructorInvoker constructorInvoker, int[] parameterCounts) {
         this.constructorInvoker = constructorInvoker;
+        this.parameterCounts = parameterCounts;
     }
 
+    /**
+     * @param targetClass 声明类
+     * @return 构造器访问器；无法生成时为 null
+     */
     @Nullable
     public static ConstructorByteCodeInvoker of(Class<?> targetClass) {
         final ByteCodeGenerateResult<Class<? extends ConstructorInvoker>> classByteCodeGenerateResult =
@@ -27,20 +45,32 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
         }
 
         try {
-
             final Class<? extends ConstructorInvoker> invokerClass = classByteCodeGenerateResult.invokerClass();
             final ConstructorInvoker constructorInvoker = Objects.requireNonNull(invokerClass).getDeclaredConstructor().newInstance();
-            return new ConstructorByteCodeInvoker(constructorInvoker);
-
+            // 与生成器同源：参数个数表按下标即 tableswitch 索引
+            final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
+            final int[] parameterCounts = new int[constructors.size()];
+            for (int i = 0; i < parameterCounts.length; i++) {
+                parameterCounts[i] = constructors.get(i).constructor().getParameterCount();
+            }
+            return new ConstructorByteCodeInvoker(constructorInvoker, parameterCounts);
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             throw new RuntimeException(e);
         }
-
     }
 
     @Override
     public Object newInstance(int index, Object... args) {
+        if (index < 0 || index >= parameterCounts.length) {
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
+        }
+        final int expected = parameterCounts[index];
+        // 无参构造器不读取 args：多传参数与 args == null 均被忽略（C-INV-05、EB-014）
+        if (expected > 0 && args.length != expected) {
+            throw new IllegalArgumentException(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX + args.length
+                    + MessagePrefixes.ARG_COUNT_EXPECTED_INFIX + expected);
+        }
         return constructorInvoker.newInstance(index, args);
     }
 

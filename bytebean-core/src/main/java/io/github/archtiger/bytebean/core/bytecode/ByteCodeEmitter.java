@@ -220,18 +220,6 @@ public interface ByteCodeEmitter {
     void invokeConstructor(Class<?> owner, Class<?>... parameterTypes);
 
     /**
-     * 构造并抛出「参数数量不符」的 {@code IllegalArgumentException}，
-     * 消息格式与 JDK {@code Constructor.newInstance} 对齐：
-     * {@code wrong number of arguments: <实际个数> expected: <期望个数>}。
-     * <p>
-     * 调用前栈顶需为实际参数个数（int），由 {@link #arrayLength()} 或 {@link #pushInt(int)} 压入；
-     * 本方法以 {@code ATHROW} 结尾。消息字面量取自 {@code MessagePrefixes} 常量，与 MethodHandle 路径同源。
-     *
-     * @param expected 生成期已知的期望参数个数
-     */
-    void throwArgumentCountMismatch(int expected);
-
-    /**
      * 发出 {@code ACONST_NULL}：把 {@code null} 引用压入栈顶。
      * <p>
      * 用于 {@code void} 方法在 {@code Object} 返回值入口（如 {@code invoke}）中返回 {@code null}，
