@@ -110,6 +110,9 @@ public final class MethodByteCodeInvokerGenerator {
 
             skeleton.defineDefaultConstructor();
 
+            // 各兜底分支共用这一个私有静态异常工厂，调用点只留 7 字节
+            skeleton.defineInvalidIndexFactory();
+
             // Object invoke(int, Object, Object...)
             skeleton.defineMethod("invoke", Object.class, new Class<?>[]{int.class, Object.class, Object[].class},
                     new MethodByteCode(targetClass, methodGroup.methodAllList()));
@@ -137,17 +140,25 @@ public final class MethodByteCodeInvokerGenerator {
                     new MethodP5ByteCode(targetClass, methodGroup.method5List()));
 
             // 八种基本类型返回值特化：<primitive> <primitive>Invoke(int, Object, Object...)
+            // 只传该返回类型的方法；入口序号由 MethodByteCodeInvoker 的映射表换算为列表下标
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
+                List<MethodIdentify> typedMethods = methodGroup.methodAllList().stream()
+                        .filter(id -> id.access().method().getReturnType() == primitiveType)
+                        .toList();
                 skeleton.defineMethod(primitiveType.getName() + "Invoke", primitiveType,
                         new Class<?>[]{int.class, Object.class, Object[].class},
-                        new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), primitiveType));
+                        new PrimitiveMethodByteCode(targetClass, typedMethods, primitiveType));
             }
 
             // 八种基本类型单参数特化：Object invoke<Primitive>1(int, Object, <primitive>)
+            // 只传该参数类型的方法；入口序号由连续段减法换算为列表下标
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
+                List<MethodIdentify> typedMethods = methodGroup.method1List().stream()
+                        .filter(id -> id.access().method().getParameterTypes()[0] == primitiveType)
+                        .toList();
                 skeleton.defineMethod("invoke" + capitalizedName(primitiveType) + "1", Object.class,
                         new Class<?>[]{int.class, Object.class, primitiveType},
-                        new MethodPrimitiveP1ByteCode(targetClass, methodGroup.method1List(), primitiveType));
+                        new MethodPrimitiveP1ByteCode(targetClass, typedMethods, primitiveType));
             }
 
             bytecode = skeleton.toBytes();

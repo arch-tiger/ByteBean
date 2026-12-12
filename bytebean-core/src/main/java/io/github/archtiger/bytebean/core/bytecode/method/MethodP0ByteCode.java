@@ -12,21 +12,17 @@ import java.util.List;
 /**
  * {@code MethodInvoker.invoke(int, Object)} 的字节码实现，处理 0 参数方法。
  * <p>
- * 通过 tableswitch 分发全局索引到目标方法。指令一律通过
- * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
+ * 入口序号已由 {@code MethodByteCodeInvoker} 换算为 {@code 0..k-1}，本类只发一张连续跳转表。
+ * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */
 final class MethodP0ByteCode implements MethodBodyWriter {
 
-    /**
-     * 目标类
-     */
+    /** 目标类 */
     private final Class<?> targetClass;
 
-    /**
-     * 无参方法，按全局索引顺序排列
-     */
+    /** 无参方法，按入口序号排列 */
     private final List<MethodIdentify> methodIdentifyList;
 
     public MethodP0ByteCode(Class<?> targetClass, List<MethodIdentify> methodIdentifyList) {
@@ -36,6 +32,12 @@ final class MethodP0ByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
+        // 空桶：任何索引都只能落到兜底，方法体只留抛异常
+        if (methodIdentifyList.isEmpty()) {
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+            return;
+        }
+
         // 局部变量表: slot 0: this slot 1: int index slot 2: Object instance slot 3: TargetClass castedInstance
 
         e.load(2, Object.class);
@@ -50,25 +52,11 @@ final class MethodP0ByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        // 单声明类的 method0List 索引在其局部索引空间中连续（MethodGroup 组内按桶顺序连续分配），
-        // 因此 low / high 直接取首尾元素的局部索引
-        if (!methodIdentifyList.isEmpty()) {
-            e.tableSwitch(methodIdentifyList.get(0).index(),
-                    methodIdentifyList.get(methodIdentifyList.size() - 1).index(), defaultLabel, labels);
-        } else {
-            e.gotoLabel(defaultLabel);
-        }
+        e.tableSwitch(0, methodIdentifyList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
             e.mark(labels[i]);
-
-            // 防御性检查：method0List 按参数数量分桶，理论上只含无参方法；
-            // 若参数数量不符则跳到 default 分支，避免生成错误的调用指令
-            if (method.getParameterCount() != 0) {
-                e.gotoLabel(defaultLabel);
-                continue;
-            }
 
             e.load(3, targetClass);
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
@@ -81,8 +69,8 @@ final class MethodP0ByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // default 分支：索引越界 / 参数数量不匹配
+        // 不可达兜底
         e.mark(defaultLabel);
-        e.throwInvalidIndex(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
 }

@@ -32,6 +32,12 @@ final class MethodByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
+        // 空列表：任何索引都只能落到兜底，方法体只留抛异常
+        if (methodIdentifyList.isEmpty()) {
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+            return;
+        }
+
         // 方法签名: invoke(int index, Object instance, Object... arguments)
         // 局部变量表:
         //   slot 0: this  slot 1: index  slot 2: instance
@@ -50,12 +56,8 @@ final class MethodByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        // methodAllList 为空时跳过 tableswitch，直接 goto default 抛异常
-        if (!methodIdentifyList.isEmpty()) {
-            e.tableSwitch(0, methodIdentifyList.size() - 1, defaultLabel, labels);
-        } else {
-            e.gotoLabel(defaultLabel);
-        }
+        // 入口序号由 MethodByteCodeInvoker 换算为 0..k-1，一次跳表 O(1)
+        e.tableSwitch(0, methodIdentifyList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
@@ -81,8 +83,8 @@ final class MethodByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 索引越界 / 空列表兜底
+        // 不可达兜底
         e.mark(defaultLabel);
-        e.throwInvalidIndex(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
 }

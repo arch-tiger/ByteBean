@@ -3,7 +3,7 @@
 ## 1. 依据与范围
 
 - 契约来源：[`README.md`](../../../README.md) 的「模块与能力」「公共 API」「索引查询方法命名规则」「ByteBean 成员访问范围说明」「异常访问」。本文件规定 core 三大访问器的索引、路由、执行、回退与异常落点。
-- 成员准入与排序由 [`ai-ByteBeanMemberResolver设计规范.md`](./ai-ByteBeanMemberResolver设计规范.md) 定义；降级评分常量与公式由 [`ai-ByteCodeBudgetScore设计规范.md`](./ai-ByteCodeBudgetScore设计规范.md) 定义；字段索引布局与分派算法由 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md) 定义；本文件只消费三者结果，不重写规则。
+- 成员准入与排序由 [`ai-ByteBeanMemberResolver设计规范.md`](./ai-ByteBeanMemberResolver设计规范.md) 定义；降级评分常量与公式由 [`ai-ByteCodeBudgetScore设计规范.md`](./ai-ByteCodeBudgetScore设计规范.md) 定义；字段索引布局与分派算法由 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md) 定义；方法分派算法由 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md) 定义；本文件只消费四者结果，不重写规则。
 - README 未声明的索引查询细节、生成管线、参数上限处理等标为「实现约定」，集中在 §5。
 
 ## 2. 公共入口与调用模型
@@ -94,6 +94,7 @@
 3. 当前类方法占统一索引前缀段 `[0, C)`（`C` 为当前类方法数），该段局部索引与统一索引相同：聚合层直接用 `methodInvokers[0]` 转发当前类 invoker，不按索引查路由数组；其余索引按路由数组转发（实现约定）。
 4. 基础 invoker 在 `MethodGroup.of(declaringClass)` 上按声明类过滤，建立局部索引空间；聚合层保存每个统一索引的 `MethodInvoker` 与 `localIndex`，转发前先校验全局索引。
 5. 父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时子类与父类声明各有索引，分别路由到声明类基础 invoker。
+6. 基础 invoker 在委托前按入口校验局部索引并换算入口内紧凑序号：定长与单参特化用连续区间减法，基本类型返回值特化用构造期映射表（实现约定）。生成方法只按 `0..k-1` 分派，default 为不可达兜底；算法见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)。
 
 **调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。
 
@@ -186,6 +187,7 @@
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
 | 消息前缀与校验顺序 | 未声明 | `MessagePrefixes` 统一；边界 → 可写性 → 特化类型 | 实现约定 | 保留 |
 | 字段校验落点 | 未声明 | 索引边界、可写性、特化类型全部在 `FieldByteCodeInvoker` 校验并抛异常；生成方法只留实例强转与连续段分派，default 为不可达兜底；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
+| 方法校验落点 | 未声明 | 入口归属校验与序号换算在 `MethodByteCodeInvoker`：定长 / 单参特化按连续区间换算，返回类型特化按构造期映射表换算；生成方法只按 `0..k-1` 分派，default 为不可达兜底；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 
 ## 6. 测试文档
