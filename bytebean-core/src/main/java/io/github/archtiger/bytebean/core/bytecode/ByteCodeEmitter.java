@@ -133,6 +133,21 @@ public interface ByteCodeEmitter {
     void throwInvalidIndex(String messagePrefix);
 
     /**
+     * 通过生成类自身的私有静态异常工厂构造并抛出 {@code IllegalArgumentException}，
+     * 消息与 {@link #throwInvalidIndex(String)} 完全一致（{@code messagePrefix + 索引}）。
+     * <p>
+     * 指令序列为 {@code LDC messagePrefix} + {@code ILOAD 1} + {@code INVOKESTATIC} + {@code ATHROW}：
+     * 字符串拼接与异常构造全部下沉到工厂方法，调用点只留 7 字节，避免每个兜底分支重复携带构造指令。
+     * 调用前需保证栈为空；本方法以 {@code ATHROW} 结尾，不需要再发返回指令。
+     * <p>
+     * 前置条件：生成类必须已由 {@link ByteCodeSkeleton#defineInvalidIndexFactory()} 定义该工厂方法，
+     * 否则运行期抛 {@code NoSuchMethodError}。
+     *
+     * @param messagePrefix 错误消息前缀，取自 {@code MessagePrefixes} 常量以保证两条实现路径消息一致
+     */
+    void throwInvalidIndexViaFactory(String messagePrefix);
+
+    /**
      * 构造并抛出消息为固定文本的 {@code IllegalArgumentException}。
      * <p>
      * 调用前需保证栈为空；本方法以 {@code ATHROW} 结尾。

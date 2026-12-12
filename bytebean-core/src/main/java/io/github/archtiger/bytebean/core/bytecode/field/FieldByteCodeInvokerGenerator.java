@@ -100,6 +100,9 @@ public final class FieldByteCodeInvokerGenerator {
 
             skeleton.defineDefaultConstructor();
 
+            // 各方法的兜底分支共用这一个私有静态异常工厂，调用点只留 7 字节
+            skeleton.defineInvalidIndexFactory();
+
             // Object get(int, Object)
             skeleton.defineMethod("get", Object.class, new Class<?>[]{int.class, Object.class},
                     new FieldGetterByteCode(targetClass, fields));

@@ -60,6 +60,6 @@ final class FieldGetterByteCode implements MethodBodyWriter {
 
         // 索引越界兜底
         e.mark(defaultLabel);
-        e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }
 }

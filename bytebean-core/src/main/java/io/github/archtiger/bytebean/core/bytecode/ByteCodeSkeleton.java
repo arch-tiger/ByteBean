@@ -6,23 +6,33 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /**
- * 生成类的骨架展开器：类声明、默认构造器、public 方法与最终字节数组。
+ * 生成类的骨架展开器：类声明、默认构造器、public 方法、私有静态异常工厂与最终字节数组。
  * 封装 ClassWriter，组件生成器只需给出类名、接口、方法签名和 {@link MethodBodyWriter}，拿回 byte[]。
  * 版本 V17，flags public final，COMPUTE_FRAMES | COMPUTE_MAXS。
  */
 public final class ByteCodeSkeleton {
 
+    /** 生成类内部的私有静态异常工厂方法名 */
+    static final String INVALID_INDEX_FACTORY_NAME = "newInvalidIndexException";
+
+    /** 异常工厂描述符：{@code (String prefix, int index) -> IllegalArgumentException} */
+    static final String INVALID_INDEX_FACTORY_DESCRIPTOR = "(Ljava/lang/String;I)Ljava/lang/IllegalArgumentException;";
+
     private final ClassWriter classWriter;
+
+    /** 生成类自身的内部名，供方法体写入器发出对自身静态方法的调用 */
+    private final String selfInternalName;
 
     public ByteCodeSkeleton(String className, Class<?>... interfaces) {
         this.classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        this.selfInternalName = className.replace('.', '/');
         String[] internalInterfaces = new String[interfaces.length];
         for (int i = 0; i < interfaces.length; i++) {
             internalInterfaces[i] = Type.getInternalName(interfaces[i]);
         }
         classWriter.visit(Opcodes.V17,
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
-                className.replace('.', '/'),
+                this.selfInternalName,
                 null,
                 "java/lang/Object",
                 internalInterfaces);
@@ -48,7 +58,22 @@ public final class ByteCodeSkeleton {
         MethodVisitor mv = classWriter.visitMethod(Opcodes.ACC_PUBLIC, name,
                 descriptor(returnType, parameterTypes), null, null);
         mv.visitCode();
-        body.write(new AsmEmitter(mv));
+        body.write(new AsmEmitter(mv, selfInternalName));
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    /**
+     * 定义生成类内部的私有静态异常工厂，供 {@link ByteCodeEmitter#throwInvalidIndexViaFactory(String)} 调用。
+     * <p>
+     * 各兜底分支共用同一份异常构造实现，调用点只需 7 字节；
+     * 生成类中只要有方法使用 {@code throwInvalidIndexViaFactory}，就必须先调用本方法。
+     */
+    public void defineInvalidIndexFactory() {
+        MethodVisitor mv = classWriter.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
+                INVALID_INDEX_FACTORY_NAME, INVALID_INDEX_FACTORY_DESCRIPTOR, null, null);
+        mv.visitCode();
+        new AsmEmitter(mv, selfInternalName).writeInvalidIndexFactoryBody();
         mv.visitMaxs(0, 0);
         mv.visitEnd();
     }

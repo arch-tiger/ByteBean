@@ -15,8 +15,12 @@ final class AsmEmitter implements ByteCodeEmitter {
 
     private final MethodVisitor mv;
 
-    AsmEmitter(MethodVisitor mv) {
+    /** 生成类自身的内部名，供 INVOKESTATIC 调用自身私有静态方法 */
+    private final String selfInternalName;
+
+    AsmEmitter(MethodVisitor mv, String selfInternalName) {
         this.mv = mv;
+        this.selfInternalName = selfInternalName;
     }
 
     @Override
@@ -104,10 +108,46 @@ final class AsmEmitter implements ByteCodeEmitter {
 
     @Override
     public void throwInvalidIndex(String messagePrefix) {
+        pushStringBuilder();
+        mv.visitLdcInsn(messagePrefix);
+        appendIndexToPrefix();
+        pushIllegalArgumentException();
+        mv.visitInsn(Opcodes.ATHROW);
+    }
+
+    @Override
+    public void throwInvalidIndexViaFactory(String messagePrefix) {
+        mv.visitLdcInsn(messagePrefix);
+        mv.visitVarInsn(Opcodes.ILOAD, 1);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, selfInternalName,
+                ByteCodeSkeleton.INVALID_INDEX_FACTORY_NAME,
+                ByteCodeSkeleton.INVALID_INDEX_FACTORY_DESCRIPTOR, false);
+        mv.visitInsn(Opcodes.ATHROW);
+    }
+
+    /**
+     * 写出生成类私有静态异常工厂的方法体：{@code (String prefix, int index) -> IllegalArgumentException}。
+     * <p>
+     * 前缀取 slot 0、索引取 slot 1，消息拼接指令与 {@link #throwInvalidIndex(String)} 共用，
+     * 保证两种抛出方式的异常类型与消息完全一致。
+     */
+    void writeInvalidIndexFactoryBody() {
+        pushStringBuilder();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        appendIndexToPrefix();
+        pushIllegalArgumentException();
+        mv.visitInsn(Opcodes.ARETURN);
+    }
+
+    /** 栈：[] → [StringBuilder]，已调用其无参构造器 */
+    private void pushStringBuilder() {
         mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
         mv.visitInsn(Opcodes.DUP);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
-        mv.visitLdcInsn(messagePrefix);
+    }
+
+    /** 栈：[StringBuilder, prefix] → [message]，索引固定取局部变量 slot 1 */
+    private void appendIndexToPrefix() {
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                 "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
         mv.visitVarInsn(Opcodes.ILOAD, 1);
@@ -115,12 +155,15 @@ final class AsmEmitter implements ByteCodeEmitter {
                 "(I)Ljava/lang/StringBuilder;", false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",
                 "()Ljava/lang/String;", false);
+    }
+
+    /** 栈：[message] → [IllegalArgumentException]，已调用其 String 构造器 */
+    private void pushIllegalArgumentException() {
         mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
         mv.visitInsn(Opcodes.DUP_X1);
         mv.visitInsn(Opcodes.SWAP);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>",
                 "(Ljava/lang/String;)V", false);
-        mv.visitInsn(Opcodes.ATHROW);
     }
 
     @Override

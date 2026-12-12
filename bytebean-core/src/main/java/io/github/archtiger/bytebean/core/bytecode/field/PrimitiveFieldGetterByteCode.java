@@ -42,7 +42,7 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
         // 目标类没有该基本类型的字段：任何索引都只能落到类型不符兜底，
         // 方法体只留抛异常，省掉强转、tableswitch 与全部分支
         if (fields.stream().noneMatch(access -> access.field().getType() == primitiveType)) {
-            e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
             return;
         }
 
@@ -78,6 +78,6 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
 
         // 索引越界 / 类型不匹配兜底
         e.mark(defaultLabel);
-        e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }
 }

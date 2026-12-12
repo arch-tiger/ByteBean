@@ -71,12 +71,12 @@ final class FieldSetterByteCode implements MethodBodyWriter {
 
         // 索引越界兜底
         e.mark(defaultLabel);
-        e.throwInvalidIndex(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
 
         // 仅在确实存在不可写字段时发出，无 final 字段的类不增加字节码体积
         if (anyNotWritable) {
             e.mark(notWritableLabel);
-            e.throwInvalidIndex(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX);
+            e.throwInvalidIndexViaFactory(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX);
         }
     }
 }
