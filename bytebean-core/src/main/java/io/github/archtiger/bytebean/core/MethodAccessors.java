@@ -42,14 +42,39 @@ public final class MethodAccessors implements MethodInvoker {
 
     /**
      * 按声明类路由的基础访问器数组，同一声明类的方法共享同一个 invoker 实例。
-     * 当前类方法占前缀段，该段各项均为 methodInvokers[0]。
      */
     private final MethodInvoker[] methodInvokers;
+
+    /** 声明方法总数，等于 methodInvokers.length，缓存以避免每次 arraylength。 */
+    private final int totalCount;
+
+    /**
+     * 当前类（primary 段）专用 invoker。
+     * 构造时按实际类型分别存进 primaryByteCode（99% 情况）或 primaryHandle（回退），
+     * hot path 用具体类而非接口调用，JIT 可生成 invokespecial 跳过虚表查找。
+     * 两个字段必有一个非 null，由 primaryIsByteCode 标志位指示。
+     */
+    private final MethodByteCodeInvoker primaryByteCode;
+    private final MethodHandleInvoker primaryHandle;
+
+    /** primary invoker 是否为字节码实现；JIT 对 final 字段常量传播后折叠分支。 */
+    private final boolean primaryIsByteCode;
 
     /**
      * 当前类声明的方法数，即统一索引前缀段长度。
      */
     private final int primaryCount;
+
+    /**
+     * 所有方法均来自当前类（primaryCount == totalCount），isPrimaryIndex 恒返回 true。
+     * 无继承的常规业务类命中此路径，JIT 常量传播后短路条件消失，直接走 primary 分支。
+     */
+    private final boolean primaryFastPath;
+
+    /**
+     * 当前类无任何方法（primaryCount == 0），全靠父类，isPrimaryIndex 恒返回 false。
+     */
+    private final boolean inheritedOnly;
 
     /**
      * 统一索引对应的声明类内局部索引数组。
@@ -74,7 +99,23 @@ public final class MethodAccessors implements MethodInvoker {
                             int[] localIndexes,
                             Map<Method, Integer> methodIndexes) {
         this.methodInvokers = methodInvokers;
+        this.totalCount = methodInvokers.length;
+
+        // primary invoker 按具体类型分别存储，hot path 走 invokespecial
+        final MethodInvoker rawPrimary = methodInvokers[0];
+        if (rawPrimary instanceof MethodByteCodeInvoker) {
+            this.primaryByteCode = (MethodByteCodeInvoker) rawPrimary;
+            this.primaryHandle = null;
+            this.primaryIsByteCode = true;
+        } else {
+            this.primaryByteCode = null;
+            this.primaryHandle = (MethodHandleInvoker) rawPrimary;
+            this.primaryIsByteCode = false;
+        }
+
         this.primaryCount = primaryCount;
+        this.primaryFastPath = primaryCount == this.totalCount;
+        this.inheritedOnly = primaryCount == 0;
         this.localIndexes = localIndexes;
         this.methodIndexes = methodIndexes;
     }
@@ -146,11 +187,17 @@ public final class MethodAccessors implements MethodInvoker {
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 
-    // 上界检查保护自身路由数组访问（非 primary 分支用统一索引查 methodInvokers[]）；
-    // 负数索引一定走 primary 分支，由基础 invoker 兜底
+    // 上界检查保护自身路由数组访问；totalCount 缓存避免每次 arraylength；
+    // primaryFastPath / inheritedOnly 由构造期算好，JIT 常量传播后短路条件消失
     private boolean isPrimaryIndex(int index) {
-        if (index >= methodInvokers.length) {
+        if (index >= totalCount) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
+        }
+        if (primaryFastPath) {
+            return true;
+        }
+        if (inheritedOnly) {
+            return false;
         }
         return index < primaryCount;
     }
@@ -220,7 +267,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invoke(index, instance, args);
+            }
+            return primaryHandle.invoke(index, instance, args);
         }
         return methodInvokers[index].invoke(localIndexes[index], instance, args);
     }
@@ -228,7 +278,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invoke(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invoke(index, instance);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invoke(index, instance);
+            }
+            return primaryHandle.invoke(index, instance);
         }
         return methodInvokers[index].invoke(localIndexes[index], instance);
     }
@@ -236,7 +289,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invoke1(int index, Object instance, Object arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invoke1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invoke1(index, instance, arg0);
+            }
+            return primaryHandle.invoke1(index, instance, arg0);
         }
         return methodInvokers[index].invoke1(localIndexes[index], instance, arg0);
     }
@@ -244,7 +300,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public int intInvoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].intInvoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.intInvoke(index, instance, args);
+            }
+            return primaryHandle.intInvoke(index, instance, args);
         }
         return methodInvokers[index].intInvoke(localIndexes[index], instance, args);
     }
@@ -252,7 +311,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public long longInvoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].longInvoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.longInvoke(index, instance, args);
+            }
+            return primaryHandle.longInvoke(index, instance, args);
         }
         return methodInvokers[index].longInvoke(localIndexes[index], instance, args);
     }
@@ -260,7 +322,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public float floatInvoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].floatInvoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.floatInvoke(index, instance, args);
+            }
+            return primaryHandle.floatInvoke(index, instance, args);
         }
         return methodInvokers[index].floatInvoke(localIndexes[index], instance, args);
     }
@@ -268,7 +333,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public double doubleInvoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].doubleInvoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.doubleInvoke(index, instance, args);
+            }
+            return primaryHandle.doubleInvoke(index, instance, args);
         }
         return methodInvokers[index].doubleInvoke(localIndexes[index], instance, args);
     }
@@ -276,7 +344,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public boolean booleanInvoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].booleanInvoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.booleanInvoke(index, instance, args);
+            }
+            return primaryHandle.booleanInvoke(index, instance, args);
         }
         return methodInvokers[index].booleanInvoke(localIndexes[index], instance, args);
     }
@@ -284,7 +355,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public byte byteInvoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].byteInvoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.byteInvoke(index, instance, args);
+            }
+            return primaryHandle.byteInvoke(index, instance, args);
         }
         return methodInvokers[index].byteInvoke(localIndexes[index], instance, args);
     }
@@ -292,7 +366,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public short shortInvoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].shortInvoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.shortInvoke(index, instance, args);
+            }
+            return primaryHandle.shortInvoke(index, instance, args);
         }
         return methodInvokers[index].shortInvoke(localIndexes[index], instance, args);
     }
@@ -300,7 +377,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public char charInvoke(int index, Object instance, Object... args) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].charInvoke(index, instance, args);
+            if (primaryIsByteCode) {
+                return primaryByteCode.charInvoke(index, instance, args);
+            }
+            return primaryHandle.charInvoke(index, instance, args);
         }
         return methodInvokers[index].charInvoke(localIndexes[index], instance, args);
     }
@@ -308,7 +388,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invokeInt1(int index, Object instance, int arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invokeInt1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invokeInt1(index, instance, arg0);
+            }
+            return primaryHandle.invokeInt1(index, instance, arg0);
         }
         return methodInvokers[index].invokeInt1(localIndexes[index], instance, arg0);
     }
@@ -316,7 +399,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invokeLong1(int index, Object instance, long arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invokeLong1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invokeLong1(index, instance, arg0);
+            }
+            return primaryHandle.invokeLong1(index, instance, arg0);
         }
         return methodInvokers[index].invokeLong1(localIndexes[index], instance, arg0);
     }
@@ -324,7 +410,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invokeFloat1(int index, Object instance, float arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invokeFloat1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invokeFloat1(index, instance, arg0);
+            }
+            return primaryHandle.invokeFloat1(index, instance, arg0);
         }
         return methodInvokers[index].invokeFloat1(localIndexes[index], instance, arg0);
     }
@@ -332,7 +421,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invokeDouble1(int index, Object instance, double arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invokeDouble1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invokeDouble1(index, instance, arg0);
+            }
+            return primaryHandle.invokeDouble1(index, instance, arg0);
         }
         return methodInvokers[index].invokeDouble1(localIndexes[index], instance, arg0);
     }
@@ -340,7 +432,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invokeBoolean1(int index, Object instance, boolean arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invokeBoolean1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invokeBoolean1(index, instance, arg0);
+            }
+            return primaryHandle.invokeBoolean1(index, instance, arg0);
         }
         return methodInvokers[index].invokeBoolean1(localIndexes[index], instance, arg0);
     }
@@ -348,7 +443,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invokeByte1(int index, Object instance, byte arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invokeByte1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invokeByte1(index, instance, arg0);
+            }
+            return primaryHandle.invokeByte1(index, instance, arg0);
         }
         return methodInvokers[index].invokeByte1(localIndexes[index], instance, arg0);
     }
@@ -356,7 +454,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invokeShort1(int index, Object instance, short arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invokeShort1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invokeShort1(index, instance, arg0);
+            }
+            return primaryHandle.invokeShort1(index, instance, arg0);
         }
         return methodInvokers[index].invokeShort1(localIndexes[index], instance, arg0);
     }
@@ -364,7 +465,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invokeChar1(int index, Object instance, char arg0) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invokeChar1(index, instance, arg0);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invokeChar1(index, instance, arg0);
+            }
+            return primaryHandle.invokeChar1(index, instance, arg0);
         }
         return methodInvokers[index].invokeChar1(localIndexes[index], instance, arg0);
     }
@@ -372,7 +476,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invoke2(int index, Object instance, Object arg0, Object arg1) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invoke2(index, instance, arg0, arg1);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invoke2(index, instance, arg0, arg1);
+            }
+            return primaryHandle.invoke2(index, instance, arg0, arg1);
         }
         return methodInvokers[index].invoke2(localIndexes[index], instance, arg0, arg1);
     }
@@ -380,7 +487,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invoke3(int index, Object instance, Object arg0, Object arg1, Object arg2) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invoke3(index, instance, arg0, arg1, arg2);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invoke3(index, instance, arg0, arg1, arg2);
+            }
+            return primaryHandle.invoke3(index, instance, arg0, arg1, arg2);
         }
         return methodInvokers[index].invoke3(localIndexes[index], instance, arg0, arg1, arg2);
     }
@@ -388,7 +498,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invoke4(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invoke4(index, instance, arg0, arg1, arg2, arg3);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invoke4(index, instance, arg0, arg1, arg2, arg3);
+            }
+            return primaryHandle.invoke4(index, instance, arg0, arg1, arg2, arg3);
         }
         return methodInvokers[index].invoke4(localIndexes[index], instance, arg0, arg1, arg2, arg3);
     }
@@ -396,7 +509,10 @@ public final class MethodAccessors implements MethodInvoker {
     @Override
     public Object invoke5(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3, Object arg4) {
         if (isPrimaryIndex(index)) {
-            return methodInvokers[0].invoke5(index, instance, arg0, arg1, arg2, arg3, arg4);
+            if (primaryIsByteCode) {
+                return primaryByteCode.invoke5(index, instance, arg0, arg1, arg2, arg3, arg4);
+            }
+            return primaryHandle.invoke5(index, instance, arg0, arg1, arg2, arg3, arg4);
         }
         return methodInvokers[index].invoke5(localIndexes[index], instance, arg0, arg1, arg2, arg3, arg4);
     }
