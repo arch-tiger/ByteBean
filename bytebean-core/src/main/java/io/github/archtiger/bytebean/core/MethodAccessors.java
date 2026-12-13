@@ -56,20 +56,11 @@ public final class MethodAccessors implements MethodInvoker {
     private final MethodInvoker primaryInvoker;
 
     /**
-     * 当前类声明的方法数，即统一索引前缀段长度。
+     * primary 前缀段的统一索引上界，构造期由 primaryCount 折叠三态而来：
+     * 全 primary 时等于 totalCount，全继承时为 0，混合时为当前类方法数。
+     * 热路径只需与它做一次比较，不依赖 JIT 对布尔标记的常量传播。
      */
-    private final int primaryCount;
-
-    /**
-     * 所有方法均来自当前类（primaryCount == totalCount），isPrimaryIndex 恒返回 true。
-     * 无继承的常规业务类命中此路径，JIT 常量传播后短路条件消失，直接走 primary 分支。
-     */
-    private final boolean primaryFastPath;
-
-    /**
-     * 当前类无任何方法（primaryCount == 0），全靠父类，isPrimaryIndex 恒返回 false。
-     */
-    private final boolean inheritedOnly;
+    private final int primaryLimit;
 
     /**
      * 统一索引对应的声明类内局部索引数组。
@@ -85,7 +76,7 @@ public final class MethodAccessors implements MethodInvoker {
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
      * @param methodInvokers 按声明类路由的基础访问器数组
-     * @param primaryCount   当前类声明的方法数
+     * @param primaryCount   当前类声明的方法数，折叠为 primary 前缀段上界
      * @param localIndexes   声明类内局部索引数组
      * @param methodIndexes  反射方法对象到统一索引的映射
      */
@@ -96,9 +87,7 @@ public final class MethodAccessors implements MethodInvoker {
         this.methodInvokers = methodInvokers;
         this.totalCount = methodInvokers.length;
         this.primaryInvoker = methodInvokers[0];
-        this.primaryCount = primaryCount;
-        this.primaryFastPath = primaryCount == this.totalCount;
-        this.inheritedOnly = primaryCount == 0;
+        this.primaryLimit = primaryCount;
         this.localIndexes = localIndexes;
         this.methodIndexes = methodIndexes;
     }
@@ -171,18 +160,18 @@ public final class MethodAccessors implements MethodInvoker {
     }
 
     // 上界检查保护自身路由数组访问；totalCount 缓存避免每次 arraylength；
-    // primaryFastPath / inheritedOnly 由构造期算好，JIT 常量传播后短路条件消失
+    // 三态（全 primary / 全继承 / 混合）折叠为与 primaryLimit 的单次比较，
+    // 负数索引恒落在 primary 分支，由基础 invoker 的索引校验兜底
     private boolean isPrimaryIndex(int index) {
         if (index >= totalCount) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
+            throw invalidMethodIndex(index);
         }
-        if (primaryFastPath) {
-            return true;
-        }
-        if (inheritedOnly) {
-            return false;
-        }
-        return index < primaryCount;
+        return index < primaryLimit;
+    }
+
+    // 异常构造走冷路径，保持 isPrimaryIndex 体积稳定可内联
+    private static IllegalArgumentException invalidMethodIndex(int index) {
+        return new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
     }
 
     /**

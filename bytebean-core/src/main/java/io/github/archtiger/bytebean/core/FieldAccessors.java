@@ -54,20 +54,11 @@ public final class FieldAccessors implements FieldInvoker {
     private final FieldInvoker primaryInvoker;
 
     /**
-     * 当前类声明的字段数，即统一索引前缀段长度。
+     * primary 前缀段的统一索引上界，构造期由 primaryCount 折叠三态而来：
+     * 全 primary 时等于 totalCount，全继承时为 0，混合时为当前类字段数。
+     * 热路径只需与它做一次比较，不依赖 JIT 对布尔标记的常量传播。
      */
-    private final int primaryCount;
-
-    /**
-     * 所有字段均来自当前类（primaryCount == totalCount），isPrimaryIndex 恒返回 true。
-     * 无继承的常规业务类命中此路径，JIT 常量传播后短路条件消失，直接走 primary 分支。
-     */
-    private final boolean primaryFastPath;
-
-    /**
-     * 当前类无任何字段（primaryCount == 0），全靠父类，isPrimaryIndex 恒返回 false。
-     */
-    private final boolean inheritedOnly;
+    private final int primaryLimit;
 
     /**
      * 字段可写标记数组，按统一索引顺序排列。
@@ -89,7 +80,7 @@ public final class FieldAccessors implements FieldInvoker {
      * 三份并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
      *
      * @param fieldInvokers 按字段声明类路由的基础访问器数组
-     * @param primaryCount  当前类声明的字段数
+     * @param primaryCount  当前类声明的字段数，折叠为 primary 前缀段上界
      * @param writable      字段可写标记数组
      * @param localIndexes  声明类内局部索引数组
      * @param fieldIndexes  反射字段对象到统一索引的映射
@@ -102,9 +93,7 @@ public final class FieldAccessors implements FieldInvoker {
         this.fieldInvokers = fieldInvokers;
         this.totalCount = fieldInvokers.length;
         this.primaryInvoker = fieldInvokers[0];
-        this.primaryCount = primaryCount;
-        this.primaryFastPath = primaryCount == this.totalCount;
-        this.inheritedOnly = primaryCount == 0;
+        this.primaryLimit = primaryCount;
         this.writable = writable;
         this.localIndexes = localIndexes;
         this.fieldIndexes = fieldIndexes;
@@ -299,18 +288,18 @@ public final class FieldAccessors implements FieldInvoker {
     }
 
     // 上界检查保护自身路由数组访问；totalCount 缓存避免每次 arraylength；
-    // primaryFastPath / inheritedOnly 由构造期算好，JIT 常量传播后短路条件消失
+    // 三态（全 primary / 全继承 / 混合）折叠为与 primaryLimit 的单次比较，
+    // 负数索引恒落在 primary 分支，由基础 invoker 的 checkIndex 兜底
     private boolean isPrimaryIndex(int index) {
         if (index >= totalCount) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
+            throw invalidFieldIndex(index);
         }
-        if (primaryFastPath) {
-            return true;
-        }
-        if (inheritedOnly) {
-            return false;
-        }
-        return index < primaryCount;
+        return index < primaryLimit;
+    }
+
+    // 异常构造走冷路径，保持 isPrimaryIndex 体积稳定可内联
+    private static IllegalArgumentException invalidFieldIndex(int index) {
+        return new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
     }
 
     @Override
