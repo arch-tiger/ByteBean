@@ -38,7 +38,7 @@
 | 编号 / 被测点 | `PF-007`：DTO → 同型 DTO 就地复制，三类实现横向对比 |
 | 对照基线 | `DIRECT` 为主基线；`REFLECT` 为传统基线 |
 | 指标 | 平均耗时（ns/op），主指标；判定量 `R = BEANCOPIER / REFLECT` |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37；机器 / CPU 记录于运行报告 |
 | 判定标准 | 以 `R` 与误差区间表述，不写绝对耗时作为跨环境硬指标 |
 

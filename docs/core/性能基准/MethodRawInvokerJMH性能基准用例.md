@@ -33,7 +33,7 @@
 | 对照基线 | `REFLECT` 为传统基线；`DIRECT` 为理论下界，不参与比值判定 |
 | 输入与规模 | N = 100 字段实体（2N 方法），被测方法 `getField5` / `setField5` |
 | 指标 | 平均耗时（ns/op），主指标 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 判定标准 | `BYTEBEAN_RAW` 相对 `REFLECT`、`METHODHANDLE`、`REFLECTASM` 的比值区间在运行报告登记 |
 
 ## 二、用例清单

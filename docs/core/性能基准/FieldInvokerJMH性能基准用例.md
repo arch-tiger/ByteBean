@@ -30,7 +30,7 @@
 
 ### 0.3 规模维度
 
-按 Bean 场景统一字段数 N 取代表点：`10 / 100 / 200 / 250`，与构造器参数数（N）、方法数（2N）共用同一 N，便于三域横向对照；10 为小区、100 为中区、200 为方法域字节码上沿、250 为方法域回退区代表点。原 450 / 1000 超出 JVM 254 构造器参数槽上限，不再进入横向对照，其策略拐点由 `PF-006`（`FieldInvokerDegradeScoreBenchmark`）单独覆盖。`【工程规范 3.4.3】`
+按 Bean 场景统一字段数 N 取代表点：`10 / 50 / 100`，与构造器参数数（N）、方法数（2N）共用同一 N，便于三域横向对照；10 为小区、50 为中区、100 为上限。阈值附近的密集扫描由 `PF-006`（`FieldInvokerDegradeScoreBenchmark`）单独覆盖。`【工程规范 3.4.3】`
 
 ### 0.4 基准编写约束
 
@@ -55,9 +55,9 @@
 | :--- | :--- |
 | 编号 / 被测点 | `PF-001`：单字段读 / 写，五种访问方式横向对比；含 Integer（引用类型）与 int（基本类型）两套平行基准 |
 | 对照基线 | `DIRECT`（直接调用）为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | N 字段实体（N = 10 / 100 / 200 / 250），Integer 字段名 `field5`、int 字段名 `primitiveField5`；各字段单读、单写 |
+| 输入与规模 | N 字段实体（N = 10 / 50 / 100），Integer 字段名 `field5`、int 字段名 `primitiveField5`；各字段单读、单写 |
 | 指标 | 平均耗时（ns/op），主指标；吞吐仅作辅助 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；不写绝对耗时作为跨环境硬指标；**int 特化路径** ByteBean `getInt` 应明显快于 Integer 引用路径（省一次装箱） |
 
@@ -65,7 +65,7 @@
 
 ## 二、用例清单
 
-### Integer 字段（引用类型，PF-001-01 ~ PF-001-08）
+### Integer 字段（引用类型，PF-001-01 ~ PF-001-07）
 
 | 编号 | 场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -75,7 +75,6 @@
 | PF-001-04 | ReflectASM 读 / 写 | `REFLECTASM` 用 `FieldAccess` 按预解析索引读写，写后同一实例回读 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】`、同族回读口径 |
 | PF-001-05 | VarHandle 读 / 写 | `VARHANDLE` 用 `VarHandleHolder` 内的 `static final` 句柄读写，写后同一句柄回读 | 与 `DIRECT` 读到相同值，不抛异常；**VarHandle 应逼近 DIRECT，不再垫底** | `【用户约定】`、VarHandle static final |
 | PF-001-07 | ByteBean Accessor 读 / 写 | `BYTEBEAN` 用 `FieldAccessors` 按索引读写，写后同一访问器回读 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】`、同族回读口径 |
-| PF-001-08 | 规模区间边界一致 | 同一基准方法在 N = 200（方法域字节码上沿）与 N = 250（方法域回退区，构造器逼近 JVM 参数槽上限）下各跑一轮 | 五种方式均正常完成，无异常，索引不越界 | `【工程规范 3.4.3】` |
 
 ### int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）
 

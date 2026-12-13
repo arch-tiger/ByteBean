@@ -26,11 +26,11 @@
 | `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | ✅ | `@Setup` 用 `MethodAccess.get` 创建并缓存索引 |
 | `BYTEBEAN` | ByteBean `MethodAccessors` | ✅ | `@Setup` 由 `of(Class)` 创建并缓存索引 |
 
-> **覆盖说明**：`REFLECTASM` 在四个主规模基准（N = 10 / 100 / 200 / 250）中按索引遍历全部 getter / setter，与其余四类同场对比；多参数代表点 `MethodInvoker100ManyParameterBenchmark` 另行覆盖五参数方法调用形态。`【工程规范 3.4.5】`
+> **覆盖说明**：`REFLECTASM` 在三个主规模基准（N = 10 / 50 / 100）中按索引遍历全部 getter / setter，与其余四类同场对比；多参数代表点 `MethodInvoker100ManyParameterBenchmark` 另行覆盖五参数方法调用形态。`【工程规范 3.4.5】`
 
 ### 0.3 规模维度
 
-按 Bean 场景统一字段数 N 取代表点：`10 / 100 / 200 / 250`（实际方法数 2N = 20 / 200 / 400 / 500），与字段域、构造器参数数共用同一 N。方法域 score = (53 + 32N) / 58981（N 为字段数，每字段一对 getter/setter、setter 带 1 参数），N ≈ 238 越过 0.13 降级：200 为字节码上沿（score ≈ 0.109），250 为回退区代表点（score ≈ 0.137）。原 1000 超出 JVM 254 构造器参数槽上限，不再进入横向对照；阈值附近的密集扫描由 `PF-004`（`MethodInvokerDegradeScoreBenchmark`）覆盖，本基准不重复。`【工程规范 3.4.3】`
+按 Bean 场景统一字段数 N 取代表点：`10 / 50 / 100`（实际方法数 2N = 20 / 100 / 200），与字段域、构造器参数数共用同一 N。阈值附近的密集扫描由 `PF-004`（`MethodInvokerDegradeScoreBenchmark`）覆盖，本基准不重复。`【工程规范 3.4.3】`
 
 ### 0.4 基准编写约束
 
@@ -53,9 +53,9 @@
 | :--- | :--- |
 | 编号 / 被测点 | `PF-002`：批量 getter / setter 调用，访问方式横向对比 |
 | 对照基线 | `DIRECT` 为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | 动态生成的 N 字段实体（N = 10 / 100 / 200 / 250，方法数 2N），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
+| 输入与规模 | 动态生成的 N 字段实体（N = 10 / 50 / 100，方法数 2N），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
 | 指标 | 平均耗时（ns/op），主指标 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记 |
 

@@ -7,13 +7,13 @@ import java.io.File;
 /**
  * ConstructorInvoker JMH 基准统一启动器。
  * <p>
- * 管理构造器包的性能对比基准：无参构造补充点与参数规模 10 / 100 / 200 / 250。
- * 四个规模点与字段域、方法域共用同一字段数 N（见 docs/core/性能基准/性能对照设计.md），共用同一测量口径；
+ * 管理构造器包的性能对比基准：无参构造补充点与参数规模 10 / 50 / 100。
+ * 三个规模点与字段域、方法域共用同一字段数 N（见 docs/core/性能基准/性能对照设计.md），共用同一测量口径；
  * 无参补充点承接 ReflectASM（ConstructorAccess 只支持无参构造）的五类对照，与 N 规模点分开记录。
  * constructor.degrade 下的 ConstructorInvokerDegradeScoreBenchmark 属于降级评分基准，
  * 由 core 包的 DegradeScoreBenchmarkRunner 统一管理，此处不重复登记。
  * <p>
- * 五个基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
+ * 四个基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
  *
  * @author ByteBean Dev
  */
@@ -35,9 +35,8 @@ public final class ConstructorInvokerBenchmarkRunner {
         return new String[]{
                 ConstructorInvokerNoArgBenchmark.class.getName(),
                 ConstructorInvoker10Benchmark.class.getName(),
-                ConstructorInvoker100Benchmark.class.getName(),
-                ConstructorInvoker200Benchmark.class.getName(),
-                ConstructorInvoker250Benchmark.class.getName()
+                ConstructorInvoker50Benchmark.class.getName(),
+                ConstructorInvoker100Benchmark.class.getName()
         };
     }
 

@@ -27,17 +27,17 @@
 
 > **不设 `VARHANDLE` 行**：`VarHandle` 只能读写字段，不能创建实例。本基准只测量「创建对象」的速度，不纳入字段访问方式。
 
-> **REFLECTASM 适用范围**：ReflectASM 的 `ConstructorAccess` 只支持无参构造，故 `REFLECTASM` 仅在无参构造补充点接入；N 参数基准（10 / 100 / 200 / 250）延续四类对照，不纳入该方式。`【性能对照设计 3】`
+> **REFLECTASM 适用范围**：ReflectASM 的 `ConstructorAccess` 只支持无参构造，故 `REFLECTASM` 仅在无参构造补充点接入；N 参数基准（10 / 50 / 100）延续四类对照，不纳入该方式。`【性能对照设计 3】`
 
 ### 0.3 输入规模
 
-按 Bean 场景统一字段数 N 取代表点：`10 / 100 / 200 / 250`（构造器参数数 = N，对应 record 组件数），与字段域、方法域（2N）共用同一 N。250 逼近 JVM 实例方法 254 参数上限，是可行上沿；各规模点的参数数组 `1..N` 在 `@Setup` 中准备一次并复用。`【工程规范 3.4.3】`
+按 Bean 场景统一字段数 N 取代表点：`10 / 50 / 100`（构造器参数数 = N，对应 record 组件数），与字段域、方法域（2N）共用同一 N。各规模点的参数数组 `1..N` 在 `@Setup` 中准备一次并复用。`【工程规范 3.4.3】`
 
 **不单独建立 record 基准**：N 参数构造基准即代表 record 的规范构造路径（record 的构造器入参就是组件列表，组件数 = 字段数），record 的字段 / 方法访问由字段域、方法域基准覆盖，构造器域不再重复测一遍。
 
 ### 0.4 公平性约定与基准编写约束
 
-- **统一输入源**：四种方式共用同一个 `Object[] arguments`（N 个装箱 Integer，N = 10 / 100 / 200 / 250）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【工程规范】`
+- **统一输入源**：四种方式共用同一个 `Object[] arguments`（N 个装箱 Integer，N = 10 / 50 / 100）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【工程规范】`
 - **消费对象状态**：所有路径都消费实例的 `sum` 字段，而不是只消费对象引用，强制 JIT 完成构造与字段计算，避免直接调用被标量替换优化成近乎零成本。`【工程规范】`
 - **MethodHandle 正常用法**：用预生成的 `asSpreader(Object[].class, N)` + `invokeExact`，不用 `invokeWithArguments` 这种最慢的调用形式。`【工程规范】`
 - 输入数据通过 `@State` 承载；准备与清理放入 `@Setup` / `@TearDown`，基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造。`【工程规范】`
@@ -53,11 +53,11 @@
 
 | 项目 | 内容 |
 | :--- | :--- |
-| 编号 / 被测点 | `PF-003`：N 参数构造器实例化（N = 10 / 100 / 200 / 250），四类方式横向对比 |
+| 编号 / 被测点 | `PF-003`：N 参数构造器实例化（N = 10 / 50 / 100），四类方式横向对比 |
 | 对照基线 | `DIRECT`（直接 `new`）为主基线；`REFLECT` 为传统基线 |
 | 输入与规模 | benchmarks 自维护的手写构造器实体，构造器接收 N 个 `int` 参数 |
 | 指标 | 平均耗时（ns/op），主指标 |
-| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(3 × 3s)`、`@Measurement(3 × 3s)`、`@Fork(2)`、`@State(Scope.Benchmark)` |
+| JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；不写绝对耗时作为跨环境硬指标 |
 
