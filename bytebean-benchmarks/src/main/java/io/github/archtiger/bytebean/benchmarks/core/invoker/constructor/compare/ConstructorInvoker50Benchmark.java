@@ -138,17 +138,7 @@ public class ConstructorInvoker50Benchmark {
                 (int) arguments[30], (int) arguments[31], (int) arguments[32], (int) arguments[33], (int) arguments[34],
                 (int) arguments[35], (int) arguments[36], (int) arguments[37], (int) arguments[38], (int) arguments[39],
                 (int) arguments[40], (int) arguments[41], (int) arguments[42], (int) arguments[43], (int) arguments[44],
-                (int) arguments[45], (int) arguments[46], (int) arguments[47], (int) arguments[48], (int) arguments[49],
-                (int) arguments[50], (int) arguments[51], (int) arguments[52], (int) arguments[53], (int) arguments[54],
-                (int) arguments[55], (int) arguments[56], (int) arguments[57], (int) arguments[58], (int) arguments[59],
-                (int) arguments[60], (int) arguments[61], (int) arguments[62], (int) arguments[63], (int) arguments[64],
-                (int) arguments[65], (int) arguments[66], (int) arguments[67], (int) arguments[68], (int) arguments[69],
-                (int) arguments[70], (int) arguments[71], (int) arguments[72], (int) arguments[73], (int) arguments[74],
-                (int) arguments[75], (int) arguments[76], (int) arguments[77], (int) arguments[78], (int) arguments[79],
-                (int) arguments[80], (int) arguments[81], (int) arguments[82], (int) arguments[83], (int) arguments[84],
-                (int) arguments[85], (int) arguments[86], (int) arguments[87], (int) arguments[88], (int) arguments[89],
-                (int) arguments[90], (int) arguments[91], (int) arguments[92], (int) arguments[93], (int) arguments[94],
-                (int) arguments[95], (int) arguments[96], (int) arguments[97], (int) arguments[98], (int) arguments[99]);
+                (int) arguments[45], (int) arguments[46], (int) arguments[47], (int) arguments[48], (int) arguments[49]);
         blackhole.consume((int) sumHandle.get(instance));
     }
 
