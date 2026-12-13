@@ -24,6 +24,9 @@ public class Field100Entity {
 
     public Integer field5;
 
+    /** 基本类型 int 字段，配合 PF-001-09 ~ PF-001-12 基准覆盖 ByteBean 特化路径。 */
+    public int primitiveField5;
+
     public Integer field6;
 
     public Integer field7;
