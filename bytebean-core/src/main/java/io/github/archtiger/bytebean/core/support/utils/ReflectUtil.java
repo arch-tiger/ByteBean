@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.core.support.utils;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -16,6 +17,7 @@ import java.util.function.Function;
  * 设计约定：
  * <ul>
  *   <li>字段、方法、构造器各自只缓存一份原始反射视图，不为不同可见性或继承组合重复建缓存；</li>
+ *   <li>收集到的反射成员统一尝试开启访问；模块未开放时保留原对象，由下游访问检查决定是否可用；</li>
  *   <li>对外方法从原始视图按自身行为语义过滤返回，过滤结果不缓存；</li>
  *   <li>所有返回的列表都是不可变列表；</li>
  *   <li>缓存使用 Caffeine 弱键弱值：条目随目标 Class 生命周期回收，值为弱引用、GC 后按需重建，不长时间占用反射元数据。</li>
@@ -178,7 +180,9 @@ public final class ReflectUtil {
      */
     public static List<Constructor<?>> getConstructorsDirectly(Class<?> beanClass) {
         Objects.requireNonNull(beanClass, "beanClass must not be null");
-        return toList(beanClass.getDeclaredConstructors());
+        List<Constructor<?>> constructors = toList(beanClass.getDeclaredConstructors());
+        constructors.forEach(AccessibleObject::trySetAccessible);
+        return constructors;
     }
 
     // 收集字段原始视图：沿父类链遍历，子类在前、父类在后
@@ -189,28 +193,34 @@ public final class ReflectUtil {
             Collections.addAll(fields, searchType.getDeclaredFields());
             searchType = searchType.getSuperclass();
         }
+        fields.forEach(AccessibleObject::trySetAccessible);
         return List.copyOf(fields);
     }
 
     // 收集方法原始视图：接口直接 getMethods()，普通类沿父类链 + 接口默认方法
     private static List<Method> collectMethods(Class<?> beanClass) {
+        List<Method> methods;
         if (beanClass.isInterface()) {
-            return toList(beanClass.getMethods());
+            methods = toList(beanClass.getMethods());
+        } else {
+            Set<Method> result = new LinkedHashSet<>();
+            Class<?> searchType = beanClass;
+            while (searchType != null) {
+                Collections.addAll(result, searchType.getDeclaredMethods());
+                result.addAll(getDefaultMethodsFromInterface(searchType));
+                searchType = searchType.getSuperclass();
+            }
+            methods = List.copyOf(result);
         }
-
-        Set<Method> result = new LinkedHashSet<>();
-        Class<?> searchType = beanClass;
-        while (searchType != null) {
-            Collections.addAll(result, searchType.getDeclaredMethods());
-            result.addAll(getDefaultMethodsFromInterface(searchType));
-            searchType = searchType.getSuperclass();
-        }
-        return List.copyOf(result);
+        methods.forEach(AccessibleObject::trySetAccessible);
+        return methods;
     }
 
     // 收集构造器原始视图：仅目标类自身声明
     private static List<Constructor<?>> collectConstructors(Class<?> beanClass) {
-        return toList(beanClass.getDeclaredConstructors());
+        List<Constructor<?>> constructors = toList(beanClass.getDeclaredConstructors());
+        constructors.forEach(AccessibleObject::trySetAccessible);
+        return constructors;
     }
 
     // 收集指定类直接实现接口中的默认方法

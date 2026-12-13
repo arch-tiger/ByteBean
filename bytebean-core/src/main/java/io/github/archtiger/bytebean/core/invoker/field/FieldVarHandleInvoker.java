@@ -47,12 +47,11 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
             final MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < varHandles.length; i++) {
                 final FieldAccessMeta access = fields.get(i);
-                varHandles[i] = privateLookup.findVarHandle(
-                        targetClass, access.field().getName(), access.field().getType());
+                varHandles[i] = privateLookup.unreflectVarHandle(access.field());
                 writable[i] = access.writable();
                 fieldTypes[i] = access.field().getType();
             }
-        } catch (NoSuchFieldException | IllegalAccessException e) {
+        } catch (IllegalAccessException e) {
             throw new RuntimeException(e);
         }
         return new FieldVarHandleInvoker(varHandles, writable, fieldTypes);
