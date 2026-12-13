@@ -4,7 +4,6 @@ import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCode
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
@@ -141,10 +140,6 @@ public final class ConstructorAccessors implements ConstructorInvoker {
         if (noArgIndex >= 0 && index == noArgIndex) {
             return constructorInvoker.newInstance();
         }
-        if (index < 0 || index >= constructorIndexes.size()) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
-        }
-
         return constructorInvoker.newInstance(index, args);
     }
 

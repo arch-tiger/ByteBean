@@ -146,18 +146,13 @@ public final class MethodAccessors implements MethodInvoker {
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 
-    // 校验索引并判定是否落在当前类前缀段；上界只对非前缀索引校验
+    // 上界检查保护自身路由数组访问（非 primary 分支用统一索引查 methodInvokers[]）；
+    // 负数索引一定走 primary 分支，由基础 invoker 兜底
     private boolean isPrimaryIndex(int index) {
-        if (index < 0) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
-        }
-        if (index < primaryCount) {
-            return true;
-        }
         if (index >= methodInvokers.length) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
         }
-        return false;
+        return index < primaryCount;
     }
 
     /**

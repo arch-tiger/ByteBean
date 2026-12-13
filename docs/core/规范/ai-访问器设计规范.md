@@ -28,7 +28,7 @@
 - README 命名规则：查询入口为 `<方向>indexOf<维度>`，域由所在类承担；方向仅字段域取 `getter` / `setter`；维度取 `Name` / `NameAndType` / `NameAndParams` / `NameAndReturnType` / `Params` / `Field` / `Method` / `Constructor`。
 - 维度必填，同一方法名不靠重载区分维度；方法域与构造器域的查询默认含参数类型维度，`NameAndReturnType` 追加返回类型约束；反射对象入口的维度词取域名词；维度叠加不超过两个（README）。
 - 按名 / 按签名 / 按反射对象查询未命中返回 `-1`（`ExceptionCode.INVALID_INDEX`）；入参为 `null` 抛 `NullPointerException`（README）。
-- 执行入口只接受统一索引；索引越界在路由或数组访问前抛 `IllegalArgumentException`。基础 invoker 只接受声明类局部索引。
+- 执行入口只接受统一索引；聚合层仅做上界检查保护自身数组访问，负数索引走 primary 分支后由基础 invoker 的 checkIndex 兜底。基础 invoker 只接受声明类局部索引。
 - 不提供成员枚举、日志、指标、回退计数或诊断接口（实现约定）；新增能力先从 README 发起。
 
 ### 2.4 实现管线（实现约定）
@@ -36,7 +36,7 @@
 - 类骨架由 `ByteCodeSkeleton` 展开：public final 类、父类 `Object`、实现对应 invoker 接口，并显式发出 public 无参构造器；生成类以 `getDeclaredConstructor().newInstance()` 实例化。
 - 方法体由 `MethodBodyWriter` 经 `ByteCodeEmitter` 发出；ASM 类型只存在于 `core.bytecode` 包内的 `ByteCodeSkeleton` / `ByteCodeEmitter` / `ByteCodeLabel` / `AsmEmitter`。ASM 经 shade relocation 内嵌，栈映射帧与 maxStack / maxLocals 由 `COMPUTE_FRAMES | COMPUTE_MAXS` 计算。
 - 字节码路径通过 `privateLookupIn(targetClass, ...).defineHiddenClass(bytes, true, NESTMATE)` 取得目标类私有访问权；handle 路径通过 `privateLookupIn` 取得同等访问权。
-- 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；字节码路径的索引边界、可写性、特化类型校验全部在 `FieldByteCodeInvoker` 完成，顺序固定为「索引边界 → 可写性 → 特化类型」，生成方法只保留分派与不可达兜底。
+- 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；聚合层（FieldAccessors / MethodAccessors）仅做上界检查保护自身路由数组访问；基础 invoker 负责完整校验（索引边界、可写性、特化类型），顺序固定为「索引边界 → 可写性 → 特化类型」，生成方法只保留分派与不可达兜底。
 
 ## 3. 领域规则
 
@@ -56,7 +56,7 @@
 
 **两种基础实现**（实现约定）：`FieldByteCodeInvoker` 以 `tableswitch` 分支访问；`FieldVarHandleInvoker` 持 `VarHandle[]`，并维护 `writable[]` 与 `fieldTypes[]`。阈值触发与生成失败时返回 `null`，由聚合层回退 VarHandle。
 
-**字段校验与分派**（实现约定）：索引区间校验在 `FieldByteCodeInvoker`——构造时按同源字段列表算出各入口的局部索引区间（通用 `get` 为 `[0, N)`、通用 `set` 为 `[0, W)`、特化 getter 为该类型的可写段与不可写段、特化 setter 为该类型的可写段），委托前校验并抛异常。生成方法只做实例强转与连续段分派：通用 `get` 表 `0..N-1`、通用 `set` 表 `0..W-1`、特化 getter 为可写段接不可写段两张表、特化 setter 为该类型的可写段；default 仅作不可达兜底。算法见 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md)。
+**字段校验与分派**（实现约定）：聚合层（FieldAccessors）仅做上界检查保护自身路由数组（fieldInvokers[] / localIndexes[]），负数索引因必然落在 primary 分支，直接转发后由基础 invoker 的 checkIndex 兜底。完整校验全部在 `FieldByteCodeInvoker` 完成——构造时按同源字段列表算出各入口的局部索引区间（通用 `get` 为 `[0, N)`、通用 `set` 为 `[0, W)`、特化 getter 为该类型的可写段与不可写段、特化 setter 为该类型的可写段），委托前校验并抛异常。生成方法只做实例强转与连续段分派：通用 `get` 表 `0..N-1`、通用 `set` 表 `0..W-1`、特化 getter 为可写段接不可写段两张表、特化 setter 为该类型的可写段；default 仅作不可达兜底。算法见 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md)。
 
 **异常映射**（README）：
 
@@ -130,7 +130,7 @@
 
 **执行**（实现约定）：
 
-- `newInstance(int, Object...)` 先校验索引边界，再按目标构造器形参逐项 `unboxOrCast`；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
+- `newInstance(int, Object...)` 聚合层只做无参构造器命中路由，其余直接透传给底层 invoker；索引边界与参数数量校验在底层 invoker 完成；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
 - `newInstance()` 是独立的零参入口：直接调用目标类的无参构造器，不校验索引、不组装参数数组；目标类不存在无参构造器时抛 `IllegalArgumentException`，消息为 `No no-arg constructor: <目标类全限定名>`（README）。
 - 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 走 `tableswitch` 分支与 `invokespecial <init>`，参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回失败结果，由聚合层回退 MethodHandle。
 - 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
@@ -185,10 +185,10 @@
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
-| 消息前缀与校验顺序 | 未声明 | `MessagePrefixes` 统一；边界 → 可写性 → 特化类型 | 实现约定 | 保留 |
-| 字段校验落点 | 未声明 | 索引边界、可写性、特化类型全部在 `FieldByteCodeInvoker` 校验并抛异常；生成方法只留实例强转与连续段分派，default 为不可达兜底；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
-| 方法校验落点 | 未声明 | 入口归属校验与序号换算在 `MethodByteCodeInvoker`：定长 / 单参特化按连续区间换算，返回类型特化按构造期映射表换算；生成方法只按 `0..k-1` 分派，default 为不可达兜底；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
-| 构造器数量校验落点 | 未声明 | 索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，索引越界兜底不变 | 实现约定 | 保留；异常类型与消息逐字不变，与 handle 路径同源 |
+| 消息前缀与校验顺序 | 未声明 | `MessagePrefixes` 统一；聚合层仅做上界检查保护路由数组；基础 invoker 完整校验顺序为「索引边界 → 可写性 → 特化类型」 | 实现约定 | 保留 |
+| 字段校验落点 | 未声明 | 聚合层（FieldAccessors）仅做上界检查保护自身路由数组访问；完整校验（索引边界、可写性、特化类型）全部在 `FieldByteCodeInvoker` 完成并抛异常；生成方法只留实例强转与连续段分派，default 为不可达兜底；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
+| 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；完整校验（索引边界、返回类型、参数数量）在 `MethodByteCodeInvoker` / `MethodHandleInvoker` 完成；入口归属校验与序号换算在 `MethodByteCodeInvoker`：定长 / 单参特化按连续区间换算，返回类型特化按构造期映射表换算；生成方法只按 `0..k-1` 分派，default 为不可达兜底；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
+| 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）只做无参构造器命中路由，其余直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，索引越界兜底不变 | 实现约定 | 保留；异常类型与消息逐字不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 
 ## 6. 测试文档
