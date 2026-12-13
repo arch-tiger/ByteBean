@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.degrade;
 
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.MethodManifestation;
@@ -113,7 +114,7 @@ public class MethodInvokerDegradeScoreBenchmark {
     private int paramCount;
 
     /** 字节码路径访问器；generator 降级时为 null，BYTECODE 基准自动跳过。 */
-    private MethodByteCodeInvoker byteCodeInvoker;
+    private MethodInvoker byteCodeInvoker;
 
     /** MethodHandle 回退路径访问器，所有规模点都可建立。 */
     private MethodHandleInvoker handleInvoker;

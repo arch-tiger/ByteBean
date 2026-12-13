@@ -18,9 +18,9 @@
 1. 当前类 / 父类全部权限实例方法、接口默认方法可索引、可调用；`static`、`Object` / `Record` 声明的方法排除；synthetic 与桥接（bridge）方法**放开、可索引、可调用**；子类自行覆写的 `Object` / `Record` 方法按普通方法处理；`final` / `abstract` / `native` 不做额外过滤。
 2. 索引按 `resolveMethods(targetClass)` 顺序分配：子类声明在前、父类声明在后、同类内按声明顺序，**不再按参数数量分桶或返回值 / 参数类型权重重排**。统一索引与声明类局部索引各自从 0 连续分配，互不混用。
 3. 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` 抛 `NullPointerException`；未命中、名与参数匹配但返回类型不符（`indexOfNameAndReturnType`）返回 `-1`；按名命中统一顺序中首个匹配，`indexOfMethod` 按 `Method.equals` 精确匹配；空字符串按未命中处理。
-4. 调用：索引越界、参数类型不符、基本类型返回值特化入口返回类型不符抛 `IllegalArgumentException`；基本类型参数为 `null`、目标实例为 `null` 抛 `NullPointerException`；**目标方法自身抛出的异常原样透出，ByteBean 不做包装或转换**。
+4. 调用：索引越界、基本类型返回值特化入口返回类型不符抛 `IllegalArgumentException`；参数类型不符两路径均抛 `ClassCastException`；基本类型参数为 `null`、目标实例为 `null` 抛 `NullPointerException`；**目标方法自身抛出的异常原样透出，ByteBean 不做包装或转换**。
 5. 回退：字节码 invoker 创建失败，或评分超阈值导致其创建失败时，回退到 MethodHandle 实现，调用方 API 不变；只有访问器最终创建失败或目标类无可访问成员时，`of()` 才返回空 `Holder`。
-6. 两条实现路径镜像用例编号相同、预期一致；README 明列的路径差异仅在构造器域（引用类型不兼容、基本类型参数为 `null`），方法域无差异。
+6. 两条实现路径镜像用例编号相同、预期一致；README 明列的路径差异仅在构造器域（引用类型不兼容、基本类型参数为 `null`），差异用例在预期列分别标注。
 7. 优先级按类别固定：`FT` 主流程与规则 P0，`EB` 边界与极值 P1，`DF` 见各例；预期副作用按行为类别固定：查询与只读调用无副作用，写状态调用只改目标实例，缓存 / 回退只改变对外可观察状态。新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
 
 ---
@@ -174,14 +174,14 @@
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| EB-015 | 通用 `invoke` | 夹具 A | 向 `int` 参数传 `"abc"` | 抛 `IllegalArgumentException` | 实例不变 | P1 | `README`异常访问表 |
-| EB-016 | 通用 `invoke` | 夹具 A | 向 `int` 参数传 `100L` | 抛 `IllegalArgumentException`（不自动拓宽） | 实例不变 | P1 | 同上 |
+| EB-015 | 通用 `invoke` | 夹具 A | 向 `int` 参数传 `"abc"` | 抛 `ClassCastException` | 实例不变 | P1 | `README`异常访问表 |
+| EB-016 | 通用 `invoke` | 夹具 A | 向 `int` 参数传 `100L` | 抛 `ClassCastException`（不自动拓宽） | 实例不变 | P1 | 同上 |
 | EB-017 | 通用 `invoke` | 夹具 A | 向 `int` 参数传 `null` | 抛 `NullPointerException`（拆箱失败） | 实例不变 | P1 | 同上 |
 | EB-018 | 通用 `invoke` | 夹具 A | 向 `long` 参数传 `null` | 抛 `NullPointerException` | 实例不变 | P1 | 同上 |
 | EB-019 | 通用 `invoke` | 夹具 A | 向 `boolean` 参数传 `null` | 抛 `NullPointerException` | 实例不变 | P1 | 同上 |
 | EB-020 | `invoke1` | 夹具 A | 向基本类型参数传 `(Object) null` | 抛 `NullPointerException` | 实例不变 | P1 | 同上 |
 | EB-021 | `invoke1` | 夹具 A | 向 `String` 参数传 `null` | 调用成功，方法接收到 `null` | 按方法语义 | P1 | `【ai-访问器规范】`§3.2 |
-| EB-022 | `invoke1` | 夹具 A | 向 `String` 参数传 `123` | 抛 `IllegalArgumentException` | 实例不变 | P1 | `README`异常访问表 |
+| EB-022 | `invoke1` | 夹具 A | 向 `String` 参数传 `123` | 抛 `ClassCastException` | 实例不变 | P1 | `README`异常访问表 |
 
 ### 3.4 空实例（EB-023 ~ EB-026）
 

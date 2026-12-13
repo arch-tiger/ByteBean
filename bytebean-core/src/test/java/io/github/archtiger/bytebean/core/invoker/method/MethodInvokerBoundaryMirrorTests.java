@@ -168,16 +168,16 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertThrows(IllegalArgumentException.class, () -> a().charInvoke(idx("getInt"), new MethodEntity()));
     }
 
-    /** EB-015：向 int 参数传 String 抛 IllegalArgumentException。 */
+    /** EB-015：向 int 参数传 String 抛 ClassCastException。 */
     @Test
     void eb015StringToInt() {
-        assertThrows(IllegalArgumentException.class, () -> a().invoke(idx("setInt", int.class), new MethodEntity(), "abc"));
+        assertThrows(ClassCastException.class, () -> a().invoke(idx("setInt", int.class), new MethodEntity(), "abc"));
     }
 
-    /** EB-016：向 int 参数传 long 抛 IllegalArgumentException。 */
+    /** EB-016：向 int 参数传 long 抛 ClassCastException。 */
     @Test
     void eb016LongToInt() {
-        assertThrows(IllegalArgumentException.class, () -> a().invoke(idx("setInt", int.class), new MethodEntity(), 100L));
+        assertThrows(ClassCastException.class, () -> a().invoke(idx("setInt", int.class), new MethodEntity(), 100L));
     }
 
     /** EB-017：向 int 参数传 null 抛 NPE。 */
@@ -212,10 +212,10 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertNull(a().invoke(idx("getString"), entity));
     }
 
-    /** EB-022：向引用类型参数传不兼容类型抛 IllegalArgumentException。 */
+    /** EB-022：向引用类型参数传不兼容类型抛 ClassCastException。 */
     @Test
     void eb022IncompatibleReference() {
-        assertThrows(IllegalArgumentException.class, () -> a().invoke1(idx("setString", String.class), new MethodEntity(), 123));
+        assertThrows(ClassCastException.class, () -> a().invoke1(idx("setString", String.class), new MethodEntity(), 123));
     }
 
     /** EB-023：null 实例调用无参方法抛 NPE。 */

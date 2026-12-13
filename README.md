@@ -312,7 +312,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | 索引查询 | 未命中 | 返回 `-1` | — |
 | 索引查询 | 方法名与参数类型匹配但返回类型不符（`NameAndReturnType` 入口） | 返回 `-1` | — |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
-| 调用 | 参数类型不符 | 抛 `IllegalArgumentException` | 字节码 `Method argument or return type mismatch: <cause 消息>`；MethodHandle `Method argument types do not match at index <index>`；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
+| 调用 | 参数类型不符 | 抛 `ClassCastException` | JVM 生成，消息不保证固定；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
 | 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 目标实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |

@@ -1,37 +1,36 @@
 # 变更记录
 
-工程与设计规范变更的集中登记处，按领域分组，组内按日期倒序。测试类文档不保留变更记录；废弃编号直接删除、不留占位（见 [`工程规范.md`](./工程规范.md) 3.1.5）。
+按领域分组、组内按日期倒序。测试类文档不保留变更记录；废弃编号直接删除（见 [`工程规范.md`](./工程规范.md) 3.1.5）。
 
 ## core
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
-| 2026-12-13 | 方法域与字段域算法对齐：返回类型纳入 `MethodGroup` 排序键（0 参 / 2 参及以上按返回类型，1 参按参数类型 → 返回类型），`PrimitiveMethodByteCode` 改为扫描全量列表、对同返回类型的每个连续段发一张 tableswitch 并串联 default；`MethodByteCodeInvoker` 删除 `primitiveReturnMaps` / `checkReturnType` 成为纯工厂，全部 23 个入口只传原局部索引。同步 ai- 规范、Method 字节码算法、测试用例 / 业务分析、文档索引 | 同返回类型方法跨桶时仍按原索引逐段 O(1) 命中，不再查映射表；字节码入口层零校验零换算；README 异常契约、降级评分与索引查询 API 不变；实测 MethodEntity 的 int 返回方法形成 7 段，新增 EB-054 / BT-020 回归用例 |
-| 2026-12-13 | method 字节码多数入口改为以声明类局部索引直接分派：通用 / 定长 / 基本单参入口删除 `MethodByteCodeInvoker` 的区间校验与换算，生成器把桶首 / 段首索引传给写入器作为 `tableswitch` 下界；返回类型特化入口仍用映射表；`MethodHandleInvoker` 基本返回入口去掉重复 `checkIndex`；同步 ai- 规范、Method 字节码算法、测试用例与文档索引 | 表体仍为 O(k)，跨桶非法索引由 default 正确拒绝；热路径少一次区间比较 / 减法与路由数组读取；README 异常契约与降级评分不变；新增 EB-053 回归用例 |
-| 2026-12-12 | 新增 [`core/算法/Constructor字节码算法.md`](./core/算法/Constructor字节码算法.md) 并落地：构造器参数数量校验从生成方法上移到 `ConstructorByteCodeInvoker`（构造期建 `parameterCounts`），生成类只留分派与构造调用；删除参数数量异常工厂与相关接口 / 骨架 / 生成器代码；同步访问器 ai- 规范 §3.3 / §5。设计中曾评估的下沉工厂版因小类净增大被取代，单字节 `ALOAD_2` 经实测无收益未纳入 | 实测 class 总字节相对原始版省 137~1357（C=1~21），所有规模均净收益；索引布局、README 异常契约、C-INV 与降级评分不变 |
-| 2026-12-12 | 新增 [`core/算法/Method字节码算法.md`](./core/算法/Method字节码算法.md) 并落地：入口归属校验与序号换算上移到 `MethodByteCodeInvoker`，生成方法只对 `0..k-1` 分派；生成器按入口预筛方法列表并复用异常工厂，10 个写入器统一连续表、空段只留兜底；同步访问器 ai- 规范 §3.2 / §5 | 16 个特化方法的表体与总方法数脱钩，生成类体积下降；索引布局、README 异常契约与降级评分不变 |
-| 2026-12-12 | `ConstructorAccessors` 构建期记录无参构造器索引，`newInstance(int, Object...)` 命中时转调独立的 `newInstance()`，跳过索引分派与参数处理；同步访问器 ai- 规范 §5 | 无参索引调用路径更短；对外异常与「无参构造器忽略多传参数」语义不变，README 契约不变 |
-| 2026-12-12 | 方法统一索引改为按声明类分组（子类在前），组内保留参数个数分桶；`MethodAccessors` 为当前类方法前缀段加直连快路径，直接用 `methodInvokers[0]` 转发并跳过 `localIndexes` 数组加载，索引校验拆两段使前缀段省一次上界比较；同步访问器 ai- 规范 §3.2 | 当前类方法占连续前缀，任意继承深度可直接转发；继承链方法的统一索引值随分组顺序调整（README 未规定方法排序）；局部索引、异常消息与 API 不变 |
-| 2026-12-12 | 字段聚合层为当前类字段前缀段加直连快路径：统一索引 `< C` 时直接用 `fieldInvokers[0]` 转发当前类基础 invoker，跳过 `localIndexes` 数组加载，索引校验拆两段使前缀段省一次上界比较；其余索引保留数组路由；同步访问器 ai- 规范 §3.1 | 平坦实体每次访问少一次依赖数组加载；任意继承深度仍为 O(1)，索引语义、异常消息与 API 不变 |
-| 2026-12-12 | 字段索引区间校验从生成字节码上移到 `FieldByteCodeInvoker`：Java 层按同源字段列表算出各入口的局部索引区间并抛异常，生成方法只保留实例强转、连续段表与不可达 default 兜底；setter 写入器删除区间比较、不可写分支与上界复核 | 生成类代码量再降（MixedEntity 3,271 → 3,073，FinalHeavyEntity 1,322 → 1,105）；索引校验先于实例强转，与 VarHandle 路径一致；README 异常契约不变；[`core/算法/Field字节码算法.md`](./core/算法/Field字节码算法.md) 与访问器 ai- 规范同步 |
-| 2026-12-12 | 字段索引布局改为「子类声明在前 → 同一声明类内可写性 → 字段类型 → 声明顺序」，字段字节码写入器改为按索引区间分派；新增 [`core/算法/Field字节码算法.md`](./core/算法/Field字节码算法.md) | 特化方法表体由 `4N+13` 降到 `4k+13`，生成类代码量实测下降 30%~56%；README 排序契约、解析器与访问器 ai- 规范、字段与解析器测试用例同步 |
-| 2026-12-10 | 无参创建改为按参数个数 0 绑定构造器，两条路径缺失时统一抛 `IllegalArgumentException`（消息 `No no-arg constructor: <目标类全限定名>`）；`ConstructorP0ByteCode` 改为接收无参构造器而非构造器列表 | 不再依赖索引 0；README 异常访问与 ai/human 访问器规范同步 |
-| 2026-12-10 | 明确 `newInstance()` 为独立零参实现并写入 C-INV-08，同步接口 Javadoc 的构造器排序口径 | 防止退化为带索引入口转发，保留零参创建性能 |
-| 2026-12-10 | human- 解析器与访问器设计简报对齐 README：synthetic / 桥接 / 内部类构造器准入、同类内声明顺序、空 `Holder` 与权限失败口径 | 规范与 README、ai- 规范一致；移除已失效的偏差描述 |
-| 2026-12-10 | 修正构造器句柄路径：参数数量不符显式转 `IllegalArgumentException`，访问失败由聚合层返回空 `Holder` | 构造器异常映射与模块未开放回退与 README 对齐；访问器 ai- 规范差异表同步 |
-| 2026-12-10 | `ByteBeanMemberResolver` 放开 synthetic / 桥接 / 内部类构造器，并按 class 文件成员顺序建索引 | core 成员准入与索引顺序与 README 对齐；解析器与设计规范差异表同步 |
-| 2026-12-10 | 按 README 重写 ByteBeanMemberResolver 与访问器 ai- 设计规范，修正成员准入、异常透传、回退与空 `Holder` 口径并登记代码偏差 | 以 README 为唯一契约；对应实现与用例待按差异表修正 |
-| 2026-12-10 | 顶层 `设计规范.md`、`测试规范.md` 与 `工程规范.md` 合并为单一 [`工程规范.md`](./工程规范.md)；原两份文件已删除 | 顶层规范单一入口；领域规范与测试方法不变 |
-| 2026-12-10 | 顶层设计规范收缩为领域规范的设计规则；依赖隔离与编码约定迁至 `工程规范.md`，访问器范围边界并入 `ai-访问器设计规范.md` | 根设计规范不再承载具体领域规则 |
-| 2026-12-10 | core 性能对照维度、Bean 规模映射与基准编号独立为 `core/性能基准/性能对照设计.md` | 工程规范只保留通用测试方法，不再规定具体业务规模 |
-| 2026-12-10 | Resolver / 访问器 / ByteCodeBudgetScore 设计规范按 README 重写，README 为唯一对外契约，实现细化集中标注 | `ai-` 为实现与校验依据；`human-` 同步调整为简报；README 未声明的细化保留为实现约定 |
+| 2026-12-13 | `MethodByteCodeInvoker` 降为纯工厂（对齐 `FieldByteCodeInvoker`）：`create` 返回 `Holder<MethodInvoker>`、`of` 返回 `MethodInvoker`，删委托层。同步 `MethodAccessors`、基准字段、ai- 规范、索引、算法 | 少一层委托；对外行为不变 |
+| 2026-12-13 | 方法域参数类型不符统一抛 `ClassCastException`：删字节码 23 处与句柄 7 处 CCE→IAE 包装，句柄保留 `WrongMethodTypeException`→IAE。同步 README、`MethodInvoker` Javadoc、ai-/human- 规范、算法、用例 | 少一层异常构造；README 路径差异仍仅构造器域两类；其余异常不变 |
+| 2026-12-13 | 返回类型纳入 `MethodGroup` 排序键，`PrimitiveMethodByteCode` 按同返回类型连续段串多张 tableswitch，`MethodByteCodeInvoker` 删映射表 / `checkReturnType`。同步 ai- 规范、算法、用例 / 业务分析、索引 | 跨桶同返回类型仍 O(1)；入口零校验；新增 EB-054 / BT-020；契约与评分不变 |
+| 2026-12-13 | method 多数入口按声明类局部索引直接分派：删区间校验与换算，生成器传桶首 / 段首为 tableswitch 下界；`MethodHandleInvoker` 基本返回入口去重复 `checkIndex`。同步 ai- 规范、算法、用例、索引 | 热路径少一次比较 / 减法；新增 EB-053；契约与评分不变 |
+| 2026-12-12 | 新增 [`Constructor字节码算法.md`](./core/算法/Constructor字节码算法.md)：参数数量校验从生成方法上移到 `ConstructorByteCodeInvoker`，生成类只留分派与构造调用，删数量异常工厂。同步 ai- 规范 §3.3 / §5 | 生成类省 137~1357 字节（C=1~21）；索引 / 契约 / C-INV / 评分不变 |
+| 2026-12-12 | 新增 [`Method字节码算法.md`](./core/算法/Method字节码算法.md)：入口归属校验与序号换算上移到 `MethodByteCodeInvoker`，生成方法只对 `0..k-1` 分派，10 个写入器统一连续表。同步 ai- 规范 §3.2 / §5 | 表体与总方法数脱钩，生成类体积下降；索引 / 契约 / 评分不变 |
+| 2026-12-12 | `ConstructorAccessors` 构建期记录无参构造器索引，`newInstance(int, Object...)` 命中时转调 `newInstance()`；同步 ai- 规范 §5 | 路径更短；异常与「无参忽略多传」语义不变 |
+| 2026-12-12 | 方法统一索引按声明类分组（子类在前），组内保留参数个数分桶；`MethodAccessors` 当前类前缀段直连 `methodInvokers[0]`，索引校验拆两段。同步 ai- 规范 §3.2 | 任意继承深度 O(1)；统一索引值随分组调整（README 未规定排序）；局部索引 / 消息 / API 不变 |
+| 2026-12-12 | 字段聚合层当前类前缀段直连 `fieldInvokers[0]`，跳过 `localIndexes` 加载，索引校验拆两段。同步 ai- 规范 §3.1 | 少一次依赖数组加载；仍 O(1)；索引 / 消息 / API 不变 |
+| 2026-12-12 | 字段索引区间校验从生成字节码上移到 `FieldByteCodeInvoker`，生成方法只留实例强转与连续段表；同步 [`Field字节码算法.md`](./core/算法/Field字节码算法.md) 与 ai- 规范 | MixedEntity 3,271→3,073、FinalHeavyEntity 1,322→1,105 字节；校验先于强转；契约不变 |
+| 2026-12-12 | 字段索引改为「子类在前 → 可写性 → 字段类型 → 声明顺序」，写入器按索引区间分派；新增 [`Field字节码算法.md`](./core/算法/Field字节码算法.md) | 特化表体 `4N+13`→`4k+13`，生成类降 30%~56%；解析器 / 访问器规范与用例同步 |
+| 2026-12-10 | 无参创建按参数个数 0 绑定构造器，缺失统一抛 IAE（`No no-arg constructor: <类名>`）；`ConstructorP0ByteCode` 改收无参构造器 | 不再依赖索引 0；README 与 ai/human 规范同步 |
+| 2026-12-10 | `newInstance()` 定为独立零参实现（C-INV-08），同步接口 Javadoc 的构造器排序口径 | 防止退化为带索引转发，保留性能 |
+| 2026-12-10 | human- 解析器 / 访问器简报对齐 README：synthetic / 桥接 / 内部类构造器准入、同类声明顺序、空 `Holder` 与权限失败口径 | 移除失效偏差描述 |
+| 2026-12-10 | 构造器句柄路径参数数量不符显式转 IAE，访问失败由聚合层返回空 `Holder` | 异常映射与回退对齐 README；ai- 规范差异表同步 |
+| 2026-12-10 | `ByteBeanMemberResolver` 放开 synthetic / 桥接 / 内部类构造器，按 class 文件成员顺序建索引 | 准入与顺序对齐 README；解析器规范差异表同步 |
+| 2026-12-10 | 按 README 重写 Resolver / 访问器 / ByteCodeBudgetScore 的 ai- 规范：修正准入、异常透传、回退与空 `Holder` 口径，登记代码偏差，实现细化集中标注 | README 为唯一契约；`human-` 调整为简报；实现与用例按差异表待修正 |
+| 2026-12-10 | 顶层 `设计规范.md` / `测试规范.md` / `工程规范.md` 合并为单一 [`工程规范.md`](./工程规范.md)，原两份删除；依赖隔离与编码约定迁入，访问器边界并入 `ai-访问器设计规范.md` | 顶层规范单一入口；领域规范与测试方法不变 |
+| 2026-12-10 | core 性能对照维度、Bean 规模映射与基准编号独立为 `core/性能基准/性能对照设计.md` | 工程规范只保留通用测试方法 |
 
 ## extensions
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
-| 2026-12-10 | BeanCopier ai- 规范移除「extensions 自带第二套字节码生成器」的错误表述 | 与工程规范「ASM 仅 core 使用」一致 |
-| 2026-12-10 | 修正 BeanCopier 契约：bridge / synthetic 方法不进入复制视图，README、设计规范、测试文档、测试代码与 `BeanNamingUtil` 同步 | 复制范围收紧；core 访问器仍按自身契约放开 |
-| 2026-12-10 | 按 README 重写 BeanCopier ai- 设计规范，落实复制范围表并登记桥接方法代码偏差 | 以 README 为唯一契约；对应实现与用例待按差异表修正 |
-| 2026-12-10 | BeanCopier / Converter 设计规范按 README 重写，复制与转换的实现约定集中标注 | `ai-` 为实现与校验依据；`human-` 同步调整为简报；README 未声明的细化保留为实现约定 |
-| 2026-12-10 | BeanCopier / Converter 设计规范按读者切分为 `human-` 与 `ai-` 两份 | 规则内容不变；README、文档索引与文内引用同步更新 |
+| 2026-12-10 | BeanCopier ai- 规范移除「extensions 自带第二套字节码生成器」的错误表述 | 与「ASM 仅 core 使用」一致 |
+| 2026-12-10 | BeanCopier 契约修正：bridge / synthetic 方法不进入复制视图，README、规范、用例、代码与 `BeanNamingUtil` 同步 | 复制范围收紧；core 访问器不受影响 |
+| 2026-12-10 | 按 README 重写 BeanCopier ai- 规范，落实复制范围表并登记桥接方法偏差 | README 为唯一契约；实现与用例按差异表待修正 |
+| 2026-12-10 | BeanCopier / Converter 规范按 README 重写，实现约定集中标注；按读者切分为 `human-` / `ai-` 两份 | `ai-` 为执行依据、`human-` 为简报；规则内容不变，README、索引与引用同步 |

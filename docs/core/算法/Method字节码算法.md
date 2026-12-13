@@ -26,7 +26,7 @@
 
 ## 三、分派键
 
-所有入口都以**原始声明类局部索引**为分派键，`MethodByteCodeInvoker` 直接转发、无换算：
+所有入口都以**原始声明类局部索引**为分派键，生成类直接分派、无换算（工厂不设委托层）：
 
 | 入口 | 生成方法 `tableswitch` 下界 | 段数 |
 | :--- | :--- | :--- |
@@ -76,9 +76,9 @@
 | 统一索引越界 | `MethodAccessors.isPrimaryIndex` | `IllegalArgumentException`，统一前缀 + 索引 |
 | 局部索引越界 / 不属于本入口 | 生成方法 tableswitch default（多段入口为最终兜底） | `IllegalArgumentException`，`Invalid method index: <原局部索引>` |
 | 分派键命中 | 生成方法段表 | 正常调用，返回值语义不变 |
-| 引用实参类型不兼容 | `checkcast` / `unbox` | `ClassCastException` 由包装层转 `IllegalArgumentException` |
+| 引用实参类型不兼容 | `checkcast` / `unbox` | `ClassCastException` 原样透出 |
 | 基本类型实参为 `null` | `unbox` | `NullPointerException` 原样透出 |
-| 实例为 `null` / 类型不符 | `checkcast` 与调用指令 | `NullPointerException` / `ClassCastException`（后者由包装层转 IAE） |
+| 实例为 `null` / 类型不符 | `checkcast` 与调用指令 | `NullPointerException` / `ClassCastException` 原样透出 |
 | 目标方法自身抛异常 | 目标方法 | 原样透出，不包装 |
 
 校验顺序统一为「统一索引边界 → 实例强转 → tableswitch 分派 → 参数适配」。`MethodByteCodeInvoker` 为纯工厂，不做任何前置校验；句柄路径保留 `checkIndex` 后再做参数适配，基本返回入口另有返回类型判定（无 tableswitch，类型判断无法下沉）。README 未声明“非法索引 + 实例类型不符”两错并存的优先级，本改造不新增对外承诺。

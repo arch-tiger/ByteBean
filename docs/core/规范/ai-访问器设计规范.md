@@ -19,7 +19,7 @@
 
 - 三个聚合工厂入口：`FieldAccessors.of(Class<?>)`、`MethodAccessors.of(Class<?>)`、`ConstructorAccessors.of(Class<?>)`，均返回 `Holder<访问器>`；调用方以 `holder.value()` 取访问器。
 - 基础层六个 invoker 工厂均按目标类用 Caffeine 弱键弱值缓存（实现约定），缓存有效期内同一 Class 复用同一实例，弱值被回收后按需重建：
-  - 三个字节码工厂 `FieldByteCodeInvoker.of` / `MethodByteCodeInvoker.of` / `ConstructorByteCodeInvoker.of`：返回访问器实例，生成失败返回 null，不返回 Holder；以空 Holder 缓存失败结果。`FieldByteCodeInvoker` 返回的是生成类实例本身（工厂非访问器、无委托层），另两者保留委托壳。
+  - 三个字节码工厂 `FieldByteCodeInvoker.of` / `MethodByteCodeInvoker.of` / `ConstructorByteCodeInvoker.of`：返回访问器实例，生成失败返回 null，不返回 Holder；以空 Holder 缓存失败结果。字段域与方法域返回生成类实例本身（工厂非访问器、无委托层），构造器域保留委托壳。
   - 三个回退工厂 `FieldVarHandleInvoker.of` / `MethodHandleInvoker.of` / `ConstructorHandleInvoker.of`：返回访问器实例，构建失败抛异常、不返回 null，直接缓存实例、无空 Holder。
 - README：索引可由调用方缓存复用；访问器按目标类弱引用缓存，内部依赖已封装，不向调用方传递第三方缓存依赖。实现采用 shaded 缓存并弱键弱值；不承诺重复 `of` 返回同一实例，不提供手动失效、容量或过期策略。
 - 空 `Holder` 仅表示访问器最终创建失败，或按访问器规则目标类无可访问成员（README）；解析列表为空、基础路径失败且无可用回退均归入此语义。
@@ -107,7 +107,8 @@
 | :--- | :--- |
 | 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` | `NullPointerException` |
 | 查询：未命中、名与参数匹配但返回类型不符 | `-1` |
-| 调用：索引越界、参数类型不符、基本类型返回值特化入口返回类型不符 | `IllegalArgumentException` |
+| 调用：索引越界、基本类型返回值特化入口返回类型不符 | `IllegalArgumentException` |
+| 调用：参数类型不符 | `ClassCastException` |
 | 调用：基本类型参数为 `null`、目标实例为 `null` | `NullPointerException` |
 | 调用：目标方法自身抛出异常 | 原样透出；ByteBean 不做包装或转换 |
 
@@ -179,7 +180,7 @@
 
 | 项 | README | 当前实现 | 性质 | 处理 |
 | :--- | :--- | :--- | :--- | :--- |
-| 目标方法自身异常 | 原样透出，不包装或转换 | 仅参数适配阶段的 `ClassCastException` / `WrongMethodTypeException` 转 `IllegalArgumentException`，目标方法抛出的异常原样透出 | README 契约 + 实现约定 | 保留；不得把业务异常改写为适配异常 |
+| 目标方法自身异常 | 原样透出，不包装或转换 | 方法域两路径对 `ClassCastException` 与目标方法异常均原样透出；MethodHandle 路径仍把 `WrongMethodTypeException`（参数个数不符）转 `IllegalArgumentException` | README 契约 + 实现约定 | 保留；不得把业务异常改写为适配异常 |
 | synthetic / 桥接成员准入 | 字段、方法、构造器均放开 | 解析器按普通成员收录 | README 契约 | 见 `ai-ByteBeanMemberResolver设计规范.md` §5 |
 | 同一声明类内排序 | 可写性 → 字段类型 → 声明顺序 | 以 class 文件成员顺序作为最后一级键 | README 契约 | 见解析器规范 §5 |
 | 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径创建失败由聚合层转空 `Holder` | README 契约 | 已修正；不泄漏访问异常 |
@@ -191,7 +192,7 @@
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
 | 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅做上界检查保护路由数组；字段域与方法域全部入口的非法索引由生成方法 default 抛出，字节码基础 invoker 为纯工厂；构造器域仍由基础 invoker 委托前校验 | 实现约定 | 保留 |
 | 字段校验落点 | 未声明 | 聚合层（FieldAccessors）仅做上界检查保护自身路由数组访问；`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不校验，合法性由生成方法 tableswitch 分派区间决定，非法索引落 default；VarHandle 回退路径保留边界与类型校验，非法时先按目标类强转实例再判索引；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；两路径非法索引消息统一；两路径均实例强转先于索引校验，实例类型错误与非法索引并存时统一抛 `ClassCastException` |
-| 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；`MethodByteCodeInvoker` 是纯工厂，所有入口不设 Java 层索引校验与换算，直接以局部索引分派，default 抛 `Invalid method index`；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变；README 未声明非法索引与实例类型错误并存的优先级 |
+| 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；`MethodByteCodeInvoker` 是纯工厂、返回生成类实例本身、无委托层，生成方法直接以局部索引分派，default 抛 `Invalid method index`；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；非法索引的异常类型与消息不变；README 未声明非法索引与实例类型错误并存的优先级 |
 | 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）只做无参构造器命中路由，其余直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，索引越界兜底不变 | 实现约定 | 保留；异常类型与消息逐字不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 

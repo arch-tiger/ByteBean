@@ -162,7 +162,7 @@ public final class MethodAccessors implements MethodInvoker {
 
     // 优先字节码，失败回退 MethodHandle
     private static MethodInvoker invokerFor(Class<?> declaringClass) {
-        MethodByteCodeInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
+        MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 

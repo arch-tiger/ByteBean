@@ -13,8 +13,9 @@ public interface MethodInvoker {
      * @param instance  目标实例，非null
      * @param arguments 方法参数数组，可为null表示无参方法
      * @return 方法返回值，void方法返回null
-     * @throws IllegalArgumentException 如果索引超出范围或参数类型不匹配
-     * @throws RuntimeException       如果方法调用失败
+     * @throws IllegalArgumentException 如果索引超出范围
+     * @throws ClassCastException      如果参数类型不匹配
+     * @throws RuntimeException        如果方法调用失败
      */
     Object invoke(int index, Object instance, Object... arguments);
 
