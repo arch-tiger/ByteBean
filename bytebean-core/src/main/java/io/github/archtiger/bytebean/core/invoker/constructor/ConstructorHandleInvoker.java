@@ -3,6 +3,8 @@ package io.github.archtiger.bytebean.core.invoker.constructor;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -16,6 +18,15 @@ import java.util.List;
  * 使用 asSpreader 支持可变参数调用，并缓存无参构造器句柄供 {@code newInstance()} 直接调用。
  */
 public final class ConstructorHandleInvoker implements ConstructorInvoker {
+
+    /**
+     * 访问器实例缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
+     */
+    private static final Cache<Class<?>, ConstructorHandleInvoker> INVOKER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
@@ -40,10 +51,22 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
     }
 
     /**
+     * 返回目标类的构造器访问器，缓存有效期内同一 Class 复用同一实例。
+     *
      * @param targetClass 目标类
      * @return ConstructorHandleInvoker 实例
      */
     public static ConstructorHandleInvoker of(Class<?> targetClass) {
+        return INVOKER_CACHE.get(targetClass, ConstructorHandleInvoker::create);
+    }
+
+    /**
+     * 解析构造器并构建访问器实例。
+     *
+     * @param targetClass 目标类
+     * @return ConstructorHandleInvoker 实例
+     */
+    private static ConstructorHandleInvoker create(Class<?> targetClass) {
         final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
 
         final Class<?>[][] constructorParameterTypes = constructors

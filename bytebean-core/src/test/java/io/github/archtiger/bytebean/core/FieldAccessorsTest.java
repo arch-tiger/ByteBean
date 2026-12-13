@@ -8,6 +8,7 @@ import io.github.archtiger.bytebean.core.fixtures.field.LargeFieldsEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ModifierFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
@@ -231,7 +232,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft014_bothPathsProduceEquivalentReadbackValues() {
-        FieldByteCodeInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
+        FieldInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         FieldVarHandleInvoker varHandleInvoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
         assertNotNull(byteCodeInvoker);

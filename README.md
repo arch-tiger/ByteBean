@@ -303,9 +303,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | 索引查询 | 未匹配 | 返回 `-1` | — |
 | 索引查询 | 字段名匹配但字段类型不符（`NameAndType` 入口） | 返回 `-1` | — |
 | 索引查询 | 字段存在但不可写（`final`），且用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 | — |
-| 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
-| 调用 | 写入不可写字段（`final`） | 抛 `IllegalArgumentException` | `Cannot write field at index: <index>` |
-| 调用（基本类型特化入口） | 字段类型与特化类型不符 | 抛 `IllegalArgumentException` | `Invalid field index: <index>`（与越界共用） |
+| 调用 | 索引越界、写入不可写字段（`final`）、基本类型特化入口类型不符 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
 | 调用 | 实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` | JVM 生成，消息不保证固定 |
 | 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |

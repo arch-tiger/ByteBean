@@ -23,9 +23,6 @@ public class MessagePrefixes {
     /** 目标类不存在无参构造器异常前缀，后接目标类全限定名 */
     public static final String NO_NO_ARG_CONSTRUCTOR_PREFIX = "No no-arg constructor: ";
 
-    /** 字段不可写异常前缀 */
-    public static final String CANNOT_WRITE_FIELD_PREFIX = "Cannot write field at index: ";
-
     /**
      * 参数数量不符异常前缀，与 JDK {@code Constructor.newInstance} 消息格式对齐。
      * <p>

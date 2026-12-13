@@ -3,8 +3,11 @@ package io.github.archtiger.bytebean.core.invoker.method;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -23,7 +26,18 @@ import java.util.Objects;
  */
 public final class MethodByteCodeInvoker implements MethodInvoker {
 
-    /** 八种基本类型的顺序，与生成器一致，供特化入口元数据按序寻址 */
+    /**
+     * 访问器实例缓存，按目标 Class 索引。Caffeine 弱键弱值，失败以空 Holder 缓存。
+     */
+    private static final Cache<Class<?>, Holder<MethodByteCodeInvoker>> INVOKER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
+
+    /**
+     * 八种基本类型的顺序，与生成器一致，供特化入口元数据按序寻址
+     */
     private static final Class<?>[] PRIMITIVE_TYPES = {
             int.class, long.class, float.class, double.class,
             boolean.class, byte.class, short.class, char.class
@@ -31,16 +45,24 @@ public final class MethodByteCodeInvoker implements MethodInvoker {
 
     private final MethodInvoker methodInvoker;
 
-    /** 局部方法总数 N，通用 invoke 接受 [0, N) */
+    /**
+     * 局部方法总数 N，通用 invoke 接受 [0, N)
+     */
     private final int methodCount;
 
-    /** 定长入口的局部索引区间 [lo, hi]，空桶用 lo > hi 表示；下标 0~5 对应 0~5 参 */
+    /**
+     * 定长入口的局部索引区间 [lo, hi]，空桶用 lo > hi 表示；下标 0~5 对应 0~5 参
+     */
     private final int[][] fixedRanges;
 
-    /** 单参特化入口的参数类型段 [lo, hi]，无命中用 lo > hi 表示；下标对应 PRIMITIVE_TYPES */
+    /**
+     * 单参特化入口的参数类型段 [lo, hi]，无命中用 lo > hi 表示；下标对应 PRIMITIVE_TYPES
+     */
     private final int[][] primitiveParamRanges;
 
-    /** 返回类型特化的局部索引 → 入口序号映射，未命中为 -1；下标对应 PRIMITIVE_TYPES */
+    /**
+     * 返回类型特化的局部索引 → 入口序号映射，未命中为 -1；下标对应 PRIMITIVE_TYPES
+     */
     private final int[][] primitiveReturnMaps;
 
     private MethodByteCodeInvoker(MethodInvoker methodInvoker, MethodGroup group) {
@@ -89,22 +111,34 @@ public final class MethodByteCodeInvoker implements MethodInvoker {
     }
 
     /**
+     * 返回目标声明类的方法访问器，缓存有效期内同一 Class 复用同一实例。
+     *
      * @param targetClass 声明类，仅处理其自身声明的方法
      * @return 方法访问器；无法生成时为 null
      */
     @Nullable
     public static MethodByteCodeInvoker of(Class<?> targetClass) {
+        return INVOKER_CACHE.get(targetClass, MethodByteCodeInvoker::create).value();
+    }
+
+    /**
+     * 生成并实例化目标类的方法访问器。
+     *
+     * @param targetClass 声明类
+     * @return 访问器 Holder；生成失败时为空 Holder
+     */
+    private static Holder<MethodByteCodeInvoker> create(Class<?> targetClass) {
         final ByteCodeGenerateResult<Class<? extends MethodInvoker>> generateResult =
                 MethodByteCodeInvokerGenerator.generateClass(targetClass);
         if (!generateResult.ok()) {
-            return null;
+            return Holder.empty();
         }
         try {
             final Class<? extends MethodInvoker> invokerClass = generateResult.invokerClass();
             final MethodInvoker methodInvoker = Objects.requireNonNull(invokerClass).getDeclaredConstructor().newInstance();
             // 与生成器同源：过滤出目标类自身声明的方法，局部索引即该分组下标
             final MethodGroup group = MethodGroup.of(targetClass).filterDeclared(targetClass);
-            return new MethodByteCodeInvoker(methodInvoker, group);
+            return Holder.of(new MethodByteCodeInvoker(methodInvoker, group));
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             throw new RuntimeException(e);

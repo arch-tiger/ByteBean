@@ -1,8 +1,10 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
+import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -15,188 +17,230 @@ import java.util.List;
  */
 public final class FieldVarHandleInvoker implements FieldInvoker {
 
+    /**
+     * 访问器实例缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
+     */
+    private static final Cache<Class<?>, FieldVarHandleInvoker> INVOKER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
+
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     private final VarHandle[] varHandles;
 
-    private final boolean[] writable;
+    /**
+     * 可写字段数 W，写入合法区间为 [0, W)，与字节码 setter 的可写段同源
+     */
+    private final int writableCount;
 
     private final Class<?>[] fieldTypes;
 
-    private FieldVarHandleInvoker(VarHandle[] varHandles, boolean[] writable, Class<?>[] fieldTypes) {
+    /**
+     * 目标类，用于校验非法索引前先做实例强转，与字节码 checkCast 顺序一致
+     */
+    private final Class<?> targetClass;
+
+    private FieldVarHandleInvoker(Class<?> targetClass, VarHandle[] varHandles, int writableCount, Class<?>[] fieldTypes) {
+        this.targetClass = targetClass;
         this.varHandles = varHandles;
-        this.writable = writable;
+        this.writableCount = writableCount;
         this.fieldTypes = fieldTypes;
     }
 
     /**
+     * 返回目标类的字段访问器，缓存有效期内同一 Class 复用同一实例。
+     *
      * @param targetClass 目标类
      * @return FieldVarHandleInvoker 实例
      */
     public static FieldVarHandleInvoker of(Class<?> targetClass) {
+        return INVOKER_CACHE.get(targetClass, FieldVarHandleInvoker::create);
+    }
+
+    /**
+     * 解析字段并构建访问器实例。
+     *
+     * @param targetClass 目标类
+     * @return FieldVarHandleInvoker 实例
+     */
+    private static FieldVarHandleInvoker create(Class<?> targetClass) {
         final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(targetClass)
                 .stream()
                 .filter(e -> e.field().getDeclaringClass() == targetClass)
                 .toList();
 
         final VarHandle[] varHandles = new VarHandle[fields.size()];
-        final boolean[] writable = new boolean[fields.size()];
         final Class<?>[] fieldTypes = new Class<?>[fields.size()];
+        int writableCount = 0;
 
         try {
             final MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < varHandles.length; i++) {
                 final FieldAccessMeta access = fields.get(i);
                 varHandles[i] = privateLookup.unreflectVarHandle(access.field());
-                writable[i] = access.writable();
                 fieldTypes[i] = access.field().getType();
+                if (access.writable()) {
+                    writableCount++;
+                }
             }
         } catch (IllegalAccessException e) {
             throw new RuntimeException(e);
         }
-        return new FieldVarHandleInvoker(varHandles, writable, fieldTypes);
+        return new FieldVarHandleInvoker(targetClass, varHandles, writableCount, fieldTypes);
     }
 
-    private void checkIndex(int index) {
+    /**
+     * 非法访问的统一出口：先做实例强转，再抛无效索引异常。
+     * 实例类型不符时强转抛 ClassCastException，与字节码生成方法 checkCast 先于分派的顺序一致；
+     * 实例类型相符才抛 Invalid field index。只在错误分支执行，正常路径零开销。
+     */
+    private void reject(Object instance, int index) {
+        targetClass.cast(instance);
+        throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
+    }
+
+    private void checkIndex(int index, Object instance) {
         if (index < 0 || index >= varHandles.length) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
+            reject(instance, index);
         }
     }
 
-    private void checkWritable(int index) {
-        checkIndex(index);
-        if (!writable[index]) {
-            throw new IllegalArgumentException(MessagePrefixes.CANNOT_WRITE_FIELD_PREFIX + index);
+    // 写入合法区间为 [0, W)；无 tableswitch 兜底，越界与写 final 在此拦截并统一报 Invalid field index
+    private void checkWritable(int index, Object instance) {
+        if (index < 0 || index >= writableCount) {
+            reject(instance, index);
         }
     }
 
-    private void checkType(int index, Class<?> expected) {
+    private void checkType(int index, Class<?> expected, Object instance) {
         if (fieldTypes[index] != expected) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
+            reject(instance, index);
         }
     }
 
     @Override
     public Object get(int index, Object instance) {
-        checkIndex(index);
+        checkIndex(index, instance);
         return varHandles[index].get(instance);
     }
 
     @Override
     public void set(int index, Object instance, Object value) {
-        checkWritable(index);
+        checkWritable(index, instance);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public byte getByte(int index, Object instance) {
-        checkIndex(index);
-        checkType(index, byte.class);
+        checkIndex(index, instance);
+        checkType(index, byte.class, instance);
         return (byte) varHandles[index].get(instance);
     }
 
     @Override
     public short getShort(int index, Object instance) {
-        checkIndex(index);
-        checkType(index, short.class);
+        checkIndex(index, instance);
+        checkType(index, short.class, instance);
         return (short) varHandles[index].get(instance);
     }
 
     @Override
     public int getInt(int index, Object instance) {
-        checkIndex(index);
-        checkType(index, int.class);
+        checkIndex(index, instance);
+        checkType(index, int.class, instance);
         return (int) varHandles[index].get(instance);
     }
 
     @Override
     public long getLong(int index, Object instance) {
-        checkIndex(index);
-        checkType(index, long.class);
+        checkIndex(index, instance);
+        checkType(index, long.class, instance);
         return (long) varHandles[index].get(instance);
     }
 
     @Override
     public float getFloat(int index, Object instance) {
-        checkIndex(index);
-        checkType(index, float.class);
+        checkIndex(index, instance);
+        checkType(index, float.class, instance);
         return (float) varHandles[index].get(instance);
     }
 
     @Override
     public double getDouble(int index, Object instance) {
-        checkIndex(index);
-        checkType(index, double.class);
+        checkIndex(index, instance);
+        checkType(index, double.class, instance);
         return (double) varHandles[index].get(instance);
     }
 
     @Override
     public boolean getBoolean(int index, Object instance) {
-        checkIndex(index);
-        checkType(index, boolean.class);
+        checkIndex(index, instance);
+        checkType(index, boolean.class, instance);
         return (boolean) varHandles[index].get(instance);
     }
 
     @Override
     public char getChar(int index, Object instance) {
-        checkIndex(index);
-        checkType(index, char.class);
+        checkIndex(index, instance);
+        checkType(index, char.class, instance);
         return (char) varHandles[index].get(instance);
     }
 
     @Override
     public void setByte(int index, Object instance, byte value) {
-        checkWritable(index);
-        checkType(index, byte.class);
+        checkWritable(index, instance);
+        checkType(index, byte.class, instance);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setShort(int index, Object instance, short value) {
-        checkWritable(index);
-        checkType(index, short.class);
+        checkWritable(index, instance);
+        checkType(index, short.class, instance);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setInt(int index, Object instance, int value) {
-        checkWritable(index);
-        checkType(index, int.class);
+        checkWritable(index, instance);
+        checkType(index, int.class, instance);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setLong(int index, Object instance, long value) {
-        checkWritable(index);
-        checkType(index, long.class);
+        checkWritable(index, instance);
+        checkType(index, long.class, instance);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setFloat(int index, Object instance, float value) {
-        checkWritable(index);
-        checkType(index, float.class);
+        checkWritable(index, instance);
+        checkType(index, float.class, instance);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setDouble(int index, Object instance, double value) {
-        checkWritable(index);
-        checkType(index, double.class);
+        checkWritable(index, instance);
+        checkType(index, double.class, instance);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setBoolean(int index, Object instance, boolean value) {
-        checkWritable(index);
-        checkType(index, boolean.class);
+        checkWritable(index, instance);
+        checkType(index, boolean.class, instance);
         varHandles[index].set(instance, value);
     }
 
     @Override
     public void setChar(int index, Object instance, char value) {
-        checkWritable(index);
-        checkType(index, char.class);
+        checkWritable(index, instance);
+        checkType(index, char.class, instance);
         varHandles[index].set(instance, value);
     }
 }

@@ -237,16 +237,16 @@ abstract class FieldInvokerBoundaryMirrorTests {
     }
 
     /**
-     * EB-056：写入不可写字段且类型不符时，不可写校验优先。
+     * EB-056：写入不可写字段且类型不符时，统一报 Invalid field index。
      */
     @Test
-    void eb056NotWritableTakesPrecedenceOverTypeMismatch() {
+    void eb056NotWritableReportsInvalidFieldIndex() {
         FieldInvoker finalInvoker = Objects.requireNonNull(createInvoker(FinalFieldEntity.class));
         int index = localIndexOf(FinalFieldEntity.class, "finalField");
         FinalFieldEntity finalEntity = new FinalFieldEntity();
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> finalInvoker.setLong(index, finalEntity, 1L));
-        assertEquals("Cannot write field at index: " + index, exception.getMessage());
+        assertEquals("Invalid field index: " + index, exception.getMessage());
         assertEquals(100, finalInvoker.getInt(index, finalEntity));
     }
 

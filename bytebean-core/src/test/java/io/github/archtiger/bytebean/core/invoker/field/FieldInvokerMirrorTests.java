@@ -313,7 +313,7 @@ abstract class FieldInvokerMirrorTests {
         FinalFieldEntity finalEntity = new FinalFieldEntity();
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> accessors.setInt(index, finalEntity, 200));
-        assertEquals("Cannot write field at index: " + index, exception.getMessage());
+        assertEquals("Invalid field index: " + index, exception.getMessage());
         assertEquals(100, accessors.getInt(index, finalEntity));
     }
 

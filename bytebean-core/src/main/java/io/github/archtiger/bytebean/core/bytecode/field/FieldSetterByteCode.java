@@ -11,8 +11,8 @@ import java.util.List;
 /**
  * {@code FieldInvoker.set(int, Object, Object)} 的字节码实现。
  * <p>
- * 只按可写区 {@code [0, W)} 发一张连续跳转表；索引边界与可写性校验由
- * {@code FieldByteCodeInvoker} 在委托前完成，default 分支仅作不可达兜底。
+ * 只按可写区 {@code [0, W)} 发一张连续跳转表；合法性由分派区间保证，
+ * 区外索引落 default 抛 {@code Invalid field index}。
  * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
@@ -71,7 +71,7 @@ final class FieldSetterByteCode implements MethodBodyWriter {
             e.returnValue(void.class);
         }
 
-        // 不可达兜底：合法索引已在 Java 层放行
+        // 区间外索引落 default，统一抛 Invalid field index
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }

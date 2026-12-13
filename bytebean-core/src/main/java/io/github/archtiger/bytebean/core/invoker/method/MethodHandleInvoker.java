@@ -2,6 +2,8 @@ package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -15,6 +17,15 @@ import java.lang.reflect.Method;
  * 所有句柄适配为通用 (Object, Object...)Object 签名，便于 invokeExact 在固定参数分支上直接调用。
  */
 public final class MethodHandleInvoker implements MethodInvoker {
+
+    /**
+     * 访问器实例缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
+     */
+    private static final Cache<Class<?>, MethodHandleInvoker> INVOKER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
@@ -61,10 +72,22 @@ public final class MethodHandleInvoker implements MethodInvoker {
     }
 
     /**
+     * 返回目标类的方法访问器，缓存有效期内同一 Class 复用同一实例。
+     *
      * @param targetClass 声明类
      * @return MethodHandleInvoker 实例
      */
     public static MethodHandleInvoker of(Class<?> targetClass) {
+        return INVOKER_CACHE.get(targetClass, MethodHandleInvoker::create);
+    }
+
+    /**
+     * 解析方法并构建访问器实例。
+     *
+     * @param targetClass 声明类
+     * @return MethodHandleInvoker 实例
+     */
+    private static MethodHandleInvoker create(Class<?> targetClass) {
         try {
             MethodGroup methodGroup = MethodGroup.of(targetClass).filterDeclared(targetClass);
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);

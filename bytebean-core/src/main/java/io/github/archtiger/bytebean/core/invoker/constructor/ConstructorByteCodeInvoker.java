@@ -4,7 +4,10 @@ import io.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCod
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -20,6 +23,16 @@ import java.util.Objects;
  * 异常类型与消息与 MethodHandle 路径同源，索引边界校验先于数量校验。
  */
 public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
+
+    /**
+     * 访问器实例缓存，按目标 Class 索引。Caffeine 弱键弱值，失败以空 Holder 缓存。
+     */
+    private static final Cache<Class<?>, Holder<ConstructorByteCodeInvoker>> INVOKER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
+
     private final ConstructorInvoker constructorInvoker;
 
     /**
@@ -33,15 +46,27 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
     }
 
     /**
+     * 返回目标类的构造器访问器，缓存有效期内同一 Class 复用同一实例。
+     *
      * @param targetClass 声明类
      * @return 构造器访问器；无法生成时为 null
      */
     @Nullable
     public static ConstructorByteCodeInvoker of(Class<?> targetClass) {
+        return INVOKER_CACHE.get(targetClass, ConstructorByteCodeInvoker::create).value();
+    }
+
+    /**
+     * 生成并实例化目标类的构造器访问器。
+     *
+     * @param targetClass 声明类
+     * @return 访问器 Holder；生成失败时为空 Holder
+     */
+    private static Holder<ConstructorByteCodeInvoker> create(Class<?> targetClass) {
         final ByteCodeGenerateResult<Class<? extends ConstructorInvoker>> classByteCodeGenerateResult =
                 ConstructorByteCodeInvokerGenerator.generateClass(targetClass);
         if (!classByteCodeGenerateResult.ok()) {
-            return null;
+            return Holder.empty();
         }
 
         try {
@@ -53,7 +78,7 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
             for (int i = 0; i < parameterCounts.length; i++) {
                 parameterCounts[i] = constructors.get(i).constructor().getParameterCount();
             }
-            return new ConstructorByteCodeInvoker(constructorInvoker, parameterCounts);
+            return Holder.of(new ConstructorByteCodeInvoker(constructorInvoker, parameterCounts));
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             throw new RuntimeException(e);

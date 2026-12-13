@@ -46,22 +46,22 @@
 
 ## 三、各方法的分派算法
 
-索引校验（边界、可写性、特化类型）已上移到 `FieldByteCodeInvoker`，生成方法只保留分派。方法体内仍先做实例强转（`aload_2; checkcast; astore`），实例类型不符抛 `ClassCastException`，位置在 Java 层索引校验通过之后，与 VarHandle 路径一致。
+`FieldByteCodeInvoker` 是按目标类缓存生成类实例的工厂，无委托层、不设 Java 层索引校验；合法性由生成方法的 tableswitch 分派区间决定。方法体内先做实例强转（`aload_2; checkcast; astore`），实例类型不符抛 `ClassCastException`，故强转先于索引分派。VarHandle 回退路径无 tableswitch，非法时先按目标类强转实例再判索引；因此两路径在实例类型错误与非法索引并存时都报 `ClassCastException`。
 
 ### 通用 get
 
-强转 → `tableswitch 0..N-1` → 逐项读取并装箱返回 → default 抛 `Invalid field index`（Java 层已保证索引在 `[0, N)`，default 不可达）。
+强转 → `tableswitch 0..N-1` → 逐项读取并装箱返回 → 区间外索引落 default 抛 `Invalid field index`。
 
 ### 通用 set
 
 1. `W == 0`：方法体只留 `Invalid field index` 兜底。
 2. 否则强转后发 `tableswitch 0..W-1`，逐项写入并返回。
-3. default 抛 `Invalid field index`（不可达）。
+3. 区间外索引落 default 抛 `Invalid field index`。
 
 ### 特化 getter
 
 1. `k1 + k2 == 0`：该声明类没有此类型字段，方法体只留 `Invalid field index` 兜底。
-2. 否则强转后串两张表：先 `tableswitch wLo..wHi`（k1 项，可写段），其 default 位置接 `tableswitch fLo..fHi`（k2 项，不可写段），最终 default 抛 `Invalid field index`（不可达）。
+2. 否则强转后串两张表：先 `tableswitch wLo..wHi`（k1 项，可写段），其 default 位置接 `tableswitch fLo..fHi`（k2 项，不可写段），两张表都未命中的索引落最终 default 抛 `Invalid field index`。
 3. 某一段为空时该段整体省略，只有一段存在时退化为单表。
 
 `final` 字段只读，特化 getter 必须能读到，所以不可写段不能省。
@@ -70,21 +70,21 @@
 
 1. 可写区内该类型无字段（`k1 == 0`）：方法体只留 `Invalid field index` 兜底。
 2. 否则强转后发 `tableswitch wLo..wHi`（k1 项），逐项写入并返回。
-3. default 抛 `Invalid field index`（不可达）。
+3. 区间外索引落 default 抛 `Invalid field index`。
 
 ## 四、行为等价性
 
-校验顺序固定为「索引边界 → 可写性 → 特化类型」，由 `FieldByteCodeInvoker` 在委托前执行：
+字节码路径不在 `FieldByteCodeInvoker` 委托前校验；合法性由生成方法的 tableswitch 分派区间决定，非法输入统一落 default 抛 `Invalid field index`：
 
 | 输入 | 校验落点 | 结果 |
 | :--- | :--- | :--- |
-| 索引为负或 ≥ N | Java：通用区间 / 特化段 | `Invalid field index` |
-| `final` 字段（任意类型）经 setter 入口 | Java：索引在 `[W, N)` | `Cannot write field at index` |
-| 可写但类型不符 | Java：索引在 `[0, W)` 但在类型可写段之外 | `Invalid field index` |
+| 索引为负或 ≥ N | 生成方法 default | `Invalid field index` |
+| `final` 字段（任意类型）经 setter 入口 | 索引不在该类型可写段，落 default | `Invalid field index` |
+| 可写但类型不符 | 索引不在该类型可写段，落 default | `Invalid field index` |
 | 可写且类型相符 | 生成方法段表 | 正常读写 |
-| 实例类型不符 | 生成方法强转 | `ClassCastException` |
+| 实例类型不符 | 生成方法强转（先于分派） | `ClassCastException` |
 
-不可写区与类型段是两个正交维度：Java 层先判边界、再判可写性、最后判类型，因此「不可写优先于类型不符」成立。
+不可写区与类型段都体现为「索引是否命中该入口的分派段」，非法输入不再区分具体原因，统一为 `Invalid field index`。VarHandle 回退路径无 tableswitch，保留 `[0, W)` 写入边界与类型判定，并在判索引前按目标类强转实例；单错时消息口径与字节码路径一致，实例类型错误与非法索引并存时两路径均报 `ClassCastException`。
 
 ## 五、体积与分派成本
 
@@ -110,9 +110,9 @@
 ## 六、落地要点
 
 - **索引顺序是对外行为契约。** `README.md` 已按新布局改写；解析器规范、访问器规范与索引相关用例同步。
-- **校验在 Java 层，生成方法只分派。** 索引边界、可写性、特化类型由 `FieldByteCodeInvoker` 按同源字段列表算出区间并校验；生成方法的 default 仅作兜底，不得把校验重新写回字节码。
-- **排序必须落在 `ByteBeanMemberResolver.resolveFields`。** 字节码路径、VarHandle 路径、`FieldByteCodeInvoker` 的校验区间与 `FieldAccessors` 的局部索引映射都从它派生，只有同源才能保证两条实现路径的索引语义一致。
-- **区间假设依赖「同一声明类的字段列表」。** 生成器、`FieldByteCodeInvoker.of` 与 `FieldAccessors.localIndexMapFor` 都按 `declaringClass` 过滤；若将来改为跨类列表，可写区与类型段的连续性都不再成立，Java 校验与写入器必须同步改造。
+- **合法性由分派区间保证，不另设 Java 层校验。** 生成方法按同源字段列表发连续段跳转表，区外索引落 default 抛 `Invalid field index`；`FieldByteCodeInvoker` 只负责按类缓存并返回生成类实例。
+- **排序必须落在 `ByteBeanMemberResolver.resolveFields`。** 字节码写入器的跳转表、VarHandle 回退路径的 `[0, W)` 边界与 `FieldAccessors` 的局部索引映射都从它派生，只有同源才能保证两条实现路径的索引语义一致。
+- **区间假设依赖「同一声明类的字段列表」。** 生成器与 `FieldAccessors.localIndexMapFor` 都按 `declaringClass` 过滤；若将来改为跨类列表，可写区与类型段的连续性都不再成立，写入器与 VarHandle 回退路径的边界判定必须同步改造。
 - **大范围一级不动。** 子类块仍整体在父类块之前，按名查询命中子类、父子同名字段各自保留的行为不变。
 - **方法域与构造器域不动。** `BeanCopier` 经方法域入口（`indexOfMethod` / `indexOfParams`）配对，不消费字段索引，不受影响。
 - **规模阈值待重新评估。** `FIELD_SHARDING_THRESHOLD_VALUE` 原本卡的是特化方法的 `4N` 表，新布局下约束来自通用 get 的 `4N+13`，是否上调需实测。

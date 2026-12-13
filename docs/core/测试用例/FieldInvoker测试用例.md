@@ -95,7 +95,7 @@
 | FT-022 | `FieldAccessors` 查询 + 读取 | 夹具 G | 查询 `this$0` 的 getter / setter 索引，并用 getter 索引读取 | getter 索引 ≥ 0 且读回外部实例引用；setter 索引为 `-1`（合成字段同时 `final`，按 final 只读）；`IntField` 无空洞 | 无 | P0 | `【成员访问范围·字段】`synthetic 放开 + final 只读 |
 | FT-024 | 基础 invoker | 夹具 E | 用 `finalField` getter 索引调用 `getInt` | 返回 100 | 无 | P0 | `【成员访问范围·字段】`final 可读 |
 | FT-025 | `FieldAccessors.setterIndexOfName` | 夹具 E | `setterIndexOfName("finalField")` | 返回 `-1` | 无 | P0 | `【成员访问范围·字段】`final 不可写 |
-| FT-026 | 基础 invoker | 夹具 E | 用 getter 索引调用 `setInt` | 抛 `IllegalArgumentException`，消息 `Cannot write field at index: <index>`；字段仍为 100 | 字段值不变 | P0 | `【ai-访问器规范】`异常映射 |
+| FT-026 | 基础 invoker | 夹具 E | 用 getter 索引调用 `setInt` | 抛 `IllegalArgumentException`，消息 `Invalid field index: <index>`；字段仍为 100 | 字段值不变 | P0 | `【ai-访问器规范】`异常映射 |
 | FT-027 | 两条镜像路径 | 夹具 E | 同一 `final` 写在两条路径各执行一次 | 两路径均抛 `IllegalArgumentException` 且消息一致，字段仍为 100 | 字段值不变 | P0 | `【ai-访问器规范】`两路径等价 |
 | FT-028 | 父类声明类基础 invoker | 夹具 C | 读 `finalField` 后尝试写 | 读得 42；setter 索引 `-1`；写入抛 `IllegalArgumentException` | 字段值不变 | P0 | `【成员访问范围·字段】`final 行 |
 | FT-044 | `FieldAccessors` 查询 + 读写 | 夹具 C | 查询 `parentStaticField` / `parentTransientField` 两类索引，并读写后者 | 前者 getter / setter 索引均 `-1`；后者均 ≥ 0，写入后读回写入值 | 只改 transient 字段 | P0 | `【成员访问范围·字段】`static / transient 行 |
@@ -173,7 +173,7 @@
 | EB-016 | `setInt` | 夹具 A | 对 `byteField` / `stringField` 索引调用 | 抛 `IllegalArgumentException` | 实例不变 | P1 | `【公开 API】` |
 | EB-017 | `setByte` | 夹具 A | 对 `intField` / `stringField` 索引调用 | 抛 `IllegalArgumentException` | 实例不变 | P1 | `【公开 API】` |
 | EB-018 | 其余 `setX` | 夹具 A | 对 `intField` 逐一用 `setShort`/`setLong`/`setFloat`/`setDouble`/`setBoolean`/`setChar` | 均抛 `IllegalArgumentException` | 实例不变 | P1 | `【公开 API】` |
-| EB-056 | 写入不可写字段且类型不符 | 夹具 E | 用 `finalField` getter 索引调用 `setLong` | 抛 `IllegalArgumentException`，消息 `Cannot write field at index: <index>`（不可写优先于类型不符），字段仍为 100；两路径一致 | 字段值不变 | P1 | `【ai-访问器规范】`校验顺序 |
+| EB-056 | 写入不可写字段且类型不符 | 夹具 E | 用 `finalField` getter 索引调用 `setLong` | 抛 `IllegalArgumentException`，消息 `Invalid field index: <index>`，字段仍为 100；两路径一致 | 字段值不变 | P1 | `【ai-访问器规范】`异常映射 |
 
 ### 3.3 通用入口值类型不兼容（EB-052 ~ EB-053）
 
@@ -239,7 +239,7 @@
 
 ---
 
-## 四、领域功能测试（DF-001 ~ DF-008）
+## 四、领域功能测试（DF-001 ~ DF-009）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -251,6 +251,7 @@
 | DF-006 | NESTMATE 隐藏类读取器 | 夹具 B `privateField`；同 nest 隐藏类已生成 | 用隐藏类读取器读取新建实例 | 返回 `"parent-private"`，不抛访问异常 | 无 | P1 | `【本文档约定】`同 nest 私有访问允许 |
 | DF-007 | 授权反射读取 | `java.lang.reflect.Field#setAccessible` | 读取夹具 B 的 `privateField` | 返回 `"parent-private"`，与 DF-006 对齐 | 无 | P2 | `【本文档约定】` |
 | DF-008 | 统一索引与基础局部索引 | 夹具 C | 把 `protectedField` 统一索引分别传给两个子类基础 invoker，再经聚合层读取 | 两个基础 invoker 均抛 `IllegalArgumentException`；统一索引经 `FieldAccessors` 读到 10，字段未被误写 | 字段不变 | P0 | `【ai-访问器规范】`§3.1 分层契约 |
+| DF-009 | 两条基础路径 | 夹具 A，另备非目标类型实例 | 对两条基础 invoker 都用「非法索引 + 非目标类型实例」调用 `getInt` | 两路径均抛 `ClassCastException`（类型错误优先于非法索引）；字段不变 | 无 | P1 | `【ai-访问器规范】`F-INV-05 双错优先级 |
 
 ---
 
@@ -274,3 +275,4 @@
 | BT-012 密集重复读写状态一致 | EB-041 ~ EB-047 | 连续 / 交替 / 多实例读写 |
 | BT-013 继承链字段收录与同名并存 | DF-001 ~ DF-003、DF-008 | 层级收录、同名并存与分层编号 |
 | BT-014 私有信息可用性与重复访问一致性 | DF-003 ~ DF-007 | 私有字段跨实现、重复入口与授权对照 |
+| BT-015 对象类型错误与非法位置编号并存时的优先级 | DF-009 | 两条基础路径双错并存时类型错误优先且结果一致 |

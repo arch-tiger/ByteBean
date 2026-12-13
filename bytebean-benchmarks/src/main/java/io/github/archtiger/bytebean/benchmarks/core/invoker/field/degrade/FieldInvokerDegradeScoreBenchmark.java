@@ -1,6 +1,7 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.field.degrade;
 
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.FieldManifestation;
@@ -65,7 +66,7 @@ public class FieldInvokerDegradeScoreBenchmark {
     public int fieldCount;
 
     /** 字节码路径访问器；generator 降级（N > 450）时为 null，BYTECODE 基准自动跳过。 */
-    private FieldByteCodeInvoker byteCodeInvoker;
+    private FieldInvoker byteCodeInvoker;
 
     /** VarHandle 回退路径访问器，所有规模点都可建立。 */
     private FieldVarHandleInvoker varHandleInvoker;

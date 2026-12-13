@@ -7,7 +7,7 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
  * 实现类通过字节码生成或 VarHandle 技术优化访问性能。
  * <p>
  * 索引分层：聚合层 {@link FieldAccessors} 对外暴露覆盖继承链的统一索引，基础层实现
- * （{@code FieldByteCodeInvoker} / {@code FieldVarHandleInvoker}）只接受声明类内的局部索引。
+ * （字节码生成类 / {@code FieldVarHandleInvoker}）只接受声明类内的局部索引。
  * 两层下标不可混用，混用会静默读到错误字段。
  * <p>
  * 所有入口的共同异常行为：

@@ -21,7 +21,8 @@ import java.util.*;
  * 内部将统一索引映射到具体声明类的基础 invoker（优先字节码、失败回退 VarHandle），
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
  * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
- * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组。
+ * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组；
+ * 全部字段均由当前类声明时连前缀段判断也跳过，越界由基础 invoker 的 checkIndex 兜底。
  * <p>
  * 使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除。
  *
@@ -61,6 +62,12 @@ public final class FieldAccessors implements FieldInvoker {
     private final int primaryLimit;
 
     /**
+     * 全部字段均由当前类声明（primaryLimit == totalCount），热路径跳过 isPrimaryIndex 直接转发。
+     * 越界索引由基础 invoker 的 checkIndex 以同一消息前缀抛出，异常行为不变。
+     */
+    private final boolean directPrimary;
+
+    /**
      * 字段可写标记数组，按统一索引顺序排列。
      */
     private final boolean[] writable;
@@ -94,6 +101,7 @@ public final class FieldAccessors implements FieldInvoker {
         this.totalCount = fieldInvokers.length;
         this.primaryInvoker = fieldInvokers[0];
         this.primaryLimit = primaryCount;
+        this.directPrimary = primaryCount == this.totalCount;
         this.writable = writable;
         this.localIndexes = localIndexes;
         this.fieldIndexes = fieldIndexes;
@@ -287,9 +295,8 @@ public final class FieldAccessors implements FieldInvoker {
         return index;
     }
 
-    // 上界检查保护自身路由数组访问；totalCount 缓存避免每次 arraylength；
-    // 三态（全 primary / 全继承 / 混合）折叠为与 primaryLimit 的单次比较，
-    // 负数索引恒落在 primary 分支，由基础 invoker 的 checkIndex 兜底
+    // 仅 directPrimary 为 false 时进入：上界检查保护自身路由数组访问，totalCount 缓存避免每次 arraylength；
+    // 三态折叠为与 primaryLimit 的单次比较，负数索引恒落在 primary 分支，由基础 invoker 的 checkIndex 兜底
     private boolean isPrimaryIndex(int index) {
         if (index >= totalCount) {
             throw invalidFieldIndex(index);
@@ -304,7 +311,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public Object get(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.get(index, instance);
         }
         return fieldInvokers[index].get(localIndexes[index], instance);
@@ -312,7 +319,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void set(int index, Object instance, Object value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.set(index, instance, value);
             return;
         }
@@ -321,7 +328,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public byte getByte(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.getByte(index, instance);
         }
         return fieldInvokers[index].getByte(localIndexes[index], instance);
@@ -329,7 +336,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public short getShort(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.getShort(index, instance);
         }
         return fieldInvokers[index].getShort(localIndexes[index], instance);
@@ -337,7 +344,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public int getInt(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.getInt(index, instance);
         }
         return fieldInvokers[index].getInt(localIndexes[index], instance);
@@ -345,7 +352,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public long getLong(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.getLong(index, instance);
         }
         return fieldInvokers[index].getLong(localIndexes[index], instance);
@@ -353,7 +360,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public float getFloat(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.getFloat(index, instance);
         }
         return fieldInvokers[index].getFloat(localIndexes[index], instance);
@@ -361,7 +368,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public double getDouble(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.getDouble(index, instance);
         }
         return fieldInvokers[index].getDouble(localIndexes[index], instance);
@@ -369,7 +376,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public boolean getBoolean(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.getBoolean(index, instance);
         }
         return fieldInvokers[index].getBoolean(localIndexes[index], instance);
@@ -377,7 +384,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public char getChar(int index, Object instance) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.getChar(index, instance);
         }
         return fieldInvokers[index].getChar(localIndexes[index], instance);
@@ -385,7 +392,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void setByte(int index, Object instance, byte value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.setByte(index, instance, value);
             return;
         }
@@ -394,7 +401,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void setShort(int index, Object instance, short value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.setShort(index, instance, value);
             return;
         }
@@ -403,7 +410,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void setInt(int index, Object instance, int value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.setInt(index, instance, value);
             return;
         }
@@ -412,7 +419,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void setLong(int index, Object instance, long value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.setLong(index, instance, value);
             return;
         }
@@ -421,7 +428,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void setFloat(int index, Object instance, float value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.setFloat(index, instance, value);
             return;
         }
@@ -430,7 +437,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void setDouble(int index, Object instance, double value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.setDouble(index, instance, value);
             return;
         }
@@ -439,7 +446,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void setBoolean(int index, Object instance, boolean value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.setBoolean(index, instance, value);
             return;
         }
@@ -448,7 +455,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     @Override
     public void setChar(int index, Object instance, char value) {
-        if (isPrimaryIndex(index)) {
+        if (directPrimary || isPrimaryIndex(index)) {
             primaryInvoker.setChar(index, instance, value);
             return;
         }
