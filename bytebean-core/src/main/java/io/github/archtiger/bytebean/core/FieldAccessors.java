@@ -43,20 +43,15 @@ public final class FieldAccessors implements FieldInvoker {
      */
     private final FieldInvoker[] fieldInvokers;
 
-    /** 声明类总数，等于 fieldInvokers.length，缓存以避免每次 arraylength。 */
+    /**
+     * 声明类总数，等于 fieldInvokers.length，缓存以避免每次 arraylength。
+     */
     private final int totalCount;
 
     /**
-     * 当前类（primary 段）专用 invoker。
-     * 构造时按实际类型分别存进 primaryByteCode（99% 情况）或 primaryVarHandle（回退），
-     * hot path 用具体类而非接口调用，JIT 可生成 invokespecial 跳过虚表查找。
-     * 两个字段必有一个非 null，由 primaryIsByteCode 标志位指示。
+     * 当前类（primary 段）专用 invoker，等于 fieldInvokers[0]，用固定偏移的 getfield 替代 aaload。
      */
-    private final FieldByteCodeInvoker primaryByteCode;
-    private final FieldVarHandleInvoker primaryVarHandle;
-
-    /** primary invoker 是否为字节码实现；JIT 对 final 字段常量传播后折叠分支。 */
-    private final boolean primaryIsByteCode;
+    private final FieldInvoker primaryInvoker;
 
     /**
      * 当前类声明的字段数，即统一索引前缀段长度。
@@ -106,19 +101,7 @@ public final class FieldAccessors implements FieldInvoker {
                            Map<Field, Integer> fieldIndexes) {
         this.fieldInvokers = fieldInvokers;
         this.totalCount = fieldInvokers.length;
-
-        // primary invoker 按具体类型分别存储，hot path 走 invokespecial
-        final FieldInvoker rawPrimary = fieldInvokers[0];
-        if (rawPrimary instanceof FieldByteCodeInvoker) {
-            this.primaryByteCode = (FieldByteCodeInvoker) rawPrimary;
-            this.primaryVarHandle = null;
-            this.primaryIsByteCode = true;
-        } else {
-            this.primaryByteCode = null;
-            this.primaryVarHandle = (FieldVarHandleInvoker) rawPrimary;
-            this.primaryIsByteCode = false;
-        }
-
+        this.primaryInvoker = fieldInvokers[0];
         this.primaryCount = primaryCount;
         this.primaryFastPath = primaryCount == this.totalCount;
         this.inheritedOnly = primaryCount == 0;
@@ -333,10 +316,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public Object get(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.get(index, instance);
-            }
-            return primaryVarHandle.get(index, instance);
+            return primaryInvoker.get(index, instance);
         }
         return fieldInvokers[index].get(localIndexes[index], instance);
     }
@@ -344,11 +324,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void set(int index, Object instance, Object value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.set(index, instance, value);
-            } else {
-                primaryVarHandle.set(index, instance, value);
-            }
+            primaryInvoker.set(index, instance, value);
             return;
         }
         fieldInvokers[index].set(localIndexes[index], instance, value);
@@ -357,10 +333,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public byte getByte(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.getByte(index, instance);
-            }
-            return primaryVarHandle.getByte(index, instance);
+            return primaryInvoker.getByte(index, instance);
         }
         return fieldInvokers[index].getByte(localIndexes[index], instance);
     }
@@ -368,10 +341,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public short getShort(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.getShort(index, instance);
-            }
-            return primaryVarHandle.getShort(index, instance);
+            return primaryInvoker.getShort(index, instance);
         }
         return fieldInvokers[index].getShort(localIndexes[index], instance);
     }
@@ -379,10 +349,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public int getInt(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.getInt(index, instance);
-            }
-            return primaryVarHandle.getInt(index, instance);
+            return primaryInvoker.getInt(index, instance);
         }
         return fieldInvokers[index].getInt(localIndexes[index], instance);
     }
@@ -390,10 +357,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public long getLong(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.getLong(index, instance);
-            }
-            return primaryVarHandle.getLong(index, instance);
+            return primaryInvoker.getLong(index, instance);
         }
         return fieldInvokers[index].getLong(localIndexes[index], instance);
     }
@@ -401,10 +365,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public float getFloat(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.getFloat(index, instance);
-            }
-            return primaryVarHandle.getFloat(index, instance);
+            return primaryInvoker.getFloat(index, instance);
         }
         return fieldInvokers[index].getFloat(localIndexes[index], instance);
     }
@@ -412,10 +373,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public double getDouble(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.getDouble(index, instance);
-            }
-            return primaryVarHandle.getDouble(index, instance);
+            return primaryInvoker.getDouble(index, instance);
         }
         return fieldInvokers[index].getDouble(localIndexes[index], instance);
     }
@@ -423,10 +381,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public boolean getBoolean(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.getBoolean(index, instance);
-            }
-            return primaryVarHandle.getBoolean(index, instance);
+            return primaryInvoker.getBoolean(index, instance);
         }
         return fieldInvokers[index].getBoolean(localIndexes[index], instance);
     }
@@ -434,10 +389,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public char getChar(int index, Object instance) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                return primaryByteCode.getChar(index, instance);
-            }
-            return primaryVarHandle.getChar(index, instance);
+            return primaryInvoker.getChar(index, instance);
         }
         return fieldInvokers[index].getChar(localIndexes[index], instance);
     }
@@ -445,11 +397,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void setByte(int index, Object instance, byte value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.setByte(index, instance, value);
-            } else {
-                primaryVarHandle.setByte(index, instance, value);
-            }
+            primaryInvoker.setByte(index, instance, value);
             return;
         }
         fieldInvokers[index].setByte(localIndexes[index], instance, value);
@@ -458,11 +406,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void setShort(int index, Object instance, short value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.setShort(index, instance, value);
-            } else {
-                primaryVarHandle.setShort(index, instance, value);
-            }
+            primaryInvoker.setShort(index, instance, value);
             return;
         }
         fieldInvokers[index].setShort(localIndexes[index], instance, value);
@@ -471,11 +415,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void setInt(int index, Object instance, int value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.setInt(index, instance, value);
-            } else {
-                primaryVarHandle.setInt(index, instance, value);
-            }
+            primaryInvoker.setInt(index, instance, value);
             return;
         }
         fieldInvokers[index].setInt(localIndexes[index], instance, value);
@@ -484,11 +424,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void setLong(int index, Object instance, long value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.setLong(index, instance, value);
-            } else {
-                primaryVarHandle.setLong(index, instance, value);
-            }
+            primaryInvoker.setLong(index, instance, value);
             return;
         }
         fieldInvokers[index].setLong(localIndexes[index], instance, value);
@@ -497,11 +433,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void setFloat(int index, Object instance, float value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.setFloat(index, instance, value);
-            } else {
-                primaryVarHandle.setFloat(index, instance, value);
-            }
+            primaryInvoker.setFloat(index, instance, value);
             return;
         }
         fieldInvokers[index].setFloat(localIndexes[index], instance, value);
@@ -510,11 +442,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void setDouble(int index, Object instance, double value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.setDouble(index, instance, value);
-            } else {
-                primaryVarHandle.setDouble(index, instance, value);
-            }
+            primaryInvoker.setDouble(index, instance, value);
             return;
         }
         fieldInvokers[index].setDouble(localIndexes[index], instance, value);
@@ -523,11 +451,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void setBoolean(int index, Object instance, boolean value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.setBoolean(index, instance, value);
-            } else {
-                primaryVarHandle.setBoolean(index, instance, value);
-            }
+            primaryInvoker.setBoolean(index, instance, value);
             return;
         }
         fieldInvokers[index].setBoolean(localIndexes[index], instance, value);
@@ -536,11 +460,7 @@ public final class FieldAccessors implements FieldInvoker {
     @Override
     public void setChar(int index, Object instance, char value) {
         if (isPrimaryIndex(index)) {
-            if (primaryIsByteCode) {
-                primaryByteCode.setChar(index, instance, value);
-            } else {
-                primaryVarHandle.setChar(index, instance, value);
-            }
+            primaryInvoker.setChar(index, instance, value);
             return;
         }
         fieldInvokers[index].setChar(localIndexes[index], instance, value);
