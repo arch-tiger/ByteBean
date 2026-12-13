@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052）。
+ * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-054）。
  * <p>
  * 用例与预期以 {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
@@ -495,5 +495,37 @@ abstract class MethodInvokerBoundaryMirrorTests {
         Object result = invoker(ManyParameterMethodEntity.class)
                 .invoke(index, new ManyParameterMethodEntity(), arguments);
         assertEquals(66, result);
+    }
+
+    /** EB-053：0 参桶索引不得被 1 参特化入口错派，必须按非法索引拒绝。 */
+    @Test
+    void eb053ZeroArgIndexRejectedByOneArgEntries() {
+        int zeroArgIndex = idx("getInt");
+        assertIllegalIndex(() -> a().invoke1(zeroArgIndex, new MethodEntity(), 1));
+        assertIllegalIndex(() -> a().invokeInt1(zeroArgIndex, new MethodEntity(), 1));
+    }
+
+    /** EB-054：同返回类型方法跨多个桶与参数类型子段时，特化入口按原局部索引逐段命中。 */
+    @Test
+    void eb054PrimitiveReturnAcrossSegments() {
+        MethodInvoker invoker = a();
+        MethodEntity entity = new MethodEntity();
+
+        // 0 参桶、int 参数子段、int[] 引用参数子段、2 参桶、3 参桶的 int 返回方法
+        int zeroArg = idx("getInt");
+        int oneArgPrimitive = idx("addInt", int.class);
+        int oneArgReference = idx("sumArray", int[].class);
+        int twoArg = idx("addTwoInts", int.class, int.class);
+        int threeArg = idx("addThreeInts", int.class, int.class, int.class);
+
+        // 这些索引分散在多个不连续段中，段间夹着其他返回类型的方法
+        assertTrue(zeroArg < oneArgPrimitive && oneArgPrimitive < oneArgReference
+                && oneArgReference < twoArg && twoArg < threeArg);
+
+        assertEquals(0, invoker.intInvoke(zeroArg, entity));
+        assertEquals(5, invoker.intInvoke(oneArgPrimitive, entity, 5));
+        assertEquals(6, invoker.intInvoke(oneArgReference, entity, (Object) new int[]{1, 2, 3}));
+        assertEquals(7, invoker.intInvoke(twoArg, entity, 3, 4));
+        assertEquals(9, invoker.intInvoke(threeArg, entity, 2, 3, 4));
     }
 }

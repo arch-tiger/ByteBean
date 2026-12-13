@@ -6,6 +6,8 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-13 | 方法域与字段域算法对齐：返回类型纳入 `MethodGroup` 排序键（0 参 / 2 参及以上按返回类型，1 参按参数类型 → 返回类型），`PrimitiveMethodByteCode` 改为扫描全量列表、对同返回类型的每个连续段发一张 tableswitch 并串联 default；`MethodByteCodeInvoker` 删除 `primitiveReturnMaps` / `checkReturnType` 成为纯工厂，全部 23 个入口只传原局部索引。同步 ai- 规范、Method 字节码算法、测试用例 / 业务分析、文档索引 | 同返回类型方法跨桶时仍按原索引逐段 O(1) 命中，不再查映射表；字节码入口层零校验零换算；README 异常契约、降级评分与索引查询 API 不变；实测 MethodEntity 的 int 返回方法形成 7 段，新增 EB-054 / BT-020 回归用例 |
+| 2026-12-13 | method 字节码多数入口改为以声明类局部索引直接分派：通用 / 定长 / 基本单参入口删除 `MethodByteCodeInvoker` 的区间校验与换算，生成器把桶首 / 段首索引传给写入器作为 `tableswitch` 下界；返回类型特化入口仍用映射表；`MethodHandleInvoker` 基本返回入口去掉重复 `checkIndex`；同步 ai- 规范、Method 字节码算法、测试用例与文档索引 | 表体仍为 O(k)，跨桶非法索引由 default 正确拒绝；热路径少一次区间比较 / 减法与路由数组读取；README 异常契约与降级评分不变；新增 EB-053 回归用例 |
 | 2026-12-12 | 新增 [`core/算法/Constructor字节码算法.md`](./core/算法/Constructor字节码算法.md) 并落地：构造器参数数量校验从生成方法上移到 `ConstructorByteCodeInvoker`（构造期建 `parameterCounts`），生成类只留分派与构造调用；删除参数数量异常工厂与相关接口 / 骨架 / 生成器代码；同步访问器 ai- 规范 §3.3 / §5。设计中曾评估的下沉工厂版因小类净增大被取代，单字节 `ALOAD_2` 经实测无收益未纳入 | 实测 class 总字节相对原始版省 137~1357（C=1~21），所有规模均净收益；索引布局、README 异常契约、C-INV 与降级评分不变 |
 | 2026-12-12 | 新增 [`core/算法/Method字节码算法.md`](./core/算法/Method字节码算法.md) 并落地：入口归属校验与序号换算上移到 `MethodByteCodeInvoker`，生成方法只对 `0..k-1` 分派；生成器按入口预筛方法列表并复用异常工厂，10 个写入器统一连续表、空段只留兜底；同步访问器 ai- 规范 §3.2 / §5 | 16 个特化方法的表体与总方法数脱钩，生成类体积下降；索引布局、README 异常契约与降级评分不变 |
 | 2026-12-12 | `ConstructorAccessors` 构建期记录无参构造器索引，`newInstance(int, Object...)` 命中时转调独立的 `newInstance()`，跳过索引分派与参数处理；同步访问器 ai- 规范 §5 | 无参索引调用路径更短；对外异常与「无参构造器忽略多传参数」语义不变，README 契约不变 |

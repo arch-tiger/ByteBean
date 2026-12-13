@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * {@code MethodInvoker.invoke1(int, Object, Object)} 的字节码实现，处理 1 参数方法。
  * <p>
- * 入口序号已由 {@code MethodByteCodeInvoker} 换算为 {@code 0..k-1}，本类只发一张连续跳转表。
+ * 分派直接使用声明类局部索引；{@code low} 为 1 参桶首个局部索引，default 分支负责非法索引。
  * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
@@ -22,11 +22,15 @@ final class MethodP1ByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 1 参数方法，按入口序号排列 */
+    /** 1 参桶首个声明类局部索引 */
+    private final int low;
+
+    /** 1 参数方法，按局部索引递增排列 */
     private final List<MethodIdentify> methodIdentifyList;
 
-    public MethodP1ByteCode(Class<?> targetClass, List<MethodIdentify> methodIdentifyList) {
+    public MethodP1ByteCode(Class<?> targetClass, int low, List<MethodIdentify> methodIdentifyList) {
         this.targetClass = targetClass;
+        this.low = low;
         this.methodIdentifyList = methodIdentifyList;
     }
 
@@ -52,7 +56,7 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        e.tableSwitch(0, methodIdentifyList.size() - 1, defaultLabel, labels);
+        e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
@@ -74,7 +78,7 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 不可达兜底
+        // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }

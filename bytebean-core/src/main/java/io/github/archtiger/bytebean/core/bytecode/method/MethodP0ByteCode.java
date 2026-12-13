@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * {@code MethodInvoker.invoke(int, Object)} 的字节码实现，处理 0 参数方法。
  * <p>
- * 入口序号已由 {@code MethodByteCodeInvoker} 换算为 {@code 0..k-1}，本类只发一张连续跳转表。
+ * 分派直接使用声明类局部索引；本类只发一张从 0 起的连续跳转表。
  * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
@@ -69,7 +69,7 @@ final class MethodP0ByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 不可达兜底
+        // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }

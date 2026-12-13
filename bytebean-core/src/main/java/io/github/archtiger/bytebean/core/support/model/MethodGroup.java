@@ -21,7 +21,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * 分组约定：
  * <ul>
- *   <li>索引先按声明类分组（子类在前），组内按参数个数分桶、0/1 参桶按类型权重重排；</li>
+ *   <li>索引先按声明类分组（子类在前），组内按参数个数分桶，各桶再按类型权重重排；</li>
+ *   <li>0 参桶与 2 参及以上桶按返回类型排序，1 参桶先按参数类型、组内再按返回类型排序；</li>
+ *   <li>由此同返回类型的方法在每个桶（1 参桶在每个参数类型子组）内连续，供返回类型特化入口以多段 tableswitch 直接分派；</li>
  *   <li>{@code method0List} ~ {@code method5List} 分别保存 0~5 个参数的方法，供特化 invoke 使用；</li>
  *   <li>{@code methodAllList} 保存全部可访问方法（含参数数 >5），按索引递增排列；</li>
  *   <li>调用方应先检查 {@link #ok()}，返回列表作为只读数据使用。</li>
@@ -60,13 +62,14 @@ public record MethodGroup(
     );
 
     /**
-     * 带类型排序权重的方法条目，仅用于 0 参和 1 参桶。
+     * 带排序权重的方法条目。
      * 权重在分桶时预计算，避免排序阶段反复调用反射。
      *
-     * @param access    原始方法访问元数据
-     * @param typeOrder 预计算的类型排序权重，数值越小排序越靠前
+     * @param access       原始方法访问元数据
+     * @param primaryOrder 主排序键；1 参桶为参数类型权重，其余桶为返回类型权重
+     * @param returnOrder  次排序键，仅 1 参桶使用，为返回类型权重；其余桶为 0
      */
-    private record MethodSortItem(MethodAccessMeta access, int typeOrder) {
+    private record MethodSortItem(MethodAccessMeta access, int primaryOrder, int returnOrder) {
     }
 
     private static MethodGroup doCreate(Class<?> targetClass) {
@@ -101,7 +104,8 @@ public record MethodGroup(
                     .add(access);
         }
 
-        final Comparator<MethodSortItem> typeOrderComparator = Comparator.comparingInt(MethodSortItem::typeOrder);
+        final Comparator<MethodSortItem> typeOrderComparator =
+                Comparator.comparingInt(MethodSortItem::primaryOrder).thenComparingInt(MethodSortItem::returnOrder);
         final AtomicInteger globalIndex = new AtomicInteger(0);
         final List<MethodIdentify> identifyMethodAllList = new ArrayList<>(methods.size());
         final List<MethodIdentify> identifyMethod0List = new ArrayList<>();
@@ -115,35 +119,42 @@ public record MethodGroup(
         for (List<MethodAccessMeta> declaredMethods : methodsByDeclaringClass.values()) {
             List<MethodSortItem> method0List = new ArrayList<>();
             List<MethodSortItem> method1List = new ArrayList<>();
-            List<MethodAccessMeta> method2List = new ArrayList<>();
-            List<MethodAccessMeta> method3List = new ArrayList<>();
-            List<MethodAccessMeta> method4List = new ArrayList<>();
-            List<MethodAccessMeta> method5List = new ArrayList<>();
-            List<MethodAccessMeta> otherMethodList = new ArrayList<>();
+            List<MethodSortItem> method2List = new ArrayList<>();
+            List<MethodSortItem> method3List = new ArrayList<>();
+            List<MethodSortItem> method4List = new ArrayList<>();
+            List<MethodSortItem> method5List = new ArrayList<>();
+            List<MethodSortItem> otherMethodList = new ArrayList<>();
 
             for (MethodAccessMeta access : declaredMethods) {
                 Method method = access.method();
                 int paramCount = method.getParameterCount();
+                final int returnOrder = getReturnTypeOrder(method.getReturnType());
                 if (paramCount == 0) {
-                    method0List.add(new MethodSortItem(access, getReturnTypeOrder(method.getReturnType())));
+                    method0List.add(new MethodSortItem(access, returnOrder, 0));
                 } else if (paramCount == 1) {
-                    method1List.add(new MethodSortItem(access, getParamTypeOrder(method.getParameterTypes()[0])));
+                    method1List.add(new MethodSortItem(access, getParamTypeOrder(method.getParameterTypes()[0]), returnOrder));
                 } else if (paramCount == 2) {
-                    method2List.add(access);
+                    method2List.add(new MethodSortItem(access, returnOrder, 0));
                 } else if (paramCount == 3) {
-                    method3List.add(access);
+                    method3List.add(new MethodSortItem(access, returnOrder, 0));
                 } else if (paramCount == 4) {
-                    method4List.add(access);
+                    method4List.add(new MethodSortItem(access, returnOrder, 0));
                 } else if (paramCount == 5) {
-                    method5List.add(access);
+                    method5List.add(new MethodSortItem(access, returnOrder, 0));
                 } else {
-                    otherMethodList.add(access);
+                    otherMethodList.add(new MethodSortItem(access, returnOrder, 0));
                 }
             }
 
-            // 0/1 参桶按预计算类型权重重排，其余桶沿用上游顺序
+            // 各桶按预计算权重排序：0 参与 2 参及以上按返回类型，1 参按参数类型再按返回类型。
+            // 同返回类型的方法因此在每个桶内连续，供返回类型特化入口以多段跳转表直接分派。
             method0List.sort(typeOrderComparator);
             method1List.sort(typeOrderComparator);
+            method2List.sort(typeOrderComparator);
+            method3List.sort(typeOrderComparator);
+            method4List.sort(typeOrderComparator);
+            method5List.sort(typeOrderComparator);
+            otherMethodList.sort(typeOrderComparator);
 
             final List<MethodIdentify> declared0List = method0List.stream()
                     .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
@@ -152,19 +163,19 @@ public record MethodGroup(
                     .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                     .toList();
             final List<MethodIdentify> declared2List = method2List.stream()
-                    .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
+                    .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                     .toList();
             final List<MethodIdentify> declared3List = method3List.stream()
-                    .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
+                    .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                     .toList();
             final List<MethodIdentify> declared4List = method4List.stream()
-                    .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
+                    .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                     .toList();
             final List<MethodIdentify> declared5List = method5List.stream()
-                    .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
+                    .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                     .toList();
             final List<MethodIdentify> declaredOtherList = otherMethodList.stream()
-                    .map(access -> new MethodIdentify(access, globalIndex.getAndIncrement()))
+                    .map(item -> new MethodIdentify(item.access(), globalIndex.getAndIncrement()))
                     .toList();
 
             // 组内按桶顺序写入总表，使同一声明类的方法在全局索引中连续

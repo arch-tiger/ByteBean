@@ -12,8 +12,8 @@ import java.util.List;
 /**
  * {@code MethodInvoker.invoke<Primitive>1(int, Object, <primitive>)} 的字节码实现，处理首参数为基本类型的 1 参数方法。
  * <p>
- * 入口序号已由 {@code MethodByteCodeInvoker} 按参数类型连续段换算为 {@code 0..k-1}，
- * 列表已按生成器预筛为该参数类型，本类只发一张连续跳转表。
+ * 分派直接使用声明类局部索引；{@code low} 为该基本参数类型连续段的首个局部索引，
+ * 列表已按生成器预筛为该参数类型，default 分支负责非法索引。
  * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
@@ -23,14 +23,19 @@ final class MethodPrimitiveP1ByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 该基本参数类型的方法，按入口序号排列 */
+    /** 该基本参数类型连续段的首个声明类局部索引 */
+    private final int low;
+
+    /** 该基本参数类型的方法，按局部索引递增排列 */
     private final List<MethodIdentify> identifyMethodList;
 
     /** 基本类型，决定实参加载指令 */
     private final Class<?> primitiveType;
 
-    public MethodPrimitiveP1ByteCode(Class<?> targetClass, List<MethodIdentify> identifyMethodList, Class<?> primitiveType) {
+    public MethodPrimitiveP1ByteCode(Class<?> targetClass, int low, List<MethodIdentify> identifyMethodList,
+                                     Class<?> primitiveType) {
         this.targetClass = targetClass;
+        this.low = low;
         this.identifyMethodList = identifyMethodList;
         this.primitiveType = primitiveType;
     }
@@ -60,7 +65,7 @@ final class MethodPrimitiveP1ByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        e.tableSwitch(0, identifyMethodList.size() - 1, defaultLabel, labels);
+        e.tableSwitch(low, low + identifyMethodList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < identifyMethodList.size(); i++) {
             Method method = identifyMethodList.get(i).access().method();
@@ -81,7 +86,7 @@ final class MethodPrimitiveP1ByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 不可达兜底
+        // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }

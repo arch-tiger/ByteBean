@@ -39,7 +39,7 @@
 - 类骨架由 `ByteCodeSkeleton` 展开：public final 类、父类 `Object`、实现对应 invoker 接口，并显式发出 public 无参构造器；生成类以 `getDeclaredConstructor().newInstance()` 实例化。
 - 方法体由 `MethodBodyWriter` 经 `ByteCodeEmitter` 发出；ASM 类型只存在于 `core.bytecode` 包内的 `ByteCodeSkeleton` / `ByteCodeEmitter` / `ByteCodeLabel` / `AsmEmitter`。ASM 经 shade relocation 内嵌，栈映射帧与 maxStack / maxLocals 由 `COMPUTE_FRAMES | COMPUTE_MAXS` 计算。
 - 字节码路径通过 `privateLookupIn(targetClass, ...).defineHiddenClass(bytes, true, NESTMATE)` 取得目标类私有访问权；handle 路径通过 `privateLookupIn` 取得同等访问权。
-- 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；聚合层（FieldAccessors / MethodAccessors）仅做上界检查保护自身路由数组访问。字段域校验由生成方法的 tableswitch 分派区间承担（非法索引落 default），VarHandle 回退路径保留边界校验；方法域与构造器域仍由基础 invoker 在委托前校验。
+- 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；聚合层（FieldAccessors / MethodAccessors）仅做上界检查保护自身路由数组访问。字段域与方法域的字节码入口全部以生成方法 tableswitch 分派区间承担合法性（非法索引落 default），基础 invoker 为纯工厂不校验、不换算；句柄路径与构造器域保留基础 invoker 前置校验。
 
 ## 3. 领域规则
 
@@ -92,12 +92,12 @@
 
 **索引与路由**：
 
-1. 统一索引按声明类分组（子类在前），组内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），0/1 参桶按类型权重重排，其余桶保留声明顺序（实现约定）。
+1. 统一索引按声明类分组（子类在前），组内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），各桶再按类型权重排序：0 参与 2 参及以上按返回类型、声明顺序，1 参按参数类型 → 返回类型 → 声明顺序（实现约定）。同返回类型方法因此在每个桶（1 参桶在每个参数类型子组）内连续，供返回类型特化入口以多段 tableswitch 直接分派。
 2. `indexOfNameAndParams` 命中统一顺序中首个匹配；`indexOfNameAndReturnType` 在名 + 参数类型上追加返回类型约束；`indexOfMethod` 按 `Method.equals` 精确匹配（返回类型按 `Class` 引用相等判定，实现约定）。
 3. 当前类方法占统一索引前缀段 `[0, C)`（`C` 为当前类方法数），该段局部索引与统一索引相同：聚合层直接用 `methodInvokers[0]` 转发当前类 invoker，不按索引查路由数组；其余索引按路由数组转发（实现约定）。
 4. 基础 invoker 在 `MethodGroup.of(declaringClass)` 上按声明类过滤，建立局部索引空间；聚合层保存每个统一索引的 `MethodInvoker` 与 `localIndex`，转发前先校验全局索引。
 5. 父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时子类与父类声明各有索引，分别路由到声明类基础 invoker。
-6. 基础 invoker 在委托前按入口校验局部索引并换算入口内紧凑序号：定长与单参特化用连续区间减法，基本类型返回值特化用构造期映射表（实现约定）。生成方法只按 `0..k-1` 分派，default 为不可达兜底；算法见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)。
+6. 所有入口直接把声明类局部索引交给生成方法，生成方法以桶首 / 段首 / 返回类型段首局部索引为 tableswitch 下界；返回类型特化入口由写入器扫描全量列表按段发多张表，`MethodByteCodeInvoker` 不做校验、换算或映射表查找。所有 default 都是真实非法索引路径；算法见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)。
 
 **调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。
 
@@ -122,6 +122,7 @@
 | M-INV-05 | `indexOfMethod` 按 `Method.equals` 精确匹配，不退化模糊比较 |
 | M-INV-06 | 目标方法抛出的异常不被包装、不被转换；适配失败与业务异常按 README 分列 |
 | M-INV-07 | 字节码失败或评分超阈值时回退 MethodHandle，调用方 API 不变 |
+| M-INV-08 | 所有入口以声明类局部索引为分派键，tableswitch 下界取自同源方法列表的桶首 / 段首 / 返回类型段首索引；返回类型特化按连续段串表分派，入口层无换算；default 消息必须含原局部索引 |
 
 ### 3.3 构造器域
 
@@ -188,9 +189,9 @@
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
-| 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅做上界检查保护路由数组；字段域非法索引由生成方法 default 或 VarHandle 边界校验统一抛 `Invalid field index`；方法域与构造器域仍由基础 invoker 委托前校验 | 实现约定 | 保留 |
+| 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅做上界检查保护路由数组；字段域与方法域全部入口的非法索引由生成方法 default 抛出，字节码基础 invoker 为纯工厂；构造器域仍由基础 invoker 委托前校验 | 实现约定 | 保留 |
 | 字段校验落点 | 未声明 | 聚合层（FieldAccessors）仅做上界检查保护自身路由数组访问；`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不校验，合法性由生成方法 tableswitch 分派区间决定，非法索引落 default；VarHandle 回退路径保留边界与类型校验，非法时先按目标类强转实例再判索引；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；两路径非法索引消息统一；两路径均实例强转先于索引校验，实例类型错误与非法索引并存时统一抛 `ClassCastException` |
-| 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；完整校验（索引边界、返回类型、参数数量）在 `MethodByteCodeInvoker` / `MethodHandleInvoker` 完成；入口归属校验与序号换算在 `MethodByteCodeInvoker`：定长 / 单参特化按连续区间换算，返回类型特化按构造期映射表换算；生成方法只按 `0..k-1` 分派，default 为不可达兜底；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变，索引校验先于实例强转，与 handle 路径一致 |
+| 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；`MethodByteCodeInvoker` 是纯工厂，所有入口不设 Java 层索引校验与换算，直接以局部索引分派，default 抛 `Invalid method index`；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；异常类型与消息不变；README 未声明非法索引与实例类型错误并存的优先级 |
 | 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）只做无参构造器命中路由，其余直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，索引越界兜底不变 | 实现约定 | 保留；异常类型与消息逐字不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 

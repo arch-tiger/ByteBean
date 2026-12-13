@@ -119,6 +119,11 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     private Object call(int index, Object instance, Object... arguments) {
         checkIndex(index);
+        return callUnchecked(index, instance, arguments);
+    }
+
+    // 调用方已完成索引校验；基本类型返回值入口复用本方法，避免重复 checkIndex
+    private Object callUnchecked(int index, Object instance, Object... arguments) {
         // 接口约定 null 参数数组表示无参方法，先归一为空数组，避免读取 length 时 NPE。
         final Object[] actualArguments = arguments == null ? EMPTY_ARGUMENTS : arguments;
         try {
@@ -280,7 +285,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
     public int intInvoke(int index, Object instance, Object... arguments) {
         checkReturnType(index, int.class);
         try {
-            return (int) call(index, instance, arguments);
+            return (int) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
             throw wrongReturnValue(index, int.class);
         }
@@ -290,7 +295,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
     public long longInvoke(int index, Object instance, Object... arguments) {
         checkReturnType(index, long.class);
         try {
-            return (long) call(index, instance, arguments);
+            return (long) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
             throw wrongReturnValue(index, long.class);
         }
@@ -300,7 +305,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
     public float floatInvoke(int index, Object instance, Object... arguments) {
         checkReturnType(index, float.class);
         try {
-            return (float) call(index, instance, arguments);
+            return (float) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
             throw wrongReturnValue(index, float.class);
         }
@@ -310,7 +315,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
     public double doubleInvoke(int index, Object instance, Object... arguments) {
         checkReturnType(index, double.class);
         try {
-            return (double) call(index, instance, arguments);
+            return (double) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
             throw wrongReturnValue(index, double.class);
         }
@@ -320,7 +325,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
     public boolean booleanInvoke(int index, Object instance, Object... arguments) {
         checkReturnType(index, boolean.class);
         try {
-            return (boolean) call(index, instance, arguments);
+            return (boolean) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
             throw wrongReturnValue(index, boolean.class);
         }
@@ -330,7 +335,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
     public byte byteInvoke(int index, Object instance, Object... arguments) {
         checkReturnType(index, byte.class);
         try {
-            return (byte) call(index, instance, arguments);
+            return (byte) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
             throw wrongReturnValue(index, byte.class);
         }
@@ -340,7 +345,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
     public short shortInvoke(int index, Object instance, Object... arguments) {
         checkReturnType(index, short.class);
         try {
-            return (short) call(index, instance, arguments);
+            return (short) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
             throw wrongReturnValue(index, short.class);
         }
@@ -350,7 +355,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
     public char charInvoke(int index, Object instance, Object... arguments) {
         checkReturnType(index, char.class);
         try {
-            return (char) call(index, instance, arguments);
+            return (char) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
             throw wrongReturnValue(index, char.class);
         }

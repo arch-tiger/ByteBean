@@ -56,7 +56,7 @@ final class MethodByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        // 入口序号由 MethodByteCodeInvoker 换算为 0..k-1，一次跳表 O(1)
+        // 分派直接使用声明类局部索引，一次跳表 O(1)
         e.tableSwitch(0, methodIdentifyList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
@@ -83,7 +83,7 @@ final class MethodByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 不可达兜底
+        // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
