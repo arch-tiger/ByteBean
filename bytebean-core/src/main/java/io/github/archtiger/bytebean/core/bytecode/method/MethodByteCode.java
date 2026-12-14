@@ -38,6 +38,12 @@ final class MethodByteCode implements MethodBodyWriter {
             return;
         }
 
+        // N=1 直接路径：跳过 tableswitch（≈24 字节白加）
+        if (methodIdentifyList.size() == 1) {
+            writeSingle(e, methodIdentifyList.get(0));
+            return;
+        }
+
         // 方法签名: invoke(int index, Object instance, Object... arguments)
         // 局部变量表:
         //   slot 0: this  slot 1: index  slot 2: instance
@@ -86,5 +92,29 @@ final class MethodByteCode implements MethodBodyWriter {
         // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+    }
+
+    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole) {
+        Method method = sole.access().method();
+        e.load(2, Object.class);
+        e.checkCast(targetClass);
+        e.store(4, targetClass);
+        e.load(4, targetClass);
+
+        Class<?>[] paramTypes = method.getParameterTypes();
+        for (int j = 0; j < paramTypes.length; j++) {
+            e.load(3, Object[].class);
+            e.pushInt(j);
+            e.arrayLoad(Object.class);
+            e.unboxOrCast(paramTypes[j]);
+        }
+
+        e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
+        if (method.getReturnType() == void.class) {
+            e.pushNull();
+        } else {
+            e.box(method.getReturnType());
+        }
+        e.returnValue(Object.class);
     }
 }

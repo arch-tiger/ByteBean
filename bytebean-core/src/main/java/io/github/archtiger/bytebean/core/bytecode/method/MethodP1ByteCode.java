@@ -57,6 +57,12 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             return;
         }
 
+        // N=1 直接路径：跳过 tableswitch
+        if (methodIdentifyList.size() == 1) {
+            writeSingle(e, methodIdentifyList.get(0));
+            return;
+        }
+
         ByteCodeLabel defaultLabel = e.newLabel();
         ByteCodeLabel[] labels = new ByteCodeLabel[methodIdentifyList.size()];
         for (int i = 0; i < labels.length; i++) {
@@ -83,8 +89,6 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             Class<?> paramType = method.getParameterTypes()[0];
 
             if (adaptedMode) {
-                // slot 2 已是 targetClass（router checkcast 后传入），slot 3 是 Object arg
-                // 参数适配下沉到这里，跟单片的 else 分支指令完全一致
                 e.load(2, targetClass);
                 e.load(3, Object.class);
                 e.unboxOrCast(paramType);
@@ -106,6 +110,30 @@ final class MethodP1ByteCode implements MethodBodyWriter {
 
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+    }
+
+    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole) {
+        Method method = sole.access().method();
+        Class<?> paramType = method.getParameterTypes()[0];
+        if (adaptedMode) {
+            e.load(2, targetClass);
+            e.load(3, Object.class);
+            e.unboxOrCast(paramType);
+        } else {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(4, targetClass);
+            e.load(4, targetClass);
+            e.load(3, Object.class);
+            e.unboxOrCast(paramType);
+        }
+        e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
+        if (method.getReturnType() == void.class) {
+            e.pushNull();
+        } else {
+            e.box(method.getReturnType());
+        }
+        e.returnValue(Object.class);
     }
 
     /**

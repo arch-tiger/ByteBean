@@ -53,6 +53,12 @@ final class FieldGetterByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
+        // N=1 直接路径：跳过 tableswitch（iload+switch头+default ≈ 24 字节白加）
+        if (fields.size() == 1) {
+            writeSingle(e, fields.get(0));
+            return;
+        }
+
         // 公开入口 slot 2 是 Object instance，需 checkcast → slot 3
         // 叶子入口 slot 2 已经是 TargetClass 实例，直接用
         int instanceSlot = 2;
@@ -84,5 +90,19 @@ final class FieldGetterByteCode implements MethodBodyWriter {
         // 索引越界兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+    }
+
+    private void writeSingle(ByteCodeEmitter e, FieldAccessMeta sole) {
+        int instanceSlot = 2;
+        if (!targetInstanceAtSlot2) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(3, targetClass);
+            instanceSlot = 3;
+        }
+        e.load(instanceSlot, targetClass);
+        e.getField(targetClass, sole.field().getName(), sole.field().getType());
+        e.box(sole.field().getType());
+        e.returnValue(Object.class);
     }
 }

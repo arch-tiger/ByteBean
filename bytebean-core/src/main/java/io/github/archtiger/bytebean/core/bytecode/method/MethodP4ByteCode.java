@@ -36,13 +36,15 @@ final class MethodP4ByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // 空桶：任何索引都只能落到兜底，方法体只留抛异常
         if (methodIdentifyList.isEmpty()) {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
             return;
         }
 
-        // 局部变量表: slot 0: this slot 1: int index slot 2: Object instance slot 3: Object arg1 slot 4: Object arg2 slot 5: Object arg3 slot 6: Object arg4 slot 7: TargetClass castedInstance
+        if (methodIdentifyList.size() == 1) {
+            writeSingle(e, methodIdentifyList.get(0));
+            return;
+        }
 
         e.load(2, Object.class);
         e.checkCast(targetClass);
@@ -52,40 +54,41 @@ final class MethodP4ByteCode implements MethodBodyWriter {
 
         ByteCodeLabel defaultLabel = e.newLabel();
         ByteCodeLabel[] labels = new ByteCodeLabel[methodIdentifyList.size()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = e.newLabel();
-        }
+        for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
 
         e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
             e.mark(labels[i]);
-
             Class<?>[] paramTypes = method.getParameterTypes();
-
             e.load(7, targetClass);
-            e.load(3, Object.class);
-            e.unboxOrCast(paramTypes[0]);
-            e.load(4, Object.class);
-            e.unboxOrCast(paramTypes[1]);
-            e.load(5, Object.class);
-            e.unboxOrCast(paramTypes[2]);
-            e.load(6, Object.class);
-            e.unboxOrCast(paramTypes[3]);
-
+            e.load(3, Object.class); e.unboxOrCast(paramTypes[0]);
+            e.load(4, Object.class); e.unboxOrCast(paramTypes[1]);
+            e.load(5, Object.class); e.unboxOrCast(paramTypes[2]);
+            e.load(6, Object.class); e.unboxOrCast(paramTypes[3]);
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
-
-            if (method.getReturnType() == void.class) {
-                e.pushNull();
-            } else {
-                e.box(method.getReturnType());
-            }
+            if (method.getReturnType() == void.class) e.pushNull();
+            else e.box(method.getReturnType());
             e.returnValue(Object.class);
         }
 
-        // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+    }
+
+    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole) {
+        Method method = sole.access().method();
+        Class<?>[] paramTypes = method.getParameterTypes();
+        e.load(2, Object.class); e.checkCast(targetClass); e.store(7, targetClass);
+        e.load(7, targetClass);
+        e.load(3, Object.class); e.unboxOrCast(paramTypes[0]);
+        e.load(4, Object.class); e.unboxOrCast(paramTypes[1]);
+        e.load(5, Object.class); e.unboxOrCast(paramTypes[2]);
+        e.load(6, Object.class); e.unboxOrCast(paramTypes[3]);
+        e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
+        if (method.getReturnType() == void.class) e.pushNull();
+        else e.box(method.getReturnType());
+        e.returnValue(Object.class);
     }
 }

@@ -42,6 +42,12 @@ final class MethodP2ByteCode implements MethodBodyWriter {
             return;
         }
 
+        // N=1 直接路径：跳过 tableswitch
+        if (methodIdentifyList.size() == 1) {
+            writeSingle(e, methodIdentifyList.get(0));
+            return;
+        }
+
         // 局部变量表: slot 0: this slot 1: int index slot 2: Object instance slot 3: Object arg1 slot 4: Object arg2 slot 5: TargetClass castedInstance
 
         e.load(2, Object.class);
@@ -83,5 +89,25 @@ final class MethodP2ByteCode implements MethodBodyWriter {
         // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+    }
+
+    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole) {
+        Method method = sole.access().method();
+        Class<?>[] paramTypes = method.getParameterTypes();
+        e.load(2, Object.class);
+        e.checkCast(targetClass);
+        e.store(5, targetClass);
+        e.load(5, targetClass);
+        e.load(3, Object.class);
+        e.unboxOrCast(paramTypes[0]);
+        e.load(4, Object.class);
+        e.unboxOrCast(paramTypes[1]);
+        e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
+        if (method.getReturnType() == void.class) {
+            e.pushNull();
+        } else {
+            e.box(method.getReturnType());
+        }
+        e.returnValue(Object.class);
     }
 }

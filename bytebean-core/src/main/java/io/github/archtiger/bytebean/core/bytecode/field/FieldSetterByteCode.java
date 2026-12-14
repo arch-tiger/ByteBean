@@ -56,19 +56,7 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         // 公开入口 slot: 0=this  1=index  2=instance  3=value  4=castedInstance
         // 叶子入口 slot: 0=this  1=index  2=targetInstance  3=value （slot 2 已是目标类型）
 
-        // instance 强转放在 switch 外部一次完成
-        int instanceSlot;
-        if (!targetInstanceAtSlot3) {
-            e.load(2, Object.class);
-            e.checkCast(targetClass);
-            e.store(4, targetClass);
-            instanceSlot = 4;
-        } else {
-            instanceSlot = 2;
-        }
-
         // 依赖 resolveFields 的排序：可写字段连续排在前
-        // 找到本分片内首个可写字段在切片中的位置，以及可写字段数量
         int firstWritablePos = -1;
         int writableCount = 0;
         for (int i = 0; i < fields.size(); i++) {
@@ -82,6 +70,23 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         if (writableCount == 0) {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
             return;
+        }
+
+        // N=1 直接路径（且唯一字段可写）：跳过 tableswitch
+        if (writableCount == 1) {
+            writeSingle(e, fields.get(firstWritablePos));
+            return;
+        }
+
+        // instance 强转放在 switch 外部一次完成
+        int instanceSlot;
+        if (!targetInstanceAtSlot3) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(4, targetClass);
+            instanceSlot = 4;
+        } else {
+            instanceSlot = 2;
         }
 
         // tableswitch 下界 = low + 首可写字段在切片中的位置
@@ -112,5 +117,22 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         // 区间外索引落 default，统一抛 Invalid field index
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+    }
+
+    private void writeSingle(ByteCodeEmitter e, FieldAccessMeta sole) {
+        int instanceSlot;
+        if (!targetInstanceAtSlot3) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(4, targetClass);
+            instanceSlot = 4;
+        } else {
+            instanceSlot = 2;
+        }
+        e.load(instanceSlot, targetClass);
+        e.load(3, Object.class);
+        e.unboxOrCast(sole.field().getType());
+        e.putField(targetClass, sole.field().getName(), sole.field().getType());
+        e.returnValue(void.class);
     }
 }

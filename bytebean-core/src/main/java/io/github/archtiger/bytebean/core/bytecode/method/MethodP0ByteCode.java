@@ -51,6 +51,12 @@ final class MethodP0ByteCode implements MethodBodyWriter {
             return;
         }
 
+        // N=1 直接路径：跳过 tableswitch
+        if (methodIdentifyList.size() == 1) {
+            writeSingle(e, methodIdentifyList.get(0));
+            return;
+        }
+
         // 公开入口在 slot 3 保存强转后的实例；分片叶子直接复用 slot 2 的目标类型实例。
         int instanceSlot = 2;
         if (!targetInstanceAtSlot2) {
@@ -88,5 +94,24 @@ final class MethodP0ByteCode implements MethodBodyWriter {
         // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+    }
+
+    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole) {
+        int instanceSlot = 2;
+        if (!targetInstanceAtSlot2) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(3, targetClass);
+            instanceSlot = 3;
+        }
+        Method method = sole.access().method();
+        e.load(instanceSlot, targetClass);
+        e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
+        if (method.getReturnType() == void.class) {
+            e.pushNull();
+        } else {
+            e.box(method.getReturnType());
+        }
+        e.returnValue(Object.class);
     }
 }
