@@ -72,6 +72,11 @@ final class MethodSharding {
             return new ShardDecision(false, 0);
         }
 
+        // N ≤ 1 时分片永远比单片贵（K=1，router 白加一层），直接不分片
+        if (methods.size() <= 1) {
+            return new ShardDecision(false, 0);
+        }
+
         int singleBody = estimateSingleBody(methods, isP0);
         if (singleBody <= FREQ_INLINE_SIZE) {
             return new ShardDecision(false, 0);
