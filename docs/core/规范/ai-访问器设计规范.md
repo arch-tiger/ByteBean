@@ -137,7 +137,7 @@
 
 **执行**（实现约定）：
 
-- `newInstance(int, Object...)` 聚合层只做无参构造器命中路由，其余直接透传给底层 invoker；索引边界与参数数量校验在底层 invoker 完成；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
+- `newInstance(int, Object...)` 聚合层直接透传给底层 invoker；索引边界与参数数量校验在底层 invoker 完成；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
 - `newInstance()` 是独立的零参入口：直接调用目标类的无参构造器，不校验索引、不组装参数数组；目标类不存在无参构造器时抛 `IllegalArgumentException`，消息为 `No no-arg constructor: <目标类全限定名>`（README）。
 - **N=1 直接路径**：构造器数 = 1 时，`newInstance(int, Object...)` 不读 index、不走 tableswitch，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`（`DirectBody`）。单构造器场景最常见（record canonical / 单构造器 Bean），单片体天然 < 325，JIT 彻底内联。
 - **分片决策**：N ≤ 1 不分片（DirectBody 或单片）；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时动态枚举 shift=2..7，选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。构造器 case 字节数 `8 + 6×参数个数`（new+dup+参数加载+invokespecial+areturn），比方法/字段大，leaf 严格卡 325。
@@ -191,14 +191,14 @@
 | 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径创建失败由聚合层转空 `Holder` | README 契约 | 已修正；不泄漏访问异常 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
 | 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、声明顺序无关 | README 契约 | 已修正；不再绑定索引 0 |
-| 无参索引命中 `newInstance(int, Object...)` | 未声明内部路由 | `ConstructorAccessors` 构建期记录无参构造器索引，命中时转调独立的 `newInstance()`，跳过索引分派与参数处理 | 实现约定 | 保留；对外异常与「无参构造器忽略多传参数」语义不变 |
+| 无参索引命中 `newInstance(int, Object...)` | 未声明内部路由 | `ConstructorAccessors` 直接透传；无参构造器忽略参数由底层 invoker（`expected == 0` 跳过数量校验且不读 `args`）与生成分支 / 句柄零参绑定保证 | 实现约定 | 保留；对外异常与「无参构造器忽略多传参数」语义不变 |
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
 | 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅做上界检查保护路由数组；字段域与方法域全部入口的非法索引由生成方法分派校验抛出（tableswitch default 或 N=1 直接路径索引比较），字节码基础 invoker 为纯工厂；构造器域仍由基础 invoker 委托前校验 | 实现约定 | 保留 |
 | 字段校验落点 | 未声明 | 聚合层（FieldAccessors）仅做上界检查保护自身路由数组访问；`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不校验，合法性由生成方法分派校验决定：N>1 由 tableswitch 分派区间、N=1 直接路径在实例强转后比较唯一合法局部索引，非法均经统一工厂抛 `Invalid field index`；VarHandle 回退路径保留边界与类型校验，非法时先按目标类强转实例再判索引；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；两路径非法索引消息统一；两路径均实例强转先于索引校验，实例类型错误与非法索引并存时统一抛 `ClassCastException` |
 | 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；`MethodByteCodeInvoker` 是纯工厂、返回生成类实例本身、无委托层，生成方法直接以局部索引分派，N>1 default 抛 `Invalid method index`，N=1 直接路径在实例强转后比较唯一合法局部索引、不等经统一工厂抛出；0 参大桶由 router 分片到私有叶子；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；非法索引的异常类型与消息不变；README 未声明非法索引与实例类型错误并存的优先级 |
-| 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）只做无参构造器命中路由，其余直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，索引越界兜底不变 | 实现约定 | 保留；异常类型与消息逐字不变，与 handle 路径同源 |
+| 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，索引越界兜底不变 | 实现约定 | 保留；异常类型与消息逐字不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 
 ## 6. 测试文档

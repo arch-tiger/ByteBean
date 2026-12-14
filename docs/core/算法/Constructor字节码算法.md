@@ -20,7 +20,7 @@
 
 - `newInstance(int, Object...)`：一张 `0..C-1` 全量表，覆盖全部索引。C 恒 ≥ 1——无构造器时生成器直接返回失败结果，不走生成流程。
 - `newInstance()`：独立的零参入口，不走索引分派。无参构造器由生成期按参数个数 0 定位，与索引和声明顺序无关（C-INV-02、C-INV-08）。
-- `ConstructorAccessors` 在构建期记录无参索引 `noArgIndex`，命中时转调 `newInstance()`，跳过带索引入口。该快路径已落地，本文不改。
+- `ConstructorAccessors` 不再记录无参索引，`newInstance(int, Object...)` 直接透传给基础 invoker；无参忽略参数由 Java 层 `expected == 0` 跳过校验且不读 `args`、生成分支不取参保证。
 - 索引边界校验在 `ConstructorAccessors` 与两个基础 invoker 中都存在；基础 invoker 的校验保留，因为镜像测试直接调用基础 invoker，不经过聚合层。
 
 构造器域**不需要**特化入口序号换算：只有一个带索引入口认领全部索引，没有「索引子集归属」判断可搬。
@@ -144,5 +144,5 @@ N=1 但参数极多（如 record 100 参数）：单片体 640 > 325，但所有
 - `ConstructorByteCode` 删除数量校验块，取参保持 `load(2, Object[].class)` 不变；索引越界兜底与零参入口不动。
 - `ByteCodeEmitter` / `AsmEmitter` 删除 `throwArgumentCountMismatchViaFactory` 与工厂体写入；`ByteCodeSkeleton` 删除 `ARG_COUNT_MISMATCH_FACTORY_*` 与 `defineArgumentCountMismatchFactory()`；生成器删除工厂定义代码。原 `throwInvalidIndex` 内联版保留（只一处调用，改工厂净亏）。
 - 不新增压参接口：ASM 已把 `visitVarInsn(ALOAD, 2)` 编码为单字节，实测两种写法 `code_length` 相同。
-- 索引布局、`resolveConstructors`、`ConstructorAccessors` 的路由与 `noArgIndex` 快路径、README 契约、C-INV-01~08 与降级评分均不改；FT/EB/DF 现有用例已覆盖数量不符与非法索引，无需改测试。
+- 索引布局、`resolveConstructors`、`ConstructorAccessors` 的聚合透传（无参索引不单独路由）、README 契约、C-INV-01~08 与降级评分均不改；FT/EB/DF 现有用例已覆盖数量不符与非法索引，无需改测试。
 - 不跑 JMH，不读性能报告。

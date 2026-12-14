@@ -45,23 +45,15 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     private final Map<Constructor<?>, Integer> constructorIndexes;
 
     /**
-     * 无参构造器的统一索引；目标类不存在无参构造器时为 {@link ExceptionCode#INVALID_INDEX}（-1）。
-     */
-    private final int noArgIndex;
-
-    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
      * @param constructorInvoker 底层构造器调用器
      * @param constructorIndexes 反射构造器对象到索引的映射
-     * @param noArgIndex         无参构造器索引，不存在时为 -1
      */
     private ConstructorAccessors(ConstructorInvoker constructorInvoker,
-                                 Map<Constructor<?>, Integer> constructorIndexes,
-                                 int noArgIndex) {
+                                 Map<Constructor<?>, Integer> constructorIndexes) {
         this.constructorInvoker = constructorInvoker;
         this.constructorIndexes = constructorIndexes;
-        this.noArgIndex = noArgIndex;
     }
 
     /**
@@ -78,24 +70,19 @@ public final class ConstructorAccessors implements ConstructorInvoker {
             }
 
             final Map<Constructor<?>, Integer> constructorIndexes = new LinkedHashMap<>(constructors.size());
-            int noArgIndex = ExceptionCode.INVALID_INDEX;
             for (int i = 0; i < constructors.size(); i++) {
-                final Constructor<?> constructor = constructors.get(i).constructor();
-                if (constructor.getParameterCount() == 0) {
-                    noArgIndex = i;
-                }
-                constructorIndexes.put(constructor, i);
+                constructorIndexes.put(constructors.get(i).constructor(), i);
             }
             final Map<Constructor<?>, Integer> indexes = Collections.unmodifiableMap(constructorIndexes);
 
             final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
             if (constructorByteCodeInvoker != null) {
-                return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes, noArgIndex));
+                return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
             }
 
             try {
                 final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
-                return Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes, noArgIndex));
+                return Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
             } catch (RuntimeException e) {
                 // 句柄路径最终无法取得访问权时按 README 返回空 Holder，不泄漏访问异常。
                 return Holder.empty();
@@ -137,9 +124,6 @@ public final class ConstructorAccessors implements ConstructorInvoker {
 
     @Override
     public Object newInstance(int index, Object... args) {
-        if (noArgIndex >= 0 && index == noArgIndex) {
-            return constructorInvoker.newInstance();
-        }
         return constructorInvoker.newInstance(index, args);
     }
 

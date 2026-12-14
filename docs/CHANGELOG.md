@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-14 | `ConstructorAccessors.newInstance(int, Object...)` 删除无参索引快路径，恢复直接透传；同步 ai- 规范 §3.3 / §5、Constructor 算法 | 热方法体积与分支减少；异常与「无参忽略多传」语义不变 |
 | 2026-12-13 | `MethodByteCodeInvoker` 降为纯工厂（对齐 `FieldByteCodeInvoker`）：`create` 返回 `Holder<MethodInvoker>`、`of` 返回 `MethodInvoker`，删委托层。同步 `MethodAccessors`、基准字段、ai- 规范、索引、算法 | 少一层委托；对外行为不变 |
 | 2026-12-13 | 方法域参数类型不符统一抛 `ClassCastException`：删字节码 23 处与句柄 7 处 CCE→IAE 包装，句柄保留 `WrongMethodTypeException`→IAE。同步 README、`MethodInvoker` Javadoc、ai-/human- 规范、算法、用例 | 少一层异常构造；README 路径差异仍仅构造器域两类；其余异常不变 |
 | 2026-12-13 | 返回类型纳入 `MethodGroup` 排序键，`PrimitiveMethodByteCode` 按同返回类型连续段串多张 tableswitch，`MethodByteCodeInvoker` 删映射表 / `checkReturnType`。同步 ai- 规范、算法、用例 / 业务分析、索引 | 跨桶同返回类型仍 O(1)；入口零校验；新增 EB-054 / BT-020；契约与评分不变 |
