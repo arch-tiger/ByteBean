@@ -1,8 +1,8 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.field.compare;
 
 import com.esotericsoftware.reflectasm.FieldAccess;
-import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entity;
+import io.github.archtiger.bytebean.core.FieldAccessors;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -14,7 +14,6 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
-import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -22,19 +21,7 @@ import java.lang.reflect.Field;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-/**
- * 单字段读 / 写性能基准（JMH 用例 PF-001，规模 N = 10）。
- * <p>
- * 五种访问方式横向对比：DIRECT（直接调用 getter / setter，主基线）、REFLECT（传统反射）、
- * VARHANDLE（JDK 原生 VarHandle）、REFLECTASM（ReflectASM FieldAccess）、BYTEBEAN（FieldAccessors）。
- * 被测字段固定为 {@code field5}，所有路径共用同一实体与同一写入值。
- * <p>
- * 规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/core/性能基准/性能对照设计.md。原 450 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
- * 写入路径统一消费实体状态字段，避免 JIT 将写操作消除；用例定义与判定标准见
- * {@code docs/core/性能基准/FieldInvokerJMH性能基准用例.md}。
- *
- * @author ByteBean Dev
- */
+/** 单字段读写性能基准（PF-001，N=10）；五条路径固定访问 field5，写后同族回读。 */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
 @Warmup(iterations = 2, time = 1, timeUnit = TimeUnit.SECONDS)
@@ -43,185 +30,181 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class FieldInvoker10Benchmark {
 
-    /** 五种方式共同读写的字段名。 */
     private static final String FIELD_NAME = "field5";
-
-    /** 预先装箱的写入值，避免基准方法内构造临时对象。 */
+    private static final String PRIMITIVE_FIELD_NAME = "primitiveField5";
     private static final Integer WRITE_VALUE = 999;
-
-    /** 字段初始真实值，避免读基准全程读 null 被常量折叠。 */
     private static final Integer INIT_VALUE = 42;
+    private static final int PRIMITIVE_WRITE_VALUE = 999;
+    private static final int PRIMITIVE_INIT_VALUE = 42;
+    private static final VarHandle VAR_HANDLE;
+    private static final VarHandle PRIMITIVE_VAR_HANDLE;
 
-    /** 五种方式共用的实体实例。 */
+    static {
+        try {
+            final MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(
+                    Field10Entity.class, MethodHandles.lookup());
+            VAR_HANDLE = lookup.findVarHandle(Field10Entity.class, FIELD_NAME, Integer.class);
+            PRIMITIVE_VAR_HANDLE = lookup.findVarHandle(
+                    Field10Entity.class, PRIMITIVE_FIELD_NAME, int.class);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
     private Field10Entity entity;
-
-    /** 预热后的反射字段对象。 */
     private Field reflectField;
-
-    /** JDK 原生 VarHandle，由 privateLookupIn 取得实体 nest 权限后创建。 */
-    private VarHandle varHandle;
-
-    /** 所有写路径统一回读字段状态的句柄，口径与写路径解耦。 */
-    private VarHandle readBackHandle;
-
-    /** ReflectASM 字段访问器与 field5 的索引。 */
+    private Field reflectPrimitiveField;
     private FieldAccess reflectasmFieldAccess;
     private int reflectasmFieldIndex;
-
-    /** ByteBean 字段访问器与 field5 的统一索引。 */
     private FieldAccessors fieldAccessors;
     private int fieldIndex;
+    private int setterIndex;
+    private int primitiveFieldIndex;
+    private int primitiveSetterIndex;
 
-    /**
-     * 一次性准备实体并解析反射字段、JDK 句柄与 ByteBean 索引，基准方法内不做准备工作。
-     *
-     * @throws ReflectiveOperationException 字段或方法解析失败时抛出
-     */
+    /** 准备实体、反射字段、ReflectASM 与 ByteBean 索引。 */
     @Setup(Level.Trial)
     public void setup() throws ReflectiveOperationException {
-        // 所有访问路径共用同一个手写实体 Class 与实例
-        final Class<?> entityClass = Field10Entity.class;
+        final Class<Field10Entity> entityClass = Field10Entity.class;
         entity = new Field10Entity();
+        entity.field5 = INIT_VALUE;
+        entity.primitiveField5 = PRIMITIVE_INIT_VALUE;
 
         reflectField = entityClass.getDeclaredField(FIELD_NAME);
         reflectField.setAccessible(true);
-
-        final MethodHandles.Lookup lookup = MethodHandles.lookup();
-        final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
-        varHandle = entityLookup
-                .findVarHandle(entityClass, FIELD_NAME, Integer.class);
+        reflectPrimitiveField = entityClass.getDeclaredField(PRIMITIVE_FIELD_NAME);
+        reflectPrimitiveField.setAccessible(true);
 
         reflectasmFieldAccess = FieldAccess.get(entityClass);
         reflectasmFieldIndex = reflectasmFieldAccess.getIndex(FIELD_NAME);
-        if (reflectasmFieldIndex < 0) {
-            throw new IllegalStateException("Cannot find field by ReflectASM: " + FIELD_NAME);
-        }
-
         fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
         fieldIndex = fieldAccessors.getterIndexOfName(FIELD_NAME);
-        // 查询入口只返回 -1；初始化阶段快速失败，避免基准使用无效索引
-        if (fieldIndex < 0) {
-            throw new IllegalStateException("Cannot find field: " + FIELD_NAME);
+        setterIndex = fieldAccessors.setterIndexOfNameAndType(FIELD_NAME, Integer.class);
+        primitiveFieldIndex = fieldAccessors.getterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
+        primitiveSetterIndex = fieldAccessors.setterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
+        if (reflectasmFieldIndex < 0 || fieldIndex < 0 || setterIndex < 0
+                || primitiveFieldIndex < 0 || primitiveSetterIndex < 0) {
+            throw new IllegalStateException("Cannot resolve field indexes");
         }
-        // 读基准消费真实字段状态，避免全 null 被常量折叠；与写入值不同以便区分读/写态
-        entity.field5 = INIT_VALUE;
-        // 回读句柄与被测 varHandle 独立创建，写路径不复用同一变量
-        readBackHandle = entityLookup.findVarHandle(entityClass, FIELD_NAME, Integer.class);
     }
 
-    /**
-     * PF-001-01：直接调用 getter，主基线。
-     *
-     * @return 字段当前值
-     */
+    /** PF-001-01：直接读。 */
     @Benchmark
     public Object directGet() {
         return entity.getField5();
     }
 
-    /**
-     * PF-001-02：直接调用 setter，随后消费状态字段防止写操作被消除。
-     *
-     * @param blackhole 消费写入后的字段值
-     */
+    /** PF-001-02：直接写后用直接 getter 回读。 */
     @Benchmark
-    public void directSet(Blackhole blackhole) {
+    public Object directSet() {
         entity.setField5(WRITE_VALUE);
-        blackhole.consume(readBackHandle.get(entity));
+        return entity.getField5();
     }
 
-    /**
-     * PF-001-03：传统反射读。
-     *
-     * @return 字段当前值
-     * @throws IllegalAccessException 反射读取失败时抛出
-     */
+    /** PF-001-03：反射读。 */
     @Benchmark
     public Object reflectGet() throws IllegalAccessException {
         return reflectField.get(entity);
     }
 
-    /**
-     * PF-001-03：传统反射写。
-     *
-     * @param blackhole 消费写入后的字段值
-     * @throws IllegalAccessException 反射写入失败时抛出
-     */
+    /** PF-001-03：反射写后用同一 Field 回读。 */
     @Benchmark
-    public void reflectSet(Blackhole blackhole) throws IllegalAccessException {
+    public Object reflectSet() throws IllegalAccessException {
         reflectField.set(entity, WRITE_VALUE);
-        blackhole.consume(readBackHandle.get(entity));
+        return reflectField.get(entity);
     }
 
-    /**
-     * PF-001-05：JDK 原生 VarHandle 读。
-     *
-     * @return 字段当前值
-     */
+    /** PF-001-05：VarHandle 读。 */
     @Benchmark
     public Object varHandleGet() {
-        return varHandle.get(entity);
+        return VAR_HANDLE.get(entity);
     }
 
-    /**
-     * PF-001-05：JDK 原生 VarHandle 写。
-     *
-     * @param blackhole 消费写入后的字段值
-     */
+    /** PF-001-05：VarHandle 写后用同一句柄回读。 */
     @Benchmark
-    public void varHandleSet(Blackhole blackhole) {
-        varHandle.set(entity, WRITE_VALUE);
-        blackhole.consume(readBackHandle.get(entity));
+    public Object varHandleSet() {
+        VAR_HANDLE.set(entity, WRITE_VALUE);
+        return VAR_HANDLE.get(entity);
     }
 
-    /**
-     * PF-001-04：ReflectASM FieldAccess 按索引读。
-     *
-     * @return 字段当前值
-     */
+    /** PF-001-04：ReflectASM 按索引读。 */
     @Benchmark
     public Object reflectasmGet() {
         return reflectasmFieldAccess.get(entity, reflectasmFieldIndex);
     }
 
-    /**
-     * PF-001-04：ReflectASM FieldAccess 按索引写，统一 VarHandle 回读。
-     *
-     * @param blackhole 消费写入后的字段值
-     */
+    /** PF-001-04：ReflectASM 写后用同一访问器回读。 */
     @Benchmark
-    public void reflectasmSet(Blackhole blackhole) {
+    public Object reflectasmSet() {
         reflectasmFieldAccess.set(entity, reflectasmFieldIndex, WRITE_VALUE);
-        blackhole.consume(readBackHandle.get(entity));
+        return reflectasmFieldAccess.get(entity, reflectasmFieldIndex);
     }
 
-    /**
-     * PF-001-07：ByteBean FieldAccessors 按索引读。
-     *
-     * @return 字段当前值
-     */
+    /** PF-001-07：ByteBean 按统一索引读。 */
     @Benchmark
     public Object byteBeanGet() {
         return fieldAccessors.get(fieldIndex, entity);
     }
 
-    /**
-     * PF-001-07：ByteBean FieldAccessors 按索引写。
-     *
-     * @param blackhole 消费写入后的字段值
-     */
+    /** PF-001-07：ByteBean 写后用同一访问器回读。 */
     @Benchmark
-    public void byteBeanSet(Blackhole blackhole) {
-        fieldAccessors.set(fieldIndex, entity, WRITE_VALUE);
-        blackhole.consume(readBackHandle.get(entity));
+    public Object byteBeanSet() {
+        fieldAccessors.set(setterIndex, entity, WRITE_VALUE);
+        return fieldAccessors.get(fieldIndex, entity);
     }
 
-    /**
-     * 以完整类名运行该基准，避免与其他基准互相干扰。
-     *
-     * @param args JMH 运行参数
-     * @throws Exception JMH 启动失败时抛出
-     */
+    /** PF-001-09：int 字段直接读。 */
+    @Benchmark
+    public Object directPrimitiveGet() {
+        return entity.getPrimitiveField5();
+    }
+
+    /** PF-001-09：int 字段直接写后同 getter 回读。 */
+    @Benchmark
+    public Object directPrimitiveSet() {
+        entity.setPrimitiveField5(PRIMITIVE_WRITE_VALUE);
+        return entity.getPrimitiveField5();
+    }
+
+    /** PF-001-10：int 字段反射读，如实记录自动装箱。 */
+    @Benchmark
+    public Object reflectPrimitiveGet() throws IllegalAccessException {
+        return reflectPrimitiveField.get(entity);
+    }
+
+    /** PF-001-10：int 字段反射写后同一 Field 回读。 */
+    @Benchmark
+    public Object reflectPrimitiveSet() throws IllegalAccessException {
+        reflectPrimitiveField.set(entity, PRIMITIVE_WRITE_VALUE);
+        return reflectPrimitiveField.get(entity);
+    }
+
+    /** PF-001-11：int 字段 VarHandle 读。 */
+    @Benchmark
+    public Object varHandlePrimitiveGet() {
+        return PRIMITIVE_VAR_HANDLE.get(entity);
+    }
+
+    /** PF-001-11：int 字段 VarHandle 写后同一句柄回读。 */
+    @Benchmark
+    public Object varHandlePrimitiveSet() {
+        PRIMITIVE_VAR_HANDLE.set(entity, PRIMITIVE_WRITE_VALUE);
+        return PRIMITIVE_VAR_HANDLE.get(entity);
+    }
+
+    /** PF-001-12：ByteBean int 特化读。 */
+    @Benchmark
+    public Object byteBeanPrimitiveGet() {
+        return fieldAccessors.getInt(primitiveFieldIndex, entity);
+    }
+
+    /** PF-001-12：ByteBean int 特化写后同一访问器回读。 */
+    @Benchmark
+    public Object byteBeanPrimitiveSet() {
+        fieldAccessors.setInt(primitiveSetterIndex, entity, PRIMITIVE_WRITE_VALUE);
+        return fieldAccessors.getInt(primitiveFieldIndex, entity);
+    }
+
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{FieldInvoker10Benchmark.class.getName()});
     }

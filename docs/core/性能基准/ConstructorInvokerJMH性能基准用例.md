@@ -27,7 +27,7 @@
 
 > **不设 `VARHANDLE` 行**：`VarHandle` 只能读写字段，不能创建实例。本基准只测量「创建对象」的速度，不纳入字段访问方式。
 
-> **REFLECTASM 适用范围**：ReflectASM 的 `ConstructorAccess` 只支持无参构造，故 `REFLECTASM` 仅在无参构造补充点接入；N 参数基准（10 / 50 / 100）延续四类对照，不纳入该方式。`【性能对照设计 3】`
+> **REFLECTASM 适用范围**：ReflectASM 的 `ConstructorAccess` 只支持无参构造，故 `REFLECTASM` 仅在无参构造补充点接入；N 参数基准（10 / 30 / 50 / 100）延续四类对照，不纳入该方式。`【性能对照设计 3】`
 
 ### 0.3 输入规模
 
@@ -50,7 +50,7 @@
 
 Zipf 场景排除 DIRECT（编译期静态绑定不支持运行时索引切换）与 REFLECTASM（ConstructorAccess 仅支持无参构造），剩余 REFLECT / METHODHANDLE / BYTEBEAN 三类参与。Zipf 参数：形状 `s=1.0`、pattern 长度 `10000`、固定种子。
 
-> **分片覆盖说明**：MethodAccessors 的 0 参 getter / 1 参数 setter 分片阈值为 48（`MethodSharding.SHARD_THRESHOLD`），构造器分片阈值沿用 48（单片体从 C≥30 起即超 FreqInlineSize=325）。但构造器域分片**尚未实现**——Overload/Zipf 基准当前跑的是单片 ByteBean 路径。分片实现后本注释应同步移除。
+> **分片覆盖说明**：Overload/Zipf 基准经 `ConstructorAccessors` 走当前生产生成策略；是否分片及具体阈值以访问器设计规范和构造器字节码算法为准，本基准不固定某一分片实现。
 
 ### 0.5 公平性约定与基准编写约束
 
@@ -70,7 +70,7 @@ Zipf 场景排除 DIRECT（编译期静态绑定不支持运行时索引切换�
 
 | 项目 | 内容 |
 | :--- | :--- |
-| 编号 / 被测点 | `PF-003`：N 参数构造器实例化（N = 10 / 50 / 100），四类方式横向对比 |
+| 编号 / 被测点 | `PF-003`：N 参数构造器实例化（N = 10 / 30 / 50 / 100），四类方式横向对比 |
 | 对照基线 | `DIRECT`（直接 `new`）为主基线；`REFLECT` 为传统基线 |
 | 输入与规模 | benchmarks 自维护的手写构造器实体，构造器接收 N 个 `int` 参数 |
 | 指标 | 平均耗时（ns/op），主指标 |

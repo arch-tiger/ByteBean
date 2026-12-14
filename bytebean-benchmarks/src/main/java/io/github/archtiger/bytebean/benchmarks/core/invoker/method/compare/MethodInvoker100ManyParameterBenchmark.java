@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit;
  * 被测方法固定为 {@code Field100Entity#setFiveFields}，写入 field1~field5；五条路径共用同一
  * {@code Object[]} 入参，写后统一用预解析 VarHandle 回读五个字段交给 Blackhole。
  * <p>
- * 一次基准调用只触发一次方法调用，与 PF-002 主规模基准的「每次调用遍历全部成员」口径一致；
+ * 与主规模基准共用实体和状态消费口径；差异是一次基准调用只触发一次五参方法；
  * 用例定义与判定标准见 {@code docs/core/性能基准/MethodInvokerJMH性能基准用例.md}。
  *
  * @author ByteBean Dev

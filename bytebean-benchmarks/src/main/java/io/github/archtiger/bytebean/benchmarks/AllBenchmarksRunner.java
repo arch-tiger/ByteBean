@@ -7,10 +7,10 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 全模块 JMH 基准总启动器。
+ * 全模块 API 层性能对比基准启动器。
  * <p>
- * 聚合各模块的 runner（当前为 core），一次启动整个 benchmarks 模块的全部基准；
- * 新增模块时只需在 {@link #benchmarkClasses()} 中登记该模块的 runner。
+ * 聚合各模块的 compare runner（当前为 core）；机制层 raw 与降级校准 degrade 由各自入口独立运行。
+ * 新增模块时只需在 {@link #benchmarkClasses()} 中登记该模块的 compare runner。
  *
  * @author ByteBean Dev
  */

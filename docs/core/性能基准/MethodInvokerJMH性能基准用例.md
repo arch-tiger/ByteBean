@@ -26,7 +26,7 @@
 | `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | ✅ | `@Setup` 用 `MethodAccess.get` 创建并缓存索引 |
 | `BYTEBEAN` | ByteBean `MethodAccessors` | ✅ | `@Setup` 由 `of(Class)` 创建并缓存索引 |
 
-> **覆盖说明**：`REFLECTASM` 在三个主规模基准（N = 10 / 50 / 100）中按索引遍历全部 getter / setter，与其余四类同场对比；多参数代表点 `MethodInvoker100ManyParameterBenchmark` 另行覆盖五参数方法调用形态。`【工程规范 3.4.5】`
+> **覆盖说明**：`REFLECTASM` 在 N = 10 / 50 / 100 的主规模基准中按索引遍历全部 getter / setter；N = 30 按既有登记只覆盖其余四类。多参数代表点 `MethodInvoker100ManyParameterBenchmark` 另行覆盖五参数方法调用形态。`【工程规范 3.4.5】`
 
 ### 0.3 规模维度
 
@@ -65,7 +65,7 @@ Zipf 场景排除 DIRECT（编译期静态绑定不支持运行时索引切换�
 | :--- | :--- |
 | 编号 / 被测点 | `PF-002`：批量 getter / setter 调用，访问方式横向对比 |
 | 对照基线 | `DIRECT` 为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | 动态生成的 N 字段实体（N = 10 / 50 / 100，方法数 2N），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
+| 输入与规模 | 动态生成的 N 字段实体（N = 10 / 30 / 50 / 100，方法数 2N），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
 | 指标 | 平均耗时（ns/op），主指标 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |

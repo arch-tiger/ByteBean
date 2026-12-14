@@ -20,6 +20,7 @@ import org.openjdk.jmh.infra.Blackhole;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.invoke.VarHandle;
 import java.lang.reflect.Method;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -47,6 +48,7 @@ public class MethodInvokerZipf30Benchmark {
     private Field30Entity entity;
     private Method[] reflectMethods;
     private MethodHandle[] methodHandles;
+    private VarHandle[] readBackHandles;
     private int[] reflectasmIndexes;
     private MethodAccess reflectasmAccess;
     private int[] byteBeanIndexes;
@@ -65,12 +67,14 @@ public class MethodInvokerZipf30Benchmark {
         final Class<?> entityClass = Field30Entity.class;
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
+        readBackHandles = new VarHandle[FIELD_COUNT];
         reflectasmAccess = MethodAccess.get(entityClass);
         byteBeanAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
         for (int i = 0; i < FIELD_COUNT; i++) {
             final String fieldName = "field" + (i + 1);
             final String capitalized = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);
             final Class<?> fieldType = entityClass.getDeclaredField(fieldName).getType();
+            readBackHandles[i] = entityLookup.findVarHandle(entityClass, fieldName, fieldType);
             final Method getter = entityClass.getMethod("get" + capitalized);
             final Method setter = entityClass.getMethod("set" + capitalized, fieldType);
             reflectMethods[i] = getter;
@@ -85,6 +89,7 @@ public class MethodInvokerZipf30Benchmark {
             byteBeanIndexes[FIELD_COUNT + i] = byteBeanAccessors.indexOfNameAndParams(setter.getName(), fieldType);
             args[i] = NO_ARGS;
             args[FIELD_COUNT + i] = new Object[]{valueForType(fieldType, i)};
+            readBackHandles[i].set(entity, args[FIELD_COUNT + i][0]);
         }
         pattern = ZipfSampler.generate(METHOD_COUNT, PATTERN_LEN, ZIPF_S, SEED);
     }
@@ -108,8 +113,12 @@ public class MethodInvokerZipf30Benchmark {
         final int[] p = pattern;
         for (int i = 0; i < p.length; i++) {
             final int idx = p[i];
-            Object result = reflectMethods[idx].invoke(entity, args[idx]);
-            if (idx < FIELD_COUNT) blackhole.consume(result);
+            if (idx < FIELD_COUNT) {
+                blackhole.consume(reflectMethods[idx].invoke(entity, args[idx]));
+            } else {
+                reflectMethods[idx].invoke(entity, args[idx]);
+                blackhole.consume(readBackHandles[idx - FIELD_COUNT].get(entity));
+            }
         }
     }
 
@@ -119,8 +128,12 @@ public class MethodInvokerZipf30Benchmark {
         for (int i = 0; i < p.length; i++) {
             final int idx = p[i];
             final MethodHandle mh = methodHandles[idx];
-            if (idx < FIELD_COUNT) blackhole.consume(mh.invokeExact(entity));
-            else mh.invokeExact(entity, args[idx][0]);
+            if (idx < FIELD_COUNT) {
+                blackhole.consume(mh.invokeExact(entity));
+            } else {
+                mh.invokeExact(entity, args[idx][0]);
+                blackhole.consume(readBackHandles[idx - FIELD_COUNT].get(entity));
+            }
         }
     }
 
@@ -129,8 +142,12 @@ public class MethodInvokerZipf30Benchmark {
         final int[] p = pattern;
         for (int i = 0; i < p.length; i++) {
             final int idx = p[i];
-            Object result = reflectasmAccess.invoke(entity, reflectasmIndexes[idx], args[idx]);
-            if (idx < FIELD_COUNT) blackhole.consume(result);
+            if (idx < FIELD_COUNT) {
+                blackhole.consume(reflectasmAccess.invoke(entity, reflectasmIndexes[idx], args[idx]));
+            } else {
+                reflectasmAccess.invoke(entity, reflectasmIndexes[idx], args[idx]);
+                blackhole.consume(readBackHandles[idx - FIELD_COUNT].get(entity));
+            }
         }
     }
 
@@ -139,8 +156,12 @@ public class MethodInvokerZipf30Benchmark {
         final int[] p = pattern;
         for (int i = 0; i < p.length; i++) {
             final int idx = p[i];
-            if (idx < FIELD_COUNT) blackhole.consume(byteBeanAccessors.invoke(byteBeanIndexes[idx], entity));
-            else byteBeanAccessors.invoke1(byteBeanIndexes[idx], entity, args[idx][0]);
+            if (idx < FIELD_COUNT) {
+                blackhole.consume(byteBeanAccessors.invoke(byteBeanIndexes[idx], entity));
+            } else {
+                byteBeanAccessors.invoke1(byteBeanIndexes[idx], entity, args[idx][0]);
+                blackhole.consume(readBackHandles[idx - FIELD_COUNT].get(entity));
+            }
         }
     }
 

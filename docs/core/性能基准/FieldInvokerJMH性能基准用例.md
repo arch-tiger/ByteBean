@@ -67,7 +67,7 @@ Zipf 场景排除 DIRECT，其余对照维度（REFLECT / VARHANDLE / REFLECTASM
 | :--- | :--- |
 | 编号 / 被测点 | `PF-001`：单字段读 / 写，五种访问方式横向对比；含 Integer（引用类型）与 int（基本类型）两套平行基准 |
 | 对照基线 | `DIRECT`（直接调用）为主基线；`REFLECT` 为传统基线 |
-| 输入与规模 | N 字段实体（N = 10 / 50 / 100），Integer 字段名 `field5`、int 字段名 `primitiveField5`；各字段单读、单写 |
+| 输入与规模 | N 字段实体（N = 10 / 30 / 50 / 100），Integer 字段名 `field5`、int 字段名 `primitiveField5`；各字段单读、单写 |
 | 指标 | 平均耗时（ns/op），主指标；吞吐仅作辅助 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
 | 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |

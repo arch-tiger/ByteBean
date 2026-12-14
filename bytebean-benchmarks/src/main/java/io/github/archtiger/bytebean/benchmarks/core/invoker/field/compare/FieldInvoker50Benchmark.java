@@ -131,6 +131,7 @@ public class FieldInvoker50Benchmark {
     /** ByteBean 对 Integer 字段的访问器与统一索引。 */
     private FieldAccessors fieldAccessors;
     private int fieldIndexInteger;
+    private int setterIndexInteger;
 
     // ===================== int 字段实例状态 =====================
 
@@ -142,6 +143,7 @@ public class FieldInvoker50Benchmark {
 
     /** ByteBean 对 int 字段的统一索引（复用 fieldAccessors 实例）。 */
     private int fieldIndexInt;
+    private int setterIndexInt;
 
     // ===================== Setup =====================
 
@@ -179,8 +181,10 @@ public class FieldInvoker50Benchmark {
         // ByteBean 统一索引
         fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
         fieldIndexInteger = fieldAccessors.getterIndexOfName(FIELD_NAME);
+        setterIndexInteger = fieldAccessors.setterIndexOfNameAndType(FIELD_NAME, Integer.class);
         fieldIndexInt = fieldAccessors.getterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
-        if (fieldIndexInteger < 0 || fieldIndexInt < 0) {
+        setterIndexInt = fieldAccessors.setterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
+        if (fieldIndexInteger < 0 || setterIndexInteger < 0 || fieldIndexInt < 0 || setterIndexInt < 0) {
             throw new IllegalStateException("Cannot find field: "
                     + FIELD_NAME + "(idx=" + fieldIndexInteger + ") / "
                     + PRIMITIVE_FIELD_NAME + "(idx=" + fieldIndexInt + ")");
@@ -294,7 +298,7 @@ public class FieldInvoker50Benchmark {
      */
     @Benchmark
     public Object byteBeanSet() {
-        fieldAccessors.set(fieldIndexInteger, entity, WRITE_VALUE);
+        fieldAccessors.set(setterIndexInteger, entity, WRITE_VALUE);
         return fieldAccessors.get(fieldIndexInteger, entity);
     }
 
@@ -384,7 +388,7 @@ public class FieldInvoker50Benchmark {
      */
     @Benchmark
     public Object byteBeanPrimitiveSet() {
-        fieldAccessors.setInt(fieldIndexInt, entity, PRIMITIVE_WRITE_VALUE);
+        fieldAccessors.setInt(setterIndexInt, entity, PRIMITIVE_WRITE_VALUE);
         return fieldAccessors.getInt(fieldIndexInt, entity);
     }
 

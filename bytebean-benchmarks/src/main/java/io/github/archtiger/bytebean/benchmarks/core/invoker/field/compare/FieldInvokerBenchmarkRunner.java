@@ -11,6 +11,7 @@ import java.io.File;
  * <ul>
  *   <li>单字段读 / 写 10 / 30 / 50 / 100（原有 PF-001）</li>
  *   <li>批量遍历全部字段 get / set 10 / 30 / 50 / 100（新增正交场景）</li>
+ *   <li>Zipf 热点集中访问 10 / 30 / 50 / 100</li>
  * </ul>
  * 规模区间与构造器、方法域共用字段数 N（见 docs/core/性能基准/性能对照设计.md）；
  * 阈值附近的密集扫描由 field.degrade 下的 FieldInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
@@ -40,7 +41,12 @@ public class FieldInvokerBenchmarkRunner {
                 FieldInvokerAll10Benchmark.class.getName(),
                 FieldInvokerAll30Benchmark.class.getName(),
                 FieldInvokerAll50Benchmark.class.getName(),
-                FieldInvokerAll100Benchmark.class.getName()
+                FieldInvokerAll100Benchmark.class.getName(),
+                // Zipf 热点集中场景
+                FieldInvokerZipf10Benchmark.class.getName(),
+                FieldInvokerZipf30Benchmark.class.getName(),
+                FieldInvokerZipf50Benchmark.class.getName(),
+                FieldInvokerZipf100Benchmark.class.getName()
         };
     }
 

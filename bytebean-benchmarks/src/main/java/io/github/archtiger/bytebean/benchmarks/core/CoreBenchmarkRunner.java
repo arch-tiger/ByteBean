@@ -12,9 +12,9 @@ import java.util.List;
 /**
  * core 模块 JMH 基准总启动器。
  * <p>
- * 聚合 invoker 下三个领域 compare 子包的 runner（field / method / constructor）与拐点评分 runner，
- * 一次启动 core 模块全部基准。基准按「领域 → 功能」分包：性能对比在 compare 子包，
- * ByteBean 自身策略拐点在 degrade 子包，由 DegradeScoreBenchmarkRunner 单独管理，避免两类基准混在一起。
+ * 聚合 invoker 下三个领域 compare 子包的 runner（field / method / constructor），
+ * 一次启动 core 模块的 API 层性能对比基准。机制层 raw 与策略拐点 degrade 分别由对应入口独立运行；
+ * degrade 基准由 DegradeScoreBenchmarkRunner 管理，避免两类基准混在一起。
  * <p>
  * 全部基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
  *

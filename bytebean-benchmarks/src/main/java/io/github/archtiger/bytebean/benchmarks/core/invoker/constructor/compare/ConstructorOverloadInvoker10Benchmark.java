@@ -78,7 +78,16 @@ public class ConstructorOverloadInvoker10Benchmark {
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
         sumHandle = entityLookup.findVarHandle(entityClass, "sum", int.class);
 
-        constructors = entityClass.getDeclaredConstructors();
+        final Constructor<?>[] declaredConstructors = entityClass.getDeclaredConstructors();
+        byteBeanAccessors = Objects.requireNonNull(ConstructorAccessors.of(entityClass)).value();
+        constructors = new Constructor<?>[CONSTRUCTOR_COUNT];
+        for (Constructor<?> constructor : declaredConstructors) {
+            final int index = byteBeanAccessors.indexOfConstructor(constructor);
+            if (index < 0 || index >= CONSTRUCTOR_COUNT || constructors[index] != null) {
+                throw new IllegalStateException("Invalid constructor index: " + constructor + " -> " + index);
+            }
+            constructors[index] = constructor;
+        }
 
         handles = new MethodHandle[CONSTRUCTOR_COUNT];
         spreaders = new MethodHandle[CONSTRUCTOR_COUNT];
@@ -105,14 +114,12 @@ public class ConstructorOverloadInvoker10Benchmark {
             spreaders[i] = raw.asType(boxed).asSpreader(Object[].class, paramCount);
         }
 
-        // ByteBean 索引
-        byteBeanAccessors = Objects.requireNonNull(ConstructorAccessors.of(entityClass)).value();
         byteBeanIndexes = new int[CONSTRUCTOR_COUNT];
         for (int i = 0; i < CONSTRUCTOR_COUNT; i++) {
-            byteBeanIndexes[i] = byteBeanAccessors.indexOfConstructor(constructors[i]);
-            if (byteBeanIndexes[i] < 0) {
-                throw new IllegalStateException("Cannot find ByteBean index for constructor " + constructors[i]);
+            if (constructors[i] == null) {
+                throw new IllegalStateException("Missing constructor at ByteBean index " + i);
             }
+            byteBeanIndexes[i] = i;
         }
     }
 
@@ -185,7 +192,7 @@ public class ConstructorOverloadInvoker10Benchmark {
         blackhole.consume((int) sumHandle.get(instance));
 
         // idx 9: (Object)
-        instance = new ConstructorOverload10Entity(new Object());
+        instance = new ConstructorOverload10Entity((Object) null);
         blackhole.consume((int) sumHandle.get(instance));
     }
 

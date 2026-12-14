@@ -22,6 +22,9 @@ public class Field10Entity {
 
     public Integer field5;
 
+    /** int 字段，覆盖 ByteBean 基本类型特化访问路径。 */
+    public int primitiveField5;
+
     public Integer field6;
 
     public Integer field7;

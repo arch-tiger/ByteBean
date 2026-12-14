@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 10 字段实体全部字段 Zipf(s=1.0) 分布热点集中访问性能对比。
- * 访问模式：每个 pattern 索引对应的字段 → get → set → get 回读。
+ * 访问模式：每个 pattern 索引对应的字段 → set → get 回读。
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)

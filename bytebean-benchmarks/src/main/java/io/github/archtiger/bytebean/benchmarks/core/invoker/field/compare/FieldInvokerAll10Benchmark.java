@@ -1,7 +1,8 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.field.compare;
 
-import io.github.archtiger.bytebean.core.FieldAccessors;
+import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entity;
+import io.github.archtiger.bytebean.core.FieldAccessors;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -15,19 +16,17 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
+import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
  * 10 字段实体批量遍历 get/set 性能对比（JMH PF-001 补充）。
  * <p>
- * 遍历全部 N 个字段：每个字段依次 GET → SET → 回读 GET，
- * 与原有「单字段」基准（FieldInvoker10Benchmark）形成正交场景。
- * 公平性：四种路径共用同一实例与同一字段列表。
+ * 按运行时索引遍历全部字段，每个字段依次 GET → SET → GET。
+ * 四条动态路径共用同一实例、字段顺序、写入值和回读口径；DIRECT 理论下界由单字段基准覆盖。
  */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -37,99 +36,109 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Benchmark)
 public class FieldInvokerAll10Benchmark {
 
-    /** 实体字段总数。 */
     private static final int FIELD_COUNT = 10;
 
-    /** 基准实例，benchmark 循环中反复读写该实例的全部字段。 */
     private Field10Entity instance;
-
-    /** 全部 FIELD_COUNT 个字段的反射对象（与声明顺序一致）。 */
     private Field[] fields;
-
-    /** 每个字段的 ByteBean getter 索引。 */
-    private int[] getterIndexes;
-
-    /** 每个字段的 ByteBean setter 索引。 */
-    private int[] setterIndexes;
-
-    /** ByteBean 聚合字段访问器。 */
-    private FieldAccessors fieldAccessors;
-
-    /** VarHandle 数组，每个字段一个。 */
     private VarHandle[] varHandles;
+    private FieldAccess reflectasmAccess;
+    private int[] reflectasmIndexes;
+    private int[] getterIndexes;
+    private int[] setterIndexes;
+    private FieldAccessors fieldAccessors;
+    private Integer[] writeValues;
 
-    /**
-     * 一次性准备反射 Field 对象、ByteBean 索引与 VarHandle。
-     */
+    /** 准备全部字段对象、索引、句柄和预装箱写入值。 */
     @Setup(Level.Trial)
     public void setup() throws Throwable {
         instance = new Field10Entity();
-        // 初始化字段值，让 SET 有意义
-        for (int i = 0; i < FIELD_COUNT; i++) {
-            Field f = Field10Entity.class.getField("field" + (i + 1));
-            f.setAccessible(true);
-            f.set(instance, i * 100);
-        }
-
         fields = new Field[FIELD_COUNT];
+        varHandles = new VarHandle[FIELD_COUNT];
+        reflectasmIndexes = new int[FIELD_COUNT];
         getterIndexes = new int[FIELD_COUNT];
         setterIndexes = new int[FIELD_COUNT];
-        varHandles = new VarHandle[FIELD_COUNT];
+        writeValues = new Integer[FIELD_COUNT];
 
-        fieldAccessors = Objects.requireNonNull(FieldAccessors.of(Field10Entity.class)).value();
-
-        final java.lang.invoke.MethodHandles.Lookup lookup =
-                java.lang.invoke.MethodHandles.privateLookupIn(Field10Entity.class, java.lang.invoke.MethodHandles.lookup());
+        final Class<Field10Entity> entityClass = Field10Entity.class;
+        final MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(
+                entityClass, MethodHandles.lookup());
+        reflectasmAccess = FieldAccess.get(entityClass);
+        fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
 
         for (int i = 0; i < FIELD_COUNT; i++) {
-            Field f = Field10Entity.class.getField("field" + (i + 1));
-            fields[i] = f;
-            getterIndexes[i] = fieldAccessors.getterIndexOfField(f);
-            setterIndexes[i] = fieldAccessors.setterIndexOfField(f);
-            if (getterIndexes[i] < 0 || setterIndexes[i] < 0) {
-                throw new IllegalStateException("Cannot find ByteBean index for field: " + f.getName());
+            final String name = "field" + (i + 1);
+            final Field field = entityClass.getField(name);
+            fields[i] = field;
+            varHandles[i] = lookup.findVarHandle(entityClass, name, field.getType());
+            reflectasmIndexes[i] = reflectasmAccess.getIndex(name);
+            getterIndexes[i] = fieldAccessors.getterIndexOfField(field);
+            setterIndexes[i] = fieldAccessors.setterIndexOfField(field);
+            if (reflectasmIndexes[i] < 0 || getterIndexes[i] < 0 || setterIndexes[i] < 0) {
+                throw new IllegalStateException("Cannot resolve field indexes: " + name);
             }
-            varHandles[i] = lookup.findVarHandle(Field10Entity.class, f.getName(), f.getType());
+            writeValues[i] = i * 200;
+            field.set(instance, i * 100);
         }
     }
 
-    // ===================== DIRECT (VarHandle) =====================
-
-    /** 用 VarHandle 遍历全部 FIELD_COUNT 个字段 GET→SET→GET。 */
+    /** DIRECT：编译期静态绑定全部 getter/setter，理论下界。 */
     @Benchmark
     public void direct(Blackhole blackhole) {
+        blackhole.consume(instance.getField1()); instance.setField1(writeValues[0]); blackhole.consume(instance.getField1());
+        blackhole.consume(instance.getField2()); instance.setField2(writeValues[1]); blackhole.consume(instance.getField2());
+        blackhole.consume(instance.getField3()); instance.setField3(writeValues[2]); blackhole.consume(instance.getField3());
+        blackhole.consume(instance.getField4()); instance.setField4(writeValues[3]); blackhole.consume(instance.getField4());
+        blackhole.consume(instance.getField5()); instance.setField5(writeValues[4]); blackhole.consume(instance.getField5());
+        blackhole.consume(instance.getField6()); instance.setField6(writeValues[5]); blackhole.consume(instance.getField6());
+        blackhole.consume(instance.getField7()); instance.setField7(writeValues[6]); blackhole.consume(instance.getField7());
+        blackhole.consume(instance.getField8()); instance.setField8(writeValues[7]); blackhole.consume(instance.getField8());
+        blackhole.consume(instance.getField9()); instance.setField9(writeValues[8]); blackhole.consume(instance.getField9());
+        blackhole.consume(instance.getField10()); instance.setField10(writeValues[9]); blackhole.consume(instance.getField10());
+    }
+
+    /** VARHANDLE：按预解析句柄遍历全部字段。 */
+    @Benchmark
+    public void varHandle(Blackhole blackhole) {
         for (int i = 0; i < FIELD_COUNT; i++) {
-            Object value = varHandles[i].get(instance);
-            varHandles[i].set(instance, i * 200);
-            blackhole.consume(varHandles[i].get(instance));
+            VarHandle handle = varHandles[i];
+            blackhole.consume(handle.get(instance));
+            handle.set(instance, writeValues[i]);
+            blackhole.consume(handle.get(instance));
         }
     }
 
-    // ===================== REFLECT =====================
-
-    /** 用反射 Field 对象遍历全部字段 GET→SET→GET。 */
+    /** REFLECT：按预解析 Field 遍历全部字段。 */
     @Benchmark
     public void reflect(Blackhole blackhole) throws Exception {
         for (int i = 0; i < FIELD_COUNT; i++) {
-            Object value = fields[i].get(instance);
-            fields[i].set(instance, i * 200);
-            blackhole.consume(fields[i].get(instance));
+            Field field = fields[i];
+            blackhole.consume(field.get(instance));
+            field.set(instance, writeValues[i]);
+            blackhole.consume(field.get(instance));
         }
     }
 
-    // ===================== BYTEBEAN =====================
+    /** REFLECTASM：按预解析索引遍历全部字段。 */
+    @Benchmark
+    public void reflectasm(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            int index = reflectasmIndexes[i];
+            blackhole.consume(reflectasmAccess.get(instance, index));
+            reflectasmAccess.set(instance, index, writeValues[i]);
+            blackhole.consume(reflectasmAccess.get(instance, index));
+        }
+    }
 
-    /** 用 ByteBean FieldAccessors 遍历全部字段 GET→SET→GET。 */
+    /** BYTEBEAN：按统一索引遍历全部字段。 */
     @Benchmark
     public void byteBean(Blackhole blackhole) {
         for (int i = 0; i < FIELD_COUNT; i++) {
-            Object value = fieldAccessors.get(getterIndexes[i], instance);
-            fieldAccessors.set(setterIndexes[i], instance, i * 200);
+            blackhole.consume(fieldAccessors.get(getterIndexes[i], instance));
+            fieldAccessors.set(setterIndexes[i], instance, writeValues[i]);
             blackhole.consume(fieldAccessors.get(getterIndexes[i], instance));
         }
     }
 
-    /** 以完整类名运行该基准。 */
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{FieldInvokerAll10Benchmark.class.getName()});
     }

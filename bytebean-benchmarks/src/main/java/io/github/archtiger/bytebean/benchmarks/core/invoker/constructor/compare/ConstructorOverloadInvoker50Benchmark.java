@@ -54,7 +54,16 @@ public class ConstructorOverloadInvoker50Benchmark {
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
         sumHandle = entityLookup.findVarHandle(entityClass, "sum", int.class);
 
-        constructors = entityClass.getDeclaredConstructors();
+        final Constructor<?>[] declaredConstructors = entityClass.getDeclaredConstructors();
+        byteBeanAccessors = Objects.requireNonNull(ConstructorAccessors.of(entityClass)).value();
+        constructors = new Constructor<?>[CONSTRUCTOR_COUNT];
+        for (Constructor<?> constructor : declaredConstructors) {
+            final int index = byteBeanAccessors.indexOfConstructor(constructor);
+            if (index < 0 || index >= CONSTRUCTOR_COUNT || constructors[index] != null) {
+                throw new IllegalStateException("Invalid constructor index: " + constructor + " -> " + index);
+            }
+            constructors[index] = constructor;
+        }
         spreaders = new MethodHandle[CONSTRUCTOR_COUNT];
         argsConfig = new Object[CONSTRUCTOR_COUNT][];
 
@@ -74,13 +83,12 @@ public class ConstructorOverloadInvoker50Benchmark {
             spreaders[i] = raw.asType(boxed).asSpreader(Object[].class, paramCount);
         }
 
-        byteBeanAccessors = Objects.requireNonNull(ConstructorAccessors.of(entityClass)).value();
         byteBeanIndexes = new int[CONSTRUCTOR_COUNT];
         for (int i = 0; i < CONSTRUCTOR_COUNT; i++) {
-            byteBeanIndexes[i] = byteBeanAccessors.indexOfConstructor(constructors[i]);
-            if (byteBeanIndexes[i] < 0) {
-                throw new IllegalStateException("Cannot find ByteBean index for constructor " + constructors[i]);
+            if (constructors[i] == null) {
+                throw new IllegalStateException("Missing constructor at ByteBean index " + i);
             }
+            byteBeanIndexes[i] = i;
         }
     }
 
@@ -119,7 +127,7 @@ public class ConstructorOverloadInvoker50Benchmark {
         // 10-19
         e = new ConstructorOverload50Entity(true, 10L);               blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity("s12", 12, false);        blackhole.consume((int) sumHandle.get(e));
-        e = new ConstructorOverload50Entity(new Object());            blackhole.consume((int) sumHandle.get(e));
+        e = new ConstructorOverload50Entity((Object) null);            blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(13.0f);                   blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(14.0f, 14);               blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(15.0, "s16");             blackhole.consume((int) sumHandle.get(e));
@@ -138,7 +146,7 @@ public class ConstructorOverloadInvoker50Benchmark {
         e = new ConstructorOverload50Entity(27.0f, 27.0f, 27.0f);    blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(28.0, 28L, 28);          blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(29, "s30", 30.0, true);  blackhole.consume((int) sumHandle.get(e));
-        e = new ConstructorOverload50Entity(new Object(), new Object()); blackhole.consume((int) sumHandle.get(e));
+        e = new ConstructorOverload50Entity((Object) null, (Object) null); blackhole.consume((int) sumHandle.get(e));
 
         // 30-39
         e = new ConstructorOverload50Entity((short) 31);             blackhole.consume((int) sumHandle.get(e));
@@ -159,8 +167,8 @@ public class ConstructorOverloadInvoker50Benchmark {
         e = new ConstructorOverload50Entity(true, 46, 47L, 47.0);    blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(48.0f, 48L);              blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(49.0, false);              blackhole.consume((int) sumHandle.get(e));
-        e = new ConstructorOverload50Entity(50, new Object());        blackhole.consume((int) sumHandle.get(e));
-        e = new ConstructorOverload50Entity(new Object(), 51);        blackhole.consume((int) sumHandle.get(e));
+        e = new ConstructorOverload50Entity(50, (Object) null);        blackhole.consume((int) sumHandle.get(e));
+        e = new ConstructorOverload50Entity((Object) null, 51);        blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(52L, 53L, 54L);           blackhole.consume((int) sumHandle.get(e));
         e = new ConstructorOverload50Entity(55, "s56", 56L, 57.0, true); blackhole.consume((int) sumHandle.get(e));
     }

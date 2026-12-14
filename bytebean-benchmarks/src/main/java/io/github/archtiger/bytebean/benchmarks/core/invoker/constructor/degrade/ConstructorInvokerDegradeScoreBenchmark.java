@@ -21,6 +21,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
@@ -150,24 +151,28 @@ public class ConstructorInvokerDegradeScoreBenchmark {
      * <p>
      * generator 降级（score > 0.12）时返回 {@link #DEGRADED}，不产生耗时数据。
      *
-     * @return 实例存在标记；降级时返回哨兵值
+     * @param blackhole 消费创建出的实例，阻止构造调用被优化消除
+     * @return 已执行标记；降级时返回哨兵值
      */
     @Benchmark
-    public double byteCode() {
+    public double byteCode(Blackhole blackhole) {
         if (byteCodeInvoker == null) {
             return DEGRADED;
         }
-        return byteCodeInvoker.newInstance(targetIndex, arguments) == null ? 0D : 1D;
+        blackhole.consume(byteCodeInvoker.newInstance(targetIndex, arguments));
+        return 1D;
     }
 
     /**
      * PF-005-02：MethodHandle 回退路径单次实例化。
      *
-     * @return 实例存在标记
+     * @param blackhole 消费创建出的实例，阻止构造调用被优化消除
+     * @return 已执行标记
      */
     @Benchmark
-    public double methodHandle() {
-        return handleInvoker.newInstance(targetIndex, arguments) == null ? 0D : 1D;
+    public double methodHandle(Blackhole blackhole) {
+        blackhole.consume(handleInvoker.newInstance(targetIndex, arguments));
+        return 1D;
     }
 
     /**

@@ -333,7 +333,7 @@ public class MethodInvoker50Benchmark {
     @Benchmark
     public void reflectGet(Blackhole blackhole) throws ReflectiveOperationException {
         for (int i = 0; i < FIELD_COUNT; i++) {
-            blackhole.consume(reflectGetters.get(i).invoke(entity));
+            blackhole.consume(reflectGetters.get(i).invoke(entity, NO_ARGS));
         }
     }
 
