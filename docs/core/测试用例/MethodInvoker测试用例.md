@@ -16,7 +16,7 @@
 
 **核心口径（纠正旧版）**：
 1. 当前类 / 父类全部权限实例方法、接口默认方法可索引、可调用；`static`、`Object` / `Record` 声明的方法排除；synthetic 与桥接（bridge）方法**放开、可索引、可调用**；子类自行覆写的 `Object` / `Record` 方法按普通方法处理；`final` / `abstract` / `native` 不做额外过滤。
-2. 索引按 `resolveMethods(targetClass)` 顺序分配：子类声明在前、父类声明在后、同类内按声明顺序，**不再按参数数量分桶或返回值 / 参数类型权重重排**。统一索引与声明类局部索引各自从 0 连续分配，互不混用。
+2. 统一索引由 `MethodGroup.of(targetClass)` 按解析结果二次排序分配：声明类分组（子类在前、父类在后），同类内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），各桶再按类型权重排序——0 参与 2 参及以上按返回类型权重（`int=1, long=2, float=3, double=4, boolean=5, byte=6, short=7, char=8, 引用=9`）→ 声明顺序，1 参桶先按参数类型权重、再按返回类型权重、最后按声明顺序。统一索引与声明类局部索引各自从 0 连续分配，互不混用。
 3. 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` 抛 `NullPointerException`；未命中、名与参数匹配但返回类型不符（`indexOfNameAndReturnType`）返回 `-1`；按名命中统一顺序中首个匹配，`indexOfMethod` 按 `Method.equals` 精确匹配；空字符串按未命中处理。
 4. 调用：索引越界、基本类型返回值特化入口返回类型不符抛 `IllegalArgumentException`；参数类型不符两路径均抛 `ClassCastException`；基本类型参数为 `null`、目标实例为 `null` 抛 `NullPointerException`；**目标方法自身抛出的异常原样透出，ByteBean 不做包装或转换**。
 5. 回退：字节码 invoker 创建失败，或评分超阈值导致其创建失败时，回退到 MethodHandle 实现，调用方 API 不变；只有访问器最终创建失败或目标类无可访问成员时，`of()` 才返回空 `Holder`。
