@@ -117,12 +117,7 @@ public final class MethodByteCodeInvokerGenerator {
             skeleton.defineMethod("invoke", Object.class, new Class<?>[]{int.class, Object.class, Object[].class},
                     new MethodByteCode(targetClass, methodGroup.methodAllList()));
             // Object invoke(int, Object)
-            if (MethodSharding.shouldShard(methodGroup.method0List().size())) {
-                MethodSharding.defineP0(skeleton, targetClass, methodGroup.method0List());
-            } else {
-                skeleton.defineMethod("invoke", Object.class, new Class<?>[]{int.class, Object.class},
-                        new MethodP0ByteCode(targetClass, methodGroup.method0List()));
-            }
+            MethodSharding.defineP0(skeleton, targetClass, methodGroup.method0List());
             // Object invoke1(int, Object, Object)
             MethodSharding.defineP1(skeleton, targetClass, methodGroup.method1List());
             // Object invoke2(int, Object, Object, Object)

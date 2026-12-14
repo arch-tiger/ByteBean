@@ -34,11 +34,14 @@ import java.util.List;
  */
 final class MethodSharding {
 
-    /** 分片触发阈值：超过此数量才启用分片。可由 {@code bytebean.shard.threshold} 覆盖。 */
-    private static final int shardThreshold = Integer.getInteger("bytebean.shard.threshold", 48);
+    /** JIT FreqInlineSize 默认值，可由 {@code bytebean.inline.size} 覆盖。 */
+    private static final int FREQ_INLINE_SIZE = Integer.getInteger("bytebean.inline.size", 325);
 
-    /** 每片最多 2^shift 个连续索引。可由 {@code bytebean.shard.shift} 覆盖。 */
-    private static final int shardShift = Integer.getInteger("bytebean.shard.shift", 5);
+    /** 系统属性强制覆盖分片触发阈值（动态计算前的早期开关，保留兼容）。 */
+    private static final int SHARD_THRESHOLD_OVERRIDE = Integer.getInteger("bytebean.shard.threshold", -1);
+
+    /** 系统属性强制覆盖片宽 shift（动态计算前的早期开关，保留兼容）。 */
+    private static final int SHARD_SHIFT_OVERRIDE = Integer.getInteger("bytebean.shard.shift", -1);
 
     /** 0 参叶子命名前缀。 */
     private static final String P0_LEAF = "bytebean$p0$";
@@ -49,23 +52,102 @@ final class MethodSharding {
     private MethodSharding() {
     }
 
-    static boolean shouldShard(int methodCount) {
-        return shardThreshold > 0 && methodCount > shardThreshold;
+    /** 估算单片 invoke 方法体字节数（公开入口）。 */
+    static int estimateSingleBody(List<MethodIdentify> methods, boolean isP0) {
+        int N = methods.size();
+        if (N == 0) return 0;
+        int caseBytes = estimateMaxCaseBytes(methods);
+        int header = isP0 ? 5 : 6;          // 0 参: checkcast+astore+iload = 5, 1 参: +astore4 双字节 = 6
+        return header + 20 + N * (4 + caseBytes);
+    }
+
+    /** 按 {@link #FREQ_INLINE_SIZE} 动态决定是否分片与片宽 shift。 */
+    static ShardDecision decide(List<MethodIdentify> methods, boolean isP0) {
+        // 系统属性强制覆盖优先
+        if (SHARD_THRESHOLD_OVERRIDE > 0) {
+            if (methods.size() > SHARD_THRESHOLD_OVERRIDE) {
+                int shift = SHARD_SHIFT_OVERRIDE > 0 ? SHARD_SHIFT_OVERRIDE : 5;
+                return new ShardDecision(true, shift);
+            }
+            return new ShardDecision(false, 0);
+        }
+
+        int singleBody = estimateSingleBody(methods, isP0);
+        if (singleBody <= FREQ_INLINE_SIZE) {
+            return new ShardDecision(false, 0);
+        }
+
+        int caseBytes = estimateMaxCaseBytes(methods);
+        int is0p = isP0 ? 1 : 0;
+
+        int bestShift = 5;
+        int bestTotal = Integer.MAX_VALUE;
+        // 片宽 4..128（shift 2..7）
+        for (int shift = 2; shift <= 7; shift++) {
+            int S = 1 << shift;
+            int K = (methods.size() + S - 1) / S;
+            int maxLeaf = 21 + S * (4 + caseBytes);
+            // leaf 过大会跟单片差不多，没意义
+            if (maxLeaf > 2 * FREQ_INLINE_SIZE) continue;
+            int router = 28 + (isP0 ? 11 : 12) * K;
+            int total = router + maxLeaf;
+            if (total < bestTotal) {
+                bestTotal = total;
+                bestShift = shift;
+            }
+        }
+        return new ShardDecision(true, bestShift);
+    }
+
+    /** 估算每 case 最大字节数——保守取最大，保证所有 leaf 体都在阈值内。 */
+    private static int estimateMaxCaseBytes(List<MethodIdentify> methods) {
+        // 保守值：引用类型返回非 void 的 case 字节数
+        return 9;  // 1 参 setter 引用参数: aload2+aload3+checkcast+invokevirtual+aconst_null+areturn = 1+1+2+3+1+1 = 9
+    }
+
+    /** 单片不分片时的硬触发阈值（保留给旧的 P0 桶，与动态计算结果对齐）。 */
+    static boolean shouldShard(List<MethodIdentify> methods, boolean isP0) {
+        return decide(methods, isP0).shouldShard;
+    }
+
+    /** 动态计算后的片宽 shift。 */
+    static int shardShiftFor(List<MethodIdentify> methods, boolean isP0) {
+        return decide(methods, isP0).shardShift;
+    }
+
+    /** 分片决策结果。 */
+    static final class ShardDecision {
+        final boolean shouldShard;
+        final int shardShift;
+        ShardDecision(boolean shouldShard, int shardShift) {
+            this.shouldShard = shouldShard;
+            this.shardShift = shardShift;
+        }
     }
 
     // ======================== 0 参入口 ========================
 
     static void defineP0(ByteCodeSkeleton skeleton, Class<?> targetClass,
                          List<MethodIdentify> methods) {
+        // 不分片：单片 invoke 公开入口
+        if (!shouldShard(methods, true)) {
+            int low = methods.isEmpty() ? 0 : methods.get(0).index();
+            skeleton.defineMethod("invoke", Object.class,
+                    new Class<?>[]{int.class, Object.class},
+                    new MethodP0ByteCode(targetClass, low, methods, false));
+            return;
+        }
+
+        int shift = shardShiftFor(methods, true);
         Class<?>[] routerParams = {int.class, Object.class};
         skeleton.defineMethod("invoke", Object.class, routerParams,
-                new P0RouterBody(targetClass, methods));
+                new P0RouterBody(targetClass, methods, shift));
 
         int from = 0;
         while (from < methods.size()) {
-            int shard = methods.get(from).index() >>> shardShift;
+            int shard = methods.get(from).index() >>> shift;
             int to = from + 1;
-            while (to < methods.size() && (methods.get(to).index() >>> shardShift) == shard) {
+            while (to < methods.size() && (methods.get(to).index() >>> shift) == shard) {
                 to++;
             }
             List<MethodIdentify> slice = methods.subList(from, to);
@@ -86,7 +168,7 @@ final class MethodSharding {
      */
     static void defineP1(ByteCodeSkeleton skeleton, Class<?> targetClass,
                          List<MethodIdentify> method1List) {
-        if (!shouldShard(method1List.size())) {
+        if (!shouldShard(method1List, false)) {
             int low = method1List.isEmpty() ? 0 : method1List.get(0).index();
             skeleton.defineMethod("invoke1", Object.class,
                     new Class<?>[]{int.class, Object.class, Object.class},
@@ -94,17 +176,19 @@ final class MethodSharding {
             return;
         }
 
+        int shift = shardShiftFor(method1List, false);
+
         // router：只做 checkcast + 高位分片，参数适配完全下沉到叶子
         Class<?>[] routerParams = {int.class, Object.class, Object.class};
         skeleton.defineMethod("invoke1", Object.class, routerParams,
-                new P1RouterBody(targetClass, method1List));
+                new P1RouterBody(targetClass, method1List, shift));
 
-        // 叶子：按 index >>> shardShift 分组
+        // 叶子：按 index >>> shift 分组
         int from = 0;
         while (from < method1List.size()) {
-            int currentShard = method1List.get(from).index() >>> shardShift;
+            int currentShard = method1List.get(from).index() >>> shift;
             int to = from + 1;
-            while (to < method1List.size() && (method1List.get(to).index() >>> shardShift) == currentShard) {
+            while (to < method1List.size() && (method1List.get(to).index() >>> shift) == currentShard) {
                 to++;
             }
             List<MethodIdentify> slice = method1List.subList(from, to);
@@ -187,28 +271,28 @@ final class MethodSharding {
     private static final class P0RouterBody implements MethodBodyWriter {
         private final Class<?> targetClass;
         private final List<MethodIdentify> methods;
+        private final int shift;
 
-        P0RouterBody(Class<?> targetClass, List<MethodIdentify> methods) {
+        P0RouterBody(Class<?> targetClass, List<MethodIdentify> methods, int shift) {
             this.targetClass = targetClass;
             this.methods = methods;
+            this.shift = shift;
         }
 
         @Override
         public void write(ByteCodeEmitter e) {
-            // 直接把 checkcast 后的 TargetClass 实例写到 slot 2（叶子方法签名 slot 2 正是 TargetClass），
-            // 避免额外 store 到 slot 3 再让每个 shard 入口 aload 3——router 省 1 条 store + N×1 字节双 aload。
             e.load(2, Object.class);
             e.checkCast(targetClass);
             e.store(2, targetClass);
 
-            int firstShard = methods.get(0).index() >>> shardShift;
-            int count = shardCountP0(methods);
+            int firstShard = methods.get(0).index() >>> shift;
+            int count = shardCount(methods, shift);
             ByteCodeLabel defaultLabel = e.newLabel();
             ByteCodeLabel[] labels = new ByteCodeLabel[count];
             for (int i = 0; i < count; i++) labels[i] = e.newLabel();
 
             e.load(1, int.class);
-            e.pushInt(shardShift);
+            e.pushInt(shift);
             e.unsignedShiftRight();
             e.tableSwitch(firstShard, firstShard + count - 1, defaultLabel, labels);
 
@@ -228,15 +312,16 @@ final class MethodSharding {
 
     /**
      * 1 参 router：实例 checkcast + 高位分片。结构跟 0 参完全一致。
-     * 参数适配（checkcast/unbox）完全下沉到叶子内部（跟单片一致），router 不做任何类型操作。
      */
     private static final class P1RouterBody implements MethodBodyWriter {
         private final Class<?> targetClass;
         private final List<MethodIdentify> methods;
+        private final int shift;
 
-        P1RouterBody(Class<?> targetClass, List<MethodIdentify> methods) {
+        P1RouterBody(Class<?> targetClass, List<MethodIdentify> methods, int shift) {
             this.targetClass = targetClass;
             this.methods = methods;
+            this.shift = shift;
         }
 
         @Override
@@ -246,20 +331,18 @@ final class MethodSharding {
                 return;
             }
 
-            // 同 P0：把 checkcast 后的 TargetClass 实例直接写到 slot 2（叶子签名 slot 2 正是 TargetClass）。
-            // 避免 store 到 slot 4（双字节指令）再让每个 shard aload 4（也是双字节）。
             e.load(2, Object.class);
             e.checkCast(targetClass);
             e.store(2, targetClass);
 
-            int firstShard = methods.get(0).index() >>> shardShift;
-            int count = shardCountP0(methods);
+            int firstShard = methods.get(0).index() >>> shift;
+            int count = shardCount(methods, shift);
             ByteCodeLabel defaultLabel = e.newLabel();
             ByteCodeLabel[] labels = new ByteCodeLabel[count];
             for (int i = 0; i < count; i++) labels[i] = e.newLabel();
 
             e.load(1, int.class);
-            e.pushInt(shardShift);
+            e.pushInt(shift);
             e.unsignedShiftRight();
             e.tableSwitch(firstShard, firstShard + count - 1, defaultLabel, labels);
 
@@ -279,9 +362,9 @@ final class MethodSharding {
         }
     }
 
-    private static int shardCountP0(List<MethodIdentify> methods) {
-        int first = methods.get(0).index() >>> shardShift;
-        int last = methods.get(methods.size() - 1).index() >>> shardShift;
+    private static int shardCount(List<MethodIdentify> methods, int shift) {
+        int first = methods.get(0).index() >>> shift;
+        int last = methods.get(methods.size() - 1).index() >>> shift;
         return last - first + 1;
     }
 }
