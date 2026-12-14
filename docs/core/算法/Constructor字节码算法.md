@@ -88,7 +88,56 @@
 
 三版对比揭示两点：下沉工厂版在小类上净增大（C=1 时 1056→1179），校验上移版则对所有规模都净省，C=1 相对原始版省 137 字节、相对工厂版省 260 字节，彻底消除了小类缺陷；规模越大收益越显著，C=21 相对原始版省 1357 字节。带索引方法体的下降与 `15×C` 估算同向（C=17 实测省 698，估算 255——差值来自消除的字符串常量与栈帧元数据，估算只计指令字节）。数字只对这五个夹具成立；本轮未跑 JMH。
 
-## 六、落地要点
+## 六、N=1 直接路径与动态分片（2026-12-14 落地）
+
+### 6.1 N=1 DirectBody
+
+构造器数 = 1 时，`newInstance(int, Object...)` 走 `ConstructorSharding.DirectBody`，**不读 index、不走 tableswitch**，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`。
+
+单片体天然远小于 325（record canonical 30 参数的单片体估算 ~190 字节），JIT 彻底内联。这是 record canonical constructor / 单构造器 Bean 场景，最常见。
+
+### 6.2 动态分片决策
+
+N > 1 且单片体估算 > `FreqInlineSize`(325) 时，`ConstructorSharding.decide(constructors)` 动态枚举最优 shift。
+
+```
+1. SHARD_THRESHOLD_OVERRIDE / SHARD_SHIFT_OVERRIDE 系统属性传正值 → 直接使用
+2. N ≤ 1 → 不分片
+3. estimateSingleBody(constructors) ≤ 325 → 不分片
+4. 单片体 > 325 → 枚举 shift = 2..7
+   对每个 shift：
+     K = ceil(N / 片宽)
+     maxLeaf = estimateMaxLeaf(constructors, shift)  // 真实参数分布估算
+     router  = 31 + 8×K
+     maxLeaf > 325 跳过（构造器 case 大，严格卡）
+   选 total = router + maxLeaf 最小的 shift
+5. anyValid=false → 兜底不分片
+```
+
+### 6.3 单片体估算
+
+构造器 case 字节数比方法/字段大得多：每个分支 `new(3) + dup(1) + Σ(aload+unboxOrCast=6) + invokespecial(3) + areturn(1)` = `8 + 6×参数个数`。
+
+- header + 28（入口+tableswitch头+default）+ 单片 caseBytes
+- 例：100 参数单片体 = 28 + 4 + (8 + 600) = 640 字节 > 325 → 尝试分片
+- 但 K=1 时 leaf 也是 608 字节，所有 shift 都跳不过 → anyValid=false → 兜底不分片
+
+### 6.4 与方法/字段域的差异
+
+| | 方法域 | 字段域 | 构造器域 |
+|---|---|---|---|
+| N=1 处理 | ByteCode 类 writeSingle() | ByteCode 类 writeSingle() | DirectBody（独立内部类） |
+| 单片体估算 | header + 20 + N×(4+9 保守) | getter=5 / setter=7 精确 | **真实参数分布** |
+| leaf 阈值 | 2×325 放宽 | 2×325 放宽 | **严格 325**（case 大） |
+| 系统属性覆盖 | `bytebean.shard.threshold` / `bytebean.shard.shift` | 同 | 同 |
+
+构造器域 case 字节数从 ~14（0 参数）到 ~608（100 参数）跨度极大，必须按真实参数分布估算才能正确决策。方法/字段 case 稳定在 5-9 字节，保守值不会漏分片。
+
+### 6.5 兜底场景
+
+N=1 但参数极多（如 record 100 参数）：单片体 640 > 325，但所有 shift 的 K=1 → leaf=608 > 325 → anyValid=false → 兜底不分片。JIT 拒绝内联退化为 MethodHandle 路径，但不分片仍比分片好（router 白加一层）。
+
+## 七、落地要点
 
 - 本文已落地；改动实现须用户在当前会话授权。
 - `ConstructorByteCodeInvoker` 新增 `int[] parameterCounts` 与校验方法；`of()` 中在生成成功后按同源 resolver 结果建表。

@@ -117,65 +117,39 @@
 - **方法域与构造器域不动。** `BeanCopier` 经方法域入口（`indexOfMethod` / `indexOfParams`）配对，不消费字段索引，不受影响。
 - **规模阈值待重新评估。** `FIELD_SHARDING_THRESHOLD_VALUE` 原本卡的是特化方法的 `4N` 表，新布局下约束来自通用 get 的 `4N+13`，是否上调需实测。
 
-## 七、通用 get / set 的高位分片（2026-12-14 落地）
+## 七、通用 get / set 的动态分片
 
-当通用 get / set 入口覆盖的字段数超过 **48** 时，不再把全部分支放在一个公开方法中，而是拆成「公开 router + 私有叶子」。结构与方法域 0 参 / 1 参入口完全同构：
+当通用 get / set 入口的单片体估算 > `FreqInlineSize`(325) 时，拆成「公开 router + 私有叶子」。分片决策由 `FieldSharding.decide(fields, isGetter)` 动态计算，getter 与 setter 独立决策、各自枚举最优片宽。
 
-1. **router**：先完成一次目标类型强转，再以 `index >>> 5` 选择叶子；片宽固定为 32。router 不做任何字段访问相关的操作，只负责路由。
-2. **叶子**：每个叶子只覆盖同一高位分片内的连续局部索引。get 叶子签名 `(int, TargetClass)`，set 叶子签名 `(int, TargetClass, Object)`——router 已完成 checkcast，叶子不再重复。
-3. **set 叶子内部过滤不可写字段**：通用 set 的可写字段只在前 W 个位置（排序保证），分片后每个 set 叶子内部扫描找到本分片内可写字段的全局索引范围 `[switchLow, switchHigh]`，从这个下界发 tableswitch；final 字段索引自然落叶子 default，统一抛 `Invalid field index`。
-4. **set router 跳过全 final 的 shard**：某些高位桶可能全是 final 字段，router 的 tableswitch 只包含含可写字段的 shard 编号。
-5. **只分片通用入口**：8 个特化 getter + 8 个特化 setter 覆盖字段子集，单片体积天然可内联，不分片。
-6. **阈值与片宽**：阈值 48、片宽 32（shardShift=5），与方法域一致。可通过系统属性 `bytebean.shard.threshold` / `bytebean.shard.shift` 覆盖。
+### 7.1 分片决策流程
 
-分片后 router ~50 字节 + 每个 leaf ~250 字节，全部 < 325（FreqInlineSize），可被 JIT 独立内联。单片 get 方法体约 1000 字节、set 约 1250 字节，显著超内联阈值。
+```
+1. SHARD_THRESHOLD_OVERRIDE / SHARD_SHIFT_OVERRIDE 系统属性传正值 → 直接使用
+2. N ≤ 1 → 不分片（K=1 时 router 白加一层）
+3. estimateSingleBody ≤ 325 → 不分片
+4. 单片体 > 325 → 枚举 shift = 2..7
+   对每个 shift：
+     K = ceil(N / 片宽)
+     maxLeaf = 21 + 片宽 × (4 + caseBytes)
+     getter router = 27 + 11×K,  setter router = 33 + 12×K
+     maxLeaf > 2×325 跳过
+   选 total = router + maxLeaf 最小的 shift
+5. anyValid=false → 兜底不分片
+```
 
-## 附录 A：分片性能实测
+### 7.2 单片体估算
 
-### A.1 同配置 A/B（阈值 48，片宽 32，通用 get + set 同构分片）
+- getter：header(4) + 20 + N × (4 + caseBytes=5) = 24 + 9N
+- setter：header(5) + 20 + N × (4 + caseBytes=7) = 25 + 11N
 
-**环境**：JDK 17.0.21.1（Eclipse Adoptium Temurin），OpenJDK 64-Bit Server VM，JMH 1.37，1 fork，2 轮预热 + 2 轮测量，每次 500 ms。Entity 为 Field100Entity（101 字段，全 Integer 引用类型）。
+getter case=5（aload + getfield + box + areturn），setter case=7（aload + aload + unbox + putfield + areturn），比方法域保守的 9 精确。
 
-同一 JVM 环境、同一 benchmark 配置，唯一变量是入口是否启用分片。baseline 通过 `-Dbytebean.shard.threshold=10000` 强制关闭分片。
+### 7.3 结构
 
-**Field100（101 字段，分片 4 片）**
-
-| 路径 | baseline（单片） | 分片后 | 变化 | vs ReflectASM |
-| :-- | --: | --: | --: | --: |
-| byteBeanGet | 2.199 | **1.000** | **-55%** | **-53% ✓** |
-| byteBeanSet | 3.215 | **2.611** | **-19%** | **-6% ✓** |
-| reflectasmGet | 2.140 | 2.144 | — | — |
-| reflectasmSet | 2.716 | 2.767 | — | — |
-
-**Field50（51 字段，分片 2 片）**
-
-| 路径 | baseline（单片） | 分片后 | 变化 | vs ReflectASM |
-| :-- | --: | --: | --: | --: |
-| byteBeanGet | 2.543 | **0.947** | **-63%** | **-54% ✓** |
-| byteBeanSet | 3.865 | **2.564** | **-34%** | **-3% ✓** |
-| reflectasmGet | 2.111 | 2.058 | — | — |
-| reflectasmSet | 5.158 | 2.646 | — | — |
-
-**Field10（12 字段，自然不分片，单片）**
-
-| 路径 | Score (ns/op) |
-| :-- | --: |
-| byteBeanGet | 1.255 |
-| byteBeanSet | 5.027 |
-| reflectasmGet | 0.757 |
-| reflectasmSet | 3.909 |
-
-**关键发现**：Field50（51 > 48 临界场景）分片收益最大——get 从 2.5ns 降到 0.95ns（-63%），set 从 3.9ns 降到 2.6ns（-34%）。Field100 分片后 byteBeanGet（1.0ns）快过 ReflectASM（2.1ns）53%，byteBeanSet（2.6ns）接近 ReflectASM（2.8ns）持平。
-
-**与 Method 分片对比**：Field getter 分片收益（-55% ~ -63%）略高于 Method 0 参 getter（-26%），Field setter 分片收益（-19% ~ -34%）也高于 Method 1 参 setter（持平）。原因是 Field 单片方法体（get ~1000 字节、set ~1250 字节）普遍比 Method 单片（0参 ~575 字节、1参 ~1100 字节）更大，JIT 内联问题更严重，分片消除的 tableswitch 调度开销比例更高。
-
-### A.2 字节码规模对比（Field100）
-
-| 入口 | 模式 | router | 叶子数 | 单片方法体 |
-| :-- | :-- | --: | --: | --: |
-| get | 分片 | ~50 instr | 4 | — |
-| get | 单片 | — | — | ~404 instr（~1000 字节） |
-| set | 分片 | ~55 instr | 4 | — |
-| set | 单片 | — | — | ~505 instr（~1250 字节） |
-
-分片后每个 leaf 约 25 字段 × 4-5 指令 = 100-125 instr（~250 字节），全部 < 325（FreqInlineSize）。router 约 50-55 instr（~130 字节），同样可独立内联。额外 invokespecial（router → leaf）在 JIT 内联后完全消失（private 方法无 override，最易内联）。
+1. **N=1 直接路径**：`FieldGetterByteCode` / `FieldSetterByteCode` 在 `write()` 开头检查列表大小 = 1 时，跳过 tableswitch 直接写单 case 逻辑。
+2. **router**：先完成一次目标类型强转，再以 `index >>> shift` 选择叶子。router 不做字段访问相关操作，只负责路由。
+3. **叶子**：每个叶子只覆盖同一高位分片内的连续局部索引。get 叶子签名 `(int, TargetClass)`，set 叶子签名 `(int, TargetClass, Object)`——router 已完成 checkcast，叶子不再重复。
+4. **set 叶子内部过滤不可写字段**：通用 set 的可写字段只在前 W 个位置（排序保证），分片后每个 set 叶子内部扫描找到本分片内可写字段的全局索引范围 `[switchLow, switchHigh]`，从这个下界发 tableswitch；final 字段索引自然落叶子 default，统一抛 `Invalid field index`。
+5. **set router 跳过全 final 的 shard**：某些高位桶可能全是 final 字段，router 的 tableswitch 只包含含可写字段的 shard 编号。
+6. **只分片通用入口**：8 个特化 getter + 8 个特化 setter 覆盖字段子集，单片体积天然可内联，不分片。
+7. **阈值可覆盖**：系统属性 `bytebean.shard.threshold` / `bytebean.shard.shift` 传正值覆盖。

@@ -89,15 +89,42 @@
 
 本次改造删除了入口层的映射表构造与查表、区间比较与减法，生成方法只把 `tableswitch` 下界从 0 改为段首局部索引并为返回类型入口多发若干段表。热路径收益来自 Java 层零校验、零换算；降级评分公式与阈值不改。
 
-## 七、0 参与 1 参入口的实验性分片
+## 七、0 参与 1 参入口的动态分片
 
-当 0 参或 1 参桶的方法数超过 **48** 时，`invoke(int, Object)` 与 `invoke1(int, Object, Object)` 不再把全部分支放在一个公开方法中，而是拆成「公开 router + 私有叶子」。两者结构完全同构：
+当 0 参或 1 参桶的单片体估算 > `FreqInlineSize`(325) 时，`invoke(int, Object)` 与 `invoke1(int, Object, Object)` 拆成「公开 router + 私有叶子」。分片决策由 `MethodSharding.decide(methods, isP0)` 动态计算，不走硬编码阈值。
 
-1. **router**：先完成一次目标类型强转，再以 `index >>> 5` 选择叶子；片宽固定为 32，不随 N 动态计算。router 不做参数类型操作，参数适配（checkcast / unbox / box）完全下沉到叶子内部。
-2. **叶子**：每个叶子只覆盖同一高位分片内的连续局部索引，并以该片段的真实首索引为 `tableswitch` 下界。0 参叶子签名 `(int, TargetClass)`，1 参叶子签名 `(int, TargetClass, Object)`——router 已完成一次目标类型强转，叶子不再重复。
-3. **边界兜底**：router 区间外索引落 router default；叶子区间内但不属于本入口的索引落叶子 default。两处都用原局部索引调用统一异常工厂，消息与单片实现一致。
-4. **未分片入口不变**：定长 `invoke2`~`invoke5`、通用 `invoke`、基本类型返回 / 参数特化入口仍使用单片算法；统一索引、`MethodAccessors` 路由与 `MethodGroup` 排序均不改变。
-5. **评分与阈值**：分片只缩小单个方法体，不改变生成期降级评分。`ByteCodeBudgetScore` 仍按原全量 `invoke(int, Object, Object...)` 估算，因此本分片不承诺让超阈值大类重新留在字节码路径。阈值 48 由梯度扫描确定：覆盖 Field10（12 个 0 参方法，不分片）、Field50（53，分片）、Field100（103，分片）。阈值 64 会让 Field50 不分片，导致其生成方法体 ~1048 字节触发 `java.method.too.big` 退化为 `MethodHandle` 路径（~1000 ns/op），阈值 48 避免了这个临界退化。
+### 7.1 分片决策流程
+
+```
+1. SHARD_THRESHOLD_OVERRIDE / SHARD_SHIFT_OVERRIDE 系统属性传正值 → 直接使用
+2. N ≤ 1 → 不分片（K=1 时 router 白加一层，成本反而更高）
+3. estimateSingleBody(methods, isP0) ≤ 325 → 不分片
+4. 单片体 > 325 → 枚举 shift = 2..7（片宽 4..128）
+   对每个 shift：
+     K = ceil(N / 片宽)
+     maxLeaf = 21 + 片宽 × (4 + caseBytes)   // 单片体/叶体估算
+     router  = 28 + (isP0 ? 11 : 12) × K
+     total   = router + maxLeaf
+     maxLeaf > 2×325 跳过（放宽：方法 case 小）
+   选 total 最小的 shift
+5. 所有候选 shift 都被过滤（anyValid=false）→ 兜底不分片
+```
+
+### 7.2 单片体估算
+
+- P0（0 参 getter）：header(5) + 20 + N × (4 + caseBytes=9 保守) = 25 + 13N
+- P1（1 参 setter）：header(6) + 20 + N × (4 + caseBytes=9 保守) = 26 + 13N
+
+caseBytes 保守取 9（假设所有 case 都是 1 参 setter 最坏情况），不会漏分片。
+
+### 7.3 结构
+
+1. **N=1 直接路径**：ByteCode 类（`MethodP0ByteCode` / `MethodP1ByteCode` 等）在 `write()` 开头检查列表大小 = 1 时，跳过 `iload index + tableswitch`，直接写单 case 逻辑（instance checkcast + 参数加载 + 调用 + return），省约 24 字节。
+2. **router**：先完成一次目标类型强转，再以 `index >>> shift` 选择叶子。router 不做参数类型操作，参数适配（checkcast / unbox / box）完全下沉到叶子内部。
+3. **叶子**：每个叶子只覆盖同一高位分片内的连续局部索引，并以该片段的真实首索引为 `tableswitch` 下界。0 参叶子签名 `(int, TargetClass)`，1 参叶子签名 `(int, TargetClass, Object)`——router 已完成一次目标类型强转，叶子不再重复。
+4. **边界兜底**：router 区间外索引落 router default；叶子区间内但不属于本入口的索引落叶子 default。两处都用原局部索引调用统一异常工厂，消息与单片实现一致。
+5. **未分片入口不变**：定长 `invoke2`~`invoke5`、通用 `invoke`、基本类型返回 / 参数特化入口仍使用单片算法；统一索引、`MethodAccessors` 路由与 `MethodGroup` 排序均不改变。
+6. **阈值可覆盖**：系统属性 `bytebean.shard.threshold` / `bytebean.shard.shift` 传正值覆盖决策，-1（默认）走动态。
 
 ## 八、落地要点
 
@@ -107,103 +134,3 @@
 - `default` 是真实异常路径，异常消息必须含调用方传入的原局部索引；跨桶索引不得被错派。
 - 索引布局、排序口径、`MethodAccessors` 路由、解析器与 README 已同步；M-INV-01 / 02 / 03 继续生效。
 - 写入器不做参数数量、参数类型、返回类型的运行时判断；分派统一用 `tableswitch`，分片仅额外使用高位右移与当前生成类私有方法调用。
-
-## 附录 A：分片性能实测
-
-### A.1 单次同配置 A/B（阈值 48，片宽 32，0 参 + 1 参同构分片）
-
-**环境**：JDK 17.0.21.1（Eclipse Adoptium Temurin），OpenJDK 64-Bit Server VM，JMH 1.37，1 fork，2 轮预热 + 2 轮测量，每次 measurement 500 ms。Entity 为 `Field100Entity`（208 方法，其中 0 参桶 103 个 getter、1 参桶 103 个 setter，全部 Integer 参数 / 返回）。
-
-同配置 A/B（同机、同参数，唯一变量是入口是否启用片宽 32 的高位分片）：
-
-| 路径 | baseline（单片） | 分片后 | 变化 |
-| :--- | ---: | ---: | ---: |
-| byteBeanGet | 448 ns | **332 ns** | **-26%** |
-| byteBeanSet | 757 ns（±45%） | **793 ns**（±6%） | +5%（持平） |
-| ReflectASM get | 461 ns | — | —（参照） |
-| ReflectASM set | 805 ns | — | —（参照） |
-
-getter 从 448 ns 降到 332 ns，改善 26%；setter 分片后从单片的 757 ns（极不稳定）变为稳定 793 ns，与 ReflectASM 的 805 ns 基本持平。单片 setter 的低数值存在 45% 误差——大 tableswitch + 循环递增 index 让 JIT 做了不稳定的激进优化（tableswitch 消除），分片把 setter 收敛到稳定值。
-
-**字节码规模对比**：
-
-| 入口 | 模式 | router | 叶子数 | 叶子指令总量 | 总计 |
-| :-- | :-- | --: | --: | --: | --: |
-| invoke（getter） | 分片 | 31 instr | 4 | 335 | **366** |
-| invoke（getter） | 单片 | — | — | — | **320** |
-| invoke1（setter） | 分片 | 35 instr | 4 | 643 | **678** |
-| invoke1（setter） | 单片 | — | — | — | **628** |
-
-两种入口分片后的字节码总量都比单片大（setter 多 50 instr，getter 多 46 instr），但性能 getter 反而快、setter 持平——差异来自 JIT 内联阈值。单片 invoke 的 320 instr 体约 575 字节，**超过 JIT 常规内联阈值**（-XX:FreqInlineSize 默认 325 字节）；分片 router（~80 字节）+ 每个 leaf（~200 字节）**每个都能被独立内联**，消除了 tableswitch 调度开销。
-
-### A.2 阈值梯度扫描（5 次重复均值）
-
-固定片宽 32，变量阈值与 0 参桶大小。每次配置跑 5 次 JMH，取均值。
-
-**Entity 0 参桶大小**：Field10（12）、Field50（53）、Field100（103）。
-
-| 阈值 | Field10 (12) | Field50 (53) | Field100 (103) |
-| :-- | --: | --: | --: |
-| -1（关） | 22.0 | **1090.7** | **425.8** |
-| 8 | 19.4 | 109.1 | 243.3 |
-| **48** | **16.2** | **108.0** | **279.7** |
-| 64 | 19.4 | 220.2 | 344.3 |
-| 96 | 21.2 | 274.3 | 413.5 |
-
-**按「不分片 / 分片」聚合**：
-
-| Entity | 0 参桶 | 不分片 avg | 分片 avg（最优阈值） | 收益 |
-| :-- | --: | --: | --: | --: |
-| Field10 | 12 | **22 ns** | 16 ns | ≈0%（噪声内） |
-| Field50 | 53 | **1091 ns** | 108 ns | **-90%**（回退到字节码路径） |
-| Field100 | 103 | **426 ns** | 280 ns | **-34%** |
-
-**关键发现**：阈值 64 会让 Field50 不分片（53 > 64 为假），导致其生成方法体 ~1048 字节触发 `java.method.too.big`，退化为 `MethodHandle` 路径（~1000 ns/op）。阈值 48 刚好覆盖 Field50 的 53 个方法，避免了临界退化。
-
-### A.3 片宽梯度扫描（1 参 setter / 0 参 getter，Field100）
-
-固定阈值 48，变量片宽（通过 `bytebean.shard.shift` 配置）。Field100Entity 有 103 个 setter / 103 个 getter。
-
-**Setter 不同片宽**：
-
-| shardShift | 片宽 | 叶片数 | 每片方法数 | bench | vs 单片 | vs ReflectASM |
-| :-: | :-: | :-: | :-: | --: | :-: | :-: |
-| 3 | 8 | 12 | 8-9 | **1080 ns** | +43% ✗ | +34% ✗ |
-| 4 | 16 | 6 | 16-17 | **831 ns** | +10% | +3% |
-| **5** | **32** | **4** | **22-32** | **793 ns** | +5% | **-1% ✓** |
-| 6 | 64 | 2 | 52 | **814 ns** | +8% | +1% |
-| 单片 | — | — | 103 | **757 ns** | — | -6% ✓ |
-| ReflectASM | — | — | — | **805 ns** | — | — |
-
-**Getter 不同片宽**：
-
-| shardShift | 片宽 | 叶片数 | bench | vs 单片 | vs ReflectASM |
-| :-: | :-: | :-: | --: | :-: | :-: |
-| 3 | 8 | 12 | **630 ns** | +41% | +37% |
-| **4** | **16** | **6** | **342 ns** | **-24% ✓** | **-26% ✓** |
-| **5** | **32** | **4** | **332 ns** | **-26% ✓** | **-28% ✓** |
-| 6 | 64 | 2 | **526 ns** | +18% | +14% |
-| 单片 | — | — | **448 ns** | — | -3% |
-| ReflectASM | — | — | — | **461 ns** | — | — |
-
-**结论**：shardShift=5（片宽 32）是全局最优。两种入口的性能曲线都呈 U 形——叶片数太少（片宽 64）导致单叶过大无法内联，叶片数太多（片宽 8）导致 router + 多层 tableswitch 开销超过内联收益。
-
-### A.4 setter 分片 vs 单片的权衡
-
-setter 单片的 628 instr 体（~1100 字节）理论上比分片的 678 instr 体小，但单片 757 ns 存在 45% 误差，分片稳定 793 ns。这不是"分片更慢"，而是**单片的低数值包含了不稳定的 JIT outlier**。
-
-**setter 单片分支的结构**（每个 setter case）：
-
-```
-aload    #4        // target
-aload_3            // arg (Object)
-checkcast Integer   // 固定成本
-invokevirtual intValue  // 固定成本
-invokevirtual setX(Integer)
-aconst_null
-areturn
-```
-
-每个分支 6 条指令，103 个分支 × 6 = 618 instr。JIT 对 **大 tableswitch + 循环递增 index** 场景可能激进优化（tableswitch 消除成直接调用），但这种优化触发条件不稳定——分片通过把代码拆成多个小方法，让 JIT 稳定地内联 router + 各 leaf，消除了大 tableswitch 的调度开销，最终收敛到与 ReflectASM 持平的稳定值。
-
-**额外 invokespecial 的影响可以忽略**：router 到 leaf 的 `invokespecial` 在 JIT 内联后完全消失（private 方法无 override，最易内联）。分片引入的唯一持久开销是 router 的 `iushr 5` 和 4 case 的 tableswitch header，约 5–10 ns。

@@ -59,6 +59,8 @@
 
 **两种基础实现**（实现约定）：`FieldByteCodeInvoker` 是工厂而非访问器——生成类实现 `FieldInvoker` 并以 `tableswitch` 分支访问，工厂按目标类缓存生成类实例；`FieldVarHandleInvoker` 持 `VarHandle[]`，并按可写字段数 W 与 `fieldTypes[]` 校验。阈值触发与生成失败时工厂返回 `null`，由聚合层回退 VarHandle。
 
+**通用 get / set 的分片决策**：N ≤ 1 不分片，ByteCode 类 N=1 时跳过 tableswitch 直接写单 case 逻辑；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时 getter 与 setter 独立决策、各自枚举 shift=2..7 选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。仅通用 get / set 分片，8 个特化 getter + 8 个特化 setter 覆盖字段子集、单片天然可内联，不分片。算法见 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md)。
+
 **字段校验与分派**（实现约定）：聚合层（FieldAccessors）仅做上界检查保护自身路由数组（fieldInvokers[] / localIndexes[]），负数索引因必然落在 primary 分支，直接转发后由底层兜底。`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不设委托前校验；合法性完全由生成方法的 tableswitch 分派区间决定：通用 `get` 表 `0..N-1`、通用 `set` 表 `0..W-1`、特化 getter 为可写段接不可写段两张表、特化 setter 为该类型的可写段。越界、写 final、特化类型不符均落 default，由 `throwInvalidIndexViaFactory` 抛 `Invalid field index`。VarHandle 回退路径无分派兜底，保留边界校验：通用入口与 getter 按 `[0, N)`，setter 按 `[0, W)`，特化入口追加类型判定；非法时走统一出口，先按目标类强转实例（与字节码 `checkCast` 同序），实例类型不符抛 `ClassCastException`，否则抛 `Invalid field index`。算法见 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md)。
 
 **异常映射**（README）：
@@ -97,7 +99,7 @@
 3. 当前类方法占统一索引前缀段 `[0, C)`（`C` 为当前类方法数），该段局部索引与统一索引相同：聚合层直接用 `methodInvokers[0]` 转发当前类 invoker，不按索引查路由数组；其余索引按路由数组转发（实现约定）。
 4. 基础 invoker 在 `MethodGroup.of(declaringClass)` 上按声明类过滤，建立局部索引空间；聚合层保存每个统一索引的 `MethodInvoker` 与 `localIndex`，转发前先校验全局索引。
 5. 父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时子类与父类声明各有索引，分别路由到声明类基础 invoker。
-6. 所有入口直接把声明类局部索引交给生成方法，生成方法以桶首 / 段首 / 返回类型段首局部索引为 tableswitch 下界；返回类型特化入口由写入器扫描全量列表按段发多张表，`MethodByteCodeInvoker` 不做校验、换算或映射表查找。0 参桶超过 64 个方法时，对应公开入口按固定高位分片为 router 与私有叶子，叶子仍以真实首索引为下界；其他入口保持单片。所有 default 都是真实非法索引路径，router 与叶子均使用原局部索引生成消息；算法见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)。
+6. 所有入口直接把声明类局部索引交给生成方法，生成方法以桶首 / 段首 / 返回类型段首局部索引为 tableswitch 下界；返回类型特化入口由写入器扫描全量列表按段发多张表，`MethodByteCodeInvoker` 不做校验、换算或映射表查找。**分片决策**：N ≤ 1 不分片，ByteCode 类 N=1 时跳过 tableswitch 直接写单 case 逻辑；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时动态枚举 shift=2..7，选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。分片仅应用于 0 参桶与 1 参桶（公开入口 P0/P1），其余入口保持单片；router 与叶子均使用原局部索引生成 default 消息。算法见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)。
 
 **调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。
 
@@ -137,8 +139,11 @@
 
 - `newInstance(int, Object...)` 聚合层只做无参构造器命中路由，其余直接透传给底层 invoker；索引边界与参数数量校验在底层 invoker 完成；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
 - `newInstance()` 是独立的零参入口：直接调用目标类的无参构造器，不校验索引、不组装参数数组；目标类不存在无参构造器时抛 `IllegalArgumentException`，消息为 `No no-arg constructor: <目标类全限定名>`（README）。
-- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 走 `tableswitch` 分支与 `invokespecial <init>`，参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回失败结果，由聚合层回退 MethodHandle。
+- **N=1 直接路径**：构造器数 = 1 时，`newInstance(int, Object...)` 不读 index、不走 tableswitch，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`（`DirectBody`）。单构造器场景最常见（record canonical / 单构造器 Bean），单片体天然 < 325，JIT 彻底内联。
+- **分片决策**：N ≤ 1 不分片（DirectBody 或单片）；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时动态枚举 shift=2..7，选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。构造器 case 字节数 `8 + 6×参数个数`（new+dup+参数加载+invokespecial+areturn），比方法/字段大，leaf 严格卡 325。
+- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 按上述决策走 DirectBody / 单片 / 分片；参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回失败结果，由聚合层回退 MethodHandle。
 - 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
+- 算法见 [`../算法/Constructor字节码算法.md`](../算法/Constructor字节码算法.md)。
 
 **异常映射**（README）：
 
