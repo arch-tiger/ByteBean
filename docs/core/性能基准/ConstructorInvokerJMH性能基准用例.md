@@ -31,13 +31,30 @@
 
 ### 0.3 输入规模
 
-按 Bean 场景统一字段数 N 取代表点：`10 / 50 / 100`（构造器参数数 = N，对应 record 组件数），与字段域、方法域（2N）共用同一 N。各规模点的参数数组 `1..N` 在 `@Setup` 中准备一次并复用。`【工程规范 3.4.3】`
+构造器域存在**两个独立规模维度**不得混为一谈（定义见 `性能对照设计.md §2`）：
 
-**不单独建立 record 基准**：N 参数构造基准即代表 record 的规范构造路径（record 的构造器入参就是组件列表，组件数 = 字段数），record 的字段 / 方法访问由字段域、方法域基准覆盖，构造器域不再重复测一遍。
+| 维度 | 规模表达 | 基准类 | fixture 形态 | 回答的问题 |
+| :--- | :--- | :--- | :--- | :--- |
+| 构造器参数数 | N 个参数 | `ConstructorInvoker{N}` | 单构造器、N 个 int 参数 | 一个大参数构造器的调用开销（record 场景） |
+| **重载构造器数**（2026-12-14 新增） | N 个重载构造器 | `ConstructorOverloadInvoker{N}` / `Zipf` | 多构造器重载、参数类型/个数各异 | tableswitch 调度开销与分片效果 |
 
-### 0.4 公平性约定与基准编写约束
+两组 fixture 共用同一规模点 **`10 / 30 / 50 / 100`**（30 为中间补全点），与字段域、方法域的规模 N 共用。参数数组在 `@Setup` 中准备一次并复用。
 
-- **统一输入源**：四种方式共用同一个 `Object[] arguments`（N 个装箱 Integer，N = 10 / 50 / 100）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【工程规范】`
+### 0.4 场景模式
+
+| 场景 | 构造器参数维度 | 重载构造器维度 |
+| :--- | :--- | :--- |
+| 单构造器固定调用 | `ConstructorInvoker{N}`（原有） | — |
+| 顺序遍历全部构造器 | — | `ConstructorOverloadInvoker{N}`（2026-12-14 新增） |
+| Zipf 热点集中 | — | `ConstructorOverloadInvokerZipf{N}`（2026-12-14 新增） |
+
+Zipf 场景排除 DIRECT（编译期静态绑定不支持运行时索引切换）与 REFLECTASM（ConstructorAccess 仅支持无参构造），剩余 REFLECT / METHODHANDLE / BYTEBEAN 三类参与。Zipf 参数：形状 `s=1.0`、pattern 长度 `10000`、固定种子。
+
+> **分片覆盖说明**：MethodAccessors 的 0 参 getter / 1 参数 setter 分片阈值为 48（`MethodSharding.SHARD_THRESHOLD`），构造器分片阈值沿用 48（单片体从 C≥30 起即超 FreqInlineSize=325）。但构造器域分片**尚未实现**——Overload/Zipf 基准当前跑的是单片 ByteBean 路径。分片实现后本注释应同步移除。
+
+### 0.5 公平性约定与基准编写约束
+
+- **统一输入源**：四种方式共用同一个 `Object[] arguments`（N 个装箱 Integer，N = 10 / 30 / 50 / 100）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【工程规范】`
 - **消费对象状态**：所有路径都消费实例的 `sum` 字段，而不是只消费对象引用，强制 JIT 完成构造与字段计算，避免直接调用被标量替换优化成近乎零成本。`【工程规范】`
 - **MethodHandle 正常用法**：用预生成的 `asSpreader(Object[].class, N)` + `invokeExact`，不用 `invokeWithArguments` 这种最慢的调用形式。`【工程规范】`
 - 输入数据通过 `@State` 承载；准备与清理放入 `@Setup` / `@TearDown`，基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造。`【工程规范】`
