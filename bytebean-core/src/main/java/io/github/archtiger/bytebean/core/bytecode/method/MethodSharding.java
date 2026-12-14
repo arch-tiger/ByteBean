@@ -44,7 +44,7 @@ final class MethodSharding {
     private static final String P0_LEAF = "bytebean$p0$";
 
     /** 1 参类型段叶子命名前缀。 */
-    private static final String P1_SEG = "bytebean$p1$";
+    private static final String P1_LEAF = "bytebean$p1$";
 
     private MethodSharding() {
     }
@@ -79,21 +79,41 @@ final class MethodSharding {
     // ======================== 1 参入口 ========================
 
     /**
-     * 生成 1 参入口的 router 与私有叶子。
+     * 生成 1 参入口的 router 与私有叶子。结构跟 0 参完全一致：
      * <p>
-     * router 签名：{@code invoke1(int, Object, Object)}
-     * 叶子签名：{@code leafXXX(int, TargetClass, Object)}（引用类型段）或
-     *          {@code leafXXX(int, TargetClass, int)} / {@code long} / {@code double}（原生类型段）
+     * router 签名：{@code invoke1(int, Object, Object)} —— 只做 checkcast + 高位分片
+     * 叶子签名：{@code leafXXX(int, TargetClass, Object)} —— 参数适配下沉到叶子内部
      */
     static void defineP1(ByteCodeSkeleton skeleton, Class<?> targetClass,
                          List<MethodIdentify> method1List) {
-        // 临时：invoke1 暂不分片，走单片 MethodP1ByteCode
-        // 多段 range check 有 bug，待修复
-        int low = method1List.isEmpty() ? 0 : method1List.get(0).index();
-        skeleton.defineMethod("invoke1", Object.class,
-                new Class<?>[]{int.class, Object.class, Object.class},
-                new MethodP1ByteCode(targetClass, low, method1List));
-        return;
+        if (!shouldShard(method1List.size())) {
+            int low = method1List.isEmpty() ? 0 : method1List.get(0).index();
+            skeleton.defineMethod("invoke1", Object.class,
+                    new Class<?>[]{int.class, Object.class, Object.class},
+                    new MethodP1ByteCode(targetClass, low, method1List));
+            return;
+        }
+
+        // router：只做 checkcast + 高位分片，参数适配完全下沉到叶子
+        Class<?>[] routerParams = {int.class, Object.class, Object.class};
+        skeleton.defineMethod("invoke1", Object.class, routerParams,
+                new P1RouterBody(targetClass, method1List));
+
+        // 叶子：按 index >>> shardShift 分组
+        int from = 0;
+        while (from < method1List.size()) {
+            int currentShard = method1List.get(from).index() >>> shardShift;
+            int to = from + 1;
+            while (to < method1List.size() && (method1List.get(to).index() >>> shardShift) == currentShard) {
+                to++;
+            }
+            List<MethodIdentify> slice = method1List.subList(from, to);
+            Class<?>[] leafParams = {int.class, targetClass, Object.class};
+            MethodBodyWriter body = new MethodP1ByteCode(targetClass, slice.get(0).index(),
+                    slice, true, Object.class);
+            skeleton.definePrivateMethod(P1_LEAF + currentShard, Object.class, leafParams, body);
+            from = to;
+        }
     }
 
     /**
@@ -126,9 +146,6 @@ final class MethodSharding {
     /**
      * 叶子接收的原生类型。基本类型用其原生形态，引用类型保持 Object（叶子内部的 invokeMethod
      * 会自动 checkcast，但我们已经通过方法签名固定了目标参数类型，JVM 字节码验证器会保证安全）。
-     *
-     * <p>实际上引用类型段的叶子还是会多一条 checkcast，因为 invokeMethod 对引用参数要求精确类型。
-     * 但 Field100Entity 全 Integer 参数 → intValue → int，不走引用分支。
      */
     private static Class<?> adaptType(Class<?> paramType) {
         if (paramType == Integer.class || paramType == int.class) return int.class;
@@ -136,10 +153,23 @@ final class MethodSharding {
         if (paramType == Double.class || paramType == double.class) return double.class;
         if (paramType == Float.class || paramType == float.class) return float.class;
         if (paramType == Boolean.class || paramType == boolean.class) return boolean.class;
-        if (paramType == Short.class || paramType == short.class) return int.class;  // WIDEN
-        if (paramType == Byte.class || paramType == byte.class) return int.class;     // WIDEN
-        if (paramType == Character.class || paramType == char.class) return int.class; // WIDEN
-        return Object.class; // 引用类型：router checkcast 到目标类型后直接传
+        if (paramType == Short.class || paramType == short.class) return int.class;
+        if (paramType == Byte.class || paramType == byte.class) return int.class;
+        if (paramType == Character.class || paramType == char.class) return int.class;
+        return Object.class;
+    }
+
+    /** primitive → wrapper 映射。 */
+    private static Class<?> boxedType(Class<?> primitive) {
+        if (primitive == int.class) return Integer.class;
+        if (primitive == long.class) return Long.class;
+        if (primitive == double.class) return Double.class;
+        if (primitive == float.class) return Float.class;
+        if (primitive == boolean.class) return Boolean.class;
+        if (primitive == short.class) return Short.class;
+        if (primitive == byte.class) return Byte.class;
+        if (primitive == char.class) return Character.class;
+        return null;
     }
 
     /**
@@ -194,165 +224,54 @@ final class MethodSharding {
         }
     }
 
-    /** 1 参 router：实例 checkcast + 按段做一次参数适配 + 调用叶子。 */
+    /**
+     * 1 参 router：实例 checkcast + 高位分片。结构跟 0 参完全一致。
+     * 参数适配（checkcast/unbox）完全下沉到叶子内部（跟单片一致），router 不做任何类型操作。
+     */
     private static final class P1RouterBody implements MethodBodyWriter {
         private final Class<?> targetClass;
-        private final List<ParamSegment> segments;
+        private final List<MethodIdentify> methods;
 
-        P1RouterBody(Class<?> targetClass, List<ParamSegment> segments) {
+        P1RouterBody(Class<?> targetClass, List<MethodIdentify> methods) {
             this.targetClass = targetClass;
-            this.segments = segments;
+            this.methods = methods;
         }
 
         @Override
         public void write(ByteCodeEmitter e) {
-            if (segments.isEmpty()) {
+            if (methods.isEmpty()) {
                 e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
                 return;
             }
 
-            // 先对参数做一次"能接受任何类型的适配"——每个段再做针对性 checkcast + unbox
-            // 更高效的做法：每个段的入口都有独立的 tableswitch 区间
-            // 方法：先发一次 index 路由到正确的类型段，每个段内再 tableswitch 段内偏移 → 叶子
-
-            // 步骤 1：tableswitch 按原始 index 路由到参数类型段
-            ByteCodeLabel dflt = e.newLabel();
-            ByteCodeLabel[] segLabels = new ByteCodeLabel[segments.size()];
-            for (int i = 0; i < segments.size(); i++) segLabels[i] = e.newLabel();
-
-            // 合并所有段的 tableswitch：index 落在哪个段的 [lo, hi] 区间就跳哪个段
-            // 用连续 tableswitch？不行，段之间可能有 gap（其他参数桶的索引不在这里）
-            // 正确做法：用 lookupswitch 不行 → 只能对每个段的 [lo, hi] 各自做 if 判断
-            // 或者：每个段生成自己的 router 方法，主 router 用高位 / 类型判定选 router
-
-            // 简化：如果只有一个段（Field100Entity 场景），直接做参数适配 + 段内路由
-            if (segments.size() == 1) {
-                ParamSegment seg = segments.get(0);
-                routeSingleSegment(e, targetClass, seg);
-                return;
-            }
-
-            // 多段：用 range check 逐个判断
             e.load(2, Object.class);
             e.checkCast(targetClass);
-            e.store(4, targetClass);
+            e.store(4, targetClass);  // 1 参签名 slot3 是 arg，targetClass 存 slot4
+
+            int firstShard = methods.get(0).index() >>> shardShift;
+            int count = shardCountP0(methods);
+            ByteCodeLabel defaultLabel = e.newLabel();
+            ByteCodeLabel[] labels = new ByteCodeLabel[count];
+            for (int i = 0; i < count; i++) labels[i] = e.newLabel();
+
             e.load(1, int.class);
+            e.pushInt(shardShift);
+            e.unsignedShiftRight();
+            e.tableSwitch(firstShard, firstShard + count - 1, defaultLabel, labels);
 
-            // 先跳到第一个段判断，fallthrough 到后续段
-            // 用 if_icmpge / if_icmplt 组合：index >= lo && index <= hi → 跳到段 label
-            // 但 tableswitch 不支持非连续区间
-
-            // 改用一种更干净的方案：主 router 先把 index 转成"段内偏移"，
-            // 然后根据段内偏移的高位选叶子——但这需要为每个段生成独立的路由方法
-            // 简化：每个段一个独立的私有路由方法，主 router 用简单的区间判断选段
-
-            for (int si = 0; si < segments.size(); si++) {
-                ParamSegment seg = segments.get(si);
-                int lo = seg.methods.get(0).index();
-                int hi = seg.methods.get(seg.methods.size() - 1).index();
-                ByteCodeLabel segLabel = segLabels[si];
-
-                if (si == 0) {
-                    // 第一次从 stack 拿 index
-                    e.load(1, int.class);
-                }
-                // if_icmplt lo → 下一个段或 default
-                e.pushInt(lo);
-                e.ifIntLessThan(si == segments.size() - 1 ? dflt : segLabels[si + 1]);
-                // if_icmpgt hi → 下一个段或 default
-                e.load(1, int.class);
-                e.pushInt(hi);
-                e.ifIntGreaterThan(si == segments.size() - 1 ? dflt : segLabels[si + 1]);
-                // 进入段
-                e.gotoLabel(segLabel);
-            }
-
-            // 段处理
-            for (int si = 0; si < segments.size(); si++) {
-                ParamSegment seg = segments.get(si);
-                Class<?> adapted = adaptType(seg.paramType);
-                ByteCodeLabel segLabel = segLabels[si];
-                e.mark(segLabel);
-                emitSegmentAdaptAndDispatch(e, targetClass, seg, adapted, si);
-            }
-
-            e.mark(dflt);
-            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
-        }
-
-        /** 单段场景（Field100Entity）：最简化。 */
-        private void routeSingleSegment(ByteCodeEmitter e, Class<?> targetClass, ParamSegment seg) {
-            e.load(2, Object.class);
-            e.checkCast(targetClass);
-            e.store(4, targetClass);
-            e.load(1, int.class);
-            emitSegmentAdaptAndDispatch(e, targetClass, seg, adaptType(seg.paramType), 0);
-        }
-
-        /**
-         * 进入参数类型段后：
-         * 1. 把 Object arg（slot 3）checkcast + unboxOrCast 到 adaptedParamType（slot 5+）
-         * 2. 段内按高位选叶子（或单片），把 index、target、adaptedArg 传进去
-         */
-        private void emitSegmentAdaptAndDispatch(ByteCodeEmitter e, Class<?> targetClass,
-                                                  ParamSegment seg, Class<?> adaptedParamType,
-                                                  int segmentIndex) {
-            // 参数适配
-            e.load(3, Object.class);
-            e.checkCast(seg.paramType);
-            e.unboxOrCast(seg.paramType);
-            // 现在栈顶是原生类型，store 到 slot 5+（int占1格，long/double占2格）
-            int argSlot = 5;
-            e.store(argSlot, adaptedParamType);
-
-            // 段内高位分片（如果有）
-            if (seg.methods.size() > (1 << shardShift)) {
-                // 段内多片：index >>> shardShift 选叶子
-                // 但 index 已经在 slot 1 了，直接用
-                int segFirstShard = (seg.methods.get(0).index() >>> shardShift);
-                ByteCodeLabel defaultLabel = e.newLabel();
-                int shardCount = 0;
-                for (int i = 0; i < seg.methods.size(); ) {
-                    int shard = seg.methods.get(i).index() >>> shardShift;
-                    while (i < seg.methods.size() && (seg.methods.get(i).index() >>> shardShift) == shard) i++;
-                    shardCount++;
-                }
-                ByteCodeLabel[] labels = new ByteCodeLabel[shardCount];
-                for (int i = 0; i < shardCount; i++) labels[i] = e.newLabel();
-
-                e.load(1, int.class);
-                e.pushInt(shardShift);
-                e.unsignedShiftRight();
-                e.tableSwitch(segFirstShard, segFirstShard + shardCount - 1, defaultLabel, labels);
-
-                for (int i = 0; i < shardCount; i++) {
-                    e.mark(labels[i]);
-                    e.load(0, Object.class);
-                    e.load(1, int.class);
-                    e.load(4, targetClass);
-                    e.load(argSlot, adaptedParamType);
-                    // 计算这个 shard 里第一个方法的 index 来算 leaf 名
-                    // 简化：leaf 名 = P1_SEG + segmentIndex + "$" + (segFirstShard + i)
-                    Class<?>[] leafParams = {int.class, targetClass, adaptedParamType};
-                    e.invokeSelfPrivate(P1_SEG + segmentIndex + "$" + (segFirstShard + i),
-                            Object.class, leafParams);
-                    e.returnValue(Object.class);
-                }
-
-                e.mark(defaultLabel);
-                e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
-            } else {
-                // 段内单片：段内 index 直接在叶子 tableswitch
+            for (int i = 0; i < count; i++) {
+                e.mark(labels[i]);
                 e.load(0, Object.class);
                 e.load(1, int.class);
                 e.load(4, targetClass);
-                e.load(argSlot, adaptedParamType);
-                // leaf 名：P1_SEG + segmentIndex + "$0"
-                Class<?>[] leafParams = {int.class, targetClass, adaptedParamType};
-                e.invokeSelfPrivate(P1_SEG + segmentIndex + "$0",
-                        Object.class, leafParams);
+                e.load(3, Object.class);
+                Class<?>[] leafParams = {int.class, targetClass, Object.class};
+                e.invokeSelfPrivate(P1_LEAF + (firstShard + i), Object.class, leafParams);
                 e.returnValue(Object.class);
             }
+
+            e.mark(defaultLabel);
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
         }
     }
 

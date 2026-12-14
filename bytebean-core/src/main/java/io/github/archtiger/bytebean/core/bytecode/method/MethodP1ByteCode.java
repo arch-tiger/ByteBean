@@ -83,16 +83,11 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             Class<?> paramType = method.getParameterTypes()[0];
 
             if (adaptedMode) {
-                // slot 2 已是 targetClass，slot 3 已是 adaptedParamType
+                // slot 2 已是 targetClass（router checkcast 后传入），slot 3 是 Object arg
+                // 参数适配下沉到这里，跟单片的 else 分支指令完全一致
                 e.load(2, targetClass);
-                e.load(3, adaptedParamType);
-                // router 做了一次 checkcast + unbox，把 Object 参数转成了 adaptedParamType
-                // 但目标方法可能需要：adaptedParamType（int） vs 实际 paramType（Integer）
-                // 如 Field100Entity setter 方法签名是 setX(Integer)，router 把 Integer 拆箱成 int 传给叶子，
-                // 叶子需要再 box 回 Integer 才能 invokeMethod(Integer)
-                if (paramType != adaptedParamType) {
-                    e.box(adaptedParamType);
-                }
+                e.load(3, Object.class);
+                e.unboxOrCast(paramType);
             } else {
                 e.load(4, targetClass);
                 e.load(3, Object.class);
