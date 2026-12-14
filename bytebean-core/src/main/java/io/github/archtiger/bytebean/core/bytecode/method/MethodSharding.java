@@ -82,7 +82,7 @@ final class MethodSharding {
 
         int bestShift = 5;
         int bestTotal = Integer.MAX_VALUE;
-        // 片宽 4..128（shift 2..7）
+        boolean anyValid = false;
         for (int shift = 2; shift <= 7; shift++) {
             int S = 1 << shift;
             int K = (methods.size() + S - 1) / S;
@@ -95,7 +95,9 @@ final class MethodSharding {
                 bestTotal = total;
                 bestShift = shift;
             }
+            anyValid = true;
         }
+        if (!anyValid) return new ShardDecision(false, 0);
         return new ShardDecision(true, bestShift);
     }
 

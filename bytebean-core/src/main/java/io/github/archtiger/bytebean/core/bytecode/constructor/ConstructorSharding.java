@@ -91,6 +91,7 @@ final class ConstructorSharding {
 
         int bestShift = 5;
         int bestTotal = Integer.MAX_VALUE;
+        boolean anyValid = false;
         for (int shift = 2; shift <= 7; shift++) {
             int S = 1 << shift;
             int K = (constructors.size() + S - 1) / S;
@@ -104,7 +105,9 @@ final class ConstructorSharding {
                 bestTotal = total;
                 bestShift = shift;
             }
+            anyValid = true;
         }
+        if (!anyValid) return new ShardDecision(false, 0);
         return new ShardDecision(true, bestShift);
     }
 
