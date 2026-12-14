@@ -96,11 +96,6 @@ final class AsmEmitter implements ByteCodeEmitter {
     }
 
     @Override
-    public void gotoLabel(ByteCodeLabel label) {
-        mv.visitJumpInsn(Opcodes.GOTO, label.label);
-    }
-
-    @Override
     public void unsignedShiftRight() {
         mv.visitInsn(Opcodes.IUSHR);
     }
@@ -202,18 +197,15 @@ final class AsmEmitter implements ByteCodeEmitter {
 
     @Override
     public void pushInt(int value) {
-        if (value >= 0 && value <= 5) {
+        if (value >= -1 && value <= 5) {
             mv.visitInsn(Opcodes.ICONST_0 + value);
-        } else if (value <= Byte.MAX_VALUE) {
+        } else if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
             mv.visitIntInsn(Opcodes.BIPUSH, value);
-        } else {
+        } else if (value >= Short.MIN_VALUE && value <= Short.MAX_VALUE) {
             mv.visitIntInsn(Opcodes.SIPUSH, value);
+        } else {
+            mv.visitLdcInsn(value);
         }
-    }
-
-    @Override
-    public void arrayLength() {
-        mv.visitInsn(Opcodes.ARRAYLENGTH);
     }
 
     @Override
@@ -222,23 +214,8 @@ final class AsmEmitter implements ByteCodeEmitter {
     }
 
     @Override
-    public void ifIntEqual(ByteCodeLabel target) {
-        mv.visitJumpInsn(Opcodes.IF_ICMPEQ, target.label);
-    }
-
-    @Override
-    public void ifIntGreaterOrEqual(ByteCodeLabel target) {
-        mv.visitJumpInsn(Opcodes.IF_ICMPGE, target.label);
-    }
-
-    @Override
-    public void ifIntLessThan(ByteCodeLabel target) {
-        mv.visitJumpInsn(Opcodes.IF_ICMPLT, target.label);
-    }
-
-    @Override
-    public void ifIntGreaterThan(ByteCodeLabel target) {
-        mv.visitJumpInsn(Opcodes.IF_ICMPGT, target.label);
+    public void ifIntNotEqual(ByteCodeLabel target) {
+        mv.visitJumpInsn(Opcodes.IF_ICMPNE, target.label);
     }
 
     @Override

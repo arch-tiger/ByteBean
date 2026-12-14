@@ -109,13 +109,6 @@ public interface ByteCodeEmitter {
     void tableSwitch(int low, int high, ByteCodeLabel dflt, ByteCodeLabel[] labels);
 
     /**
-     * 发出 {@code GOTO}，无条件跳转到指定标记。
-     *
-     * @param label 跳转目标
-     */
-    void gotoLabel(ByteCodeLabel label);
-
-    /**
      * 发出 {@code IUSHR}：弹出栈顶 int 与移位位数，压入无符号右移结果。
      */
     void unsignedShiftRight();
@@ -186,17 +179,12 @@ public interface ByteCodeEmitter {
     void dup();
 
     /**
-     * 压入 int 常量，按值大小选最省字节的指令：0..5 用 ICONST_n，
-     * {@code <= Byte.MAX_VALUE} 用 BIPUSH，其余用 SIPUSH。
+     * 压入 int 常量，按值大小选最省字节的指令：-1..5 用 ICONST_n，
+     * -128..127 用 BIPUSH，-32768..32767 用 SIPUSH，其余用 LDC。
      *
      * @param value 常量值
      */
     void pushInt(int value);
-
-    /**
-     * 发出 {@code ARRAYLENGTH}：栈顶为数组引用，压出其长度（int）。
-     */
-    void arrayLength();
 
     /**
      * 发出数组元素加载指令，按元素类型选择：引用 → AALOAD，
@@ -210,32 +198,11 @@ public interface ByteCodeEmitter {
     void arrayLoad(Class<?> elementType);
 
     /**
-     * 发出 {@code IF_ICMPEQ}：弹出栈顶两个 int，相等时跳转到目标标记。
+     * 发出 {@code IF_ICMPNE}：弹出栈顶两个 int，不相等时跳转到目标标记。
      *
      * @param target 跳转目标（须已在本方法内打点或稍后打点）
      */
-    void ifIntEqual(ByteCodeLabel target);
-
-    /**
-     * 发出 {@code IF_ICMPGE}：弹出栈顶两个 int，先压入的值大于等于后压入的值时跳转到目标标记。
-     *
-     * @param target 跳转目标（须已在本方法内打点或稍后打点）
-     */
-    void ifIntGreaterOrEqual(ByteCodeLabel target);
-
-    /**
-     * 发出 {@code IF_ICMPLT}：弹出栈顶两个 int，先压入的值小于后压入的值时跳转到目标标记。
-     *
-     * @param target 跳转目标（须已在本方法内打点或稍后打点）
-     */
-    void ifIntLessThan(ByteCodeLabel target);
-
-    /**
-     * 发出 {@code IF_ICMPGT}：弹出栈顶两个 int，先压入的值大于后压入的值时跳转到目标标记。
-     *
-     * @param target 跳转目标（须已在本方法内打点或稍后打点）
-     */
-    void ifIntGreaterThan(ByteCodeLabel target);
+    void ifIntNotEqual(ByteCodeLabel target);
 
     /**
      * 发出 {@code INVOKESPECIAL <init>}：按参数类型拼出构造器描述符并调用目标类构造器。

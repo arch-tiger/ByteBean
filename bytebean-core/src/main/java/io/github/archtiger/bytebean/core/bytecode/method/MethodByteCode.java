@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * {@code MethodInvoker.invoke(int, Object, Object...)} 的字节码实现。
  * <p>
- * 通过 tableswitch 分发全局索引到目标方法，支持任意参数数量。指令一律通过
+ * 通过 tableswitch 分发声明类局部索引到目标方法，支持任意参数数量。指令一律通过
  * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
@@ -22,7 +22,7 @@ final class MethodByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 全部方法，按全局索引顺序排列（{@code MethodGroup.methodAllList()}） */
+    /** 全部方法，按声明类局部索引顺序排列（{@code MethodGroup.filterDeclared} 结果） */
     private final List<MethodIdentify> methodIdentifyList;
 
     public MethodByteCode(Class<?> targetClass, List<MethodIdentify> methodIdentifyList) {
@@ -38,9 +38,10 @@ final class MethodByteCode implements MethodBodyWriter {
             return;
         }
 
-        // N=1 直接路径：跳过 tableswitch（≈24 字节白加）
+        // N=1 直接路径：跳过 tableswitch，仅比较唯一合法索引
         if (methodIdentifyList.size() == 1) {
-            writeSingle(e, methodIdentifyList.get(0));
+            MethodIdentify sole = methodIdentifyList.get(0);
+            writeSingle(e, sole, sole.index());
             return;
         }
 
@@ -94,11 +95,17 @@ final class MethodByteCode implements MethodBodyWriter {
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
 
-    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole) {
+    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole, int expectedIndex) {
         Method method = sole.access().method();
         e.load(2, Object.class);
         e.checkCast(targetClass);
         e.store(4, targetClass);
+
+        ByteCodeLabel invalidLabel = e.newLabel();
+        e.load(1, int.class);
+        e.pushInt(expectedIndex);
+        e.ifIntNotEqual(invalidLabel);
+
         e.load(4, targetClass);
 
         Class<?>[] paramTypes = method.getParameterTypes();
@@ -116,5 +123,8 @@ final class MethodByteCode implements MethodBodyWriter {
             e.box(method.getReturnType());
         }
         e.returnValue(Object.class);
+
+        e.mark(invalidLabel);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
 }

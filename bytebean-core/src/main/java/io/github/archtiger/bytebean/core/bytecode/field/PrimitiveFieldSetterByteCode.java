@@ -55,7 +55,7 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
             }
         }
 
-        // 可写区没有该类型字段：Java 层已拒绝所有索引，方法体只留兜底
+        // 可写区没有该类型字段：方法体只留兜底，由生成方法 default 抛 Invalid field index
         if (low < 0) {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
             return;

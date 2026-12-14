@@ -28,8 +28,8 @@ final class FieldSetterByteCode implements MethodBodyWriter {
     /** 同一声明类的字段列表（本分片切片，仅可写），按局部索引顺序排列 */
     private final List<FieldAccessMeta> fields;
 
-    /** 叶子入口的 slot 3 已是目标类型；公开入口仍需从 Object 强转。 */
-    private final boolean targetInstanceAtSlot3;
+    /** 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。 */
+    private final boolean targetInstanceAtSlot2;
 
     public FieldSetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields) {
         this(targetClass, 0, fields, false);
@@ -41,14 +41,14 @@ final class FieldSetterByteCode implements MethodBodyWriter {
      * @param targetClass             目标类
      * @param low                     本分片的首局部索引
      * @param fields                  本分片覆盖的可写字段列表
-     * @param targetInstanceAtSlot3   true 表示 slot 3 已是目标类型（router 传入），跳过 checkcast
+     * @param targetInstanceAtSlot2   true 表示 slot 2 已是目标类型（router 传入），跳过 checkcast
      */
     public FieldSetterByteCode(Class<?> targetClass, int low, List<FieldAccessMeta> fields,
-                              boolean targetInstanceAtSlot3) {
+                              boolean targetInstanceAtSlot2) {
         this.targetClass = targetClass;
         this.low = low;
         this.fields = fields;
-        this.targetInstanceAtSlot3 = targetInstanceAtSlot3;
+        this.targetInstanceAtSlot2 = targetInstanceAtSlot2;
     }
 
     @Override
@@ -72,15 +72,15 @@ final class FieldSetterByteCode implements MethodBodyWriter {
             return;
         }
 
-        // N=1 直接路径（且唯一字段可写）：跳过 tableswitch
+        // N=1 直接路径（切片内仅一个可写字段）：跳过 tableswitch，仅比较唯一合法索引
         if (writableCount == 1) {
-            writeSingle(e, fields.get(firstWritablePos));
+            writeSingle(e, fields.get(firstWritablePos), low + firstWritablePos);
             return;
         }
 
         // instance 强转放在 switch 外部一次完成
         int instanceSlot;
-        if (!targetInstanceAtSlot3) {
+        if (!targetInstanceAtSlot2) {
             e.load(2, Object.class);
             e.checkCast(targetClass);
             e.store(4, targetClass);
@@ -119,9 +119,9 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }
 
-    private void writeSingle(ByteCodeEmitter e, FieldAccessMeta sole) {
+    private void writeSingle(ByteCodeEmitter e, FieldAccessMeta sole, int expectedIndex) {
         int instanceSlot;
-        if (!targetInstanceAtSlot3) {
+        if (!targetInstanceAtSlot2) {
             e.load(2, Object.class);
             e.checkCast(targetClass);
             e.store(4, targetClass);
@@ -129,10 +129,19 @@ final class FieldSetterByteCode implements MethodBodyWriter {
         } else {
             instanceSlot = 2;
         }
+
+        ByteCodeLabel invalidLabel = e.newLabel();
+        e.load(1, int.class);
+        e.pushInt(expectedIndex);
+        e.ifIntNotEqual(invalidLabel);
+
         e.load(instanceSlot, targetClass);
         e.load(3, Object.class);
         e.unboxOrCast(sole.field().getType());
         e.putField(targetClass, sole.field().getName(), sole.field().getType());
         e.returnValue(void.class);
+
+        e.mark(invalidLabel);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }
 }

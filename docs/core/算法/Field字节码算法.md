@@ -46,7 +46,7 @@
 
 ## 三、各方法的分派算法
 
-`FieldByteCodeInvoker` 是按目标类缓存生成类实例的工厂，无委托层、不设 Java 层索引校验；合法性由生成方法的 tableswitch 分派区间决定。方法体内先做实例强转（`aload_2; checkcast; astore`），实例类型不符抛 `ClassCastException`，故强转先于索引分派。VarHandle 回退路径无 tableswitch，非法时先按目标类强转实例再判索引；因此两路径在实例类型错误与非法索引并存时都报 `ClassCastException`。
+`FieldByteCodeInvoker` 是按目标类缓存生成类实例的工厂，无委托层、不设 Java 层索引校验；合法性由生成方法的分派校验决定：N>1 为 tableswitch 分派区间，N=1 直接路径为唯一合法索引比较。方法体内先做实例强转（`aload_2; checkcast; astore`），实例类型不符抛 `ClassCastException`，故强转先于索引分派。VarHandle 回退路径无 tableswitch，非法时先按目标类强转实例再判索引；因此两路径在实例类型错误与非法索引并存时都报 `ClassCastException`。
 
 ### 通用 get
 
@@ -74,11 +74,11 @@
 
 ## 四、行为等价性
 
-字节码路径不在 `FieldByteCodeInvoker` 委托前校验；合法性由生成方法的 tableswitch 分派区间决定，非法输入统一落 default 抛 `Invalid field index`：
+字节码路径不在 `FieldByteCodeInvoker` 委托前校验；合法性由生成方法的分派校验决定（N>1 为 tableswitch default，N=1 直接路径为唯一合法索引比较），非法输入统一经异常工厂抛 `Invalid field index`：
 
 | 输入 | 校验落点 | 结果 |
 | :--- | :--- | :--- |
-| 索引为负或 ≥ N | 生成方法 default | `Invalid field index` |
+| 索引为负或 ≥ N | 生成方法分派校验（tableswitch default / N=1 索引比较） | `Invalid field index` |
 | `final` 字段（任意类型）经 setter 入口 | 索引不在该类型可写段，落 default | `Invalid field index` |
 | 可写但类型不符 | 索引不在该类型可写段，落 default | `Invalid field index` |
 | 可写且类型相符 | 生成方法段表 | 正常读写 |
@@ -146,10 +146,10 @@ getter case=5（aload + getfield + box + areturn），setter case=7（aload + al
 
 ### 7.3 结构
 
-1. **N=1 直接路径**：`FieldGetterByteCode` / `FieldSetterByteCode` 在 `write()` 开头检查列表大小 = 1 时，跳过 tableswitch 直接写单 case 逻辑。
+1. **N=1 直接路径**：`FieldGetterByteCode`（切片大小 = 1）/ `FieldSetterByteCode`（可写字段数 = 1）在实例强转后比较唯一合法局部索引，不等则跳方法末尾由 `throwInvalidIndexViaFactory` 抛 `Invalid field index`，相等再写单 case 逻辑；getter 期望索引为 `low`，setter 期望索引为 `low + firstWritablePos`，分片叶子 size = 1 走同一路径。
 2. **router**：先完成一次目标类型强转，再以 `index >>> shift` 选择叶子。router 不做字段访问相关操作，只负责路由。
 3. **叶子**：每个叶子只覆盖同一高位分片内的连续局部索引。get 叶子签名 `(int, TargetClass)`，set 叶子签名 `(int, TargetClass, Object)`——router 已完成 checkcast，叶子不再重复。
-4. **set 叶子内部过滤不可写字段**：通用 set 的可写字段只在前 W 个位置（排序保证），分片后每个 set 叶子内部扫描找到本分片内可写字段的全局索引范围 `[switchLow, switchHigh]`，从这个下界发 tableswitch；final 字段索引自然落叶子 default，统一抛 `Invalid field index`。
+4. **set 叶子内部过滤不可写字段**：通用 set 的可写字段只在前 W 个位置（排序保证），分片后每个 set 叶子内部扫描找到本分片内可写字段的局部索引范围 `[switchLow, switchHigh]`，从这个下界发 tableswitch；final 字段索引自然落叶子 default，统一抛 `Invalid field index`。
 5. **set router 跳过全 final 的 shard**：某些高位桶可能全是 final 字段，router 的 tableswitch 只包含含可写字段的 shard 编号。
 6. **只分片通用入口**：8 个特化 getter + 8 个特化 setter 覆盖字段子集，单片体积天然可内联，不分片。
 7. **阈值可覆盖**：系统属性 `bytebean.shard.threshold` / `bytebean.shard.shift` 传正值覆盖。

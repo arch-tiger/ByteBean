@@ -26,7 +26,7 @@
 
 ## 三、分派键
 
-所有入口都以**原始声明类局部索引**为分派键，生成类直接分派、无换算（工厂不设委托层）：
+所有入口都以**原始声明类局部索引**为分派键，生成类直接分派、无换算（工厂不设委托层；N=1 直接路径见 §7.3）：
 
 | 入口 | 生成方法 `tableswitch` 下界 | 段数 |
 | :--- | :--- | :--- |
@@ -74,14 +74,14 @@
 | 输入 | 落点 | 结果 |
 | :--- | :--- | :--- |
 | 统一索引越界 | `MethodAccessors.isPrimaryIndex` | `IllegalArgumentException`，统一前缀 + 索引 |
-| 局部索引越界 / 不属于本入口 | 生成方法 tableswitch default（多段入口为最终兜底） | `IllegalArgumentException`，`Invalid method index: <原局部索引>` |
+| 局部索引越界 / 不属于本入口 | 生成方法分派校验（N>1 tableswitch default / 多段入口最终兜底；N=1 直接路径索引比较） | `IllegalArgumentException`，`Invalid method index: <原局部索引>` |
 | 分派键命中 | 生成方法段表 | 正常调用，返回值语义不变 |
 | 引用实参类型不兼容 | `checkcast` / `unbox` | `ClassCastException` 原样透出 |
 | 基本类型实参为 `null` | `unbox` | `NullPointerException` 原样透出 |
 | 实例为 `null` / 类型不符 | `checkcast` 与调用指令 | `NullPointerException` / `ClassCastException` 原样透出 |
 | 目标方法自身抛异常 | 目标方法 | 原样透出，不包装 |
 
-校验顺序统一为「统一索引边界 → 实例强转 → tableswitch 分派 → 参数适配」。`MethodByteCodeInvoker` 为纯工厂，不做任何前置校验；句柄路径保留 `checkIndex` 后再做参数适配，基本返回入口另有返回类型判定（无 tableswitch，类型判断无法下沉）。README 未声明“非法索引 + 实例类型不符”两错并存的优先级，本改造不新增对外承诺。
+校验顺序统一为「统一索引边界 → 实例强转 → 分派校验（tableswitch 或 N=1 直接路径索引比较）→ 参数适配」。`MethodByteCodeInvoker` 为纯工厂，不做任何前置校验；句柄路径保留 `checkIndex` 后再做参数适配，基本返回入口另有返回类型判定（无 tableswitch，类型判断无法下沉）。README 未声明“非法索引 + 实例类型不符”两错并存的优先级，本改造不新增对外承诺。
 
 ## 六、体积与分派成本
 
@@ -119,7 +119,7 @@ caseBytes 保守取 9（假设所有 case 都是 1 参 setter 最坏情况），
 
 ### 7.3 结构
 
-1. **N=1 直接路径**：ByteCode 类（`MethodP0ByteCode` / `MethodP1ByteCode` 等）在 `write()` 开头检查列表大小 = 1 时，跳过 `iload index + tableswitch`，直接写单 case 逻辑（instance checkcast + 参数加载 + 调用 + return），省约 24 字节。
+1. **N=1 直接路径**：ByteCode 类（`MethodP0ByteCode` / `MethodP1ByteCode` 等）在 `write()` 开头检查列表大小 = 1 时，跳过 tableswitch，改为在实例强转后比较唯一合法局部索引 `sole.index()`，不等则跳方法末尾由 `throwInvalidIndexViaFactory` 抛 `Invalid method index`，相等再写单 case 逻辑（instance checkcast + 参数加载 + 调用 + return）；分片叶子 size = 1 走同一路径。
 2. **router**：先完成一次目标类型强转，再以 `index >>> shift` 选择叶子。router 不做参数类型操作，参数适配（checkcast / unbox / box）完全下沉到叶子内部。
 3. **叶子**：每个叶子只覆盖同一高位分片内的连续局部索引，并以该片段的真实首索引为 `tableswitch` 下界。0 参叶子签名 `(int, TargetClass)`，1 参叶子签名 `(int, TargetClass, Object)`——router 已完成一次目标类型强转，叶子不再重复。
 4. **边界兜底**：router 区间外索引落 router default；叶子区间内但不属于本入口的索引落叶子 default。两处都用原局部索引调用统一异常工厂，消息与单片实现一致。
@@ -128,7 +128,7 @@ caseBytes 保守取 9（假设所有 case 都是 1 参 setter 最坏情况），
 
 ## 八、落地要点
 
-- 所有入口以原始局部索引为分派键，生成器把桶首 / 段首索引传给写入器，`tableswitch` 下界必须与 `MethodGroup` 的连续段首索引同源。
+- 所有入口以原始局部索引为分派键，生成器把桶首 / 段首索引传给写入器，`tableswitch` 下界必须与 `MethodGroup` 的连续段首索引同源；N=1 直接路径须比较该入口唯一成员的局部索引 `sole.index()`，不等经统一异常工厂抛出。
 - `MethodGroup` 的返回类型排序键是返回类型特化多段分派的前提；改动排序必须同步生成器、写入器与 `MethodAccessors` 的局部索引映射。
 - 返回类型特化入口由写入器扫描全量列表自行分段，生成器不再预筛该类型方法列表。
 - `default` 是真实异常路径，异常消息必须含调用方传入的原局部索引；跨桶索引不得被错派。

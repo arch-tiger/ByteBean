@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * {@code FieldInvoker.get(int, Object)} 的字节码实现。
  * <p>
- * 通过 tableswitch 分发全局索引到目标字段。指令一律通过
+ * 通过 tableswitch 分发声明类局部索引到目标字段。指令一律通过
  * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
  *
  * @author ZIJIDELU
@@ -53,9 +53,9 @@ final class FieldGetterByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // N=1 直接路径：跳过 tableswitch（iload+switch头+default ≈ 24 字节白加）
+        // N=1 直接路径：跳过 tableswitch，仅比较唯一合法索引
         if (fields.size() == 1) {
-            writeSingle(e, fields.get(0));
+            writeSingle(e, fields.get(0), low);
             return;
         }
 
@@ -92,7 +92,7 @@ final class FieldGetterByteCode implements MethodBodyWriter {
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }
 
-    private void writeSingle(ByteCodeEmitter e, FieldAccessMeta sole) {
+    private void writeSingle(ByteCodeEmitter e, FieldAccessMeta sole, int expectedIndex) {
         int instanceSlot = 2;
         if (!targetInstanceAtSlot2) {
             e.load(2, Object.class);
@@ -100,9 +100,18 @@ final class FieldGetterByteCode implements MethodBodyWriter {
             e.store(3, targetClass);
             instanceSlot = 3;
         }
+
+        ByteCodeLabel invalidLabel = e.newLabel();
+        e.load(1, int.class);
+        e.pushInt(expectedIndex);
+        e.ifIntNotEqual(invalidLabel);
+
         e.load(instanceSlot, targetClass);
         e.getField(targetClass, sole.field().getName(), sole.field().getType());
         e.box(sole.field().getType());
         e.returnValue(Object.class);
+
+        e.mark(invalidLabel);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }
 }

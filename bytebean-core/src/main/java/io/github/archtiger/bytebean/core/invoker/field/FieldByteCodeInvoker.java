@@ -14,9 +14,9 @@ import java.util.Objects;
  * 字节码字段访问器的创建入口，本身不是访问器。
  * <p>
  * 生成类实例按目标 Class 缓存，弱键弱值，目标 Class 卸载时自动清除；失败结果一并缓存，
- * 缓存有效期内同一 Class 复用实例。合法性由生成方法的 tableswitch 分派区间保证，越界、写 final
- * 与特化类型不符均落 default，抛 {@code Invalid field index}。生成失败时 {@link #of(Class)}
- * 返回 null，上层回退 VarHandle 路径。
+ * 缓存有效期内同一 Class 复用实例。合法性由生成方法分派校验保证（N>1 由 tableswitch default，
+ * N=1 由直接路径索引比较），越界、写 final 与特化类型不符均抛 {@code Invalid field index}。
+ * 生成失败时 {@link #of(Class)} 返回 null，上层回退 VarHandle 路径。
  */
 public final class FieldByteCodeInvoker {
 

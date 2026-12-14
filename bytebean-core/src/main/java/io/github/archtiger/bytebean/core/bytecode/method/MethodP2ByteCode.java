@@ -42,9 +42,10 @@ final class MethodP2ByteCode implements MethodBodyWriter {
             return;
         }
 
-        // N=1 直接路径：跳过 tableswitch
+        // N=1 直接路径：跳过 tableswitch，仅比较唯一合法索引
         if (methodIdentifyList.size() == 1) {
-            writeSingle(e, methodIdentifyList.get(0));
+            MethodIdentify sole = methodIdentifyList.get(0);
+            writeSingle(e, sole, sole.index());
             return;
         }
 
@@ -91,12 +92,18 @@ final class MethodP2ByteCode implements MethodBodyWriter {
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
 
-    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole) {
+    private void writeSingle(ByteCodeEmitter e, MethodIdentify sole, int expectedIndex) {
         Method method = sole.access().method();
         Class<?>[] paramTypes = method.getParameterTypes();
         e.load(2, Object.class);
         e.checkCast(targetClass);
         e.store(5, targetClass);
+
+        ByteCodeLabel invalidLabel = e.newLabel();
+        e.load(1, int.class);
+        e.pushInt(expectedIndex);
+        e.ifIntNotEqual(invalidLabel);
+
         e.load(5, targetClass);
         e.load(3, Object.class);
         e.unboxOrCast(paramTypes[0]);
@@ -109,5 +116,8 @@ final class MethodP2ByteCode implements MethodBodyWriter {
             e.box(method.getReturnType());
         }
         e.returnValue(Object.class);
+
+        e.mark(invalidLabel);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
 }

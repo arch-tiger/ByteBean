@@ -7,8 +7,6 @@ import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 
-import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -21,16 +19,12 @@ import java.util.List;
  * 超过阈值时按高位分片，与 setter 无关。
  *
  * <h3>1 参入口</h3>
- * 超过阈值时按参数类型段分片（MethodGroup 已按参数类型连续排序）：
+ * 超过阈值时按高位分片：
  * <ol>
- *   <li>router 先完成实例强转，再按参数类型段路由；每段只做一次 {@code checkcast} +
- *       {@code unboxOrCast}，把 Object 参数转成原生值存在 router 的局部 slot 上。</li>
- *   <li>每个段对应一个私有叶子，接收已适配好的 TargetClass 实例与原生参数类型，
- *       内部直接 {@code invokeMethod}，不再做任何类型适配。</li>
- *   <li>段内方法数超过片宽时再按高位分片成多片。</li>
+ *   <li>router 先完成实例强转，再以 {@code index >>> shift} 选择叶子；参数保持 Object，不做适配。</li>
+ *   <li>每个叶子接收 {@code (int, TargetClass, Object)}，覆盖同一高位分片内的连续局部索引，
+ *       参数适配下沉在叶子内部（{@link MethodP1ByteCode}）。</li>
  * </ol>
- * 这样 Field100Entity 全 Integer 场景下，103 个 setter 只需 router 做 1 次适配，
- * 而不是每个分支重复做。
  */
 final class MethodSharding {
 
@@ -46,7 +40,7 @@ final class MethodSharding {
     /** 0 参叶子命名前缀。 */
     private static final String P0_LEAF = "bytebean$p0$";
 
-    /** 1 参类型段叶子命名前缀。 */
+    /** 1 参叶子命名前缀。 */
     private static final String P1_LEAF = "bytebean$p1$";
 
     private MethodSharding() {
@@ -201,75 +195,10 @@ final class MethodSharding {
             List<MethodIdentify> slice = method1List.subList(from, to);
             Class<?>[] leafParams = {int.class, targetClass, Object.class};
             MethodBodyWriter body = new MethodP1ByteCode(targetClass, slice.get(0).index(),
-                    slice, true, Object.class);
+                    slice, true);
             skeleton.definePrivateMethod(P1_LEAF + currentShard, Object.class, leafParams, body);
             from = to;
         }
-    }
-
-    /**
-     * 把 1 参方法按参数类型分组，每组为一个连续段（MethodGroup 保证了连续性）。
-     */
-    private static List<ParamSegment> groupByParamType(List<MethodIdentify> method1List) {
-        List<ParamSegment> segments = new ArrayList<>();
-        if (method1List.isEmpty()) return segments;
-
-        Class<?> currentType = method1List.get(0).access().method().getParameterTypes()[0];
-        List<MethodIdentify> currentMethods = new ArrayList<>();
-        currentMethods.add(method1List.get(0));
-
-        for (int i = 1; i < method1List.size(); i++) {
-            Method m = method1List.get(i).access().method();
-            Class<?> pt = m.getParameterTypes()[0];
-            if (pt == currentType) {
-                currentMethods.add(method1List.get(i));
-            } else {
-                segments.add(new ParamSegment(currentType, currentMethods));
-                currentType = pt;
-                currentMethods = new ArrayList<>();
-                currentMethods.add(method1List.get(i));
-            }
-        }
-        segments.add(new ParamSegment(currentType, currentMethods));
-        return segments;
-    }
-
-    /**
-     * 叶子接收的原生类型。基本类型用其原生形态，引用类型保持 Object（叶子内部的 invokeMethod
-     * 会自动 checkcast，但我们已经通过方法签名固定了目标参数类型，JVM 字节码验证器会保证安全）。
-     */
-    private static Class<?> adaptType(Class<?> paramType) {
-        if (paramType == Integer.class || paramType == int.class) return int.class;
-        if (paramType == Long.class || paramType == long.class) return long.class;
-        if (paramType == Double.class || paramType == double.class) return double.class;
-        if (paramType == Float.class || paramType == float.class) return float.class;
-        if (paramType == Boolean.class || paramType == boolean.class) return boolean.class;
-        if (paramType == Short.class || paramType == short.class) return int.class;
-        if (paramType == Byte.class || paramType == byte.class) return int.class;
-        if (paramType == Character.class || paramType == char.class) return int.class;
-        return Object.class;
-    }
-
-    /** primitive → wrapper 映射。 */
-    private static Class<?> boxedType(Class<?> primitive) {
-        if (primitive == int.class) return Integer.class;
-        if (primitive == long.class) return Long.class;
-        if (primitive == double.class) return Double.class;
-        if (primitive == float.class) return Float.class;
-        if (primitive == boolean.class) return Boolean.class;
-        if (primitive == short.class) return Short.class;
-        if (primitive == byte.class) return Byte.class;
-        if (primitive == char.class) return Character.class;
-        return null;
-    }
-
-    /**
-     * 一个参数类型连续段。
-     */
-    private static final class ParamSegment {
-        final Class<?> paramType;
-        final List<MethodIdentify> methods;
-        ParamSegment(Class<?> t, List<MethodIdentify> m) { paramType = t; methods = m; }
     }
 
     // ======================== Router 体 ========================

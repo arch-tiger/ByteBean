@@ -15,7 +15,8 @@ import java.util.Objects;
  * <p>
  * 生成类实例按目标 Class 缓存，弱键弱值，目标 Class 卸载时自动清除；失败结果一并缓存，
  * 缓存有效期内同一 Class 复用实例。本类不设委托层，所有入口直接把声明类局部索引交给生成类，
- * 合法性由 tableswitch 分派区间决定，default 是真实的非法索引异常路径，消息由生成类以原局部索引构造。
+ * 合法性由生成方法分派校验决定（N>1 由 tableswitch default，N=1 由直接路径索引比较），
+ * 异常消息由生成类以原局部索引构造。
  * 同返回类型方法在 MethodGroup 排序下按参数桶形成连续段，返回类型特化入口以多段 tableswitch 直接分派。
  * 生成类 checkcast / unbox 抛出的 ClassCastException 原样透出，不在本层转换。
  * 生成失败时 {@link #of(Class)} 返回 null，上层回退 MethodHandle 路径。
