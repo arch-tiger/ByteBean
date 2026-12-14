@@ -43,13 +43,14 @@
 | J `BridgeEntity` | 实现 `Function<String,Integer>`，含桥接 `apply(Object)` 与真实 `apply(String)` | 合成 / 桥接方法放开 |
 | K `ManyParameterMethodEntity` | 11 个 `int` 参数求和方法 | 多参数通用调用 |
 | L `MethodGrandChildEntity extends C` | 三层继承链末端 | DF-001 |
-| M `ExplodingMethodEntity`（待新增） | 方法体主动抛出自定义 unchecked 异常 `BusinessBoomException` | FT-045 异常原样透传 |
+| M `ExplodingMethodEntity` | 方法体主动抛出自定义 unchecked 异常 `BusinessBoomException` | FT-045 异常原样透传、EB-055 通用入口单方法校验 |
 | N `Method400Entity` / `Method401Entity` | 不同规模的无参方法集合 | 规模边界行为 |
 | O `SpecialSignatureEntity`（待新增） | 含难以生成字节码的特殊方法签名 | 回退触发验证 |
+| P `SingleArityMethodsEntity` | 0～5 参方法各一个，每个参数桶均为单成员 | FT-047、EB-055 单成员直接分派的正确调用与索引校验 |
 
 ---
 
-## 二、完整功能测试（FT-001 ~ FT-046）
+## 二、完整功能测试（FT-001 ~ FT-047）
 
 ### 2.1 统一索引空间与查询契约（FT-001 ~ FT-003）
 
@@ -142,11 +143,17 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | FT-046 | `indexOfNameAndReturnType` | 夹具 A | 以 `getInt` 名、无参、返回 `String.class` 查询；再以 `int.class` 查询 | 前者返回 `-1`；后者返回 ≥ 0 | 无 | P0 | `README`异常访问表 |
 
+### 2.10 单成员参数桶的直接分派（FT-047）
+
+| 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| FT-047 | 两条镜像路径的 `invoke`、`invoke1` ~ `invoke5` | 夹具 P 的 0～5 参桶各只有一个方法 | 按各方法的声明类局部索引调用，并传入 `a`～`e` | 分别返回 `zero`、`a`、`ab`、`abc`、`abcd`、`abcde`，不发生跨桶错派 | 无 | P1 | `【ai-访问器规范】`M-INV-08 |
+
 ---
 
-## 三、极端边界测试（EB-001 ~ EB-054）
+## 三、极端边界测试（EB-001 ~ EB-055）
 
-### 3.1 非法索引（EB-001 ~ EB-006）
+### 3.1 非法索引（EB-001 ~ EB-006、EB-055）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -156,6 +163,7 @@
 | EB-004 | 通用 `invoke` | 夹具 A | `Integer.MAX_VALUE` 索引 | 抛 `IllegalArgumentException` | 实例不变 | P1 | 同上 |
 | EB-005 | 越界入口 | 夹具 A | 触发越界 | 异常为 `IllegalArgumentException`，不是 `IndexOutOfBoundsException` | 实例不变 | P1 | 同上 |
 | EB-006 | 越界入口 | 夹具 A | 捕获越界异常消息 | 消息非空且含索引值 | 实例不变 | P1 | `【本文档约定】` |
+| EB-055 | 两条镜像路径的固定参数入口与通用 `invoke` | 夹具 P 的 0～5 参桶各只有一个方法；夹具 M 只有一个 0 参方法 | 各固定参数入口传入另一参数桶的合法局部索引；对夹具 M 的通用 `invoke` 传入唯一索引加 1 | 固定参数入口均抛 `IllegalArgumentException`，不得忽略索引并执行唯一方法；通用 `invoke` 另要求消息为 `Invalid method index: <index>` | 目标方法不执行，实例状态不变 | P1 | `【ai-访问器规范】`M-INV-02、M-INV-08 |
 
 ### 3.2 基本类型返回值特化入口类型不符（EB-007 ~ EB-014）
 
@@ -265,8 +273,8 @@
 | BT-007 根类型声明方法排除与覆写 | FT-013 ~ FT-015 | Object 方法排除、覆写按普通方法 |
 | BT-008 合成与桥接方法可发现、可调用 | FT-020、DF-003 | `synthetic` / 桥接放开 |
 | BT-009 不可再覆写/仅声明/本地实现不额外过滤 | FT-017 ~ FT-019 | final / abstract / native 收录 |
-| BT-010 基础类型专用入口 | FT-024 ~ FT-037、EB-007 ~ EB-014 | 返回值 / 入参特化与多参入口 |
-| BT-011 非法位置编号拦截 | EB-001 ~ EB-006、EB-051、EB-053 | 负数 / 越界 / 极值 / 跨桶索引统一拦截 |
+| BT-010 基础类型专用入口 | FT-024 ~ FT-037、FT-047、EB-007 ~ EB-014 | 返回值 / 入参特化、多参入口及单成员直接分派 |
+| BT-011 非法位置编号拦截 | EB-001 ~ EB-006、EB-051、EB-053、EB-055 | 负数 / 越界 / 极值 / 跨桶及单成员直接路径的错号统一拦截 |
 | BT-020 返回类型多段分派 | EB-054、EB-036 ~ EB-040 | 同返回类型跨桶与参数类型子段时逐段命中 |
 | BT-012 空实例与参数不符拦截 | EB-015 ~ EB-026 | 实例为空、参数不符 |
 | BT-013 重复调用状态一致 | EB-041 ~ EB-045 | 连续 / 交替 / 多实例 / 递归 |

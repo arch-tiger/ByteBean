@@ -1,7 +1,9 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
+import io.github.archtiger.bytebean.core.fixtures.method.ExplodingMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ManyParameterMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.SingleArityMethodsEntity;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import org.junit.jupiter.api.Test;
@@ -16,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-054）。
+ * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-055）。
  * <p>
  * 用例与预期以 {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
@@ -527,5 +529,41 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertEquals(6, invoker.intInvoke(oneArgReference, entity, (Object) new int[]{1, 2, 3}));
         assertEquals(7, invoker.intInvoke(twoArg, entity, 3, 4));
         assertEquals(9, invoker.intInvoke(threeArg, entity, 2, 3, 4));
+    }
+
+    /** EB-055：单成员参数桶与单方法通用入口拒绝其他局部索引，不得忽略编号直接分派。 */
+    @Test
+    void eb055SingleMemberDispatchRejectsOtherIndices() {
+        SingleArityMethodsEntity entity = new SingleArityMethodsEntity();
+        MethodInvoker invoker = invoker(SingleArityMethodsEntity.class);
+        assertEquals(6, localCount(SingleArityMethodsEntity.class));
+
+        int zeroArg = localIndex(SingleArityMethodsEntity.class, "zeroArg");
+        int oneArg = localIndex(SingleArityMethodsEntity.class, "oneArg", String.class);
+        int twoArg = localIndex(SingleArityMethodsEntity.class, "twoArg", String.class, String.class);
+        int threeArg = localIndex(SingleArityMethodsEntity.class, "threeArg",
+                String.class, String.class, String.class);
+        int fourArg = localIndex(SingleArityMethodsEntity.class, "fourArg",
+                String.class, String.class, String.class, String.class);
+        int fiveArg = localIndex(SingleArityMethodsEntity.class, "fiveArg",
+                String.class, String.class, String.class, String.class, String.class);
+        assertEquals(6, Arrays.stream(new int[]{zeroArg, oneArg, twoArg, threeArg, fourArg, fiveArg})
+                .distinct().count());
+
+        assertIllegalIndex(() -> invoker.invoke(oneArg, entity));
+        assertIllegalIndex(() -> invoker.invoke1(twoArg, entity, "value"));
+        assertIllegalIndex(() -> invoker.invoke2(threeArg, entity, "a", "b"));
+        assertIllegalIndex(() -> invoker.invoke3(fourArg, entity, "a", "b", "c"));
+        assertIllegalIndex(() -> invoker.invoke4(fiveArg, entity, "a", "b", "c", "d"));
+        assertIllegalIndex(() -> invoker.invoke5(zeroArg, entity, "a", "b", "c", "d", "e"));
+
+        ExplodingMethodEntity explodingEntity = new ExplodingMethodEntity();
+        MethodInvoker explodingInvoker = invoker(ExplodingMethodEntity.class);
+        assertEquals(1, localCount(ExplodingMethodEntity.class));
+        int soleIndex = localIndex(ExplodingMethodEntity.class, "boom");
+        int invalidIndex = soleIndex + 1;
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> explodingInvoker.invoke(invalidIndex, explodingEntity, new Object[0]));
+        assertEquals("Invalid method index: " + invalidIndex, error.getMessage());
     }
 }

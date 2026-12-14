@@ -14,6 +14,7 @@ import io.github.archtiger.bytebean.core.fixtures.method.NoMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.OverloadEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.SingleArityMethodsEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SpecialSignatureEntity;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
@@ -34,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-046）。
+ * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-047）。
  * <p>
  * 具体测试类只提供对应实现路径的 invoker 工厂；用例与预期以
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
@@ -607,5 +608,31 @@ abstract class MethodInvokerMirrorTests {
         MethodAccessors accessors = accessors(MethodEntity.class);
         assertEquals(-1, accessors.indexOfNameAndReturnType("getInt", String.class));
         assertTrue(accessors.indexOfNameAndReturnType("getInt", int.class) >= 0);
+    }
+
+    /** FT-047：0～5 参桶各只有一个方法时，六个直接分派入口均按原局部索引正确调用。 */
+    @Test
+    void ft047SingleMemberParameterBucketsDispatchByIndex() {
+        SingleArityMethodsEntity entity = new SingleArityMethodsEntity();
+        MethodInvoker invoker = invoker(SingleArityMethodsEntity.class);
+
+        assertEquals("zero", invoker.invoke(
+                localIndex(SingleArityMethodsEntity.class, "zeroArg"), entity));
+        assertEquals("a", invoker.invoke1(
+                localIndex(SingleArityMethodsEntity.class, "oneArg", String.class), entity, "a"));
+        assertEquals("ab", invoker.invoke2(
+                localIndex(SingleArityMethodsEntity.class, "twoArg", String.class, String.class),
+                entity, "a", "b"));
+        assertEquals("abc", invoker.invoke3(
+                localIndex(SingleArityMethodsEntity.class, "threeArg",
+                        String.class, String.class, String.class), entity, "a", "b", "c"));
+        assertEquals("abcd", invoker.invoke4(
+                localIndex(SingleArityMethodsEntity.class, "fourArg",
+                        String.class, String.class, String.class, String.class),
+                entity, "a", "b", "c", "d"));
+        assertEquals("abcde", invoker.invoke5(
+                localIndex(SingleArityMethodsEntity.class, "fiveArg",
+                        String.class, String.class, String.class, String.class, String.class),
+                entity, "a", "b", "c", "d", "e"));
     }
 }

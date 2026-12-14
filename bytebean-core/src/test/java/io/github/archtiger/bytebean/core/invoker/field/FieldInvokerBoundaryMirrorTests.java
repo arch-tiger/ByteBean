@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 字段基础 invoker 两条实现路径共用的极端边界用例（EB-001 ~ EB-056）。
+ * 字段基础 invoker 两条实现路径共用的极端边界用例（EB-001 ~ EB-057）。
  * <p>
  * 编号与预期来自 {@code docs/core/测试用例/FieldInvoker测试用例.md}；镜像文件只创建具体 invoker。
  */
@@ -708,6 +708,23 @@ abstract class FieldInvokerBoundaryMirrorTests {
         OuterEntity outer = new OuterEntity();
         OuterEntity.InnerEntity inner = outer.new InnerEntity();
         assertInvalidFieldIndex(() -> accessors.get(2, inner), 2);
+    }
+
+    /** EB-057：单声明字段的直接读写路径拒绝其他索引，失败写入不改变字段值。 */
+    @Test
+    void eb057SingleFieldDispatchRejectsOtherIndices() {
+        FieldInvoker singleFieldInvoker = Objects.requireNonNull(createInvoker(SameNameDiffTypeChildEntity.class));
+        SameNameDiffTypeChildEntity singleFieldEntity = new SameNameDiffTypeChildEntity();
+        int validIndex = localIndexOf(SameNameDiffTypeChildEntity.class, "dup");
+        int invalidIndex = validIndex + 1;
+
+        assertEquals(7, singleFieldInvoker.get(validIndex, singleFieldEntity));
+        assertInvalidFieldIndex(() -> singleFieldInvoker.get(invalidIndex, singleFieldEntity), invalidIndex);
+        assertInvalidFieldIndex(() -> singleFieldInvoker.set(invalidIndex, singleFieldEntity, 99), invalidIndex);
+        assertEquals(7, singleFieldEntity.dup);
+
+        singleFieldInvoker.set(validIndex, singleFieldEntity, 11);
+        assertEquals(11, singleFieldInvoker.get(validIndex, singleFieldEntity));
     }
 
     /** 当前夹具 A 中按声明类过滤后的字段局部索引。 */
