@@ -195,9 +195,11 @@ final class MethodSharding {
 
         @Override
         public void write(ByteCodeEmitter e) {
+            // 直接把 checkcast 后的 TargetClass 实例写到 slot 2（叶子方法签名 slot 2 正是 TargetClass），
+            // 避免额外 store 到 slot 3 再让每个 shard 入口 aload 3——router 省 1 条 store + N×1 字节双 aload。
             e.load(2, Object.class);
             e.checkCast(targetClass);
-            e.store(3, targetClass);
+            e.store(2, targetClass);
 
             int firstShard = methods.get(0).index() >>> shardShift;
             int count = shardCountP0(methods);
@@ -214,7 +216,7 @@ final class MethodSharding {
                 e.mark(labels[i]);
                 e.load(0, Object.class);
                 e.load(1, int.class);
-                e.load(3, targetClass);
+                e.load(2, targetClass);
                 e.invokeSelfPrivate(P0_LEAF + (firstShard + i), Object.class, int.class, targetClass);
                 e.returnValue(Object.class);
             }
@@ -244,9 +246,11 @@ final class MethodSharding {
                 return;
             }
 
+            // 同 P0：把 checkcast 后的 TargetClass 实例直接写到 slot 2（叶子签名 slot 2 正是 TargetClass）。
+            // 避免 store 到 slot 4（双字节指令）再让每个 shard aload 4（也是双字节）。
             e.load(2, Object.class);
             e.checkCast(targetClass);
-            e.store(4, targetClass);  // 1 参签名 slot3 是 arg，targetClass 存 slot4
+            e.store(2, targetClass);
 
             int firstShard = methods.get(0).index() >>> shardShift;
             int count = shardCountP0(methods);
@@ -263,7 +267,7 @@ final class MethodSharding {
                 e.mark(labels[i]);
                 e.load(0, Object.class);
                 e.load(1, int.class);
-                e.load(4, targetClass);
+                e.load(2, targetClass);
                 e.load(3, Object.class);
                 Class<?>[] leafParams = {int.class, targetClass, Object.class};
                 e.invokeSelfPrivate(P1_LEAF + (firstShard + i), Object.class, leafParams);
