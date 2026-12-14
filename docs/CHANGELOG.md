@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-14 | 构造器域低风险微优化：`ConstructorSharding` 按真实参数类型 / 下标宽度 / tableswitch 对齐 / router 分支 / 异常工厂兜底精确估算；`unboxOrCast` 目标为 `Object` 时跳过 `checkcast`；生成类 N>1 索引越界改走共享异常工厂，`ConstructorByteCodeInvoker` 异常构造走冷路径。同步 ai- 规范、Constructor 算法 | 分片体估算更准确；热方法体更短；异常类型、消息、校验顺序与对外契约不变 |
 | 2026-12-14 | `ConstructorAccessors.newInstance(int, Object...)` 删除无参索引快路径，恢复直接透传；同步 ai- 规范 §3.3 / §5、Constructor 算法 | 热方法体积与分支减少；异常与「无参忽略多传」语义不变 |
 | 2026-12-13 | `MethodByteCodeInvoker` 降为纯工厂（对齐 `FieldByteCodeInvoker`）：`create` 返回 `Holder<MethodInvoker>`、`of` 返回 `MethodInvoker`，删委托层。同步 `MethodAccessors`、基准字段、ai- 规范、索引、算法 | 少一层委托；对外行为不变 |
 | 2026-12-13 | 方法域参数类型不符统一抛 `ClassCastException`：删字节码 23 处与句柄 7 处 CCE→IAE 包装，句柄保留 `WrongMethodTypeException`→IAE。同步 README、`MethodInvoker` Javadoc、ai-/human- 规范、算法、用例 | 少一层异常构造；README 路径差异仍仅构造器域两类；其余异常不变 |

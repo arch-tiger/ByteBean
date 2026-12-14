@@ -104,6 +104,11 @@ public final class ConstructorByteCodeInvokerGenerator {
 
             skeleton.defineDefaultConstructor();
 
+            // 索引分派兜底经私有静态异常工厂构造；N=1 直接路径无兜底分支，不生成工厂
+            if (constructors.size() > 1) {
+                skeleton.defineInvalidIndexFactory();
+            }
+
             final Constructor<?> noArgConstructor = constructors.stream()
                     .map(ConstructorAccessMeta::constructor)
                     .filter(constructor -> constructor.getParameterCount() == 0)

@@ -39,7 +39,8 @@
 - 类骨架由 `ByteCodeSkeleton` 展开：public final 类、父类 `Object`、实现对应 invoker 接口，并显式发出 public 无参构造器；生成类以 `getDeclaredConstructor().newInstance()` 实例化。
 - 方法体由 `MethodBodyWriter` 经 `ByteCodeEmitter` 发出；ASM 类型只存在于 `core.bytecode` 包内的 `ByteCodeSkeleton` / `ByteCodeEmitter` / `ByteCodeLabel` / `AsmEmitter`。ASM 经 shade relocation 内嵌，栈映射帧与 maxStack / maxLocals 由 `COMPUTE_FRAMES | COMPUTE_MAXS` 计算。
 - 字节码路径通过 `privateLookupIn(targetClass, ...).defineHiddenClass(bytes, true, NESTMATE)` 取得目标类私有访问权；handle 路径通过 `privateLookupIn` 取得同等访问权。
-- 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；聚合层（FieldAccessors / MethodAccessors）仅做上界检查保护自身路由数组访问。字段域与方法域的字节码入口由生成方法分派校验承担合法性：N>1 由 tableswitch default 拒绝非法索引，N=1 直接路径在实例强转后比较唯一合法局部索引、不等则经异常工厂抛出；基础 invoker 为纯工厂不校验、不换算；句柄路径与构造器域保留基础 invoker 前置校验。
+- 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；聚合层（FieldAccessors / MethodAccessors）仅做上界检查保护自身路由数组访问。字段域与方法域的字节码入口由生成方法分派校验承担合法性：N>1 由 tableswitch default 拒绝非法索引，N=1 直接路径在实例强转后比较唯一合法局部索引、不等则经异常工厂抛出；基础 invoker 为纯工厂不校验、不换算；句柄路径与构造器域保留基础 invoker 前置校验，构造器域 N>1 的 tableswitch default 同样经私有静态异常工厂抛出（N=1 DirectBody 无分派兜底）。
+- 参数适配中引用类型目标为 `Object` 时跳过 `checkcast`（`Object[]` 元素静态类型已是 `Object`），其余引用类型与基本类型拆箱逻辑不变。
 
 ## 3. 领域规则
 
@@ -139,8 +140,8 @@
 
 - `newInstance(int, Object...)` 聚合层直接透传给底层 invoker；索引边界与参数数量校验在底层 invoker 完成；目标构造器无参时不读取 `args`，多传参数被忽略（README）。
 - `newInstance()` 是独立的零参入口：直接调用目标类的无参构造器，不校验索引、不组装参数数组；目标类不存在无参构造器时抛 `IllegalArgumentException`，消息为 `No no-arg constructor: <目标类全限定名>`（README）。
-- **N=1 直接路径**：构造器数 = 1 时，`newInstance(int, Object...)` 不读 index、不走 tableswitch，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`（`DirectBody`）。单构造器场景最常见（record canonical / 单构造器 Bean），单片体天然 < 325，JIT 彻底内联。
-- **分片决策**：N ≤ 1 不分片（DirectBody 或单片）；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时动态枚举 shift=2..7，选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。构造器 case 字节数 `8 + 6×参数个数`（new+dup+参数加载+invokespecial+areturn），比方法/字段大，leaf 严格卡 325。
+- **N=1 直接路径**：构造器数 = 1 时，`newInstance(int, Object...)` 不读 index、不走 tableswitch，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`（`DirectBody`）。单构造器场景最常见（record canonical / 单构造器 Bean）；参数极多时方法体仍可能超过 325，但 N=1 分片只有 K=1 的 router 白加一层，故仍走此路径，由 JIT 内联策略决定。
+- **分片决策**：N ≤ 1 不分片（DirectBody 或单片）；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时动态枚举 shift=2..7，选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。构造器 case 字节数按真实参数个数、类型与下标指令宽度计算，单片 / leaf / router 估算均计入 tableswitch 对齐、分支字节与异常工厂兜底；leaf 严格卡 325，详见算法文档。
 - 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 按上述决策走 DirectBody / 单片 / 分片；参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回失败结果，由聚合层回退 MethodHandle。
 - 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
 - 算法见 [`../算法/Constructor字节码算法.md`](../算法/Constructor字节码算法.md)。
@@ -195,10 +196,10 @@
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
 | `args == null` 且索引非 0 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留 |
-| 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅做上界检查保护路由数组；字段域与方法域全部入口的非法索引由生成方法分派校验抛出（tableswitch default 或 N=1 直接路径索引比较），字节码基础 invoker 为纯工厂；构造器域仍由基础 invoker 委托前校验 | 实现约定 | 保留 |
+| 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅做上界检查保护路由数组；字段域与方法域全部入口的非法索引由生成方法分派校验抛出（tableswitch default 或 N=1 直接路径索引比较），字节码基础 invoker 为纯工厂；构造器域仍由基础 invoker 委托前校验，其 N>1 生成方法的 default 经私有静态异常工厂抛出 | 实现约定 | 保留 |
 | 字段校验落点 | 未声明 | 聚合层（FieldAccessors）仅做上界检查保护自身路由数组访问；`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不校验，合法性由生成方法分派校验决定：N>1 由 tableswitch 分派区间、N=1 直接路径在实例强转后比较唯一合法局部索引，非法均经统一工厂抛 `Invalid field index`；VarHandle 回退路径保留边界与类型校验，非法时先按目标类强转实例再判索引；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；两路径非法索引消息统一；两路径均实例强转先于索引校验，实例类型错误与非法索引并存时统一抛 `ClassCastException` |
 | 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；`MethodByteCodeInvoker` 是纯工厂、返回生成类实例本身、无委托层，生成方法直接以局部索引分派，N>1 default 抛 `Invalid method index`，N=1 直接路径在实例强转后比较唯一合法局部索引、不等经统一工厂抛出；0 参大桶由 router 分片到私有叶子；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；非法索引的异常类型与消息不变；README 未声明非法索引与实例类型错误并存的优先级 |
-| 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，索引越界兜底不变 | 实现约定 | 保留；异常类型与消息逐字不变，与 handle 路径同源 |
+| 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，N>1 的索引越界兜底经私有静态异常工厂抛出（N=1 DirectBody 无兜底分支，不生成工厂）；`ConstructorByteCodeInvoker` 的异常构造走私有静态冷路径方法 | 实现约定 | 保留；异常类型、消息与校验顺序不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 
 ## 6. 测试文档

@@ -81,7 +81,7 @@ final class AsmEmitter implements ByteCodeEmitter {
     public void unboxOrCast(Class<?> type) {
         if (type.isPrimitive()) {
             unbox(type);
-        } else {
+        } else if (type != Object.class) {
             checkCast(type);
         }
     }
@@ -116,15 +116,6 @@ final class AsmEmitter implements ByteCodeEmitter {
     }
 
     @Override
-    public void throwInvalidIndex(String messagePrefix) {
-        pushStringBuilder();
-        mv.visitLdcInsn(messagePrefix);
-        appendIndexToPrefix();
-        pushIllegalArgumentException();
-        mv.visitInsn(Opcodes.ATHROW);
-    }
-
-    @Override
     public void throwInvalidIndexViaFactory(String messagePrefix) {
         mv.visitLdcInsn(messagePrefix);
         mv.visitVarInsn(Opcodes.ILOAD, 1);
@@ -137,8 +128,8 @@ final class AsmEmitter implements ByteCodeEmitter {
     /**
      * 写出生成类私有静态异常工厂的方法体：{@code (String prefix, int index) -> IllegalArgumentException}。
      * <p>
-     * 前缀取 slot 0、索引取 slot 1，消息拼接指令与 {@link #throwInvalidIndex(String)} 共用，
-     * 保证两种抛出方式的异常类型与消息完全一致。
+     * 前缀取 slot 0、索引取 slot 1，消息为 {@code prefix + index}，与
+     * {@link #throwInvalidIndexViaFactory(String)} 的调用口径一致。
      */
     void writeInvalidIndexFactoryBody() {
         pushStringBuilder();

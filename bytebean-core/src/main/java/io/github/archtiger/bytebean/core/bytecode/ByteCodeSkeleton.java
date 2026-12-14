@@ -83,7 +83,7 @@ public final class ByteCodeSkeleton {
     /**
      * 定义生成类内部的私有静态异常工厂，供 {@link ByteCodeEmitter#throwInvalidIndexViaFactory(String)} 调用。
      * <p>
-     * 各兜底分支共用同一份异常构造实现，调用点只需 7 字节；
+     * 各兜底分支共用同一份异常构造实现，调用点只需 7~8 字节（常量池下标超过 255 时 LDC 升为 LDC_W）；
      * 生成类中只要有方法使用 {@code throwInvalidIndexViaFactory}，就必须先调用本方法。
      */
     public void defineInvalidIndexFactory() {

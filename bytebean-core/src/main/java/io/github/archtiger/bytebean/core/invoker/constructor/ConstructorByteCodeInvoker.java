@@ -88,13 +88,12 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
     @Override
     public Object newInstance(int index, Object... args) {
         if (index < 0 || index >= parameterCounts.length) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
+            throw invalidConstructorIndex(index);
         }
         final int expected = parameterCounts[index];
         // 无参构造器不读取 args：多传参数与 args == null 均被忽略（C-INV-05、EB-014）
         if (expected > 0 && args.length != expected) {
-            throw new IllegalArgumentException(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX + args.length
-                    + MessagePrefixes.ARG_COUNT_EXPECTED_INFIX + expected);
+            throw wrongArgumentCount(args.length, expected);
         }
         return constructorInvoker.newInstance(index, args);
     }
@@ -102,5 +101,15 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
     @Override
     public Object newInstance() {
         return constructorInvoker.newInstance();
+    }
+
+    // 异常构造走冷路径，保持 newInstance 热路径体积稳定可内联
+    private static IllegalArgumentException invalidConstructorIndex(int index) {
+        return new IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
+    }
+
+    private static IllegalArgumentException wrongArgumentCount(int actualCount, int expectedCount) {
+        return new IllegalArgumentException(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX + actualCount
+                + MessagePrefixes.ARG_COUNT_EXPECTED_INFIX + expectedCount);
     }
 }

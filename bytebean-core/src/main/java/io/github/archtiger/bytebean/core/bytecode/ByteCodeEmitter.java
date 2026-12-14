@@ -90,11 +90,12 @@ public interface ByteCodeEmitter {
     void unbox(Class<?> type);
 
     /**
-     * 拆箱或强转：基本类型走 {@link #unbox(Class)}，引用类型走 {@link #checkCast(Class)}。
+     * 拆箱或强转：基本类型走 {@link #unbox(Class)}，引用类型走 {@link #checkCast(Class)}；
+     * 目标类型恰为 {@link Object} 时跳过强转（{@code Object[]} 取出的元素静态类型已是 Object）。
      * <p>
-     * 用于把 {@code Object} 参数适配到字段类型。
+     * 用于把 {@code Object} 参数适配到字段或方法参数类型。
      *
-     * @param type 目标字段类型
+     * @param type 目标类型
      */
     void unboxOrCast(Class<?> type);
 
@@ -130,27 +131,19 @@ public interface ByteCodeEmitter {
     void returnValue(Class<?> type);
 
     /**
-     * 构造并抛出 {@code IllegalArgumentException}，消息为 {@code messagePrefix + 索引}，
-     * 索引从局部变量 slot 1 读取（各访问器方法签名统一为 {@code xxx(int index, ...)}）。
-     * <p>
-     * 调用前需保证栈为空；本方法以 {@code ATHROW} 结尾，不需要再发返回指令。
-     *
-     * @param messagePrefix 错误消息前缀，取自 {@code MessagePrefixes} 常量以保证两条实现路径消息一致
-     */
-    void throwInvalidIndex(String messagePrefix);
-
-    /**
      * 通过生成类自身的私有静态异常工厂构造并抛出 {@code IllegalArgumentException}，
-     * 消息与 {@link #throwInvalidIndex(String)} 完全一致（{@code messagePrefix + 索引}）。
+     * 消息为 {@code messagePrefix + 索引}，索引从局部变量 slot 1 读取
+     * （各访问器方法签名统一为 {@code xxx(int index, ...)}）。
      * <p>
      * 指令序列为 {@code LDC messagePrefix} + {@code ILOAD 1} + {@code INVOKESTATIC} + {@code ATHROW}：
-     * 字符串拼接与异常构造全部下沉到工厂方法，调用点只留 7 字节，避免每个兜底分支重复携带构造指令。
+     * 字符串拼接与异常构造全部下沉到工厂方法，调用点只留 7~8 字节（常量池下标超过 255 时 LDC 升为 LDC_W），
+     * 避免每个兜底分支重复携带构造指令。
      * 调用前需保证栈为空；本方法以 {@code ATHROW} 结尾，不需要再发返回指令。
      * <p>
      * 前置条件：生成类必须已由 {@link ByteCodeSkeleton#defineInvalidIndexFactory()} 定义该工厂方法，
      * 否则运行期抛 {@code NoSuchMethodError}。
      *
-     * @param messagePrefix 错误消息前缀，取自 {@code MessagePrefixes} 常量以保证两条实现路径消息一致
+     * @param messagePrefix 错误消息前缀，取自 {@code MessagePrefixes} 常量以保证各实现路径消息一致
      */
     void throwInvalidIndexViaFactory(String messagePrefix);
 

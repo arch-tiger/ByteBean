@@ -68,6 +68,6 @@ final class ConstructorByteCode implements MethodBodyWriter {
 
         // 索引越界兜底
         e.mark(defaultLabel);
-        e.throwInvalidIndex(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
     }
 }

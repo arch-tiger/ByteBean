@@ -16,7 +16,7 @@ import java.util.List;
  * 与 {@link io.github.archtiger.bytebean.core.bytecode.field.FieldSharding} 同构：
  * 构造器单片体超 {@link #FREQ_INLINE_SIZE}(325) 时拆成「公开 router + 私有叶子」，
  * router 只做一次 tableswitch 高位选叶子，叶子内部直接 tableswitch 调用具体构造器。
- * 每个 case 字节数因构造器参数个数而异，估算基于真实参数分布（不拍保守值）。
+ * 每个 case 字节数因构造器参数个数与类型而异，按真实分布估算。
  * <p>
  * 系统属性覆盖：{@code bytebean.shard.threshold} / {@code bytebean.shard.shift}。
  */
@@ -29,49 +29,89 @@ final class ConstructorSharding {
 
     private static final String CONSTRUCTOR_LEAF = "bytebean$ctor$";
 
-    /** 每构造器 case 基础字节数：new(3)+dup(1)+invokespecial(3)+areturn(1) = 8。 */
+    /** 每构造器 case 固定字节数：new(3)+dup(1)+invokespecial(3)+areturn(1) = 8。 */
     private static final int BASE_CASE = 8;
-    /** 每参数字节数：aload_2(1)+iconst/bipush(1-2)+aaload(1)+unboxOrCast(1-3) ≈ 6。 */
-    private static final int PER_PARAM_CASE = 6;
+    /** 每参数固定字节数：aload_2(1)+aaload(1) = 2。 */
+    private static final int BASE_PER_PARAM = 2;
+    /** 基本类型拆箱：checkcast 包装类(3)+invokevirtual xxxValue(3) = 6。 */
+    private static final int PRIMITIVE_CAST_BYTES = 6;
+    /** 非 Object 引用类型强转：checkcast(3)。 */
+    private static final int REFERENCE_CAST_BYTES = 3;
+    /** 兜底分支经私有异常工厂抛出：LDC(2~3)+iload_1(1)+invokestatic(3)+athrow(1)，按上限 8 估算。 */
+    private static final int DEFAULT_THROW_BYTES = 8;
 
     private ConstructorSharding() {
     }
 
-    /** 单个构造器 case 字节数：基于真实参数个数精确计算。 */
+    /** 单个构造器 case 字节数：按真实参数个数、类型与下标指令宽度精确计算。 */
     static int caseBytesFor(ConstructorAccessMeta cm) {
-        return BASE_CASE + PER_PARAM_CASE * cm.constructor().getParameterCount();
+        int bytes = BASE_CASE;
+        Class<?>[] parameterTypes = cm.constructor().getParameterTypes();
+        for (int j = 0; j < parameterTypes.length; j++) {
+            bytes += BASE_PER_PARAM + pushIntBytes(j) + unboxOrCastBytes(parameterTypes[j]);
+        }
+        return bytes;
     }
 
-    /** 估算单片 newInstance(int, Object...) 方法体字节数（基于真实参数分布）。 */
-    static int estimateSingleBody(List<ConstructorAccessMeta> constructors) {
-        int N = constructors.size();
-        if (N == 0) return 0;
-        // 入口 iload(1, int) = 2 + tableswitch header(~20) + default(~6) = ~28
-        // 每个 case: tableSwitch offset(4) + caseBytesFor
-        int caseTotal = 0;
-        int maxCase = 0;
-        for (ConstructorAccessMeta cm : constructors) {
-            int cb = caseBytesFor(cm);
-            caseTotal += cb;
-            if (cb > maxCase) maxCase = cb;
+    private static int pushIntBytes(int value) {
+        if (value >= -1 && value <= 5) {
+            return 1;
         }
-        return 28 + 4 * N + caseTotal;
+        if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
+            return 2;
+        }
+        return 3;
+    }
+
+    private static int unboxOrCastBytes(Class<?> type) {
+        if (type.isPrimitive()) {
+            return PRIMITIVE_CAST_BYTES;
+        }
+        return type == Object.class ? 0 : REFERENCE_CAST_BYTES;
+    }
+
+    /** 单片 tableswitch 方法体：iload_1 + tableswitch + cases + default；tableswitch 后补 2 字节对齐。 */
+    private static int tableswitchBodyBytes(int count, int caseTotal) {
+        int switchBytes = 1 + 2 + 12 + 4 * count;
+        return 1 + switchBytes + caseTotal + DEFAULT_THROW_BYTES;
+    }
+
+    /** 估算未分片 newInstance(int, Object...) 方法体字节数（基于真实参数分布）。 */
+    static int estimateSingleBody(List<ConstructorAccessMeta> constructors) {
+        int count = constructors.size();
+        if (count == 0) return 0;
+        if (count == 1) return caseBytesFor(constructors.get(0));
+        int caseTotal = 0;
+        for (ConstructorAccessMeta cm : constructors) {
+            caseTotal += caseBytesFor(cm);
+        }
+        return tableswitchBodyBytes(count, caseTotal);
     }
 
     /** 按真实高位切片计算某 shift 下的最大 leaf 体字节数。 */
     private static int estimateMaxLeaf(List<ConstructorAccessMeta> constructors, int shift) {
-        int S = 1 << shift;
+        int shardSize = 1 << shift;
         int maxLeaf = 0;
-        for (int i = 0; i < constructors.size(); i += S) {
-            int end = Math.min(i + S, constructors.size());
-            // leaf 体 = tableswitch header(~20) + default(~6) + Σ(4 + caseBytesFor)
-            int body = 26;
-            for (int j = i; j < end; j++) {
-                body += 4 + caseBytesFor(constructors.get(j));
+        for (int from = 0; from < constructors.size(); from += shardSize) {
+            int to = Math.min(from + shardSize, constructors.size());
+            int caseTotal = 0;
+            for (int i = from; i < to; i++) {
+                caseTotal += caseBytesFor(constructors.get(i));
             }
+            int body = tableswitchBodyBytes(to - from, caseTotal);
             if (body > maxLeaf) maxLeaf = body;
         }
         return maxLeaf;
+    }
+
+    /** router 方法体：入口移位 + tableswitch + K 个转发分支 + default。 */
+    private static int routerBodyBytes(int shift, int leafCount) {
+        int prefix = 1 + pushIntBytes(shift) + 1;
+        int padding = (4 - ((prefix + 1) % 4)) % 4;
+        int switchBytes = 1 + padding + 12 + 4 * leafCount;
+        // 每个叶子分支：aload_0(1)+iload_1(1)+aload_2(1)+invokespecial(3)+areturn(1) = 7
+        int branches = 7 * leafCount;
+        return prefix + switchBytes + branches + DEFAULT_THROW_BYTES;
     }
 
     /** 动态决定是否分片与片宽 shift（基于真实参数分布）。 */
@@ -103,8 +143,7 @@ final class ConstructorSharding {
             int maxLeaf = estimateMaxLeaf(constructors, shift);
             // 构造器 leaf case 字节数大，严格卡 FREQ_INLINE_SIZE 保证 JIT 可内联
             if (maxLeaf > FREQ_INLINE_SIZE) continue;
-            // router: iload(2) + push+iushr(3) + tableswitch(~20) + K×(aload_0+iload+aload+invokespecial+areturn=8) + default(~6)
-            int router = 31 + 8 * K;
+            int router = routerBodyBytes(shift, K);
             int total = router + maxLeaf;
             if (total < bestTotal) {
                 bestTotal = total;
@@ -220,7 +259,7 @@ final class ConstructorSharding {
             }
 
             e.mark(defaultLabel);
-            e.throwInvalidIndex(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
         }
     }
 
@@ -267,7 +306,7 @@ final class ConstructorSharding {
             }
 
             e.mark(defaultLabel);
-            e.throwInvalidIndex(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
         }
     }
 
@@ -276,7 +315,8 @@ final class ConstructorSharding {
     /**
      * 单构造器（record canonical / 单构造器 Bean）直接路径。
      * 跳过 tableswitch，不读 index，直接 new + 加载 args + invokespecial + areturn。
-     * 比单片 tableswitch 版省掉 ~24 字节（iload+switch头+default），单片体永远远小于 325。
+     * 比单片 tableswitch 版省掉 iload + switch 头 + default；即使参数多到方法体超过 325，
+     * 分片也只有 K=1 的 router 白加一层，故仍走此路径。
      */
     private static final class DirectBody implements MethodBodyWriter {
         private final Class<?> targetClass;

@@ -38,9 +38,9 @@
 
 ### 生成类 newInstance(int, Object...)
 
-1. `iload 1` → `tableswitch 0..C-1` → default 内联 `throwInvalidIndex`（`Invalid constructor index: <index>`）。全类仅一个调用点，不改用工厂。
+1. `iload 1` → `tableswitch 0..C-1` → default 经私有静态异常工厂抛出（`Invalid constructor index: <index>`）。生成器在 N>1 时定义该工厂；N=1 走 §6 DirectBody，无该兜底分支。
 2. 每个分支：`new` + `dup` → 逐项取参 → `invokespecial <init>` → `areturn`。**不含任何参数数量校验**。
-3. 取参序列由 `ALOAD 2` + `pushInt(j)` + `arrayLoad` + `unboxOrCast` 构成，与改造前一致；ASM 已把 slot 2 的 `ALOAD` 编码为单字节，无优化空间。
+3. 取参序列由 `ALOAD 2` + `pushInt(j)` + `arrayLoad` + `unboxOrCast` 构成；ASM 已把 slot 2 的 `ALOAD` 编码为单字节。目标参数类型恰为 `Object` 时 `unboxOrCast` 跳过 `checkcast`（`Object[]` 元素静态类型已是 `Object`）；基本类型仍拆箱、其余引用类型仍 `checkcast`。
 4. 目标构造器自身的异常原样透出，不在本层捕获。
 
 ### 零参入口 newInstance()
@@ -68,7 +68,7 @@
 | 项 | 改造前（下沉工厂版） | 改造后（校验上移） |
 | :--- | :--- | :--- |
 | 每个带参构造器的数量校验 | 比较块 7 + 调用点 8 | 无（移出生成类） |
-| 异常工厂 | 37 + 常量池开销 42~114 | 无 |
+| 参数数量异常工厂 | 37 + 常量池开销 42~114 | 无 |
 | 索引越界兜底 | 内联约 30 | 内联约 30（不变） |
 | `tableswitch 0..C-1` | 4C+13 | 4C+13（不变） |
 
@@ -94,7 +94,7 @@
 
 构造器数 = 1 时，`newInstance(int, Object...)` 走 `ConstructorSharding.DirectBody`，**不读 index、不走 tableswitch**，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`。
 
-单片体天然远小于 325（record canonical 30 参数的单片体估算 ~190 字节），JIT 彻底内联。这是 record canonical constructor / 单构造器 Bean 场景，最常见。
+单片体天然远小于 325（record canonical 30 个 int 参数约 302 字节）；参数更多时可能超过 325，但 N=1 分片只有 K=1 的 router 白加一层，故仍保持 DirectBody，由 JIT 内联策略决定。这是 record canonical constructor / 单构造器 Bean 场景，最常见。
 
 ### 6.2 动态分片决策
 
@@ -107,8 +107,8 @@ N > 1 且单片体估算 > `FreqInlineSize`(325) 时，`ConstructorSharding.deci
 4. 单片体 > 325 → 枚举 shift = 2..7
    对每个 shift：
      K = ceil(N / 片宽)
-     maxLeaf = estimateMaxLeaf(constructors, shift)  // 真实参数分布估算
-     router  = 31 + 8×K
+     maxLeaf = estimateMaxLeaf(constructors, shift)  // 按真实参数类型/下标/对齐精确估算
+     router  = routerBodyBytes(shift, K)              // 见 6.3
      maxLeaf > 325 跳过（构造器 case 大，严格卡）
    选 total = router + maxLeaf 最小的 shift
 5. anyValid=false → 兜底不分片
@@ -116,33 +116,38 @@ N > 1 且单片体估算 > `FreqInlineSize`(325) 时，`ConstructorSharding.deci
 
 ### 6.3 单片体估算
 
-构造器 case 字节数比方法/字段大得多：每个分支 `new(3) + dup(1) + Σ(aload+unboxOrCast=6) + invokespecial(3) + areturn(1)` = `8 + 6×参数个数`。
+构造器 case 字节数比方法/字段大得多。固定部分 `new(3)+dup(1)+invokespecial(3)+areturn(1) = 8`；每个参数依次发出 `aload_2(1) + pushInt(j) + aaload(1) + unboxOrCast`，其中 `pushInt(j)` 在 j≤5 时 1 字节、6..127 时 2 字节、更大时 3 字节，`unboxOrCast` 为基本类型 6 字节（checkcast 包装类 + 拆箱调用）、`Object` 0 字节、其他引用 3 字节（checkcast）。因此 int 参数从下标 0 起为 9 字节、6 起为 10 字节，Object 参数为 3 / 4 字节。
 
-- header + 28（入口+tableswitch头+default）+ 单片 caseBytes
-- 例：100 参数单片体 = 28 + 4 + (8 + 600) = 640 字节 > 325 → 尝试分片
-- 但 K=1 时 leaf 也是 608 字节，所有 shift 都跳不过 → anyValid=false → 兜底不分片
+- 单片 / leaf：`iload_1(1)` + `tableswitch(opcode 1 + 对齐 2 + default/low/high 12 + 4×m)` + Σcase + default 8（异常工厂调用按 LDC_W 上限估 8）= `24 + 4m + Σcase`。
+- N=1 DirectBody：无入口与 switch 头，方法体即 `caseBytesFor(sole)`（例如 30 个 int 参数 = 8 + 6×9 + 24×10 = 302 字节）。
+- router：`iload_1 + pushInt(shift) + iushr` 为 3 字节（shift 2..5）或 4 字节（shift 6..7），tableswitch 对齐补 0 或 3 字节；每个叶子转发分支为 `aload_0+iload_1+aload_2+invokespecial+areturn = 7` 字节，default 8 字节；总长 `24 + 11×K`（shift 2..5）或 `28 + 11×K`（shift 6..7）。
+- 例：2 个构造器各 100 个 int 参数，单 case = 8 + 6×9 + 94×10 = 1002，单片体 = 24 + 4×2 + 2×1002 = 2036 > 325 → 尝试分片；每个候选 shift 只有 K=1，leaf = 24 + 4 + 1002 = 1030 > 325 → anyValid=false → 兜底不分片。
 
 ### 6.4 与方法/字段域的差异
 
 | | 方法域 | 字段域 | 构造器域 |
 |---|---|---|---|
 | N=1 处理 | ByteCode 类 writeSingle() | ByteCode 类 writeSingle() | DirectBody（独立内部类） |
-| 单片体估算 | header + 20 + N×(4+9 保守) | getter=5 / setter=7 精确 | **真实参数分布** |
+| 单片体估算 | header + 20 + N×(4+9 保守) | getter=5 / setter=7 精确 | **真实参数类型 + 下标宽度 + 对齐/分支精确估算** |
 | leaf 阈值 | 2×325 放宽 | 2×325 放宽 | **严格 325**（case 大） |
 | 系统属性覆盖 | `bytebean.shard.threshold` / `bytebean.shard.shift` | 同 | 同 |
 
-构造器域 case 字节数从 ~14（0 参数）到 ~608（100 参数）跨度极大，必须按真实参数分布估算才能正确决策。方法/字段 case 稳定在 5-9 字节，保守值不会漏分片。
+构造器域 case 字节数从 8（0 参数）到 1002（100 个 int 参数）跨度极大，必须按真实参数类型与下标估算才能正确决策。方法/字段 case 小且稳定，保守值不会漏分片。
 
 ### 6.5 兜底场景
 
-N=1 但参数极多（如 record 100 参数）：单片体 640 > 325，但所有 shift 的 K=1 → leaf=608 > 325 → anyValid=false → 兜底不分片。JIT 拒绝内联退化为 MethodHandle 路径，但不分片仍比分片好（router 白加一层）。
+N=1 但参数极多（如 record 100 个 int 参数）：DirectBody 1002 > 325；N≤1 直接不分片，且分片也只会得到 K=1（leaf 同样 1030 > 325）。JIT 可能拒绝内联，但保持 DirectBody 仍比分片好（router 只白加一层）。
 
 ## 七、落地要点
 
 - 本文已落地；改动实现须用户在当前会话授权。
 - `ConstructorByteCodeInvoker` 新增 `int[] parameterCounts` 与校验方法；`of()` 中在生成成功后按同源 resolver 结果建表。
 - `ConstructorByteCode` 删除数量校验块，取参保持 `load(2, Object[].class)` 不变；索引越界兜底与零参入口不动。
-- `ByteCodeEmitter` / `AsmEmitter` 删除 `throwArgumentCountMismatchViaFactory` 与工厂体写入；`ByteCodeSkeleton` 删除 `ARG_COUNT_MISMATCH_FACTORY_*` 与 `defineArgumentCountMismatchFactory()`；生成器删除工厂定义代码。原 `throwInvalidIndex` 内联版保留（只一处调用，改工厂净亏）。
+- `ByteCodeEmitter` / `AsmEmitter` 删除 `throwArgumentCountMismatchViaFactory` 与工厂体写入；`ByteCodeSkeleton` 删除 `ARG_COUNT_MISMATCH_FACTORY_*` 与 `defineArgumentCountMismatchFactory()`；生成器删除参数数量异常工厂定义代码。
+- 构造器域 N>1 的索引越界兜底改经 `ByteCodeSkeleton.defineInvalidIndexFactory()` / `throwInvalidIndexViaFactory` 抛出（生成器仅在 N>1 时定义工厂；N=1 DirectBody 无兜底分支）；删除不再使用的内联 `throwInvalidIndex`。
+- `ConstructorSharding` 估算按真实参数类型、下标指令宽度、tableswitch 对齐、router 分支与 default 异常工厂调用上限计算；分片决策枚举与 `router+maxLeaf` 目标不变。
+- `AsmEmitter.unboxOrCast` 目标类型为 `Object.class` 时跳过 `checkcast`；基本类型与其余引用类型不变。
+- `ConstructorByteCodeInvoker.newInstance` 的索引越界 / 数量不符异常构造下沉为私有静态冷路径方法；校验顺序、异常类型与消息逐字不变。
 - 不新增压参接口：ASM 已把 `visitVarInsn(ALOAD, 2)` 编码为单字节，实测两种写法 `code_length` 相同。
 - 索引布局、`resolveConstructors`、`ConstructorAccessors` 的聚合透传（无参索引不单独路由）、README 契约、C-INV-01~08 与降级评分均不改；FT/EB/DF 现有用例已覆盖数量不符与非法索引，无需改测试。
 - 不跑 JMH，不读性能报告。
