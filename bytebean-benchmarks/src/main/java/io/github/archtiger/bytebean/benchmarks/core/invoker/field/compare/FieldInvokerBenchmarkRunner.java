@@ -7,11 +7,15 @@ import java.io.File;
 /**
  * FieldInvoker JMH 基准统一启动器。
  * <p>
- * 管理字段包全部性能对比基准：按 Bean 场景统一区间选取的 10 / 50 / 100。
+ * 管理字段包全部性能对比基准：
+ * <ul>
+ *   <li>单字段读 / 写 10 / 30 / 50 / 100（原有 PF-001）</li>
+ *   <li>批量遍历全部字段 get / set 10 / 30 / 50 / 100（新增正交场景）</li>
+ * </ul>
  * 规模区间与构造器、方法域共用字段数 N（见 docs/core/性能基准/性能对照设计.md）；
  * 阈值附近的密集扫描由 field.degrade 下的 FieldInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
  * <p>
- * 三个规模的基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
+ * 全部基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
  *
  * @author ByteBean Dev
  */
@@ -27,9 +31,16 @@ public class FieldInvokerBenchmarkRunner {
      */
     public static String[] benchmarkClasses() {
         return new String[]{
+                // 单字段场景（原有 PF-001）
                 FieldInvoker10Benchmark.class.getName(),
+                FieldInvoker30Benchmark.class.getName(),
                 FieldInvoker50Benchmark.class.getName(),
-                FieldInvoker100Benchmark.class.getName()
+                FieldInvoker100Benchmark.class.getName(),
+                // 批量遍历全部字段场景（新增正交）
+                FieldInvokerAll10Benchmark.class.getName(),
+                FieldInvokerAll30Benchmark.class.getName(),
+                FieldInvokerAll50Benchmark.class.getName(),
+                FieldInvokerAll100Benchmark.class.getName()
         };
     }
 

@@ -7,14 +7,18 @@ import java.io.File;
 /**
  * MethodInvoker JMH 基准统一启动器。
  * <p>
- * 管理方法包全部性能对比基准：按 Bean 场景统一区间选取的 10 / 50 / 100
- * （实际方法数为字段数 N 的两倍，见 docs/core/性能基准/性能对照设计.md），以及多参数独立对比基准。
+ * 管理方法包全部性能对比基准：
+ * <ul>
+ *   <li>批量遍历全部 getter / setter 10 / 30 / 50 / 100（原有 PF-002，实际方法数为字段数 N 的两倍）</li>
+ *   <li>多参数独立对比基准</li>
+ *   <li>单方法调用 10 / 30 / 50 / 100（新增正交场景，固定调用单个 getter/setter）</li>
+ * </ul>
+ * 规模区间与构造器、字段域共用字段数 N（见 docs/core/性能基准/性能对照设计.md）；
  * 阈值附近的密集扫描由 method.degrade 下的 MethodInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
  * <p>
- * 四个基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
+ * 全部基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
  *
  * @author ByteBean Dev
- * @date 2026/1/21 21:23
  */
 public class MethodInvokerBenchmarkRunner {
 
@@ -28,10 +32,18 @@ public class MethodInvokerBenchmarkRunner {
      */
     public static String[] benchmarkClasses() {
         return new String[]{
+                // 批量遍历全部 getter / setter（原有 PF-002）
                 MethodInvoker10Benchmark.class.getName(),
+                MethodInvoker30Benchmark.class.getName(),
                 MethodInvoker50Benchmark.class.getName(),
                 MethodInvoker100Benchmark.class.getName(),
-                MethodInvoker100ManyParameterBenchmark.class.getName()
+                // 多参数独立对比
+                MethodInvoker100ManyParameterBenchmark.class.getName(),
+                // 单方法调用（新增正交）
+                MethodInvokerSingle10Benchmark.class.getName(),
+                MethodInvokerSingle30Benchmark.class.getName(),
+                MethodInvokerSingle50Benchmark.class.getName(),
+                MethodInvokerSingle100Benchmark.class.getName()
         };
     }
 
