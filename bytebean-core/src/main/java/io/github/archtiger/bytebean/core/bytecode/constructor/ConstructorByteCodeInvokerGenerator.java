@@ -110,12 +110,8 @@ public final class ConstructorByteCodeInvokerGenerator {
                     .findFirst()
                     .orElse(null);
 
-            // Object newInstance(int, Object...)
-            skeleton.defineMethod(
-                    "newInstance",
-                    Object.class, new Class<?>[]{int.class, Object[].class},
-                    new ConstructorByteCode(targetClass, constructors)
-            );
+            // Object newInstance(int, Object...)：动态分片
+            ConstructorSharding.defineNewInstance(skeleton, targetClass, constructors);
             // Object newInstance()
             skeleton.defineMethod(
                     "newInstance",
