@@ -22,23 +22,46 @@ final class FieldGetterByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段 */
+    /** 本分片首个声明类局部索引；未分片时为 0。 */
+    private final int low;
+
+    /** 同一声明类的字段列表（本分片切片），按局部索引顺序排列 */
     private final List<FieldAccessMeta> fields;
 
+    /** 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。 */
+    private final boolean targetInstanceAtSlot2;
+
     public FieldGetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields) {
+        this(targetClass, 0, fields, false);
+    }
+
+    /**
+     * 分片叶子模式的构造器。
+     *
+     * @param targetClass             目标类
+     * @param low                     本分片的首局部索引
+     * @param fields                  本分片覆盖的字段列表
+     * @param targetInstanceAtSlot2   true 表示 slot 2 已是目标类型（router 传入），跳过 checkcast
+     */
+    public FieldGetterByteCode(Class<?> targetClass, int low, List<FieldAccessMeta> fields,
+                              boolean targetInstanceAtSlot2) {
         this.targetClass = targetClass;
+        this.low = low;
         this.fields = fields;
+        this.targetInstanceAtSlot2 = targetInstanceAtSlot2;
     }
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // 方法签名: Object get(int index, Object instance)
-        // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object instance  slot 3=Target castedInstance
-
-        // instance 强转放在 switch 外部一次完成
-        e.load(2, Object.class);
-        e.checkCast(targetClass);
-        e.store(3, targetClass);
+        // 公开入口 slot 2 是 Object instance，需 checkcast → slot 3
+        // 叶子入口 slot 2 已经是 TargetClass 实例，直接用
+        int instanceSlot = 2;
+        if (!targetInstanceAtSlot2) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(3, targetClass);
+            instanceSlot = 3;
+        }
 
         e.load(1, int.class);
 
@@ -46,13 +69,13 @@ final class FieldGetterByteCode implements MethodBodyWriter {
         ByteCodeLabel[] labels = new ByteCodeLabel[fields.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = e.newLabel();
 
-        e.tableSwitch(0, fields.size() - 1, defaultLabel, labels);
+        e.tableSwitch(low, low + fields.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < fields.size(); i++) {
             Field f = fields.get(i).field();
             e.mark(labels[i]);
 
-            e.load(3, targetClass);
+            e.load(instanceSlot, targetClass);
             e.getField(targetClass, f.getName(), f.getType());
             e.box(f.getType());
             e.returnValue(Object.class);

@@ -103,12 +103,9 @@ public final class FieldByteCodeInvokerGenerator {
             // 各方法的兜底分支共用这一个私有静态异常工厂，调用点只留 7 字节
             skeleton.defineInvalidIndexFactory();
 
-            // Object get(int, Object)
-            skeleton.defineMethod("get", Object.class, new Class<?>[]{int.class, Object.class},
-                    new FieldGetterByteCode(targetClass, fields));
-            // void set(int, Object, Object)
-            skeleton.defineMethod("set", void.class, new Class<?>[]{int.class, Object.class, Object.class},
-                    new FieldSetterByteCode(targetClass, fields));
+            // Object get(int, Object) / void set(int, Object, Object) —— 由 FieldSharding 决定是否分片
+            FieldSharding.defineGet(skeleton, targetClass, fields);
+            FieldSharding.defineSet(skeleton, targetClass, fields);
 
             // <primitive> getXxx(int, Object)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {

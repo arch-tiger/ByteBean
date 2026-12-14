@@ -22,35 +22,73 @@ final class FieldSetterByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段 */
+    /** 本分片首个声明类局部索引；未分片时为 0。 */
+    private final int low;
+
+    /** 同一声明类的字段列表（本分片切片，仅可写），按局部索引顺序排列 */
     private final List<FieldAccessMeta> fields;
 
+    /** 叶子入口的 slot 3 已是目标类型；公开入口仍需从 Object 强转。 */
+    private final boolean targetInstanceAtSlot3;
+
     public FieldSetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields) {
+        this(targetClass, 0, fields, false);
+    }
+
+    /**
+     * 分片叶子模式的构造器。
+     *
+     * @param targetClass             目标类
+     * @param low                     本分片的首局部索引
+     * @param fields                  本分片覆盖的可写字段列表
+     * @param targetInstanceAtSlot3   true 表示 slot 3 已是目标类型（router 传入），跳过 checkcast
+     */
+    public FieldSetterByteCode(Class<?> targetClass, int low, List<FieldAccessMeta> fields,
+                              boolean targetInstanceAtSlot3) {
         this.targetClass = targetClass;
+        this.low = low;
         this.fields = fields;
+        this.targetInstanceAtSlot3 = targetInstanceAtSlot3;
     }
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // 方法签名: void set(int index, Object instance, Object value)
-        // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object instance  slot 3=Object value  slot 4=Target castedInstance
+        // 公开入口 slot: 0=this  1=index  2=instance  3=value  4=castedInstance
+        // 叶子入口 slot: 0=this  1=index  2=targetInstance  3=value （slot 2 已是目标类型）
 
-        // 依赖 resolveFields 的排序：可写字段连续排在前面
-        final int writableCount = (int) fields.stream().filter(FieldAccessMeta::writable).count();
+        // instance 强转放在 switch 外部一次完成
+        int instanceSlot;
+        if (!targetInstanceAtSlot3) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(4, targetClass);
+            instanceSlot = 4;
+        } else {
+            instanceSlot = 2;
+        }
 
-        // 全部字段不可写：Java 层已拒绝所有索引，方法体只留兜底
+        // 依赖 resolveFields 的排序：可写字段连续排在前
+        // 找到本分片内首个可写字段在切片中的位置，以及可写字段数量
+        int firstWritablePos = -1;
+        int writableCount = 0;
+        for (int i = 0; i < fields.size(); i++) {
+            if (fields.get(i).writable()) {
+                if (firstWritablePos == -1) firstWritablePos = i;
+                writableCount++;
+            }
+        }
+
+        // 本分片无可用写字段：方法体只留兜底
         if (writableCount == 0) {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
             return;
         }
 
-        // instance 强转放在 switch 外部一次完成
-        e.load(2, Object.class);
-        e.checkCast(targetClass);
-        e.store(4, targetClass);
+        // tableswitch 下界 = low + 首可写字段在切片中的位置
+        int switchLow = low + firstWritablePos;
+        int switchHigh = switchLow + writableCount - 1;
 
         final ByteCodeLabel defaultLabel = e.newLabel();
-
         e.load(1, int.class);
 
         final ByteCodeLabel[] labels = new ByteCodeLabel[writableCount];
@@ -58,13 +96,13 @@ final class FieldSetterByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        e.tableSwitch(0, writableCount - 1, defaultLabel, labels);
+        e.tableSwitch(switchLow, switchHigh, defaultLabel, labels);
 
         for (int i = 0; i < writableCount; i++) {
-            final FieldAccessMeta access = fields.get(i);
+            final FieldAccessMeta access = fields.get(firstWritablePos + i);
             e.mark(labels[i]);
 
-            e.load(4, targetClass);
+            e.load(instanceSlot, targetClass);
             e.load(3, Object.class);
             e.unboxOrCast(access.field().getType());
             e.putField(targetClass, access.field().getName(), access.field().getType());
