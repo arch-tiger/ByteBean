@@ -132,6 +132,15 @@ final class ConstructorSharding {
 
     static void defineNewInstance(ByteCodeSkeleton skeleton, Class<?> targetClass,
                                   List<ConstructorAccessMeta> constructors) {
+        // N=1 快速路径：跳过 tableswitch，直接 new + 参数 + invokespecial
+        // 这是 record canonical constructor / 单构造器 Bean 场景，最常见
+        if (constructors.size() == 1) {
+            skeleton.defineMethod("newInstance", Object.class,
+                    new Class<?>[]{int.class, Object[].class},
+                    new DirectBody(targetClass, constructors.get(0)));
+            return;
+        }
+
         if (!shouldShard(constructors)) {
             skeleton.defineMethod("newInstance", Object.class,
                     new Class<?>[]{int.class, Object[].class},
@@ -254,6 +263,40 @@ final class ConstructorSharding {
 
             e.mark(defaultLabel);
             e.throwInvalidIndex(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
+        }
+    }
+
+    // ======================== N=1 直接路径 ========================
+
+    /**
+     * 单构造器（record canonical / 单构造器 Bean）直接路径。
+     * 跳过 tableswitch，不读 index，直接 new + 加载 args + invokespecial + areturn。
+     * 比单片 tableswitch 版省掉 ~24 字节（iload+switch头+default），单片体永远远小于 325。
+     */
+    private static final class DirectBody implements MethodBodyWriter {
+        private final Class<?> targetClass;
+        private final ConstructorAccessMeta sole;
+
+        DirectBody(Class<?> targetClass, ConstructorAccessMeta sole) {
+            this.targetClass = targetClass;
+            this.sole = sole;
+        }
+
+        @Override
+        public void write(ByteCodeEmitter e) {
+            e.newObject(targetClass);
+            e.dup();
+
+            Class<?>[] paramTypes = sole.constructor().getParameterTypes();
+            for (int j = 0; j < paramTypes.length; j++) {
+                e.load(2, Object[].class);
+                e.pushInt(j);
+                e.arrayLoad(Object.class);
+                e.unboxOrCast(paramTypes[j]);
+            }
+
+            e.invokeConstructor(targetClass, paramTypes);
+            e.returnValue(Object.class);
         }
     }
 }
