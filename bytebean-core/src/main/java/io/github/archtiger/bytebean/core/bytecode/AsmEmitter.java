@@ -101,6 +101,21 @@ final class AsmEmitter implements ByteCodeEmitter {
     }
 
     @Override
+    public void unsignedShiftRight() {
+        mv.visitInsn(Opcodes.IUSHR);
+    }
+
+    @Override
+    public void invokeSelfPrivate(String methodName, Class<?> returnType, Class<?>... parameterTypes) {
+        Type[] asmParameterTypes = new Type[parameterTypes.length];
+        for (int i = 0; i < parameterTypes.length; i++) {
+            asmParameterTypes[i] = Type.getType(parameterTypes[i]);
+        }
+        String descriptor = Type.getMethodDescriptor(Type.getType(returnType), asmParameterTypes);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, selfInternalName, methodName, descriptor, false);
+    }
+
+    @Override
     public void returnValue(Class<?> type) {
         mv.visitInsn(returnOpcode(type));
     }
@@ -214,6 +229,16 @@ final class AsmEmitter implements ByteCodeEmitter {
     @Override
     public void ifIntGreaterOrEqual(ByteCodeLabel target) {
         mv.visitJumpInsn(Opcodes.IF_ICMPGE, target.label);
+    }
+
+    @Override
+    public void ifIntLessThan(ByteCodeLabel target) {
+        mv.visitJumpInsn(Opcodes.IF_ICMPLT, target.label);
+    }
+
+    @Override
+    public void ifIntGreaterThan(ByteCodeLabel target) {
+        mv.visitJumpInsn(Opcodes.IF_ICMPGT, target.label);
     }
 
     @Override

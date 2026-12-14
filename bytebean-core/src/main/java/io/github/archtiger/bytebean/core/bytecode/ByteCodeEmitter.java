@@ -116,6 +116,20 @@ public interface ByteCodeEmitter {
     void gotoLabel(ByteCodeLabel label);
 
     /**
+     * 发出 {@code IUSHR}：弹出栈顶 int 与移位位数，压入无符号右移结果。
+     */
+    void unsignedShiftRight();
+
+    /**
+     * 以 {@code invokespecial} 调用当前生成类的私有方法。
+     *
+     * @param methodName     方法名
+     * @param returnType     返回类型
+     * @param parameterTypes 形参类型，按声明顺序
+     */
+    void invokeSelfPrivate(String methodName, Class<?> returnType, Class<?>... parameterTypes);
+
+    /**
      * 发出与方法返回类型匹配的返回指令（RETURN / IRETURN / LRETURN / FRETURN / DRETURN / ARETURN）。
      *
      * @param type 方法返回类型，{@code void.class} 表示无返回值
@@ -208,6 +222,20 @@ public interface ByteCodeEmitter {
      * @param target 跳转目标（须已在本方法内打点或稍后打点）
      */
     void ifIntGreaterOrEqual(ByteCodeLabel target);
+
+    /**
+     * 发出 {@code IF_ICMPLT}：弹出栈顶两个 int，先压入的值小于后压入的值时跳转到目标标记。
+     *
+     * @param target 跳转目标（须已在本方法内打点或稍后打点）
+     */
+    void ifIntLessThan(ByteCodeLabel target);
+
+    /**
+     * 发出 {@code IF_ICMPGT}：弹出栈顶两个 int，先压入的值大于后压入的值时跳转到目标标记。
+     *
+     * @param target 跳转目标（须已在本方法内打点或稍后打点）
+     */
+    void ifIntGreaterThan(ByteCodeLabel target);
 
     /**
      * 发出 {@code INVOKESPECIAL <init>}：按参数类型拼出构造器描述符并调用目标类构造器。

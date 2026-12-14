@@ -22,12 +22,25 @@ final class MethodP0ByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
-    /** 无参方法，按入口序号排列 */
+    /** 本分片首个声明类局部索引；未分片的 0 参桶为 0。 */
+    private final int low;
+
+    /** 无参方法，按局部索引递增排列 */
     private final List<MethodIdentify> methodIdentifyList;
 
+    /** 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。 */
+    private final boolean targetInstanceAtSlot2;
+
     public MethodP0ByteCode(Class<?> targetClass, List<MethodIdentify> methodIdentifyList) {
+        this(targetClass, 0, methodIdentifyList, false);
+    }
+
+    public MethodP0ByteCode(Class<?> targetClass, int low, List<MethodIdentify> methodIdentifyList,
+                            boolean targetInstanceAtSlot2) {
         this.targetClass = targetClass;
+        this.low = low;
         this.methodIdentifyList = methodIdentifyList;
+        this.targetInstanceAtSlot2 = targetInstanceAtSlot2;
     }
 
     @Override
@@ -38,11 +51,14 @@ final class MethodP0ByteCode implements MethodBodyWriter {
             return;
         }
 
-        // 局部变量表: slot 0: this slot 1: int index slot 2: Object instance slot 3: TargetClass castedInstance
-
-        e.load(2, Object.class);
-        e.checkCast(targetClass);
-        e.store(3, targetClass);
+        // 公开入口在 slot 3 保存强转后的实例；分片叶子直接复用 slot 2 的目标类型实例。
+        int instanceSlot = 2;
+        if (!targetInstanceAtSlot2) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(3, targetClass);
+            instanceSlot = 3;
+        }
 
         e.load(1, int.class);
 
@@ -52,13 +68,13 @@ final class MethodP0ByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        e.tableSwitch(0, methodIdentifyList.size() - 1, defaultLabel, labels);
+        e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
             e.mark(labels[i]);
 
-            e.load(3, targetClass);
+            e.load(instanceSlot, targetClass);
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
 
             if (method.getReturnType() == void.class) {

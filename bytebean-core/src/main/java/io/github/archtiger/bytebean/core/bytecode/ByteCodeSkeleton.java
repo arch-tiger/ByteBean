@@ -55,7 +55,24 @@ public final class ByteCodeSkeleton {
      * @param body           方法体写入器
      */
     public void defineMethod(String name, Class<?> returnType, Class<?>[] parameterTypes, MethodBodyWriter body) {
-        MethodVisitor mv = classWriter.visitMethod(Opcodes.ACC_PUBLIC, name,
+        defineMethod(Opcodes.ACC_PUBLIC, name, returnType, parameterTypes, body);
+    }
+
+    /**
+     * 定义生成类私有方法，供分片叶子调用。
+     *
+     * @param name           方法名
+     * @param returnType     返回类型，{@code void.class} 表示无返回值
+     * @param parameterTypes 参数类型，按声明顺序
+     * @param body           方法体写入器
+     */
+    public void definePrivateMethod(String name, Class<?> returnType, Class<?>[] parameterTypes, MethodBodyWriter body) {
+        defineMethod(Opcodes.ACC_PRIVATE, name, returnType, parameterTypes, body);
+    }
+
+    private void defineMethod(int access, String name, Class<?> returnType, Class<?>[] parameterTypes,
+                              MethodBodyWriter body) {
+        MethodVisitor mv = classWriter.visitMethod(access, name,
                 descriptor(returnType, parameterTypes), null, null);
         mv.visitCode();
         body.write(new AsmEmitter(mv, selfInternalName));

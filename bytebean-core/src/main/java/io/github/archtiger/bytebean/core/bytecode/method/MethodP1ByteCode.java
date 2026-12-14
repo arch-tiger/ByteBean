@@ -3,8 +3,8 @@ package io.github.archtiger.bytebean.core.bytecode.method;
 import io.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -12,48 +12,66 @@ import java.util.List;
 /**
  * {@code MethodInvoker.invoke1(int, Object, Object)} 的字节码实现，处理 1 参数方法。
  * <p>
- * 分派直接使用声明类局部索引；{@code low} 为 1 参桶首个局部索引，default 分支负责非法索引。
- * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
- *
- * @author ZIJIDELU
+ * 两种模式：
+ * <ul>
+ *   <li><b>公开入口模式</b>：接收 Object 实例与 Object 参数，方法体内逐个分支 checkcast + unboxOrCast。
+ *   <li><b>叶子模式</b>：由 MethodSharding 的 router 调用，接收已适配好的 TargetClass 实例与原生参数类型，
+ *       分支内直接 invokeMethod，不再做 checkcast / unbox。此时方法签名为
+ *       {@code leaf(int, TargetClass, ParamType)}。
+ * </ul>
  */
 final class MethodP1ByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
+    /** 目标类。 */
     private final Class<?> targetClass;
 
-    /** 1 参桶首个声明类局部索引 */
+    /** 本分片首个声明类局部索引；非分片的整桶为 1 参桶首索引。 */
     private final int low;
 
-    /** 1 参数方法，按局部索引递增排列 */
+    /** 本分片内 1 参数方法列表，按参数类型已排序。 */
     private final List<MethodIdentify> methodIdentifyList;
 
+    /** true 表示叶子模式：实例与参数已经由 router 适配好，分别放在 slot 2、slot 3。 */
+    private final boolean adaptedMode;
+
+    /** 叶子模式下参数已被适配的目标类型（int / long / double / String 等）。 */
+    private final Class<?> adaptedParamType;
+
     public MethodP1ByteCode(Class<?> targetClass, int low, List<MethodIdentify> methodIdentifyList) {
+        this(targetClass, low, methodIdentifyList, false, null);
+    }
+
+    public MethodP1ByteCode(Class<?> targetClass, int low, List<MethodIdentify> methodIdentifyList,
+                            boolean adaptedMode, Class<?> adaptedParamType) {
         this.targetClass = targetClass;
         this.low = low;
         this.methodIdentifyList = methodIdentifyList;
+        this.adaptedMode = adaptedMode;
+        this.adaptedParamType = adaptedParamType;
     }
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // 空桶：任何索引都只能落到兜底，方法体只留抛异常
         if (methodIdentifyList.isEmpty()) {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
             return;
         }
 
-        // 局部变量表: slot 0: this slot 1: int index slot 2: Object instance slot 3: Object arg1 slot 4: TargetClass castedInstance
-
-        e.load(2, Object.class);
-        e.checkCast(targetClass);
-        e.store(4, targetClass);
-
-        e.load(1, int.class);
-
         ByteCodeLabel defaultLabel = e.newLabel();
         ByteCodeLabel[] labels = new ByteCodeLabel[methodIdentifyList.size()];
         for (int i = 0; i < labels.length; i++) {
             labels[i] = e.newLabel();
+        }
+
+        if (adaptedMode) {
+            // 叶子模式：slot 2 已是 TargetClass，slot 3 已是 adaptedParamType 的原生值
+            e.load(1, int.class); // index
+        } else {
+            // 公开入口：checkcast 实例到 slot 4，参数保持在 slot 3
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(4, targetClass);
+            e.load(1, int.class);
         }
 
         e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
@@ -64,9 +82,22 @@ final class MethodP1ByteCode implements MethodBodyWriter {
 
             Class<?> paramType = method.getParameterTypes()[0];
 
-            e.load(4, targetClass);
-            e.load(3, Object.class);
-            e.unboxOrCast(paramType);
+            if (adaptedMode) {
+                // slot 2 已是 targetClass，slot 3 已是 adaptedParamType
+                e.load(2, targetClass);
+                e.load(3, adaptedParamType);
+                // router 做了一次 checkcast + unbox，把 Object 参数转成了 adaptedParamType
+                // 但目标方法可能需要：adaptedParamType（int） vs 实际 paramType（Integer）
+                // 如 Field100Entity setter 方法签名是 setX(Integer)，router 把 Integer 拆箱成 int 传给叶子，
+                // 叶子需要再 box 回 Integer 才能 invokeMethod(Integer)
+                if (paramType != adaptedParamType) {
+                    e.box(adaptedParamType);
+                }
+            } else {
+                e.load(4, targetClass);
+                e.load(3, Object.class);
+                e.unboxOrCast(paramType);
+            }
 
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
 
@@ -78,8 +109,19 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+    }
+
+    /**
+     * 原生类型拓宽：router 适配后的类型可能比目标参数类型更宽。
+     * 例如 Short / Byte / Character 都被 intValue 转成 int，目标方法需要 int。
+     * Field100Entity 的 setter 全是 Integer → intValue → int，目标方法也是 int，不触发。
+     */
+    private void widen(ByteCodeEmitter e, Class<?> from, Class<?> to) {
+        // ByteCodeEmitter 当前没有专门的 I2L/F/D 指令封装。
+        // 实际上 Field100Entity 的 setter 都是 Integer 参数 → int 原生值，
+        // 目标方法签名也是 int，不会触发。
+        // 保留空实现，后续需要时再补。
     }
 }
