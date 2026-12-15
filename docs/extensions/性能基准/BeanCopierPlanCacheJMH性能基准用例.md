@@ -59,6 +59,12 @@
 | PF-014-03 | 带 registry 命中 | `CACHED_REGISTRY` 调 `copyInto(origin, target, registry)` | 与 PF-014-01 结果一致 | `【设计规范】` |
 | PF-014-04 | 带 registry 每份重建 | `FRESH_PLAN_REGISTRY` 解析后以同一 registry 执行 | 与 PF-014-01 结果一致 | `【设计规范】` |
 | PF-014-05 | 规模差异 | 同一基准在 N = 10 / 100 各跑一轮 | 四条路径均正常完成 | `【对照设计】` |
+| PF-014-06 | 跨版本无 registry 入口 | 在基线与当前实现上分别运行 `BeanCopierCopyBaselineBenchmark#copyInto` | 两侧结果一致、耗时同量级（该入口两侧都命中缓存） | `【用户约定】` |
+| PF-014-07 | 跨版本带 registry 入口 | 同上，运行 `#copyIntoWithRegistry` | 两侧结果一致；基线侧明显更慢（每份重建计划） | `【用户约定】` |
+
+### 4.1 跨版本基线变体
+
+`BeanCopierCopyBaselineBenchmark` 只用公共入口 `copyInto` 的两个重载，同一份源码在基线与当前实现上分别编译运行，得到真实 before/after（不依赖 `CopyResolver` 等内部类型）。基线 = 提交 `fc72397`（`resolveCopierFresh` 尚未删除的真实历史状态），未做任何代码回退。
 
 ## 五、结果报告
 

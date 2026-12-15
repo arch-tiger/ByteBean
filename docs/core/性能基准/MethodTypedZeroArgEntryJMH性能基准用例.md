@@ -58,6 +58,12 @@
 | PF-013-03 | 共享空数组调用 | `SHARED_EMPTY` 调 `intInvoke(idx, entity, EMPTY)` | 与 PF-013-01 返回值一致 | `【用户约定】` |
 | PF-013-04 | 分配对比 | 三条路径同轮附 `-prof gc` 运行 | `FIXED` 的 `B/op` 不大于两条对照 | `【工程规范 3.4.4】` |
 | PF-013-05 | 标量替换敏感性 | 同 PF-013-01 ~ 03 再以 `-XX:-EliminateAllocations` 跑一轮 | 关闭标量替换后 `NEW_ARRAY` 出现稳定 `B/op` 与耗时上升，`FIXED` 与 `SHARED_EMPTY` 不变 | `【工程规范 3.4.5】` |
+| PF-013-06 | 跨版本变长 + 新数组 | 在基线与当前实现上分别运行 `MethodZeroArgEntryBaselineBenchmark#newArrayPerCall` | 两侧返回值与 `B/op` 同量级 | `【用户约定】` |
+| PF-013-07 | 跨版本变长 + 共享空数组 | 同上，运行 `#sharedEmpty` | 两侧返回值与 `B/op` 同量级 | `【用户约定】` |
+
+### 4.1 跨版本基线变体
+
+`MethodZeroArgEntryBaselineBenchmark` 只用改造前存在的变长入口（定长 `default` 入口在基线上不存在，无法编译），同一份源码在基线与当前实现上分别编译运行。改造前零参调用只能「每次新建零长数组」或「复用共享空数组」；改造后多出的定长入口由 `MethodTypedZeroArgEntryBenchmark#fixedEntry` 以同一 JMH 配置测量，两者构成真实 before/after。基线 = 提交 `fc72397`（P1 之前的真实历史状态，未做任何代码回退）。
 
 ## 五、结果报告
 

@@ -55,6 +55,14 @@
 | PF-010-02 | 等价扫描仿真 | `SCAN_CLONE` 在基准内遍历候选并逐项比较 | 返回与 PF-010-01 相同的索引 | `【用户约定】` |
 | PF-010-03 | 反射对象查询 | `MAP` 调 `indexOfMethod` 命中预解析 `Method` | 返回非负索引 | `【工程规范 3.4.5】` |
 | PF-010-04 | 字段按名查询 | `FIELD_NAME` 调 `getterIndexOfName("field95")` | 返回非负索引 | `【工程规范 3.4.5】` |
+| PF-010-05 | 跨版本方法查询 | 在改造前基线与当前实现上分别运行 `AccessorQueryBaselineBenchmark#methodIndexOfNameAndParams` | 两侧返回同一索引 | `【用户约定】` |
+| PF-010-06 | 跨版本字段查询 | 同上，运行 `#fieldGetterIndexOfName` | 两侧返回同一索引 | `【用户约定】` |
+
+### 4.1 跨版本基线变体
+
+`AccessorQueryBaselineBenchmark` 只使用改造前即存在的 API，同一份源码在基线与当前实现上分别编译运行，得到真实 before/after；与基准内仿真的区别是基线侧跑的是真实旧实现，而非仿真代码。
+
+基线构造：仓库当前 git 历史的最早提交 `fc72397` 已包含 P0 的哈希查询与解析缓存，不存在「P0 之前的提交」，故基线 = `fc72397` + 在临时目录手工回退 P0 的两项（`indexOfNameAndParams` 改回线性扫描 + 每候选 `getParameterTypes()` 克隆、`getterIndexOfName` 改回线性扫描、`resolveFields/Methods/Constructors` 与 `MethodGroup.of/localOf` 去掉缓存）。回退只发生在临时目录，不进工作区，不产生提交。
 
 ## 五、结果报告
 

@@ -55,6 +55,14 @@
 | PF-011-02 | 分组命中 | `GROUP_HIT` 调 `MethodGroup.of(...)` 并消费 | `ok()` 为真 | `【工程规范 3.4.5】` |
 | PF-011-03 | 解析结果命中 | `RESOLVE_HIT` 调 `ByteBeanMemberResolver.resolveMethods(...)` | 返回非空列表 | `【工程规范 3.4.5】` |
 | PF-011-04 | 装配等价仿真 | `GROUP_REBUILD` 复制候选数组 + 过滤 + 排序 | 计数与 `RESOLVE_HIT` 的方法数同量级 | `【工程规范 3.4.5】` |
+| PF-011-05 | 跨版本方法访问器 | 在基线与当前实现上分别运行 `AccessorBuildBaselineBenchmark#methodAccessorsOf` | 两侧均返回非空 `Holder` | `【用户约定】` |
+| PF-011-06 | 跨版本字段访问器 | 同上，运行 `#fieldAccessorsOf` | 两侧均返回非空 `Holder` | `【用户约定】` |
+| PF-011-07 | 跨版本构造器访问器 | 同上，运行 `#constructorAccessorsOf` | 两侧均返回非空 `Holder` | `【用户约定】` |
+| PF-011-08 | 跨版本方法分组 | 同上，运行 `#methodGroupOf` | 两侧 `ok()` 均为真 | `【用户约定】` |
+
+### 4.1 跨版本基线变体
+
+`AccessorBuildBaselineBenchmark` 只使用改造前即存在的 API，同一份源码在基线与当前实现上分别编译运行。改造前每次 `of()` 都重新解析分组，改造后命中按类缓存，差值即缓存收益；基线构造方式同 `PF-010` §4.1（临时目录手工回退解析 / 分组缓存）。
 
 ## 五、结果报告
 
