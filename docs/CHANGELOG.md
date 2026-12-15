@@ -6,6 +6,8 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-15 | 解析与分组结果按类缓存：`resolveFields` / `resolveMethods` / `resolveConstructors` 返回 `ClassValue` 缓存的不可变列表；`MethodGroup` 新增 `of` 全局视图与 `localOf` 局部视图缓存，聚合层与两个基础 invoker 改用 `localOf`。同步解析器规范 INV-09 / §2 / §5、访问器规范 §2.2 / §3.2 | 访问器创建期全量解析由 3~7 次降为 1 次且跨子类共享；索引空间、顺序、异常与对外的空 `Holder` 语义不变 |
+| 2026-12-15 | 索引查询去线性扫描与数组克隆：三个聚合访问器在构建期建立「名称 → 成员槽位」只读视图（方法域槽位固化参数类型 / 返回类型、构造器域按参数个数分桶），按名 / 按签名查询改为哈希命中 + 同名重载内比较。同步访问器规范 §2.2 / §2.3 | 查询由 O(成员总数) 降为 O(同名重载数)，不再产生 `getParameterTypes()` 克隆；命中值、`-1` 与 `NullPointerException` 语义不变 |
 | 2026-12-14 | 构造器域低风险微优化：`ConstructorSharding` 按真实参数类型 / 下标宽度 / tableswitch 对齐 / router 分支 / 异常工厂兜底精确估算；`unboxOrCast` 目标为 `Object` 时跳过 `checkcast`；生成类 N>1 索引越界改走共享异常工厂，`ConstructorByteCodeInvoker` 异常构造走冷路径。同步 ai- 规范、Constructor 算法 | 分片体估算更准确；热方法体更短；异常类型、消息、校验顺序与对外契约不变 |
 | 2026-12-14 | `ConstructorAccessors.newInstance(int, Object...)` 删除无参索引快路径，恢复直接透传；同步 ai- 规范 §3.3 / §5、Constructor 算法 | 热方法体积与分支减少；异常与「无参忽略多传」语义不变 |
 | 2026-12-13 | `MethodByteCodeInvoker` 降为纯工厂（对齐 `FieldByteCodeInvoker`）：`create` 返回 `Holder<MethodInvoker>`、`of` 返回 `MethodInvoker`，删委托层。同步 `MethodAccessors`、基准字段、ai- 规范、索引、算法 | 少一层委托；对外行为不变 |

@@ -45,6 +45,12 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     private final Map<Constructor<?>, Integer> constructorIndexes;
 
     /**
+     * 参数个数到同参数量构造器槽位的只读映射，槽位按声明顺序（即索引升序）排列。
+     * 构建期固化参数类型，使按参数类型查询不再克隆参数数组、也不随构造器总数线性增长。
+     */
+    private final Map<Integer, ConstructorSlot[]> slotsByArity;
+
+    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
      * @param constructorInvoker 底层构造器调用器
@@ -54,6 +60,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
                                  Map<Constructor<?>, Integer> constructorIndexes) {
         this.constructorInvoker = constructorInvoker;
         this.constructorIndexes = constructorIndexes;
+        this.slotsByArity = buildSlotsByArity(constructorIndexes);
     }
 
     /**
@@ -91,6 +98,29 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     }
 
     /**
+     * 单构造器查询槽位：参数类型数组与索引在构建期固化。
+     *
+     * @param parameterTypes 参数类型数组，按声明顺序
+     * @param index          构造器索引
+     */
+    private record ConstructorSlot(Class<?>[] parameterTypes, int index) {
+    }
+
+    // 按参数个数分桶；constructorIndexes 的迭代顺序即索引顺序，故桶内槽位天然按索引升序
+    private static Map<Integer, ConstructorSlot[]> buildSlotsByArity(Map<Constructor<?>, Integer> constructorIndexes) {
+        final Map<Integer, List<ConstructorSlot>> building = new LinkedHashMap<>();
+        for (Map.Entry<Constructor<?>, Integer> entry : constructorIndexes.entrySet()) {
+            final Constructor<?> constructor = entry.getKey();
+            building.computeIfAbsent(constructor.getParameterCount(), key -> new ArrayList<>(2))
+                    .add(new ConstructorSlot(constructor.getParameterTypes(), entry.getValue()));
+        }
+
+        final Map<Integer, ConstructorSlot[]> slotsByArity = new LinkedHashMap<>(building.size() * 2);
+        building.forEach((arity, slots) -> slotsByArity.put(arity, slots.toArray(new ConstructorSlot[0])));
+        return Collections.unmodifiableMap(slotsByArity);
+    }
+
+    /**
      * 获取构造器索引
      *
      * @param paramTypes 构造器参数类型，非 null
@@ -100,9 +130,13 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     public int indexOfParams(Class<?>... paramTypes) {
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
 
-        for (Map.Entry<Constructor<?>, Integer> entry : constructorIndexes.entrySet()) {
-            if (Arrays.equals(paramTypes, entry.getKey().getParameterTypes())) {
-                return entry.getValue();
+        final ConstructorSlot[] slots = slotsByArity.get(paramTypes.length);
+        if (slots == null) {
+            return ExceptionCode.INVALID_INDEX;
+        }
+        for (ConstructorSlot slot : slots) {
+            if (Arrays.equals(paramTypes, slot.parameterTypes())) {
+                return slot.index();
             }
         }
 

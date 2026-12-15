@@ -76,6 +76,22 @@ public record MethodGroup(
         return createGroup(ByteBeanMemberResolver.resolveMethods(targetClass));
     }
 
+    /** 全局视图缓存：同一目标类的分组只计算一次。 */
+    private static final ClassValue<MethodGroup> GROUP_CACHE = new ClassValue<>() {
+        @Override
+        protected MethodGroup computeValue(Class<?> type) {
+            return doCreate(type);
+        }
+    };
+
+    /** 单声明类局部视图缓存；计算式与 {@link #localOf(Class)} 的声明保持一致。 */
+    private static final ClassValue<MethodGroup> LOCAL_GROUP_CACHE = new ClassValue<>() {
+        @Override
+        protected MethodGroup computeValue(Class<?> type) {
+            return of(type).filterDeclared(type);
+        }
+    };
+
     /**
      * 从当前分组中过滤出指定声明类自身声明的方法，并重新分配局部索引。
      * 由基础 invoker 调用，丢弃所有非当前类方法。
@@ -232,11 +248,27 @@ public record MethodGroup(
     /**
      * 返回目标类的方法分组结果。
      * 调用方应先通过 {@link #ok()} 判断结果是否有效。
+     * <p>
+     * 结果按目标类缓存，同一 Class 复用同一实例；分组内容在缓存有效期内只读，
+     * 调用方不得修改返回的列表。
      *
      * @param targetClass 目标类，非 {@code null}
      * @return 目标类的方法分组；无可访问方法时返回 {@code ok=false} 的结果
      */
     public static MethodGroup of(Class<?> targetClass) {
-        return doCreate(targetClass);
+        return GROUP_CACHE.get(targetClass);
+    }
+
+    /**
+     * 返回指定声明类自身声明方法的分组视图（局部索引空间）。
+     * <p>
+     * 等价于 {@code of(declaringClass).filterDeclared(declaringClass)}，按声明类缓存。
+     * 聚合层的局部索引映射与基础 invoker 的建表必须使用同一入口，保证局部索引同源。
+     *
+     * @param declaringClass 声明类，非 {@code null}
+     * @return 局部方法分组；该类无可访问方法时返回 {@code ok=false} 的结果
+     */
+    public static MethodGroup localOf(Class<?> declaringClass) {
+        return LOCAL_GROUP_CACHE.get(declaringClass);
     }
 }

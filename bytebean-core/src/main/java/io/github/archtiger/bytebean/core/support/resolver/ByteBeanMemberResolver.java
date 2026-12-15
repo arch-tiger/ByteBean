@@ -56,6 +56,32 @@ public final class ByteBeanMemberResolver {
     }
 
     // ══════════════════════════════════════════════════════════════
+    // 解析结果缓存（实现约定，见 ai-ByteBeanMemberResolver设计规范 §2 / §5）
+    // ClassValue 按类强引用，随 Class 卸载回收；值为不可变列表，供多个访问器共享
+    // ══════════════════════════════════════════════════════════════
+
+    private static final ClassValue<List<FieldAccessMeta>> FIELDS_CACHE = new ClassValue<>() {
+        @Override
+        protected List<FieldAccessMeta> computeValue(Class<?> type) {
+            return List.copyOf(doResolveFields(type));
+        }
+    };
+
+    private static final ClassValue<List<MethodAccessMeta>> METHODS_CACHE = new ClassValue<>() {
+        @Override
+        protected List<MethodAccessMeta> computeValue(Class<?> type) {
+            return List.copyOf(doResolveMethods(type));
+        }
+    };
+
+    private static final ClassValue<List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE = new ClassValue<>() {
+        @Override
+        protected List<ConstructorAccessMeta> computeValue(Class<?> type) {
+            return List.copyOf(doResolveConstructors(type));
+        }
+    };
+
+    // ══════════════════════════════════════════════════════════════
     // 字段解析
     // ══════════════════════════════════════════════════════════════
 
@@ -75,13 +101,16 @@ public final class ByteBeanMemberResolver {
      * 使 final 字段连续排在尾部、同类型字段各自连续，供字节码写入器按索引区间分派。
      *
      * @param targetClass 目标类
-     * @return 字段访问元数据列表；无可用字段时返回空列表
+     * @return 不可变字段访问元数据列表；无可用字段时返回空列表
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void 或数组类型时抛出
      */
     public static List<FieldAccessMeta> resolveFields(Class<?> targetClass) {
         validateCommon(targetClass);
+        return FIELDS_CACHE.get(targetClass);
+    }
 
+    private static List<FieldAccessMeta> doResolveFields(Class<?> targetClass) {
         final List<Field> rawFields = ReflectUtil.getFields(targetClass);
         if (rawFields.isEmpty()) {
             return Collections.emptyList();
@@ -215,13 +244,16 @@ public final class ByteBeanMemberResolver {
      * 排序按类层级稳定排序（子类在前），同一声明类内保留反射视图的声明顺序。返回列表顺序是下游 MethodGroup 分桶和索引分配的基础。
      *
      * @param targetClass 目标类
-     * @return 方法访问元数据列表；无可用方法时返回空列表
+     * @return 不可变方法访问元数据列表；无可用方法时返回空列表
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void 或数组类型时抛出
      */
     public static List<MethodAccessMeta> resolveMethods(Class<?> targetClass) {
         validateCommon(targetClass);
+        return METHODS_CACHE.get(targetClass);
+    }
 
+    private static List<MethodAccessMeta> doResolveMethods(Class<?> targetClass) {
         final List<Method> rawMethods = ReflectUtil.getMethods(targetClass);
         if (rawMethods.isEmpty()) {
             return Collections.emptyList();
@@ -263,12 +295,16 @@ public final class ByteBeanMemberResolver {
      * 排序保留反射视图的声明顺序；无参构造器声明在首位时索引为 0，供无参入口使用。
      *
      * @param targetClass 目标类
-     * @return 构造器访问元数据列表
+     * @return 不可变构造器访问元数据列表
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void、数组、abstract 或 enum 类型时抛出
      */
     public static List<ConstructorAccessMeta> resolveConstructors(Class<?> targetClass) {
         validateCommon(targetClass);
+        return CONSTRUCTORS_CACHE.get(targetClass);
+    }
+
+    private static List<ConstructorAccessMeta> doResolveConstructors(Class<?> targetClass) {
         validateConstructable(targetClass);
 
         final List<Constructor<?>> rawConstructors = ReflectUtil.getDeclaredConstructors(targetClass);
