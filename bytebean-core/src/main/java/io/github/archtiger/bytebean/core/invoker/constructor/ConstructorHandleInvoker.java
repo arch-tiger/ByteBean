@@ -2,9 +2,11 @@ package io.github.archtiger.bytebean.core.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -23,9 +25,18 @@ import java.util.List;
 public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
     /**
-     * 访问器实例缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
+     * 私有视图缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
      */
-    private static final Cache<Class<?>, ConstructorHandleInvoker> INVOKER_CACHE =
+    private static final Cache<Class<?>, ConstructorHandleInvoker> PRIVATE_INVOKER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
+
+    /**
+     * 公开视图缓存，与私有视图分开缓存，避免同一 Class 的两种视图互相顶替。
+     */
+    private static final Cache<Class<?>, ConstructorHandleInvoker> PUBLIC_INVOKER_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -54,23 +65,56 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
     }
 
     /**
-     * 返回目标类的构造器访问器，缓存有效期内同一 Class 复用同一实例。
+     * 返回目标类的私有视图构造器调用器，缓存有效期内同一 Class 复用同一实例。
      *
      * @param targetClass 目标类
      * @return ConstructorHandleInvoker 实例
      */
     public static ConstructorHandleInvoker of(Class<?> targetClass) {
-        return INVOKER_CACHE.get(targetClass, ConstructorHandleInvoker::create);
+        return PRIVATE_INVOKER_CACHE.get(targetClass, k -> create(k, false));
+    }
+
+    /**
+     * 返回目标类的私有视图构造器调用器；构建失败时返回 null，供上层按失败处理。
+     *
+     * @param targetClass 目标类
+     * @return ConstructorHandleInvoker 实例；构建失败为 null
+     */
+    @Nullable
+    public static ConstructorHandleInvoker tryOf(Class<?> targetClass) {
+        return tryOf(targetClass, false);
+    }
+
+    /**
+     * 返回目标类构造器调用器；构建失败时返回 null，供上层按失败处理。
+     *
+     * @param targetClass 目标类
+     * @param publicOnly  为 true 时使用 publicLookup 且只保留 public 构造器
+     * @return ConstructorHandleInvoker 实例；构建失败为 null
+     */
+    @Nullable
+    public static ConstructorHandleInvoker tryOf(Class<?> targetClass, boolean publicOnly) {
+        final Cache<Class<?>, ConstructorHandleInvoker> cache =
+                publicOnly ? PUBLIC_INVOKER_CACHE : PRIVATE_INVOKER_CACHE;
+        try {
+            return cache.get(targetClass, k -> create(k, publicOnly));
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
     }
 
     /**
      * 解析构造器并构建访问器实例。
      *
      * @param targetClass 目标类
+     * @param publicOnly  为 true 时使用 publicLookup 且只保留 public 构造器
      * @return ConstructorHandleInvoker 实例
      */
-    private static ConstructorHandleInvoker create(Class<?> targetClass) {
-        final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
+    private static ConstructorHandleInvoker create(Class<?> targetClass, boolean publicOnly) {
+        final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass)
+                .stream()
+                .filter(meta -> !publicOnly || AccessCapability.isUsable(meta.constructor()))
+                .toList();
 
         final Class<?>[][] constructorParameterTypes = constructors
                 .stream()
@@ -81,16 +125,18 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
         final MethodHandle[] constructorHandles = new MethodHandle[constructors.size()];
         MethodHandle noArgConstructorHandle = null;
         try {
-            final MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            final MethodHandles.Lookup lookup = publicOnly
+                    ? MethodHandles.publicLookup()
+                    : MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < constructors.size(); i++) {
                 Constructor<?> constructor = constructors.get(i).constructor();
                 if (constructor.getParameterCount() == 0) {
-                    MethodHandle handle = privateLookup.unreflectConstructor(constructor)
+                    MethodHandle handle = lookup.unreflectConstructor(constructor)
                             .asType(MethodType.methodType(Object.class));
                     constructorHandles[i] = handle;
                     noArgConstructorHandle = handle;
                 } else {
-                    MethodHandle handle = privateLookup.unreflectConstructor(constructor);
+                    MethodHandle handle = lookup.unreflectConstructor(constructor);
                     if (constructor.isVarArgs()) {
                         handle = handle.asFixedArity();
                     }

@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-012）。
+ * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-016）。
  * <p>
  * 同时承载 {@code ConstructorInvoker测试用例.md} 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
@@ -246,5 +246,46 @@ class ConstructorAccessorsBoundaryTest {
 
         assertEquals(-1, accessors.indexOfParams());
         assertEquals(accessors.indexOfParams(new Class<?>[0]), accessors.indexOfParams());
+    }
+
+    /**
+     * EB-014：JDK 公开类的 public 构造器经 publicLookup 回退可用，非 public 构造器不入索引。
+     */
+    @Test
+    void eb014JdkPublicConstructorUsable() {
+        ConstructorAccessors accessors = accessorsOf(String.class);
+        int noArg = accessors.indexOfParams();
+        assertTrue(noArg >= 0);
+        assertEquals("", accessors.newInstance(noArg));
+
+        int stringArg = accessors.indexOfParams(String.class);
+        assertTrue(stringArg >= 0);
+        assertEquals("abc", accessors.newInstance(stringArg, "abc"));
+
+        // 非 public 构造器按 public 规则排除：以反射遍历逐个核对，避免绑定具体 JDK 私有构造器签名
+        for (Constructor<?> constructor : String.class.getDeclaredConstructors()) {
+            if (!java.lang.reflect.Modifier.isPublic(constructor.getModifiers())) {
+                assertEquals(-1, accessors.indexOfConstructor(constructor), constructor.toString());
+            }
+        }
+    }
+
+    /**
+     * EB-015：目标类构造器全为非 public（Collections）时返回空 Holder。
+     */
+    @Test
+    void eb015JdkClassWithoutPublicConstructorReturnsEmpty() {
+        assertTrue(ConstructorAccessors.of(java.util.Collections.class).isEmpty());
+    }
+
+    /**
+     * EB-016：隐藏类返回空 Holder，不抛访问异常。
+     */
+    @Test
+    void eb016HiddenClassReturnsEmptyHolder() {
+        Runnable lambda = () -> {
+        };
+        assertTrue(lambda.getClass().isHidden());
+        assertTrue(ConstructorAccessors.of(lambda.getClass()).isEmpty());
     }
 }

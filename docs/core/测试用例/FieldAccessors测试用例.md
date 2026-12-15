@@ -54,7 +54,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-012）
+## 二、极端边界测试（EB-001 ~ EB-015）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -70,6 +70,9 @@
 | EB-010 | `setterIndexOfField` | 夹具 `FinalFieldEntity` | 取 `finalField` 反射对象分别查 setter / getter 索引 | setter 返回 `-1`；getter 返回 ≥ 0 | 无 | P1 | `README`final 只读 |
 | EB-011 | `getterIndexOfNameAndType` / `setterIndexOfNameAndType` | 任意有效聚合层实例 | 名称或类型参数为 `null`；再以不匹配的字段类型查询 | `null` 抛 `NullPointerException`；类型不匹配返回 `-1` | 无 | P1 | `README`异常访问表 + `【ai-访问器规范】`§2.3 |
 | EB-012 | `fieldNameOf` | 字段数为 N 的聚合层实例 | 索引 `-1` 与 `N` | 均抛 `IllegalArgumentException`，消息为 `Invalid field index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`F-INV-08 |
+| EB-013 | `of` / `getInt` / `setInt` / `get` | 夹具 `ArrayListChildFieldEntity`（继承 `ArrayList`，含 public `own` 与 private `hidden` 字段） | 逐索引反查字段名后读写 `own`，读 `hidden`，再查 `elementData`、`modCount` | 索引只含子类自身字段（`own` 为 0、`hidden` 为 1，反查索引 2 抛 `IllegalArgumentException`）；`own` 可读写、`hidden` 可读；继承的 JDK 非 public 字段不入索引，按名查询返回 `-1` | `own` 被写入 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
+| EB-014 | `of` | JDK 公开类 `String`（字段全为 private） | 取访问器 | 返回空 Holder，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
+| EB-015 | `of` / `getInt` / `setInt` | JDK 公开类 `java.awt.Point` | 按名读取 `x`、`y`，再写入 `x` | 只索引 public 字段，经 `publicLookup` 回退读写：读得 1、2，写入后目标实例 `x` 为 9 | 目标实例被写入 | P0 | `README`成员访问范围 |
 
 ---
 
@@ -78,7 +81,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-023 |
-| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-012 |
+| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-015 |
 
 夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具；FT-021、FT-023 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
 
@@ -114,3 +117,4 @@
 | BT-013 按字段对象本身定位位置 | FT-017 ~ FT-019、EB-009、EB-010 | 反射对象精确匹配 |
 | BT-014 访问实现回退与最终失败 | FT-020 | 字节码失败 / 评分超阈值回退 VarHandle，最终失败空 Holder |
 | BT-015 字段名反查与名称视图 | FT-023、EB-012 | 编号反查字段名，与按名查询互逆；父子同名字段各返回自身名称；越界按统一口径拒绝 |
+| BT-016 未开放模块与 JDK 公开类的字段访问 | EB-013 ~ EB-015 | 继承 `ArrayList` 只索引子类自身字段；字段全 private 的 JDK 类返回空 Holder；JDK 公开类的 public 字段经 `publicLookup` 可读写 |

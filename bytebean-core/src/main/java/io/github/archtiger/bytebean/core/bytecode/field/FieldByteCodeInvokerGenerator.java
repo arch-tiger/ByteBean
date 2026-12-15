@@ -122,8 +122,8 @@ public final class FieldByteCodeInvokerGenerator {
             }
 
             bytecode = skeleton.toBytes();
-        } catch (RuntimeException e) {
-            // 生成期异常（如 ASM 指令校验失败）视为字节码路径失败，交由上层回退 VarHandle
+        } catch (RuntimeException | LinkageError e) {
+            // 生成期异常（如 ASM 指令校验失败、链接错误）视为字节码路径失败，交由上层回退 VarHandle
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot generate FieldInvoker bytecode for " + targetClass.getName()
                             + ", falling back to VarHandle strategy", e);
@@ -137,7 +137,7 @@ public final class FieldByteCodeInvokerGenerator {
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
                             .asSubclass(FieldInvoker.class));
-        } catch (IllegalAccessException e) {
+        } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate FieldInvoker for " + targetClass.getName()
                             + ", falling back to VarHandle strategy", e);

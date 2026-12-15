@@ -161,8 +161,8 @@ public final class MethodByteCodeInvokerGenerator {
             }
 
             bytecode = skeleton.toBytes();
-        } catch (RuntimeException e) {
-            // 生成期异常（如 ASM 指令校验失败）视为字节码路径失败，交由上层回退 MethodHandle 策略
+        } catch (RuntimeException | LinkageError e) {
+            // 生成期异常（如 ASM 指令校验失败、链接错误）视为字节码路径失败，交由上层回退 MethodHandle 策略
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot generate MethodInvoker bytecode for " + targetClass.getName()
                             + ", falling back to MethodHandle strategy", e);
@@ -176,7 +176,7 @@ public final class MethodByteCodeInvokerGenerator {
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
                             .asSubclass(MethodInvoker.class));
-        } catch (IllegalAccessException e) {
+        } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate MethodInvoker for " + targetClass.getName()
                             + ", falling back to MethodHandle strategy", e);

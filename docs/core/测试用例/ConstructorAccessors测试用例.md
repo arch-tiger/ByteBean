@@ -50,7 +50,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-013）
+## 二、极端边界测试（EB-001 ~ EB-016）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -67,6 +67,9 @@
 | EB-011 | `indexOfParams()`（零参重载） | 夹具 `ConstructorVarargsEntity`（仅 `(String...)` 与 `(int, String...)`） | 调用 `indexOfParams()` | 返回 `-1`，不抛异常；与 `indexOfParams(new Class<?>[0])` 结论一致 | 无 | P1 | `【ai-访问器规范】`C-INV-09 |
 | EB-012 | 两条实现路径 `newInstance` / `newInstance()` | 夹具 `ConstructorThrowingEntity`（无参与 `(int)` 构造器均抛 `IllegalStateException`）、`ConstructorErrorEntity`（`(int)` 抛 `AssertionError`） | 分别经带参入口与零参入口创建 | 两路径均抛出构造器自身的 `IllegalStateException` / `AssertionError`，类型与消息不改写、不再包一层；`getCause()` 为 `null` | 无实例 | P1 | `README`异常访问表 + C-INV-06 |
 | EB-013 | 两条实现路径 `newInstance` | 夹具 `ConstructorAllTypesEntity`（含 `(int)` 构造器） | 对 `(int)` 构造器传 `null` 实参数组 `newInstance(index, (Object[]) null)` | 两路径均抛 `NullPointerException`，无实例产生 | 无实例 | P1 | `README`异常访问表 |
+| EB-014 | `of` / `indexOfParams` / `newInstance` | JDK 公开类 `String` | 取访问器后按无参与 `(String)` 参数类型查询并创建；再逐个核对非 public 构造器 | 返回非空 Holder，经 `publicLookup` 回退创建：无参得 `""`、`(String)` 得 `"abc"`；非 public 构造器均不入索引，按反射对象查询返回 `-1` | 无 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
+| EB-015 | `of` | JDK 公开类 `java.util.Collections`（唯一构造器为 private） | 取访问器 | 返回空 Holder，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
+| EB-016 | `of` | lambda 隐藏类 | 取访问器 | 返回空 Holder，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
 
 ---
 
@@ -75,7 +78,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-019 |
-| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-013 |
+| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-016 |
 
 夹具归属：复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 实体；非静态内部类构造器使用 `ConstructorOuterEntity.ConstructorInnerEntity`；FT-019 使用 `ConstructorNoArgNotFirstEntity`，EB-011 使用 `ConstructorVarargsEntity`。
 
@@ -111,3 +114,4 @@
 | BT-013 按构造器对象本身精确查询位置 | FT-016、EB-004 | 反射对象查询与按参数类型查询一致；声明类不同则落空 |
 | BT-014 访问实现回退与最终失败 | FT-017 | 创建失败 / 评分超阈值回退，最终失败空 Holder |
 | BT-015 无参构造器的零参查询重载 | FT-019、EB-011 | 零参重载与传零长数组结论一致；缺无参构造器返回 `-1`，不新增维度 |
+| BT-016 未开放模块与整体不可访问 | EB-014 ~ EB-016 | JDK 公开类只索引 public 构造器并经 `publicLookup` 回退创建；构造器全非 public 的 JDK 类与隐藏类返回空 Holder |

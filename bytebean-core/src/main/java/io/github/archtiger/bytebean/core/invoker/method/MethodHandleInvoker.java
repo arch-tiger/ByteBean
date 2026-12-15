@@ -2,26 +2,39 @@ package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
+import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Method;
+import java.util.List;
 
 /**
  * 基于 MethodHandle 的方法调用器。
- * 当方法数量过多导致字节码生成不可行时，作为回退策略使用。
+ * 当方法数量过多导致字节码生成不可行，或目标类无私有访问权时，作为回退策略使用。
+ * 私有视图使用 privateLookupIn，公开视图使用 publicLookup 且只保留 public 方法。
  * 所有句柄适配为通用 (Object, Object...)Object 签名，便于 invokeExact 在固定参数分支上直接调用。
  */
 public final class MethodHandleInvoker implements MethodInvoker {
 
     /**
-     * 访问器实例缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
+     * 私有视图缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
      */
-    private static final Cache<Class<?>, MethodHandleInvoker> INVOKER_CACHE =
+    private static final Cache<Class<?>, MethodHandleInvoker> PRIVATE_INVOKER_CACHE =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
+
+    /**
+     * 公开视图缓存，与私有视图分开缓存，避免同一 Class 的两种视图互相顶替。
+     */
+    private static final Cache<Class<?>, MethodHandleInvoker> PUBLIC_INVOKER_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -63,35 +76,75 @@ public final class MethodHandleInvoker implements MethodInvoker {
     }
 
     /**
-     * 返回目标类的方法访问器，缓存有效期内同一 Class 复用同一实例。
+     * 返回目标类的私有视图方法调用器，缓存有效期内同一 Class 复用同一实例。
      *
      * @param targetClass 声明类
      * @return MethodHandleInvoker 实例
      */
     public static MethodHandleInvoker of(Class<?> targetClass) {
-        return INVOKER_CACHE.get(targetClass, MethodHandleInvoker::create);
+        return PRIVATE_INVOKER_CACHE.get(targetClass, k -> create(k, false));
+    }
+
+    /**
+     * 返回目标类的私有视图方法调用器；构建失败时返回 null，供上层按失败处理。
+     *
+     * @param targetClass 声明类
+     * @return MethodHandleInvoker 实例；构建失败为 null
+     */
+    @Nullable
+    public static MethodHandleInvoker tryOf(Class<?> targetClass) {
+        return tryOf(targetClass, false);
+    }
+
+    /**
+     * 返回目标类方法调用器；构建失败时返回 null，供上层按失败处理。
+     *
+     * @param targetClass 声明类
+     * @param publicOnly  为 true 时使用 publicLookup 且只保留 public 方法
+     * @return MethodHandleInvoker 实例；构建失败为 null
+     */
+    @Nullable
+    public static MethodHandleInvoker tryOf(Class<?> targetClass, boolean publicOnly) {
+        final Cache<Class<?>, MethodHandleInvoker> cache =
+                publicOnly ? PUBLIC_INVOKER_CACHE : PRIVATE_INVOKER_CACHE;
+        try {
+            return cache.get(targetClass, k -> create(k, publicOnly));
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
     }
 
     /**
      * 解析方法并构建访问器实例。
      *
      * @param targetClass 声明类
+     * @param publicOnly  为 true 时使用 publicLookup 且只保留 public 方法
      * @return MethodHandleInvoker 实例
      */
-    private static MethodHandleInvoker create(Class<?> targetClass) {
+    private static MethodHandleInvoker create(Class<?> targetClass, boolean publicOnly) {
         try {
-            MethodGroup methodGroup = MethodGroup.localOf(targetClass);
-            MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
-            int size = methodGroup.methodAllList().size();
-            MethodHandle[] methodHandles = new MethodHandle[size];
-            Class<?>[] declaredReturnTypes = new Class<?>[size];
+            final MethodGroup methodGroup = MethodGroup.localOf(targetClass);
+            final MethodHandles.Lookup lookup = publicOnly
+                    ? MethodHandles.publicLookup()
+                    : MethodHandles.privateLookupIn(targetClass, LOOKUP);
+            final List<Method> methods = publicOnly
+                    ? methodGroup.methodAllList().stream()
+                    .map(identify -> identify.access().method())
+                    .filter(AccessCapability::isUsable)
+                    .toList()
+                    : methodGroup.methodAllList().stream()
+                    .map(identify -> identify.access().method())
+                    .toList();
+            final int size = methods.size();
+            final MethodHandle[] methodHandles = new MethodHandle[size];
+            final Class<?>[] declaredReturnTypes = new Class<?>[size];
 
             for (int i = 0; i < size; i++) {
-                Method method = methodGroup.methodAllList().get(i).access().method();
+                final Method method = methods.get(i);
                 declaredReturnTypes[i] = method.getReturnType();
                 try {
-                    MethodHandle methodHandle = privateLookup.unreflect(method);
-                    MethodType genericType = MethodType.genericMethodType(method.getParameterCount() + 1);
+                    final MethodHandle methodHandle = lookup.unreflect(method);
+                    final MethodType genericType = MethodType.genericMethodType(method.getParameterCount() + 1);
                     methodHandles[i] = methodHandle.asType(genericType);
                 } catch (IllegalAccessException e) {
                     throw new RuntimeException(e);

@@ -125,8 +125,8 @@ public final class ConstructorByteCodeInvokerGenerator {
             );
 
             bytecode = skeleton.toBytes();
-        } catch (RuntimeException e) {
-            // 生成期异常（如 ASM 指令校验失败）视为字节码路径失败，交由上层回退 MethodHandle 策略
+        } catch (RuntimeException | LinkageError e) {
+            // 生成期异常（如 ASM 指令校验失败、链接错误）视为字节码路径失败，交由上层回退 MethodHandle 策略
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot generate ConstructorInvoker bytecode for " + targetClass.getName()
                             + ", falling back to MethodHandle strategy", e);
@@ -140,7 +140,7 @@ public final class ConstructorByteCodeInvokerGenerator {
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
                             .asSubclass(ConstructorInvoker.class));
-        } catch (IllegalAccessException e) {
+        } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate ConstructorInvoker for " + targetClass.getName()
                             + ", falling back to MethodHandle strategy", e);

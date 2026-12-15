@@ -20,10 +20,12 @@
 - 三个聚合工厂入口：`FieldAccessors.of(Class<?>)`、`MethodAccessors.of(Class<?>)`、`ConstructorAccessors.of(Class<?>)`，均返回 `Holder<访问器>`；调用方以 `holder.value()` 取访问器。
 - 基础层六个 invoker 工厂均按目标类用 Caffeine 弱键弱值缓存（实现约定），缓存有效期内同一 Class 复用同一实例，弱值被回收后按需重建：
   - 三个字节码工厂 `FieldByteCodeInvoker.of` / `MethodByteCodeInvoker.of` / `ConstructorByteCodeInvoker.of`：返回访问器实例，生成失败返回 null，不返回 Holder；以空 Holder 缓存失败结果。字段域与方法域返回生成类实例本身（工厂非访问器、无委托层），构造器域保留委托壳。
-  - 三个回退工厂 `FieldVarHandleInvoker.of` / `MethodHandleInvoker.of` / `ConstructorHandleInvoker.of`：返回访问器实例，构建失败抛异常、不返回 null，直接缓存实例、无空 Holder。
+  - 三个回退工厂 `FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`：`of(Class)` 返回访问器实例、构建失败抛异常；`tryOf(Class)` 与 `tryOf(Class, boolean publicOnly)` 构建失败返回 null，供聚合层按失败处理；均直接缓存实例、无空 Holder。public / private 两种视图各用一份独立缓存，避免同一 Class 的两种视图互相顶替。
 - README：索引可由调用方缓存复用；访问器按目标类弱引用缓存，内部依赖已封装，不向调用方传递第三方缓存依赖。实现采用 shaded 缓存并弱键弱值；不承诺重复 `of` 返回同一实例，不提供手动失效、容量或过期策略。
 - 空 `Holder` 仅表示访问器最终创建失败，或按访问器规则目标类无可访问成员（README）；解析列表为空、基础路径失败且无可用回退均归入此语义。
 - README：字节码 invoker 创建失败，或降级评分超过阈值导致创建失败时，回退到等价 JDK handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。字段回退由聚合层按基础 invoker 返回值触发；方法 / 构造器同理。
+- 访问能力分档（实现约定，`support/utils/AccessCapability`）：`PRIVATE` = 取得私有访问权，全部实例成员可访问；`PUBLIC_ONLY` = 无私有访问权但声明类可公开访问，只访问 public 成员；`NONE` = primitive、数组、隐藏类与不可公开访问的非 public 类。探测按 Class 弱键缓存。
+- 成员过滤与路由（实现约定）：三个聚合工厂在分配统一索引前按成员声明类的档位裁剪——`PRIVATE` 声明类全部保留，`PUBLIC_ONLY` 声明类只保留 `isUsable` 成员（字段：public 且类型可公开访问；方法 / 构造器：public、签名类型可公开访问且 `publicLookup` 能取到句柄），`NONE` 声明类全部排除；目标类整体为 `NONE` 时直接返回空 Holder。裁剪后统一索引从 0 重新连续分配，成员相对顺序不变；局部索引映射必须用同一过滤谓词重建。`PRIVATE` 声明类仍走「字节码 → `tryOf`」，`PUBLIC_ONLY` 声明类直接 `tryOf(..., true)`，不进入生成器，因此生成器不会收到未开放模块中的类。
 - 聚合层与基础层不暴露可变状态；索引表、成员名表、参数类型表、invoker 数组在构建期确定，其后只读。三个聚合访问器还在构建期把「名称 → 成员槽位」建为只读哈希视图，槽位内固化类型 / 返回类型 / 统一索引（构造器域按参数个数分桶），供 §2.3 的查询入口零反射回调地完成匹配（实现约定）。
 - `MethodGroup` 的全局视图与单声明类局部视图均按类缓存，采用与 `ReflectUtil` 相同的 Caffeine 弱键弱值（值内的 `Method` 反向强引用声明类，故必须同时弱值，否则条目会钉住 Class）；索引空间在缓存有效期内不变，条目回收后按同源规则重建，不承诺实例身份；缓存实现下沉在 `MethodGroup` 自身，聚合层与基础层只消费返回结果（实现约定）。
 
@@ -59,10 +61,10 @@
 
 **索引与路由**：
 
-1. 聚合层用 `resolveFields(targetClass)` 的结果按列表顺序分配统一索引 `0..M-1`。
+1. 聚合层用 `resolveFields(targetClass)` 剔除 `isUsable` 为假的字段后，按剩余列表顺序分配统一索引 `0..M-1`（`M` 为裁剪后字段数）。
 2. 按 `declaringClass` 路由到对应声明类基础 invoker，并把统一索引转换为声明类内局部索引后转发。
 3. 当前类字段占统一索引前缀段 `[0, C)`（`C` 为当前类字段数），该段局部索引与统一索引相同：聚合层直接用 `fieldInvokers[0]` 转发当前类 invoker，不按索引查逐字段路由数组；其余索引按路由数组转发（实现约定）。
-4. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤后同源重建，以字段名为键显式映射；不得用统一列表游标推算（实现约定，防止解析口径变化时静默读错字段）。
+4. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤、并用与聚合层相同的 `isUsable` 谓词裁剪后同源重建，以字段名为键显式映射；不得用统一列表游标推算（实现约定，防止解析口径或访问能力变化时静默读错字段）。
 5. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。`fieldNameOf(int)` 为反查，与 `getterIndexOfName` 互逆；父子同名字段各返回自身名称（实现约定，见 F-INV-08）。
 
 **两种基础实现**（实现约定）：`FieldByteCodeInvoker` 是工厂而非访问器——生成类实现 `FieldInvoker` 并以 `tableswitch` 分支访问，工厂按目标类缓存生成类实例；`FieldVarHandleInvoker` 持 `VarHandle[]`，并按可写字段数 W 与 `fieldTypes[]` 校验。阈值触发与生成失败时工厂返回 `null`，由聚合层回退 VarHandle。
@@ -207,8 +209,9 @@
 | 构造器域两条路径异常 | 两路径一致：`ClassCastException` / `NullPointerException`（含 `args == null`），构造器自身异常原样透出 | 已收敛：`ConstructorHandleInvoker` 两入口对 `RuntimeException` 与 `Error` 直接重抛、仅受检异常包装，数量校验与字节码路径同序读取 `args.length`；收敛依据见 `../算法/构造器异常收敛方案.md` | README 契约 | 已完成（0.6.0）；方法域同口径已对齐（§3.2，含受检异常） |
 | synthetic / 桥接成员准入 | 字段、方法、构造器均放开 | 解析器按普通成员收录 | README 契约 | 见 `ai-ByteBeanMemberResolver设计规范.md` §5 |
 | 同一声明类内排序 | 可写性 → 字段类型 → 声明顺序 | 以 class 文件成员顺序作为最后一级键 | README 契约 | 见解析器规范 §5 |
-| 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径创建失败由聚合层转空 `Holder` | README 契约 | 已修正；不泄漏访问异常 |
-| 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
+| 模块未开放 / 无反射授权 | 可访问范围随模块开放度变化；整体不可访问时空 `Holder` | 已按三档实现：`PUBLIC_ONLY` 直接用 `publicLookup` 建句柄且只保留 public 成员，`NONE` 返回空 `Holder`；不再尝试为未开放模块生成字节码 | README 契约 | 已完成；不泄漏访问异常 |
+| 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、`LinkageError`、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
+| 隐藏类目标 | 整体不可访问，空 `Holder` | `AccessCapability` 探针对 `isHidden()` 直接返回 `NONE`，聚合层早退，不进入解析与生成 | README 契约 | 已完成 |
 | 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、声明顺序无关 | README 契约 | 已修正；不再绑定索引 0 |
 | 无参索引命中 `newInstance(int, Object...)` | 未声明内部路由 | `ConstructorAccessors` 直接透传；无参构造器忽略参数由底层 invoker（`expected == 0` 跳过数量校验且不读 `args`）与生成分支 / 句柄零参绑定保证 | 实现约定 | 保留；对外异常与「无参构造器忽略多传参数」语义不变 |
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |

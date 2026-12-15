@@ -7,6 +7,7 @@ import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -71,7 +72,17 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      */
     public static Holder<ConstructorAccessors> of(Class<?> targetClass) {
         return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass, k -> {
-            final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
+            final List<ConstructorAccessMeta> resolvedConstructors =
+                    ByteBeanMemberResolver.resolveConstructors(targetClass);
+            final AccessCapability.Level level = AccessCapability.levelOf(targetClass);
+            if (level == AccessCapability.Level.NONE) {
+                return Holder.empty();
+            }
+
+            // 先按访问能力裁剪构造器再分配索引，索引保持连续；PRIVATE 声明类的构造器全部保留
+            final List<ConstructorAccessMeta> constructors = resolvedConstructors.stream()
+                    .filter(meta -> AccessCapability.isUsable(meta.constructor()))
+                    .toList();
             if (constructors.isEmpty()) {
                 return Holder.empty();
             }
@@ -82,18 +93,24 @@ public final class ConstructorAccessors implements ConstructorInvoker {
             }
             final Map<Constructor<?>, Integer> indexes = Collections.unmodifiableMap(constructorIndexes);
 
+            // 无私有访问权时直接用 publicLookup 句柄，不生成字节码
+            if (level == AccessCapability.Level.PUBLIC_ONLY) {
+                final ConstructorHandleInvoker publicInvoker = ConstructorHandleInvoker.tryOf(targetClass, true);
+                return publicInvoker == null
+                        ? Holder.empty()
+                        : Holder.of(new ConstructorAccessors(publicInvoker, indexes));
+            }
+
             final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
             if (constructorByteCodeInvoker != null) {
                 return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
             }
 
-            try {
-                final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.of(targetClass);
-                return Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
-            } catch (RuntimeException e) {
-                // 句柄路径最终无法取得访问权时按 README 返回空 Holder，不泄漏访问异常。
-                return Holder.empty();
-            }
+            // 句柄路径最终无法取得访问权时按 README 返回空 Holder，不泄漏访问异常。
+            final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.tryOf(targetClass);
+            return constructorHandleInvoker == null
+                    ? Holder.empty()
+                    : Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
         });
     }
 

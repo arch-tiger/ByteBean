@@ -8,6 +8,7 @@ import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -133,7 +134,15 @@ public final class FieldAccessors implements FieldInvoker {
      */
     public static Holder<FieldAccessors> of(Class<?> targetClass) {
         return FIELD_ACCESSORS_CACHE.get(targetClass, k -> {
-            final List<FieldAccessMeta> fieldAccessMetaList = ByteBeanMemberResolver.resolveFields(targetClass);
+            final List<FieldAccessMeta> resolvedFields = ByteBeanMemberResolver.resolveFields(targetClass);
+            if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
+                return Holder.empty();
+            }
+
+            // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的成员全部保留
+            final List<FieldAccessMeta> fieldAccessMetaList = resolvedFields.stream()
+                    .filter(meta -> AccessCapability.isUsable(meta.field()))
+                    .toList();
             if (fieldAccessMetaList.isEmpty()) {
                 return Holder.empty();
             }
@@ -184,11 +193,12 @@ public final class FieldAccessors implements FieldInvoker {
         });
     }
 
-    // 建立声明类内「字段名 → 局部索引」映射，口径必须与基础 invoker 一致
+    // 建立声明类内「字段名 → 局部索引」映射，口径必须与基础 invoker 一致（含访问能力过滤）
     private static Map<String, Integer> localIndexMapFor(Class<?> declaringClass) {
         final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(declaringClass)
                 .stream()
                 .filter(meta -> meta.field().getDeclaringClass() == declaringClass)
+                .filter(meta -> AccessCapability.isUsable(meta.field()))
                 .toList();
 
         final Map<String, Integer> localIndexMap = new LinkedHashMap<>(fields.size());
@@ -198,8 +208,15 @@ public final class FieldAccessors implements FieldInvoker {
         return Collections.unmodifiableMap(localIndexMap);
     }
 
-    // 优先 ByteCode，生成失败回退 VarHandle
+    // 优先 ByteCode，生成失败回退 VarHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码
     private static FieldInvoker invokerFor(Class<?> declaringClass) {
+        if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
+            final FieldInvoker publicInvoker = FieldVarHandleInvoker.tryOf(declaringClass, true);
+            if (publicInvoker == null) {
+                throw new IllegalStateException("No public VarHandle for " + declaringClass.getName());
+            }
+            return publicInvoker;
+        }
         final FieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));
     }

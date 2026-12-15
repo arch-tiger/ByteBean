@@ -1,26 +1,32 @@
 package io.github.archtiger.bytebean.core;
 
+import io.github.archtiger.bytebean.core.fixtures.method.ArrayListChildMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.BusinessBoomError;
 import io.github.archtiger.bytebean.core.fixtures.method.BusinessBoomException;
 import io.github.archtiger.bytebean.core.fixtures.method.BusinessCheckedException;
 import io.github.archtiger.bytebean.core.fixtures.method.ExplodingVariantsEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.HashMapChildMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.ThreadChildMethodEntity;
+import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-048、EB-050、EB-051）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-016、EB-048、EB-050、EB-051）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md} 与
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 的聚合层边界章节。
@@ -201,6 +207,104 @@ class MethodAccessorsBoundaryTest {
         assertSame(entity.checkedInstance(), thrown);
         assertEquals("checked-boom", thrown.getMessage());
         assertNull(thrown.getCause());
+    }
+
+    /**
+     * EB-012：继承 ArrayList 的子类经 publicLookup 回退调用继承的 public 方法，非 public 方法不进索引。
+     */
+    @Test
+    void eb012JdkChildInheritedPublicMethodsUsable() {
+        MethodAccessors accessors = Objects.requireNonNull(
+                MethodAccessors.of(ArrayListChildMethodEntity.class).value());
+        ArrayListChildMethodEntity entity = new ArrayListChildMethodEntity();
+        entity.add("first");
+
+        assertEquals(1, accessors.intInvoke(accessors.indexOfNameAndParams("size"), entity));
+        assertEquals("first", accessors.invoke(accessors.indexOfNameAndParams("get", int.class), entity, 0));
+        assertEquals(3, accessors.intInvoke(accessors.indexOfNameAndParams("ownValue"), entity));
+
+        assertEquals(-1, accessors.indexOfNameAndParams("grow"));
+        assertEquals(-1, accessors.indexOfNameAndParams("newCapacity", int.class));
+    }
+
+    /**
+     * EB-013：继承 HashMap 的子类可经回退完成 put / get / size，统一索引连续。
+     */
+    @Test
+    void eb013HashMapChildInheritedMethodsUsable() {
+        MethodAccessors accessors = Objects.requireNonNull(
+                MethodAccessors.of(HashMapChildMethodEntity.class).value());
+        HashMapChildMethodEntity entity = new HashMapChildMethodEntity();
+
+        assertNull(accessors.invoke2(accessors.indexOfNameAndParams("put", Object.class, Object.class),
+                entity, "k", "v"));
+        assertEquals("v", accessors.invoke(accessors.indexOfNameAndParams("get", Object.class), entity, "k"));
+        assertEquals(1, accessors.intInvoke(accessors.indexOfNameAndParams("size"), entity));
+        assertEquals("own-tag", accessors.invoke(accessors.indexOfNameAndParams("ownTag"), entity));
+
+        int count = unifiedMethodCount(accessors);
+        assertTrue(count > 0);
+        for (int i = 0; i < count; i++) {
+            assertNotNull(accessors.memberNameOf(i), "统一索引必须连续，缺失索引: " + i);
+        }
+        assertTrue(accessors.indexOfNameAndParams("size") < count);
+    }
+
+    /**
+     * EB-014：继承 Thread 的子类可经回退调用继承的 public 方法与 final 方法。
+     */
+    @Test
+    void eb014ThreadChildInheritedMethodsUsable() {
+        MethodAccessors accessors = Objects.requireNonNull(
+                MethodAccessors.of(ThreadChildMethodEntity.class).value());
+        ThreadChildMethodEntity entity = new ThreadChildMethodEntity();
+
+        assertEquals("own-label", accessors.invoke(accessors.indexOfNameAndParams("ownLabel"), entity));
+        assertEquals(entity.getName(), accessors.invoke(accessors.indexOfNameAndParams("getName"), entity));
+        accessors.invoke1(accessors.indexOfNameAndParams("setName", String.class), entity, "renamed");
+        assertEquals("renamed", entity.getName());
+    }
+
+    /**
+     * EB-015：JDK 公开类本身可用，只保留 public 方法；String 无字段只影响字段域。
+     */
+    @Test
+    void eb015JdkClassMethodsAvailableWithPublicOnly() {
+        MethodAccessors stringAccessors = Objects.requireNonNull(MethodAccessors.of(String.class).value());
+        assertEquals(3, stringAccessors.intInvoke(stringAccessors.indexOfNameAndParams("length"), "abc"));
+
+        assertFalse(MethodAccessors.of(ArrayList.class).isEmpty());
+        assertFalse(MethodAccessors.of(Runnable.class).isEmpty());
+        assertEquals(-1, Objects.requireNonNull(MethodAccessors.of(Runnable.class).value())
+                .indexOfNameAndParams("toString"));
+    }
+
+    /**
+     * EB-016：隐藏类返回空 Holder，不抛访问异常；普通 Bean 仍走字节码路径。
+     */
+    @Test
+    void eb016HiddenClassEmptyAndPlainBeanKeepsByteCode() {
+        Runnable lambda = () -> {
+        };
+        assertTrue(lambda.getClass().isHidden());
+        assertTrue(MethodAccessors.of(lambda.getClass()).isEmpty());
+
+        assertNotNull(MethodByteCodeInvoker.of(MethodEntity.class));
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        assertTrue(accessors.indexOfNameAndParams("getInt") >= 0);
+    }
+
+    // 通过反查探出统一索引总数：连续索引必须全部可反查
+    private static int unifiedMethodCount(MethodAccessors accessors) {
+        int count = 0;
+        while (true) {
+            try {
+                accessors.memberNameOf(count);
+                count++;
+            } catch (IllegalArgumentException e) {
+                return count;
+            }
+        }
     }
 
     /**

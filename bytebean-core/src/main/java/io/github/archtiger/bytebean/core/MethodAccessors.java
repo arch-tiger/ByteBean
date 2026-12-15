@@ -9,6 +9,7 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -126,10 +127,22 @@ public final class MethodAccessors implements MethodInvoker {
             if (!methodGroup.ok()) {
                 return Holder.empty();
             }
-            final int methodCount = methodGroup.methodAllList().size();
+            if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
+                return Holder.empty();
+            }
+
+            // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的方法全部保留
+            final List<MethodIdentify> methods = methodGroup.methodAllList()
+                    .stream()
+                    .filter(identify -> AccessCapability.isUsable(identify.access().method()))
+                    .toList();
+            if (methods.isEmpty()) {
+                return Holder.empty();
+            }
+            final int methodCount = methods.size();
 
             int primaryCount = 0;
-            for (MethodIdentify identify : methodGroup.methodAllList()) {
+            for (MethodIdentify identify : methods) {
                 if (identify.access().method().getDeclaringClass() != targetClass) {
                     break;
                 }
@@ -144,7 +157,7 @@ public final class MethodAccessors implements MethodInvoker {
             final Map<Class<?>, Map<Method, Integer>> localIndexCache = new LinkedHashMap<>();
 
             for (int i = 0; i < methodCount; i++) {
-                final MethodAccessMeta access = methodGroup.methodAllList().get(i).access();
+                final MethodAccessMeta access = methods.get(i).access();
                 final Method method = access.method();
                 final Class<?> declaringClass = method.getDeclaringClass();
 
@@ -168,18 +181,31 @@ public final class MethodAccessors implements MethodInvoker {
         });
     }
 
-    // 按 Method 对象为键建立声明类的局部索引映射；局部视图由 MethodGroup.localOf 按声明类缓存
+    // 按 Method 对象为键建立声明类的局部索引映射；与基础 invoker 同源过滤，并按过滤后的位置重新编号
     private static Map<Method, Integer> createLocalIndexMap(Class<?> declaringClass) {
-        Map<Method, Integer> localIndexMap = new LinkedHashMap<>();
-        for (MethodIdentify identify : MethodGroup.localOf(declaringClass).methodAllList()) {
-            localIndexMap.put(identify.access().method(), identify.index());
+        final List<Method> methods = MethodGroup.localOf(declaringClass).methodAllList()
+                .stream()
+                .map(identify -> identify.access().method())
+                .filter(AccessCapability::isUsable)
+                .toList();
+
+        final Map<Method, Integer> localIndexMap = new LinkedHashMap<>(methods.size());
+        for (int i = 0; i < methods.size(); i++) {
+            localIndexMap.put(methods.get(i), i);
         }
         return localIndexMap;
     }
 
-    // 优先字节码，失败回退 MethodHandle
+    // 优先字节码，失败回退 MethodHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码
     private static MethodInvoker invokerFor(Class<?> declaringClass) {
-        MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
+        if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
+            final MethodInvoker publicInvoker = MethodHandleInvoker.tryOf(declaringClass, true);
+            if (publicInvoker == null) {
+                throw new IllegalStateException("No public MethodHandle for " + declaringClass.getName());
+            }
+            return publicInvoker;
+        }
+        final MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 

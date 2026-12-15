@@ -16,6 +16,8 @@
 
 **接口定位声明**：`FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 明确由 ByteBean 自身实现，不是扩展点；新增入口可能以 `default` 方法提供。
 
+**未开放模块的成员访问**：JDK 未开放模块中的公开类不再整类不可用——能取得私有访问权时行为不变（字节码优先，失败回退句柄）；拿不到时只索引 public 成员，改用 `publicLookup` 句柄访问，非 public 成员排除；隐藏类等整体不可访问的目标返回空 `Holder`。可访问范围因此随 `--add-opens` 等运行参数变化。
+
 ### 不在范围
 
 - JMH 基准实测：只保证编译通过，实测由用户手动触发。

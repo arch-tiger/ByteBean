@@ -1,6 +1,7 @@
 package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.ArrayListChildFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
@@ -9,6 +10,7 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Point;
 import java.lang.reflect.Field;
 import java.util.Objects;
 
@@ -18,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-012）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-015）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，覆盖非法索引、
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
@@ -145,6 +147,49 @@ class FieldAccessorsBoundaryTest {
         Field field = FinalFieldEntity.class.getDeclaredField("finalField");
         assertEquals(-1, accessors.setterIndexOfField(field));
         assertTrue(accessors.getterIndexOfField(field) >= 0);
+    }
+
+    /**
+     * EB-013：继承 ArrayList 的子类只索引自身可访问字段，继承的 JDK 非 public 字段不入索引。
+     */
+    @Test
+    void eb013JdkChildIndexesOwnFieldsOnly() {
+        FieldAccessors accessors = Objects.requireNonNull(
+                FieldAccessors.of(ArrayListChildFieldEntity.class).value());
+        ArrayListChildFieldEntity entity = new ArrayListChildFieldEntity();
+
+        assertEquals("own", accessors.fieldNameOf(0));
+        assertEquals("hidden", accessors.fieldNameOf(1));
+        assertThrows(IllegalArgumentException.class, () -> accessors.fieldNameOf(2));
+
+        accessors.setInt(accessors.getterIndexOfName("own"), entity, 7);
+        assertEquals(7, accessors.getInt(accessors.getterIndexOfName("own"), entity));
+        assertEquals("hidden", accessors.get(accessors.getterIndexOfName("hidden"), entity));
+
+        assertEquals(-1, accessors.getterIndexOfName("elementData"));
+        assertEquals(-1, accessors.getterIndexOfName("modCount"));
+    }
+
+    /**
+     * EB-014：目标类字段全为 private（String）时返回空 Holder，不抛访问异常。
+     */
+    @Test
+    void eb014JdkClassWithoutPublicFieldReturnsEmpty() {
+        assertTrue(FieldAccessors.of(String.class).isEmpty());
+    }
+
+    /**
+     * EB-015：JDK 公开类的 public 字段经 publicLookup 回退可读写，索引只含 public 字段。
+     */
+    @Test
+    void eb015JdkPublicFieldReadWriteThroughPublicLookup() {
+        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(Point.class).value());
+        Point point = new Point(1, 2);
+
+        assertEquals(1, accessors.getInt(accessors.getterIndexOfName("x"), point));
+        assertEquals(2, accessors.getInt(accessors.getterIndexOfName("y"), point));
+        accessors.setInt(accessors.getterIndexOfName("x"), point, 9);
+        assertEquals(9, point.x);
     }
 
     /**
