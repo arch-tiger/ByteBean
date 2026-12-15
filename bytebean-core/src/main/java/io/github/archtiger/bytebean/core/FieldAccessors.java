@@ -128,6 +128,7 @@ public final class FieldAccessors implements FieldInvoker {
      * <p>
      * 解析目标类及其父类的全部可访问字段，分配统一索引空间；
      * 按字段的声明类路由到对应的基础 FieldInvoker，记录每个统一索引在该声明类内的局部索引。
+     * 某个声明类建立不了基础 invoker 时跳过该声明类的字段，其余成员仍可用且索引保持连续。
      *
      * @param targetClass 目标类，不能为 null
      * @return FieldAccessors 实例；目标类无可访问字段时返回空 Holder（Holder.empty()）
@@ -140,50 +141,56 @@ public final class FieldAccessors implements FieldInvoker {
             }
 
             // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的成员全部保留
-            final List<FieldAccessMeta> fieldAccessMetaList = resolvedFields.stream()
+            final List<FieldAccessMeta> resolved = resolvedFields.stream()
                     .filter(meta -> AccessCapability.isUsable(meta.field()))
                     .toList();
+            if (resolved.isEmpty()) {
+                return Holder.empty();
+            }
+
+            // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
+            final Map<Class<?>, FieldInvoker> invokersByClass = new LinkedHashMap<>();
+            final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
+            final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
+            for (FieldAccessMeta meta : resolved) {
+                final Class<?> declaringClass = meta.field().getDeclaringClass();
+                if (!invokersByClass.containsKey(declaringClass)) {
+                    invokersByClass.put(declaringClass, invokerFor(declaringClass));
+                }
+                if (invokersByClass.get(declaringClass) == null) {
+                    continue;
+                }
+                if (!localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
+                        .containsKey(meta.field().getName())) {
+                    continue;
+                }
+                fieldAccessMetaList.add(meta);
+            }
             if (fieldAccessMetaList.isEmpty()) {
                 return Holder.empty();
             }
 
-            final boolean[] writable = new boolean[fieldAccessMetaList.size()];
-            final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldAccessMetaList.size()];
-            final int[] localIndexes = new int[fieldAccessMetaList.size()];
-            final String[] fieldNames = new String[fieldAccessMetaList.size()];
-            final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldAccessMetaList.size());
-            final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
+            final int fieldCount = fieldAccessMetaList.size();
+            final boolean[] writable = new boolean[fieldCount];
+            final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldCount];
+            final int[] localIndexes = new int[fieldCount];
+            final String[] fieldNames = new String[fieldCount];
+            final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
 
             int primaryCount = 0;
-            while (primaryCount < fieldAccessMetaList.size()
+            while (primaryCount < fieldCount
                     && fieldAccessMetaList.get(primaryCount).field().getDeclaringClass() == targetClass) {
                 primaryCount++;
             }
 
-            Class<?> currentClass = targetClass;
-            FieldInvoker currentInvoker = invokerFor(targetClass);
-
-            for (int i = 0; i < fieldAccessMetaList.size(); i++) {
+            for (int i = 0; i < fieldCount; i++) {
                 final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
                 final Field field = fieldAccessMeta.field();
                 final Class<?> declaringClass = field.getDeclaringClass();
 
-                if (declaringClass != currentClass) {
-                    currentClass = declaringClass;
-                    currentInvoker = invokerFor(currentClass);
-                }
-
-                final Integer localIndex = localIndexMaps
-                        .computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
-                        .get(field.getName());
-                if (localIndex == null) {
-                    throw new IllegalStateException("无法定位字段 " + declaringClass.getName()
-                            + "#" + field.getName() + " 的声明类内局部索引");
-                }
-
                 writable[i] = fieldAccessMeta.writable();
-                fieldInvokers[i] = currentInvoker;
-                localIndexes[i] = localIndex;
+                fieldInvokers[i] = invokersByClass.get(declaringClass);
+                localIndexes[i] = localIndexMaps.get(declaringClass).get(field.getName());
                 fieldNames[i] = field.getName();
                 fieldIndexes.put(field, i);
             }
@@ -208,14 +215,11 @@ public final class FieldAccessors implements FieldInvoker {
         return Collections.unmodifiableMap(localIndexMap);
     }
 
-    // 优先 ByteCode，生成失败回退 VarHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码
+    // 优先 ByteCode，生成失败回退 VarHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码。
+    // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的成员，不让单个 JDK 声明类拖垮整体构建
     private static FieldInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
-            final FieldInvoker publicInvoker = FieldVarHandleInvoker.tryOf(declaringClass, true);
-            if (publicInvoker == null) {
-                throw new IllegalStateException("No public VarHandle for " + declaringClass.getName());
-            }
-            return publicInvoker;
+            return FieldVarHandleInvoker.tryOf(declaringClass, true);
         }
         final FieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));

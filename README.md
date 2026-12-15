@@ -195,6 +195,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 - 统一规则：除 `static` 成员外，凡是可以通过反射对象取得的实例成员均可访问。
 - `Object` / `Record` 声明的方法不进入 core 索引。
 - 可访问范围由运行时模块开放度决定：能取得私有访问权时全部实例成员可访问；否则只访问 public 成员（类型及其外层类为 public，且所在包已导出），其余成员不进入索引；目标类整体不可访问（隐藏类、包私有类所在包未导出等）时 `of()` 返回空 `Holder`。可访问范围因此随 `--add-opens` 等运行参数变化。
+- 单个声明类无法建立访问入口时只跳过该声明类的成员，其余成员照常可用且索引保持连续；全部成员都不可用时才返回空 `Holder`。
 - 该规则覆盖 synthetic 字段、synthetic 方法、bridge 方法、synthetic 构造器与非 `static` 内部类构造器。
 - 非 `static` 内部类构造器调用时要多传一个外部类实例。
 - 子类自行覆写的 `Object` / `Record` 同名方法按普通实例方法处理。

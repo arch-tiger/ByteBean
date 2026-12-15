@@ -1,5 +1,8 @@
 package io.github.archtiger.bytebean.core;
 
+import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildArrayListDtoEntity;
+import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildHashMapDtoEntity;
+import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildThreadDtoEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ArrayListChildMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.BusinessBoomError;
 import io.github.archtiger.bytebean.core.fixtures.method.BusinessBoomException;
@@ -26,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-016、EB-048、EB-050、EB-051）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-048、EB-050、EB-051）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md} 与
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 的聚合层边界章节。
@@ -292,6 +295,45 @@ class MethodAccessorsBoundaryTest {
         assertNotNull(MethodByteCodeInvoker.of(MethodEntity.class));
         MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
         assertTrue(accessors.indexOfNameAndParams("getInt") >= 0);
+    }
+
+    /**
+     * EB-017：继承 JDK 公开类的 DTO，自有 getter / setter 与继承的 public 方法同时可用，索引连续且不抛异常。
+     */
+    @Test
+    void eb017JdkChildDtoOwnAndInheritedMethodsUsable() {
+        MethodAccessors arrayList = Objects.requireNonNull(
+                MethodAccessors.of(JdkChildArrayListDtoEntity.class).value());
+        JdkChildArrayListDtoEntity arrayListDto = new JdkChildArrayListDtoEntity();
+        arrayList.invoke1(arrayList.indexOfNameAndParams("setLabel", String.class), arrayListDto, "alice");
+        assertEquals("alice", arrayList.invoke(arrayList.indexOfNameAndParams("getLabel"), arrayListDto));
+        assertEquals(0, arrayList.intInvoke(arrayList.indexOfNameAndParams("size"), arrayListDto));
+        assertTrue(arrayList.indexOfNameAndParams("grow") < 0);
+
+        MethodAccessors hashMap = Objects.requireNonNull(
+                MethodAccessors.of(JdkChildHashMapDtoEntity.class).value());
+        JdkChildHashMapDtoEntity hashMapDto = new JdkChildHashMapDtoEntity();
+        hashMap.invoke1(hashMap.indexOfNameAndParams("setLabel", String.class), hashMapDto, "bob");
+        assertEquals("bob", hashMap.invoke(hashMap.indexOfNameAndParams("getLabel"), hashMapDto));
+        assertNull(hashMap.invoke2(hashMap.indexOfNameAndParams("put", Object.class, Object.class),
+                hashMapDto, "k", "v"));
+        assertEquals(1, hashMap.intInvoke(hashMap.indexOfNameAndParams("size"), hashMapDto));
+
+        MethodAccessors thread = Objects.requireNonNull(
+                MethodAccessors.of(JdkChildThreadDtoEntity.class).value());
+        JdkChildThreadDtoEntity threadDto = new JdkChildThreadDtoEntity();
+        thread.invoke1(thread.indexOfNameAndParams("setLabel", String.class), threadDto, "carol");
+        assertEquals("carol", thread.invoke(thread.indexOfNameAndParams("getLabel"), threadDto));
+        thread.invoke1(thread.indexOfNameAndParams("setName", String.class), threadDto, "renamed");
+        assertEquals("renamed", thread.invoke(thread.indexOfNameAndParams("getName"), threadDto));
+
+        for (MethodAccessors each : new MethodAccessors[]{arrayList, hashMap, thread}) {
+            int count = unifiedMethodCount(each);
+            assertTrue(count > 0);
+            for (int i = 0; i < count; i++) {
+                assertNotNull(each.memberNameOf(i), "统一索引必须连续，缺失索引: " + i);
+            }
+        }
     }
 
     // 通过反查探出统一索引总数：连续索引必须全部可反查

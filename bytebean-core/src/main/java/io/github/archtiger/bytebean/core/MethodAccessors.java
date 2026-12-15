@@ -117,6 +117,8 @@ public final class MethodAccessors implements MethodInvoker {
 
     /**
      * 为目标类创建 MethodAccessors 实例（有缓存）。
+     * <p>
+     * 某个声明类建立不了基础 invoker 时跳过该声明类的方法，其余成员仍可用且索引保持连续。
      *
      * @param targetClass 目标类，不能为 null
      * @return MethodAccessors 实例；无可用方法时返回空 Holder（Holder.empty()）
@@ -132,10 +134,33 @@ public final class MethodAccessors implements MethodInvoker {
             }
 
             // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的方法全部保留
-            final List<MethodIdentify> methods = methodGroup.methodAllList()
+            final List<MethodIdentify> resolved = methodGroup.methodAllList()
                     .stream()
                     .filter(identify -> AccessCapability.isUsable(identify.access().method()))
                     .toList();
+            if (resolved.isEmpty()) {
+                return Holder.empty();
+            }
+
+            // 声明类建立不了基础 invoker 时跳过其方法，避免单个 JDK 声明类的失败拖垮整个访问器
+            final Map<Class<?>, MethodInvoker> invokersByClass = new LinkedHashMap<>();
+            final Map<Class<?>, Map<Method, Integer>> localIndexMaps = new LinkedHashMap<>();
+            final List<MethodIdentify> methods = new ArrayList<>(resolved.size());
+            for (MethodIdentify identify : resolved) {
+                final Method method = identify.access().method();
+                final Class<?> declaringClass = method.getDeclaringClass();
+                if (!invokersByClass.containsKey(declaringClass)) {
+                    invokersByClass.put(declaringClass, invokerFor(declaringClass));
+                }
+                if (invokersByClass.get(declaringClass) == null) {
+                    continue;
+                }
+                if (!localIndexMaps.computeIfAbsent(declaringClass, MethodAccessors::createLocalIndexMap)
+                        .containsKey(method)) {
+                    continue;
+                }
+                methods.add(identify);
+            }
             if (methods.isEmpty()) {
                 return Holder.empty();
             }
@@ -153,25 +178,13 @@ public final class MethodAccessors implements MethodInvoker {
             final String[] memberNames = new String[methodCount];
             final Map<Method, Integer> methodIndexes = new LinkedHashMap<>(methodCount);
 
-            final Map<Class<?>, MethodInvoker> invokerCache = new LinkedHashMap<>();
-            final Map<Class<?>, Map<Method, Integer>> localIndexCache = new LinkedHashMap<>();
-
             for (int i = 0; i < methodCount; i++) {
                 final MethodAccessMeta access = methods.get(i).access();
                 final Method method = access.method();
                 final Class<?> declaringClass = method.getDeclaringClass();
 
-                final MethodInvoker invoker = invokerCache.computeIfAbsent(declaringClass, MethodAccessors::invokerFor);
-                final Map<Method, Integer> localIndexMap = localIndexCache.computeIfAbsent(
-                        declaringClass, MethodAccessors::createLocalIndexMap);
-
-                final Integer localIndex = localIndexMap.get(method);
-                if (localIndex == null) {
-                    throw new IllegalStateException("Method not found in declared group: " + method);
-                }
-
-                methodInvokers[i] = invoker;
-                localIndexes[i] = localIndex;
+                methodInvokers[i] = invokersByClass.get(declaringClass);
+                localIndexes[i] = localIndexMaps.get(declaringClass).get(method);
                 memberNames[i] = method.getName();
                 methodIndexes.put(method, i);
             }
@@ -196,14 +209,11 @@ public final class MethodAccessors implements MethodInvoker {
         return localIndexMap;
     }
 
-    // 优先字节码，失败回退 MethodHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码
+    // 优先字节码，失败回退 MethodHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码。
+    // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的方法，不让单个 JDK 声明类拖垮整体构建
     private static MethodInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
-            final MethodInvoker publicInvoker = MethodHandleInvoker.tryOf(declaringClass, true);
-            if (publicInvoker == null) {
-                throw new IllegalStateException("No public MethodHandle for " + declaringClass.getName());
-            }
-            return publicInvoker;
+            return MethodHandleInvoker.tryOf(declaringClass, true);
         }
         final MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));

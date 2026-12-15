@@ -1,5 +1,8 @@
 package io.github.archtiger.bytebean.core;
 
+import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildArrayListDtoEntity;
+import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildHashMapDtoEntity;
+import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildThreadDtoEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ArrayListChildFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
@@ -20,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-015）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-016）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，覆盖非法索引、
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
@@ -190,6 +193,36 @@ class FieldAccessorsBoundaryTest {
         assertEquals(2, accessors.getInt(accessors.getterIndexOfName("y"), point));
         accessors.setInt(accessors.getterIndexOfName("x"), point, 9);
         assertEquals(9, point.x);
+    }
+
+    /**
+     * EB-016：继承 JDK 公开类的 DTO，自有字段可读写、继承的 JDK 字段不入索引，不因声明类失败而抛异常。
+     */
+    @Test
+    void eb016JdkChildDtoOwnFieldUsable() {
+        FieldAccessors arrayList = Objects.requireNonNull(FieldAccessors.of(JdkChildArrayListDtoEntity.class).value());
+        JdkChildArrayListDtoEntity arrayListDto = new JdkChildArrayListDtoEntity();
+        arrayList.set(arrayList.getterIndexOfName("label"), arrayListDto, "alice");
+        assertEquals("alice", arrayListDto.getLabel());
+        assertEquals("alice", arrayList.get(arrayList.getterIndexOfName("label"), arrayListDto));
+
+        FieldAccessors hashMap = Objects.requireNonNull(FieldAccessors.of(JdkChildHashMapDtoEntity.class).value());
+        JdkChildHashMapDtoEntity hashMapDto = new JdkChildHashMapDtoEntity();
+        hashMap.set(hashMap.getterIndexOfName("label"), hashMapDto, "bob");
+        assertEquals("bob", hashMapDto.getLabel());
+
+        FieldAccessors thread = Objects.requireNonNull(FieldAccessors.of(JdkChildThreadDtoEntity.class).value());
+        JdkChildThreadDtoEntity threadDto = new JdkChildThreadDtoEntity();
+        thread.set(thread.getterIndexOfName("label"), threadDto, "carol");
+        assertEquals("carol", threadDto.getLabel());
+
+        // 每个 DTO 仅自有字段进入索引：索引从 0 起连续，越界即无可反查字段
+        assertEquals("label", arrayList.fieldNameOf(0));
+        assertEquals("label", hashMap.fieldNameOf(0));
+        assertEquals("label", thread.fieldNameOf(0));
+        assertThrows(IllegalArgumentException.class, () -> arrayList.fieldNameOf(1));
+        assertThrows(IllegalArgumentException.class, () -> hashMap.fieldNameOf(1));
+        assertThrows(IllegalArgumentException.class, () -> thread.fieldNameOf(1));
     }
 
     /**
