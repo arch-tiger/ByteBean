@@ -1,6 +1,8 @@
 package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorErrorEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorThrowingEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
@@ -18,11 +20,12 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-011）。
+ * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-012）。
  * <p>
  * 同时承载 {@code ConstructorInvoker测试用例.md} 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
@@ -101,10 +104,10 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-008：引用类型参数不兼容时，字节码路径 CCE、句柄路径 RuntimeException。
+     * EB-008：引用类型参数不兼容时，两条路径均抛 ClassCastException（0.6.0 收敛）。
      */
     @Test
-    void eb008_incompatibleReferenceArgumentFollowsPathDifference() {
+    void eb008_incompatibleReferenceArgumentRejectedOnBothPaths() {
         Class<?> target = ConstructorAllTypesEntity.class;
         int index = accessorsOf(target).indexOfParams(String.class);
         ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
@@ -113,14 +116,14 @@ class ConstructorAccessorsBoundaryTest {
         assertNotNull(handleInvoker);
 
         assertThrows(ClassCastException.class, () -> byteCodeInvoker.newInstance(index, 123));
-        assertThrows(RuntimeException.class, () -> handleInvoker.newInstance(index, 123));
+        assertThrows(ClassCastException.class, () -> handleInvoker.newInstance(index, 123));
     }
 
     /**
-     * EB-009：基本类型参数为 null 时，字节码路径 NPE、句柄路径 RuntimeException。
+     * EB-009：基本类型参数为 null 时，两条路径均抛 NullPointerException（0.6.0 收敛）。
      */
     @Test
-    void eb009_nullPrimitiveArgumentFollowsPathDifference() {
+    void eb009_nullPrimitiveArgumentRejectedOnBothPaths() {
         Class<?> target = ConstructorAllTypesEntity.class;
         int index = accessorsOf(target).indexOfParams(int.class);
         ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
@@ -129,7 +132,48 @@ class ConstructorAccessorsBoundaryTest {
         assertNotNull(handleInvoker);
 
         assertThrows(NullPointerException.class, () -> byteCodeInvoker.newInstance(index, new Object[]{null}));
-        assertThrows(RuntimeException.class, () -> handleInvoker.newInstance(index, new Object[]{null}));
+        assertThrows(NullPointerException.class, () -> handleInvoker.newInstance(index, new Object[]{null}));
+    }
+
+    /**
+     * EB-012：构造器自身抛出的运行时异常与 Error 在两条路径上原样透出，零参入口同口径。
+     */
+    @Test
+    void eb012_constructorThrownExceptionRethrownOnBothPaths() {
+        ConstructorByteCodeInvoker throwingByteCode = ConstructorByteCodeInvoker.of(ConstructorThrowingEntity.class);
+        ConstructorInvoker throwingHandle = ConstructorHandleInvoker.of(ConstructorThrowingEntity.class);
+        assertNotNull(throwingByteCode);
+        assertNotNull(throwingHandle);
+
+        for (ConstructorInvoker invoker : new ConstructorInvoker[]{throwingByteCode, throwingHandle}) {
+            int index = Objects.requireNonNull(
+                    ConstructorAccessors.of(ConstructorThrowingEntity.class).value()).indexOfParams(int.class);
+            assertTrue(index >= 0);
+
+            IllegalStateException withArg = assertThrows(IllegalStateException.class,
+                    () -> invoker.newInstance(index, 1));
+            assertEquals(ConstructorThrowingEntity.MESSAGE, withArg.getMessage());
+            assertNull(withArg.getCause());
+
+            IllegalStateException noArg = assertThrows(IllegalStateException.class,
+                    () -> invoker.newInstance());
+            assertEquals(ConstructorThrowingEntity.MESSAGE, noArg.getMessage());
+            assertNull(noArg.getCause());
+        }
+
+        ConstructorByteCodeInvoker errorByteCode = ConstructorByteCodeInvoker.of(ConstructorErrorEntity.class);
+        ConstructorInvoker errorHandle = ConstructorHandleInvoker.of(ConstructorErrorEntity.class);
+        assertNotNull(errorByteCode);
+        assertNotNull(errorHandle);
+
+        for (ConstructorInvoker invoker : new ConstructorInvoker[]{errorByteCode, errorHandle}) {
+            int index = Objects.requireNonNull(
+                    ConstructorAccessors.of(ConstructorErrorEntity.class).value()).indexOfParams(int.class);
+            assertTrue(index >= 0);
+
+            AssertionError error = assertThrows(AssertionError.class, () -> invoker.newInstance(index, 1));
+            assertEquals(ConstructorErrorEntity.MESSAGE, error.getMessage());
+        }
     }
 
     /**

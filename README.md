@@ -159,9 +159,9 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 | 能力 | 工厂入口 | 索引查询 | 执行入口 |
 | :--- | :--- | :--- | :--- |
-| 字段 | `FieldAccessors.of(Class<?>)` | `getterIndexOfName(String)` / `setterIndexOfName(String)` / `getterIndexOfNameAndType(String, Class<?>)` / `setterIndexOfNameAndType(String, Class<?>)` / `getterIndexOfField(Field)` / `setterIndexOfField(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
-| 方法 | `MethodAccessors.of(Class<?>)` | `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
-| 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
+| 字段 | `FieldAccessors.of(Class<?>)` | `getterIndexOfName(String)` / `setterIndexOfName(String)` / `getterIndexOfNameAndType(String, Class<?>)` / `setterIndexOfNameAndType(String, Class<?>)` / `getterIndexOfField(Field)` / `setterIndexOfField(Field)`；反向取名称 `fieldNameOf(int)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
+| 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)`；反向取名称 `memberNameOf(int)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
+| 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfParams()` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
 ### 索引查询方法命名规则
 
@@ -174,8 +174,11 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 - 维度必填，同一方法名不得靠重载区分维度。
 - 方法域与构造器域的查询默认含参数类型维度；`NameAndReturnType` 表示在「名 + 参数类型」上追加返回类型约束。
+- 方法域另有仅名称维度的 `indexOfName`（不约束参数与返回类型），重载精确匹配仍用 `indexOfNameAndParams`；构造器域的 `indexOfParams()` 是 `indexOfParams(Class<?>...)` 的零参重载，不是新维度。
 - 反射对象入口的维度词取域名词：`Field` / `Method` / `Constructor`。
 - 维度叠加不超过两个；超过时不再入名，改用反射对象入口或结构化查询参数。
+- 反查入口为方法域 `memberNameOf(int)`、字段域 `fieldNameOf(int)`：由索引取名称，与本域按名查询互逆；反查越界抛 `IllegalArgumentException`。
+- `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 由 ByteBean 自身实现，不是扩展点（不是 SPI）；接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。
 
 复制入口：
 
@@ -303,6 +306,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | 索引查询 | 未匹配 | 返回 `-1` | — |
 | 索引查询 | 字段名匹配但字段类型不符（`NameAndType` 入口） | 返回 `-1` | — |
 | 索引查询 | 字段存在但不可写（`final`），且用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 | — |
+| 索引查询 | 反向取名称（`fieldNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
 | 调用 | 索引越界、写入不可写字段（`final`）、基本类型特化入口类型不符 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
 | 调用 | 实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` | JVM 生成，消息不保证固定 |
@@ -311,6 +315,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | 索引查询 | 入参为 `null`（方法名、参数类型数组、返回类型或反射方法对象） | 抛 `NullPointerException` | `methodName must not be null`／`paramTypes must not be null`／`returnType must not be null`／`method must not be null` |
 | 索引查询 | 未命中 | 返回 `-1` | — |
 | 索引查询 | 方法名与参数类型匹配但返回类型不符（`NameAndReturnType` 入口） | 返回 `-1` | — |
+| 索引查询 | 反向取名称（`memberNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 参数类型不符 | 抛 `ClassCastException` | JVM 生成，消息不保证固定；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
@@ -323,8 +328,10 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid constructor index: <index>` |
 | 调用（`newInstance()`） | 目标类不存在无参构造器 | 抛 `IllegalArgumentException` | `No no-arg constructor: <目标类全限定名>` |
 | 调用 | 参数数量不符 | 抛 `IllegalArgumentException`；无参构造器不校验数量，多传参数被忽略 | `wrong number of arguments: <实际个数> expected: <期望个数>` |
-| 调用 | 引用类型不兼容 | 字节码路径抛 `ClassCastException`；MethodHandle 路径包成 `RuntimeException` | 字节码为 JVM 生成；MethodHandle 为 `java.lang.ClassCastException: ...` |
-| 调用 | 基本类型参数为 `null` | 字节码路径抛 `NullPointerException`；MethodHandle 路径包成 `RuntimeException` | 字节码为 JVM 生成；MethodHandle 为 `java.lang.NullPointerException...` |
+| 调用 | 引用类型不兼容 | 两条实现路径均抛 `ClassCastException` | JVM 生成，消息不保证固定 |
+| 调用 | 基本类型参数为 `null` | 两条实现路径均抛 `NullPointerException` | JVM 生成，消息不保证固定 |
+| 调用 | 构造器自身抛出 `RuntimeException` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
+| 调用 | 构造器自身抛出 `Error` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 构建 `of()` | 运行时模块未开放或无反射授权，或按访问器规则目标类无可访问成员 | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；访问器最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
 
 ## 依赖
@@ -337,7 +344,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-core</artifactId>
-    <version>0.5.1</version>
+    <version>0.6.0</version>
 </dependency>
 ```
 
@@ -347,7 +354,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-extensions</artifactId>
-    <version>0.5.1</version>
+    <version>0.6.0</version>
 </dependency>
 ```
 

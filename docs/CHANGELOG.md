@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-15 | 构造器域两路径异常收敛（`0.6.0`）：`ConstructorHandleInvoker` 两个入口改为 `RuntimeException` 与 `Error` 原样重抛、仅包装受检异常，与字节码路径一致。README「异常访问」表 9 处同步（两路径同型、新增构造器自身异常两行、反查越界与 API / 命名规则补充）。新增用例 EB-036 / EB-037 / EB-012 与 BT-018，同步 ai-/human- 规范 §3.3 / §5 / C-INV-06、两份用例文档、[`构造器异常收敛方案.md`](./core/算法/构造器异常收敛方案.md) 状态、`docs/RELEASE.md` 与各 `pom.xml` 版本号 | 句柄路径异常类型变精确、`getCause()` 由被包对象变为 `null`，`Error` 不再被包成 `RuntimeException`；`args == null` 且有参（D6）仍保持差异；索引越界、参数数量不符与无无参构造器的异常不变 |
 | 2026-12-15 | `MethodAccessors` 新增 `indexOfName(String)`（按名命中统一索引中首个同名方法）与 `memberNameOf(int)`（索引反查方法名）；`FieldAccessors` 新增 `fieldNameOf(int)`；`ConstructorAccessors` 新增零参重载 `indexOfParams()`。新增用例：方法域 FT-019 / FT-020 / EB-008 / EB-009、字段域 FT-023 / EB-012、构造器域 FT-019 / EB-011 与 BT-016 / BT-015 / BT-015，同步访问器规范 §2.3 / §3.1 / §3.2 / §3.3 / M-INV-10 / F-INV-08 / C-INV-09 / §5、索引 | 纯新增：按名查询与反查互逆，调用方可自建「名称 → 索引」表；既有入口的匹配口径、`-1` 与异常语义不变 |
 | 2026-12-15 | `*Invoker` 三接口 Javadoc 声明非 SPI；`core.support` 新增 `package-info.java` 与 `@Internal`（标注 `ByteBeanMemberResolver`、`ReflectUtil`）。同步工程规范 §4.2、解析器规范 §1、访问器规范 §2.3 / §5 | `support.*` 定位明确，签名随版本可演进；接口新增入口可用 `default` 提供，实现类无需重编译 |
 | 2026-12-15 | 新增 [`构造器异常收敛方案.md`](./core/算法/构造器异常收敛方案.md)：构造器域两路径异常收敛的目标语义、差异清单（含两处未登记差异）、完整实现代码、兼容性影响、版本策略选项与推荐、README 待改段落、用例调整清单。索引同步 | 仅方案，未改 README、未改生产代码、未统一异常行为；现状契约与两路径差异保持不变 |

@@ -16,6 +16,9 @@ import java.util.List;
  * 基于 MethodHandle 的构造器调用器。
  * 当构造器数量过多导致字节码生成不可行时，作为回退策略使用。
  * 使用 asSpreader 支持可变参数调用，并缓存无参构造器句柄供 {@code newInstance()} 直接调用。
+ * <p>
+ * 异常口径与字节码路径一致：{@link RuntimeException} 与 {@link Error} 原样透出，仅受检异常包装为
+ * {@link RuntimeException}（构造器不能声明受检异常，该分支实际不可达）。
  */
 public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
@@ -119,7 +122,11 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
         }
         try {
             return constructorHandles[index].invoke(args);
+        } catch (RuntimeException | Error e) {
+            // 运行时异常与 Error 原样透出，与字节码路径的 checkcast / 拆箱行为一致（INV-03）。
+            throw e;
         } catch (Throwable e) {
+            // 构造器不能声明受检异常；此分支仅闭合编译，保留统一包装以免变体未来泄漏受检异常。
             throw new RuntimeException(e);
         }
     }
@@ -131,6 +138,9 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
         }
         try {
             return noArgConstructorHandle.invokeExact();
+        } catch (RuntimeException | Error e) {
+            // 零参入口与带参入口同口径：不包装运行时异常与 Error。
+            throw e;
         } catch (Throwable e) {
             throw new RuntimeException(e);
         }
