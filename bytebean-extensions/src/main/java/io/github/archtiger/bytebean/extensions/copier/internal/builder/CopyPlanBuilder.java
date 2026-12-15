@@ -102,9 +102,10 @@ public final class CopyPlanBuilder {
                 return;
             }
 
-            // 宽松配对：不管类型是否匹配，都收入计划。
+            // 宽松配对：不管类型是否匹配，都收入计划；类型化入口在构建期一并固化。
             actions.add(new CopyAction(originGetterIndex, targetSetterIndex,
-                    getterMethod.getReturnType(), setterParamType));
+                    getterMethod.getReturnType(), setterParamType,
+                    typedCodeOf(getterMethod.getReturnType(), setterParamType)));
         });
 
         final CopyAction[] plan = actions.toArray(new CopyAction[0]);
@@ -115,11 +116,16 @@ public final class CopyPlanBuilder {
             // 只对严格匹配的字段执行写入——语义与旧缓存路径完全一致。
             if (registry == null) {
                 for (CopyAction action : plan) {
-                    // ① 跳过类型 mismatch：宽松配对阶段全收，快路径只处理严格匹配。
+                    // ① 基本类型且两侧类型相同：走构建期固化的类型化定长入口，不做装箱。
+                    if (action.typedCode() != CopyAction.TYPE_OBJECT) {
+                        copyPrimitive(originMethodAccessors, targetMethodAccessors, action, origin, target);
+                        continue;
+                    }
+                    // ② 跳过类型 mismatch：宽松配对阶段全收，快路径只处理严格匹配。
                     if (!action.getterReturnType().equals(action.setterParamType())) continue;
-                    // ② 按索引调用来源 getter 取值。
+                    // ③ 按索引调用来源 getter 取值。
                     final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
-                    // ③ 来源值非 null 才覆盖目标（null 不覆盖契约）。
+                    // ④ 来源值非 null 才覆盖目标（null 不覆盖契约）。
                     if (getterValue != null) {
                         targetMethodAccessors.invoke1(action.targetSetterIndex(), target, getterValue);
                     }
@@ -288,6 +294,83 @@ public final class CopyPlanBuilder {
             @SuppressWarnings("unchecked") final T rebuilt = (T) constructorAccessors.newInstance(canonicalConstructorIndex, args);
             return rebuilt;
         };
+    }
+
+    // ------------------------------------------------------------------------
+    // 类型化入口（构建期固化，执行期无查找）
+    // ------------------------------------------------------------------------
+
+    /**
+     * 按两侧类型计算入口类型码：仅当 getter 返回类型与 setter 参数类型完全相同且为基本类型时返回对应类型码。
+     *
+     * @param getterReturnType getter 返回类型
+     * @param setterParamType  setter 参数类型
+     * @return {@link CopyAction#TYPE_OBJECT} 或对应基本类型码
+     */
+    private static int typedCodeOf(Class<?> getterReturnType, Class<?> setterParamType) {
+        if (getterReturnType != setterParamType || !getterReturnType.isPrimitive()) {
+            return CopyAction.TYPE_OBJECT;
+        }
+        if (getterReturnType == int.class) {
+            return CopyAction.TYPE_INT;
+        }
+        if (getterReturnType == long.class) {
+            return CopyAction.TYPE_LONG;
+        }
+        if (getterReturnType == float.class) {
+            return CopyAction.TYPE_FLOAT;
+        }
+        if (getterReturnType == double.class) {
+            return CopyAction.TYPE_DOUBLE;
+        }
+        if (getterReturnType == boolean.class) {
+            return CopyAction.TYPE_BOOLEAN;
+        }
+        if (getterReturnType == byte.class) {
+            return CopyAction.TYPE_BYTE;
+        }
+        if (getterReturnType == short.class) {
+            return CopyAction.TYPE_SHORT;
+        }
+        if (getterReturnType == char.class) {
+            return CopyAction.TYPE_CHAR;
+        }
+        // void 不可作为属性类型，落到此处按 Object 路径保守处理。
+        return CopyAction.TYPE_OBJECT;
+    }
+
+    /**
+     * 基本类型属性的类型化取值与写入：跳过装箱，语义与 Object 路径一致。
+     *
+     * @param originAccessors 来源方法访问器
+     * @param targetAccessors 目标方法访问器
+     * @param action          复制动作，typedCode 非 {@link CopyAction#TYPE_OBJECT}
+     * @param origin          来源对象
+     * @param target          目标对象
+     */
+    private static void copyPrimitive(MethodAccessors originAccessors, MethodAccessors targetAccessors,
+                                      CopyAction action, Object origin, Object target) {
+        final int getterIndex = action.originGetterIndex();
+        final int setterIndex = action.targetSetterIndex();
+        switch (action.typedCode()) {
+            case CopyAction.TYPE_INT ->
+                    targetAccessors.invokeInt1(setterIndex, target, originAccessors.intInvoke(getterIndex, origin));
+            case CopyAction.TYPE_LONG ->
+                    targetAccessors.invokeLong1(setterIndex, target, originAccessors.longInvoke(getterIndex, origin));
+            case CopyAction.TYPE_FLOAT ->
+                    targetAccessors.invokeFloat1(setterIndex, target, originAccessors.floatInvoke(getterIndex, origin));
+            case CopyAction.TYPE_DOUBLE ->
+                    targetAccessors.invokeDouble1(setterIndex, target, originAccessors.doubleInvoke(getterIndex, origin));
+            case CopyAction.TYPE_BOOLEAN ->
+                    targetAccessors.invokeBoolean1(setterIndex, target, originAccessors.booleanInvoke(getterIndex, origin));
+            case CopyAction.TYPE_BYTE ->
+                    targetAccessors.invokeByte1(setterIndex, target, originAccessors.byteInvoke(getterIndex, origin));
+            case CopyAction.TYPE_SHORT ->
+                    targetAccessors.invokeShort1(setterIndex, target, originAccessors.shortInvoke(getterIndex, origin));
+            case CopyAction.TYPE_CHAR ->
+                    targetAccessors.invokeChar1(setterIndex, target, originAccessors.charInvoke(getterIndex, origin));
+            default -> throw new IllegalStateException("Unexpected typed code: " + action.typedCode());
+        }
     }
 
     // ------------------------------------------------------------------------

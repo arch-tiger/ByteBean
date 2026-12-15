@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-046）。
+ * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-047）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md；废弃编号 EB-009、EB-017 不保留。
  */
@@ -735,5 +735,26 @@ class BeanCopierBoundaryTest {
 
             assertEquals(expected[i], target.getName());
         }
+    }
+
+    /** EB-047 */
+    @Test
+    void copyInto_switchingRegistry_shouldKeepTypedEntryResultsConsistent() {
+        final IntValueSourceEntity origin = new IntValueSourceEntity();
+        origin.setValue(7);
+
+        final PrimitiveSetterTargetEntity first = new PrimitiveSetterTargetEntity();
+        BeanCopier.copyInto(origin, first);
+        assertEquals(7, first.getValue());
+
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(int.class, int.class, value -> value + 1));
+        final PrimitiveSetterTargetEntity second = new PrimitiveSetterTargetEntity();
+        BeanCopier.copyInto(origin, second, registry);
+        assertEquals(8, second.getValue());
+
+        final PrimitiveSetterTargetEntity third = new PrimitiveSetterTargetEntity();
+        BeanCopier.copyInto(origin, third);
+        assertEquals(7, third.getValue());
     }
 }

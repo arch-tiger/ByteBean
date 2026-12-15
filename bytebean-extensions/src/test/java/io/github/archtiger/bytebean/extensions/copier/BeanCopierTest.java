@@ -7,10 +7,12 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.ComplexTypeTarget
 import io.github.archtiger.bytebean.extensions.fixtures.entity.ExtendedNameEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.GetOnlyBooleanSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.IdNameTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.IntValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchRecordTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.NoSetterTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.PrimitiveSetterTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.PublicArgsOnlyBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.RecordTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceBeanEntity;
@@ -35,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-037）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-038）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -758,5 +760,37 @@ class BeanCopierTest {
 
         assertSame(target, copied);
         assertEquals("alice", copied.getName());
+    }
+
+    /** FT-038 */
+    @Test
+    void copyInto_shouldKeepPrimitiveReferenceAndConverterResultsConsistent() {
+        final IntValueSourceEntity primitiveOrigin = new IntValueSourceEntity();
+        primitiveOrigin.setValue(7);
+        final PrimitiveSetterTargetEntity primitiveTarget = new PrimitiveSetterTargetEntity();
+
+        BeanCopier.copyInto(primitiveOrigin, primitiveTarget);
+
+        assertEquals(7, primitiveTarget.getValue());
+
+        final SourceBeanEntity beanOrigin = new SourceBeanEntity();
+        beanOrigin.setName("alice");
+        beanOrigin.setAge(20);
+        beanOrigin.setEnabled(true);
+        final TargetBeanEntity beanTarget = new TargetBeanEntity();
+
+        BeanCopier.copyInto(beanOrigin, beanTarget);
+
+        assertEquals("alice", beanTarget.getName());
+        assertEquals(20, beanTarget.getAge());
+        assertEquals(Boolean.TRUE, beanTarget.getEnabled());
+
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(int.class, int.class, value -> value + 1));
+        final PrimitiveSetterTargetEntity convertedTarget = new PrimitiveSetterTargetEntity();
+
+        BeanCopier.copyInto(primitiveOrigin, convertedTarget, registry);
+
+        assertEquals(8, convertedTarget.getValue());
     }
 }
