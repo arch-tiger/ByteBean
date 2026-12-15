@@ -1,8 +1,6 @@
 package io.github.archtiger.bytebean.core.support.utils;
 
 import io.github.archtiger.bytebean.core.support.Internal;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
@@ -45,12 +43,14 @@ public final class AccessCapability {
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     /**
-     * 探测结果缓存，弱键，目标 Class 卸载时自动清除。
+     * 探测结果缓存；值只含 enum，不引用目标 Class，属小元数据，用 ClassValue 随 Class 生命周期回收。
      */
-    private static final Cache<Class<?>, Level> LEVEL_CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .build();
+    private static final ClassValue<Level> LEVEL_CACHE = new ClassValue<>() {
+        @Override
+        protected Level computeValue(Class<?> type) {
+            return probe(type);
+        }
+    };
 
     private AccessCapability() {
     }
@@ -62,7 +62,7 @@ public final class AccessCapability {
      * @return 访问能力档位，探测结果按 Class 缓存
      */
     public static Level levelOf(Class<?> type) {
-        return LEVEL_CACHE.get(type, AccessCapability::probe);
+        return LEVEL_CACHE.get(type);
     }
 
     /**

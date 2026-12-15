@@ -9,6 +9,7 @@ import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 
 import java.lang.reflect.Constructor;
 import java.util.*;
@@ -19,23 +20,17 @@ import java.util.*;
  * <p>
  * 构造器不涉及继承链路由，整个目标类共享一个底层 invoker；
  * 优先字节码生成策略，失败时自动回退 MethodHandle。
- * 使用按类的 {@link ClassValue} 缓存，条目随目标 Class 卸载回收，Class 存活期间复用同一实例。
+ * 使用按类的两层缓存（{@link ClassCache}）：L1 有界强引用保证实例身份稳定，L2 弱引用允许 Class 卸载。
  *
  * @author ZIJIDELU
  */
 public final class ConstructorAccessors implements ConstructorInvoker {
 
     /**
-     * 全局缓存，按目标类索引。ClassValue 条目随目标 Class 卸载回收；
-     * Class 存活期间复用同一实例，不会因弱值被 GC 回收而反复重建。
+     * 全局缓存，按目标类索引。L1 强引用有界，L2 弱键弱值随 Class 卸载回收。
      */
-    private static final ClassValue<Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
-            new ClassValue<>() {
-                @Override
-                protected Holder<ConstructorAccessors> computeValue(Class<?> type) {
-                    return build(type);
-                }
-            };
+    private static final ClassCache<Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
+            new ClassCache<>(ConstructorAccessors::build);
 
     /**
      * 底层构造器调用器，优先字节码实现，失败回退 MethodHandle。

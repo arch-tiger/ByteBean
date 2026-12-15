@@ -4,8 +4,7 @@ import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
@@ -25,22 +24,16 @@ import java.util.List;
 public final class ConstructorHandleInvoker implements RawConstructorInvoker {
 
     /**
-     * 私有视图缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
+     * 私有视图缓存，按目标 Class 索引。两层缓存：L1 有界强引用，L2 弱键弱值随 Class 卸载回收。
      */
-    private static final Cache<Class<?>, ConstructorHandleInvoker> PRIVATE_INVOKER_CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build();
+    private static final ClassCache<ConstructorHandleInvoker> PRIVATE_INVOKER_CACHE =
+            new ClassCache<>(type -> create(type, false));
 
     /**
      * 公开视图缓存，与私有视图分开缓存，避免同一 Class 的两种视图互相顶替。
      */
-    private static final Cache<Class<?>, ConstructorHandleInvoker> PUBLIC_INVOKER_CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build();
+    private static final ClassCache<ConstructorHandleInvoker> PUBLIC_INVOKER_CACHE =
+            new ClassCache<>(type -> create(type, true));
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
@@ -71,7 +64,7 @@ public final class ConstructorHandleInvoker implements RawConstructorInvoker {
      * @return ConstructorHandleInvoker 实例
      */
     public static ConstructorHandleInvoker of(Class<?> targetClass) {
-        return PRIVATE_INVOKER_CACHE.get(targetClass, k -> create(k, false));
+        return PRIVATE_INVOKER_CACHE.get(targetClass);
     }
 
     /**
@@ -94,10 +87,10 @@ public final class ConstructorHandleInvoker implements RawConstructorInvoker {
      */
     @Nullable
     public static ConstructorHandleInvoker tryOf(Class<?> targetClass, boolean publicOnly) {
-        final Cache<Class<?>, ConstructorHandleInvoker> cache =
+        final ClassCache<ConstructorHandleInvoker> cache =
                 publicOnly ? PUBLIC_INVOKER_CACHE : PRIVATE_INVOKER_CACHE;
         try {
-            return cache.get(targetClass, k -> create(k, publicOnly));
+            return cache.get(targetClass);
         } catch (RuntimeException | LinkageError e) {
             return null;
         }

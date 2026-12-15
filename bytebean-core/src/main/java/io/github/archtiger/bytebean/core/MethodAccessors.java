@@ -11,6 +11,7 @@ import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -25,23 +26,17 @@ import java.util.*;
  * 可直接转发当前类 invoker；其余索引经 {@link Method} 键映射的局部索引转发。
  * <p>
  * 不可变：全部字段为 final，可安全跨线程共享。
- * 使用按类的 {@link ClassValue} 缓存，条目随目标 Class 卸载回收，Class 存活期间复用同一实例。
+ * 使用按类的两层缓存（{@link ClassCache}）：L1 有界强引用保证实例身份稳定，L2 弱引用允许 Class 卸载。
  *
  * @author archtiger
  */
 public final class MethodAccessors implements MethodInvoker {
 
     /**
-     * 全局缓存，按目标类索引。ClassValue 条目随目标 Class 卸载回收；
-     * Class 存活期间复用同一实例，不会因弱值被 GC 回收而反复重建。
+     * 全局缓存，按目标类索引。L1 强引用有界，L2 弱键弱值随 Class 卸载回收。
      */
-    private static final ClassValue<Holder<MethodAccessors>> METHOD_ACCESSORS_CACHE =
-            new ClassValue<>() {
-                @Override
-                protected Holder<MethodAccessors> computeValue(Class<?> type) {
-                    return build(type);
-                }
-            };
+    private static final ClassCache<Holder<MethodAccessors>> METHOD_ACCESSORS_CACHE =
+            new ClassCache<>(MethodAccessors::build);
 
     /**
      * 按声明类路由的基础访问器数组，同一声明类的方法共享同一个 invoker 实例。

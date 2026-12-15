@@ -6,10 +6,10 @@ import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.support.utils.ReflectUtil;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
@@ -65,16 +65,16 @@ public final class ByteBeanMemberResolver {
 
     // ══════════════════════════════════════════════════════════════
     // 解析结果缓存（实现约定，见 ai-ByteBeanMemberResolver设计规范 §2 / §5）
-    // 与 ReflectUtil 一致：弱键弱值，条目随目标 Class 生命周期回收，值被 GC 后下次访问按同源规则重建
+    // 两层：L1 有界强引用避免弱值回收后反复重解析，L2 弱键弱值允许 Class 卸载
     // ══════════════════════════════════════════════════════════════
 
-    private static final LoadingCache<Class<?>, List<FieldAccessMeta>> FIELDS_CACHE =
+    private static final ClassCache<List<FieldAccessMeta>> FIELDS_CACHE =
             newCache(ByteBeanMemberResolver::doResolveFields);
 
-    private static final LoadingCache<Class<?>, List<MethodAccessMeta>> METHODS_CACHE =
+    private static final ClassCache<List<MethodAccessMeta>> METHODS_CACHE =
             newCache(ByteBeanMemberResolver::doResolveMethods);
 
-    private static final LoadingCache<Class<?>, List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE =
+    private static final ClassCache<List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE =
             newCache(ByteBeanMemberResolver::doResolveConstructors);
 
     // 不可构造的分类结果按 Class 弱键缓存：只缓存原因字符串，不缓存异常实例，
@@ -84,13 +84,10 @@ public final class ByteBeanMemberResolver {
                     .weakKeys()
                     .build();
 
-    // 解析结果不常驻：弱键弱值让值被 GC 后下次访问重算，条目随 Class 卸载清理。
-    // 值内的 Field / Method / Constructor 反向强引用目标 Class，只弱键不强弱值会让条目把 Class 长期钉住
-    private static <T> LoadingCache<Class<?>, List<T>> newCache(Function<Class<?>, List<T>> loader) {
-        return Caffeine.newBuilder()
-                .weakKeys()
-                .weakValues()
-                .build(type -> List.copyOf(loader.apply(type)));
+    // 值内的 Field / Method / Constructor 反向强引用目标 Class，L1 容量上限即常驻窗口；
+    // L2 弱键弱值保证条目随 Class 卸载清理，不永久钉住 Class
+    private static <T> ClassCache<List<T>> newCache(Function<Class<?>, List<T>> loader) {
+        return new ClassCache<>(type -> List.copyOf(loader.apply(type)));
     }
 
     // ══════════════════════════════════════════════════════════════

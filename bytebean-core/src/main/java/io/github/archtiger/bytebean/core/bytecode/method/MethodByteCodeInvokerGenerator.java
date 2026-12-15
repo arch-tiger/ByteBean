@@ -10,7 +10,7 @@ import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import io.github.archtiger.bytebean.core.support.model.SimpleClassValue;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
 import java.lang.invoke.MethodHandles;
@@ -43,8 +43,8 @@ public final class MethodByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，同一 Class 只计算一次
      */
-    private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
-            new SimpleClassValue<>(MethodByteCodeInvokerGenerator::doGenerate);
+    private static final ClassCache<ByteCodeGenerateResult<?>> CACHE =
+            new ClassCache<>(MethodByteCodeInvokerGenerator::doGenerate);
 
     /**
      * 八种基本类型，用于展开特化方法签名

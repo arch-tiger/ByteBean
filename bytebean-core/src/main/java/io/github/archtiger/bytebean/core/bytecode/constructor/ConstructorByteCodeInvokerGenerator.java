@@ -8,7 +8,7 @@ import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
-import io.github.archtiger.bytebean.core.support.model.SimpleClassValue;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
@@ -44,8 +44,8 @@ public final class ConstructorByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，同一 Class 只计算一次
      */
-    private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
-            new SimpleClassValue<>(ConstructorByteCodeInvokerGenerator::doGenerate);
+    private static final ClassCache<ByteCodeGenerateResult<?>> CACHE =
+            new ClassCache<>(ConstructorByteCodeInvokerGenerator::doGenerate);
 
     private ConstructorByteCodeInvokerGenerator() {
     }

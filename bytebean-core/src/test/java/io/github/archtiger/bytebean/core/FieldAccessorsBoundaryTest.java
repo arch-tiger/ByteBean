@@ -10,6 +10,7 @@ import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
@@ -294,30 +295,45 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-017：三类聚合访问器与生成类建立后，目标 Class 与其 ClassLoader 仍可被回收。
+     * EB-017：L1 强引用窗口被后续类挤出后，目标 Class 与其 ClassLoader 可被回收。
      */
     @Test
-    void eb017ClassAndLoaderAreCollectableAfterAccessorBuild() throws Exception {
+    void eb017ClassAndLoaderAreCollectableAfterL1Eviction() throws Exception {
         DetachedClassLoader loader = DetachedClassLoader.blockingResources();
         WeakReference<Class<?>> classReference = new WeakReference<>(touchAllDomains(loader));
         WeakReference<ClassLoader> loaderReference = new WeakReference<>(loader);
         loader = null;
 
-        assertTrue(awaitCleared(classReference), "聚合层缓存不得钉住目标 Class");
+        // 三域各写入超过 L1 上限的条目，把目标类挤出强引用窗口；L2 弱引用不阻止卸载
+        for (int i = 0; i < ClassCache.L1_MAXIMUM_SIZE + 64; i++) {
+            DetachedClassLoader extra = DetachedClassLoader.blockingResources();
+            Class<?> type = extra.define(ResolverDeclarationOrderEntity.class);
+            FieldAccessors.of(type);
+            MethodAccessors.of(type);
+            ConstructorAccessors.of(type);
+        }
+
+        assertTrue(awaitCleared(classReference), "L1 淘汰后目标 Class 应可卸载");
         assertTrue(awaitCleared(loaderReference), "目标 ClassLoader 应可卸载");
     }
 
     /**
-     * EB-018：目标 Class 存活期间，GC 后再次 `of()` 复用同一访问器实例，不因弱值回收重建。
+     * EB-018：目标 Class 存活期间，GC 后再次 `of()` 命中 L1，三域均复用同一实例。
      */
     @Test
     void eb018AccessorInstanceSurvivesGcWhileClassAlive() throws Exception {
-        FieldAccessors first = Objects.requireNonNull(
+        FieldAccessors firstField = Objects.requireNonNull(
                 FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        MethodAccessors firstMethod = Objects.requireNonNull(
+                MethodAccessors.of(AllTypesFieldTestEntity.class).value());
+        ConstructorAccessors firstConstructor = Objects.requireNonNull(
+                ConstructorAccessors.of(AllTypesFieldTestEntity.class).value());
         for (int i = 0; i < 3; i++) {
             System.gc();
             Thread.sleep(30);
-            assertSame(first, FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+            assertSame(firstField, FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+            assertSame(firstMethod, MethodAccessors.of(AllTypesFieldTestEntity.class).value());
+            assertSame(firstConstructor, ConstructorAccessors.of(AllTypesFieldTestEntity.class).value());
         }
     }
 

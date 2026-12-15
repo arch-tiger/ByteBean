@@ -10,6 +10,7 @@ import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 
 import java.lang.reflect.Field;
 import java.util.*;
@@ -24,23 +25,17 @@ import java.util.*;
  * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组；
  * 全部字段均由当前类声明时连前缀段判断也跳过，越界由基础 invoker 的 checkIndex 兜底。
  * <p>
- * 使用按类的 {@link ClassValue} 缓存，条目随目标 Class 卸载回收，Class 存活期间复用同一实例。
+ * 使用按类的两层缓存（{@link ClassCache}）：L1 有界强引用保证实例身份稳定，L2 弱引用允许 Class 卸载。
  *
  * @author archtiger
  */
 public final class FieldAccessors implements FieldInvoker {
 
     /**
-     * 全局缓存，按目标类索引。ClassValue 条目随目标 Class 卸载回收；
-     * Class 存活期间复用同一实例，不会因弱值被 GC 回收而反复重建。
+     * 全局缓存，按目标类索引。L1 强引用有界，L2 弱键弱值随 Class 卸载回收。
      */
-    private static final ClassValue<Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
-            new ClassValue<>() {
-                @Override
-                protected Holder<FieldAccessors> computeValue(Class<?> type) {
-                    return build(type);
-                }
-            };
+    private static final ClassCache<Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
+            new ClassCache<>(FieldAccessors::build);
 
     /**
      * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
