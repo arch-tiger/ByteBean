@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
+import io.github.archtiger.bytebean.extensions.fixtures.entity.AllPrimitiveTypesEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.ComplexTypeSourceEntity;
@@ -41,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-040）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-041）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -834,5 +835,32 @@ class BeanCopierTest {
         assertEquals(30, target.getAge());
         assertTrue(target.isEmpty());
         assertEquals(1, origin.size());
+    }
+
+    /** FT-041：8 种基本类型属性经类型化入口逐属性复制，数值与字符不发生错派或窄化。 */
+    @Test
+    void ft041_allPrimitiveTypesCopiedWithDistinctValues() {
+        final AllPrimitiveTypesEntity origin = new AllPrimitiveTypesEntity();
+        origin.setIntValue(-1_234_567);
+        origin.setLongValue(9_876_543_210L);
+        origin.setFloatValue(1.25f);
+        origin.setDoubleValue(-64.125d);
+        origin.setBooleanValue(true);
+        origin.setByteValue((byte) -8);
+        origin.setShortValue((short) -1_024);
+        origin.setCharValue('Z');
+        final AllPrimitiveTypesEntity target = new AllPrimitiveTypesEntity();
+
+        final AllPrimitiveTypesEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals(-1_234_567, target.getIntValue());
+        assertEquals(9_876_543_210L, target.getLongValue());
+        assertEquals(1.25f, target.getFloatValue(), 0.0f);
+        assertEquals(-64.125d, target.getDoubleValue(), 0.0d);
+        assertTrue(target.isBooleanValue());
+        assertEquals((byte) -8, target.getByteValue());
+        assertEquals((short) -1_024, target.getShortValue());
+        assertEquals('Z', target.getCharValue());
     }
 }

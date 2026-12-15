@@ -33,7 +33,7 @@
 | BT-019 | EB-004 / EB-040 |
 | BT-020 | EB-032 / EB-033 / EB-034 / EB-035 / EB-036 / EB-037 / EB-041 / EB-042 |
 | BT-021 | FT-033 / EB-012 |
-| BT-022 | FT-038 / EB-047 |
+| BT-022 | FT-038 / FT-041 / EB-047 |
 | BT-023 | FT-039 / FT-040 / EB-048 |
 
 ### 0.2 规则口径
@@ -84,6 +84,7 @@
 | `EnumBeanTargetEntity` | enum：setName(String) | enum 目标 |
 | `BoxedValueSourceEntity` | bean：Integer getValue() | 包装 getter |
 | `PrimitiveSetterTargetEntity` | bean：int value，setValue(int) | primitive setter |
+| `AllPrimitiveTypesEntity` | bean：int/long/float/double/boolean/byte/short/char 属性及对应 getter/setter | FT-041 全基本类型类型化复制 |
 | `HiddenFieldChildEntity extends HiddenFieldBaseEntity(data)` | 父子同名字段 data + 同签名 getData/setData | 父子同名遮蔽 |
 | `EmptyRecordTargetEntity` | record() | 零组件 Record |
 | `NonPublicGetterSourceEntity` | bean：public getName()；protected/package/private 的 getAge/getEnabled/getNote | 非公开 getter 排除 |
@@ -142,6 +143,7 @@
 | FT-038 | 就地写：基本类型属性经类型化入口复制，引用类型与转换器混合时结果不变 | `BeanCopier.copyInto(origin, target)` / `BeanCopier.copyInto(origin, target, registry)` | ① `IntValueSourceEntity{value=7}`、`PrimitiveSetterTargetEntity{value=0}`；② `SourceBeanEntity{name="alice", age=20, enabled=true}`、`TargetBeanEntity`；③ 同一 `(IntValueSourceEntity, PrimitiveSetterTargetEntity)` 配 registry 注册 `int.class → int.class` 加一 | 三组类型对分别调用 | ① value=7；② name="alice"、age=20、enabled=true；③ value=8 | ① 不修改来源；② 各组 target 只反映本轮规则 | BT-022 | ai-BeanCopier §3.4、INV-10；README 复制范围表 | P0 |
 | FT-039 | 源与目标均继承 JDK 公开类（`ArrayList`） | `BeanCopier.copy(origin, Class<T>)` | 源 `JdkChildArrayListSourceEntity{name="alice", age=20}`，自身集合含 1 个元素；目标同为 `ArrayList` 子类且无参构造可用 | origin、`JdkChildArrayListTargetEntity.class` | 返回新实例；name="alice"；age=20；目标继承的集合内容为空 | 不修改 origin | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
 | FT-040 | 源与目标均继承 JDK 公开类（`HashMap`），就地写 | `BeanCopier.copyInto(origin, target)` | 源 `JdkChildHashMapSourceEntity{name="bob", age=30}` 含 1 个条目；目标同为 `HashMap` 子类 | origin、target | 返回原 target；name="bob"；age=30；目标继承的映射内容为空 | target 被就地修改 | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
+| FT-041 | 8 种基本类型属性经类型化入口复制 | `BeanCopier.copyInto(origin, target)` | 同一 `AllPrimitiveTypesEntity` 类型对；来源 int/long/float/double/boolean/byte/short/char 分别为 -1234567、9876543210L、1.25F、-64.125D、true、-8、-1024、'Z'，目标均为默认值 | origin、target | 返回原 target；8 个属性逐一等于来源值；long 不被窄化，float/double 精确值保持，char 不与其他数值串位 | 只修改 target；origin 不变 | BT-022 | ai-BeanCopier §3.4、INV-10 | P1 |
 
 ---
 
@@ -203,7 +205,7 @@
 
 | 文件 | 承载用例 |
 | :--- | :--- |
-| `BeanCopierTest.java` | FT-001 ~ FT-040 |
+| `BeanCopierTest.java` | FT-001 ~ FT-041 |
 | `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-048 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
