@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-017、FT-018）。
+ * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-018）。
  * <p>
  * 依据 {@code docs/core/测试用例/ConstructorAccessors测试用例.md}；同时承载
  * {@code ConstructorInvoker测试用例.md} 中属聚合层职责的 FT-017 / FT-018、FT-025 ~ FT-028。
@@ -344,5 +344,40 @@ class ConstructorAccessorsTest {
             assertTrue(index > previous, "同类内按声明顺序递增：" + Arrays.toString(paramTypes));
             previous = index;
         }
+    }
+
+    /** FT-018：按参数个数分桶查询，同参数个数不同参数类型互不串场。 */
+    @Test
+    void ft018ParamBucketQueryHitsExactConstructor() {
+        ConstructorAccessors accessors = accessors(ConstructorAllTypesEntity.class);
+
+        int noArg = accessors.indexOfParams(new Class<?>[0]);
+        int oneInt = accessors.indexOfParams(int.class);
+        int oneLong = accessors.indexOfParams(long.class);
+        int intString = accessors.indexOfParams(int.class, String.class);
+        int stringInt = accessors.indexOfParams(String.class, int.class);
+        int threeArg = accessors.indexOfParams(int.class, long.class, double.class);
+
+        for (int index : new int[]{noArg, oneInt, oneLong, intString, stringInt, threeArg}) {
+            assertTrue(index >= 0);
+        }
+        assertEquals(6, new java.util.HashSet<>(java.util.List.of(noArg, oneInt, oneLong, intString, stringInt, threeArg)).size(),
+                "不同参数个数的构造器应各占一个索引");
+
+        ConstructorAllTypesEntity fromIntString =
+                (ConstructorAllTypesEntity) accessors.newInstance(intString, 7, "seven");
+        ConstructorAllTypesEntity fromStringInt =
+                (ConstructorAllTypesEntity) accessors.newInstance(stringInt, "eight", 8);
+        assertEquals(7, fromIntString.getIntValue());
+        assertEquals("seven", fromIntString.getStringValue());
+        assertEquals(8, fromStringInt.getIntValue());
+        assertEquals("eight", fromStringInt.getStringValue());
+    }
+
+    /** 取得目标类的非空聚合访问器。 */
+    private static ConstructorAccessors accessors(Class<?> targetClass) {
+        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        assertFalse(holder.isEmpty(), "目标类应可定位构造器: " + targetClass.getName());
+        return Objects.requireNonNull(holder.value());
     }
 }

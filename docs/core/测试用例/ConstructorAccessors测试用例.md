@@ -24,7 +24,7 @@
 
 ---
 
-## 一、完整功能测试（FT-001 ~ FT-017）
+## 一、完整功能测试（FT-001 ~ FT-018）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -45,10 +45,11 @@
 | FT-015 | `ConstructorAccessors.of` + `indexOfParams` | 夹具 `ConstructorParentEntity` / `ConstructorChildEntity` | 在子类访问器上按父类构造器参数类型查询 | 返回 `-1`；清单只含子类自身声明的构造器 | 无 | P0 | `【成员访问范围·构造器】`父类行 |
 | FT-016 | `indexOfConstructor` | 两个类均声明 `(int)` 构造器 | 分别以两个类的 `(int)` 构造器对象查询目标类访问器 | 目标类自身对象返回 ≥ 0 且等于 `indexOfParams(int.class)`；外部类对象返回 `-1` | 无 | P0 | `【ai-访问器规范】`C-INV-01 |
 | FT-017 | `ConstructorAccessors.of` | 模块未开放 / 无反射授权的目标类 | `of(targetClass)` 并尝试按索引实例化 | 字节码创建失败或评分超阈值时回退 MethodHandle，返回非空 Holder 且 API 不变；handle 路径也失败而最终创建失败时返回空 `Holder`（`isEmpty()` 为 true），不抛访问受限异常 | 无实例产生 | P1 | `README`回退与空 Holder 条款 |
+| FT-018 | `indexOfParams` + `newInstance` | 夹具 `ConstructorAllTypesEntity`（同时含 0～5 参、且同参数个数下多种参数类型的构造器） | 按参数个数 0 / 1 / 2 / 3 各取一个构造器查询并实例化，其中 2 参另取参数顺序颠倒的两个构造器 | 各参数个数的构造器分别命中不同索引且与 `indexOfConstructor` 一致；`(int, String)` 与 `(String, int)` 命中不同索引、各自实例化后字段与参数一一对应；不因参数个数相同而串场 | 只创建新实例 | P0 | `【ai-访问器规范】`§3.3 按参数个数分桶查询 |
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-009）
+## 二、极端边界测试（EB-001 ~ EB-010）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -61,6 +62,7 @@
 | EB-007 | `indexOfParams` | 夹具 `TestConstructorEntity` | `new Class<?>[0]` | 返回无参构造器索引 `0` | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-008 | 两条实现路径 `newInstance` | 夹具含 `(String)` 构造器 | 向引用类型参数传不兼容值 `123` | 字节码路径抛 `ClassCastException`；MethodHandle 路径抛 `RuntimeException`；两路径均无实例产生 | 无实例 | P1 | `README`异常访问表 |
 | EB-009 | 两条实现路径 `newInstance` | 夹具含 `(int)` 构造器 | 向基本类型参数传 `null` | 字节码路径抛 `NullPointerException`；MethodHandle 路径抛 `RuntimeException`；两路径均无实例产生 | 无实例 | P1 | `README`异常访问表 |
+| EB-010 | `indexOfParams` | 夹具 `ConstructorAllTypesEntity` | 查询该类不存在的参数个数与参数类型组合（如 `(long, long)`、`(int, int)`） | 均返回 `-1`，不抛异常；同参数个数的其它已有构造器索引不受影响 | 无 | P1 | `【ai-访问器规范】`§3.3 |
 
 ---
 
@@ -68,8 +70,8 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-017 |
-| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-009 |
+| `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-018 |
+| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-010 |
 
 夹具归属：复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 实体；非静态内部类构造器使用 `ConstructorOuterEntity.ConstructorInnerEntity`。
 
@@ -93,7 +95,7 @@
 | :--- | :--- | :--- |
 | BT-001 按目标类型取得访问器并创建 | FT-001、FT-005 | 取得访问器、查询编号、创建闭环 |
 | BT-002 当前类各权限构造器进入清单 | FT-011 | 四种可见性均可查询并创建 |
-| BT-003 按参数类型列表精确查询 | FT-003、FT-004、EB-006、EB-007 | 精确匹配与空参数数组 |
+| BT-003 按参数类型列表精确查询 | FT-003、FT-004、FT-018、EB-006、EB-007、EB-010 | 精确匹配、按参数个数分桶不串场、空参数数组与不存在组合返回 `-1` |
 | BT-005 参数自动拆装箱 | FT-013 | 基础 / 包装类型双向传值 |
 | BT-006 合成与非静态内部类型构造器参与 | FT-014 | 索引放开、外部实例作为多出的参数 |
 | BT-007 父类构造器查询落空 | FT-015 | 构造器不继承 |

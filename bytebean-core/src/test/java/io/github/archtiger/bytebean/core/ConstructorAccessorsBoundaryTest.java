@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-009）。
+ * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-010）。
  * <p>
  * 同时承载 {@code ConstructorInvoker测试用例.md} 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
@@ -156,5 +156,22 @@ class ConstructorAccessorsBoundaryTest {
                 assertNotNull(accessors.newInstance(index));
             }
         });
+    }
+
+    /**
+     * EB-010：不存在的参数个数与参数类型组合返回 -1，不抛异常且不影响其他构造器索引。
+     */
+    @Test
+    void eb010MissingParamCombinationReturnsMinusOne() {
+        ConstructorAccessors accessors = Objects.requireNonNull(
+                ConstructorAccessors.of(ConstructorAllTypesEntity.class).value());
+
+        int existingTwoArg = accessors.indexOfParams(int.class, long.class);
+        assertTrue(existingTwoArg >= 0);
+
+        assertEquals(-1, accessors.indexOfParams(long.class, long.class));
+        assertEquals(-1, accessors.indexOfParams(int.class, int.class));
+        assertEquals(-1, accessors.indexOfParams(int.class, long.class, long.class));
+        assertEquals(existingTwoArg, accessors.indexOfParams(int.class, long.class));
     }
 }

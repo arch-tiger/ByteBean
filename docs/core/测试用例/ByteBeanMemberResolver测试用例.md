@@ -13,7 +13,7 @@
 | `【成员访问范围·方法】` | README「方法访问范围」表格行 |
 | `【成员访问范围·构造器】` | README「构造器访问范围」表格行 |
 | `【ai-规范】` | `ai-ByteBeanMemberResolver设计规范.md` 的准入、校验与排序口径 |
-| `【实现约定】` | README 未声明、规范标为实现细化的条目（类级入参校验、同一反射对象去重） |
+| `【实现约定】` | README 未声明、规范标为实现细化的条目（类级入参校验、同一反射对象去重、按类缓存与不可变列表） |
 
 公开入口：`resolveFields(Class<?>)` → `List<FieldAccessMeta>`；`resolveMethods(Class<?>)` → `List<MethodAccessMeta>`；`resolveConstructors(Class<?>)` → `List<ConstructorAccessMeta>`。解析器无状态，空列表是合法结果。
 
@@ -22,6 +22,7 @@
 - 方法：当前类 / 父类全部权限实例方法可索引、`invokable=true`；`static`、`Object` / `Record` 声明的方法排除；synthetic 与桥接（bridge）方法放开、可调用；子类自行覆写的 `Object` / `Record` 方法按普通方法处理。
 - 构造器：仅目标类自身声明的全部权限构造器进入索引；synthetic 构造器与非 `static` 内部类构造器放开（调用时多传外部类实例）；父类构造器、`abstract` / `enum` 类构造器排除，`abstract` / `enum` 在解析阶段抛 `IllegalArgumentException`。
 - 排序：子类声明在前、父类声明在后；字段在同一声明类内按「可写性 → 字段类型段位 → 声明顺序」排列，方法与构造器在同一声明类内按声明顺序（**不再按类型描述符 / 方法名 / 参数数量重排**）；同一反射成员对象只出现一次，父子同名 / 同签名不按名去重。
+- 缓存（`【实现约定】`）：三个入口按目标类缓存**不可变列表**并共享给下游；缓存命中不改变顺序与内容，条目被回收后按同源规则重建、结果一致；调用方只读，不依赖列表实例身份（不得以实例身份断言缓存命中）。类级校验先于缓存命中，`null` / primitive / void / 数组每次重新判定；`resolveConstructors` 的 abstract / enum 校验在缓存计算内抛出，失败结果不入缓存。弱引用条目被 GC 回收的时机不可控，**回收探针不纳入用例**，只在人工观察时使用。
 
 优先级：`FT` 准入与规则主路径为 P0，排序与重复性为 P1；`EB` 校验与拒绝为 P1。每个用例均写明被测对象、前置条件、输入、预期输出、预期副作用、优先级与依据。
 
@@ -46,7 +47,7 @@
 
 ---
 
-## 二、完整功能测试（FT-001 ~ FT-010）
+## 二、完整功能测试（FT-001 ~ FT-013）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -60,10 +61,13 @@
 | FT-008 | `resolveMethods` / `resolveConstructors` | `ResolverChildEntity` | 对同一目标类连续解析两次 | 方法顺序为子类声明在前、父类在后、同类内按声明顺序；构造器顺序按声明顺序；两次结果一致 | 无 | P1 | `【ai-规范】`§3.3、§3.4 |
 | FT-009 | 三个 `resolveXxx` 入口 | `ResolverDeepChildEntity` 与第二个不同目标类 | 交错解析两类目标各三轮 | 每轮同一目标类的成员集合、顺序与标识一致；不同目标类之间清单不串场 | 无 | P1 | `【ai-规范】`INV-08 |
 | FT-010 | 三个 `resolveXxx` 入口 | `ResolverDeepChildEntity`（三层继承，每层含多类成员） | 分别解析字段 / 方法 / 构造器清单 | 每层可访问成员全部收录；同名字段与同签名方法逐层各占一项、子类在前；构造器仅含目标类自身声明；清单规模与准入结论一致 | 无 | P1 | `【ai-规范】`INV-03、INV-06 |
+| FT-011 | 三个 `resolveXxx` 入口的缓存 | `ResolverChildEntity`、`ResolverDeepChildEntity` | 对每个目标类连续调用同一入口两次 | 两次返回的成员序列（声明类 + 成员 + 可写 / 可调用标识）逐项相同且顺序相同；不比较列表实例身份 | 无 | P1 | `【ai-规范】`INV-09 |
+| FT-012 | 三个 `resolveXxx` 入口的条目重建 | `ResolverChildEntity` 与第二个目标类交错解析三轮 | 每轮交替调用三个入口并回读前一轮结果 | 三轮中同一目标类同一入口的成员序列完全相同；先解析的顺序不因后续解析其他目标类而改变 | 无 | P1 | `【ai-规范】`INV-08、INV-09 |
+| FT-013 | 三个 `resolveXxx` 入口的缓存隔离 | `ResolverDeepChildEntity` | 先解析方法清单，再解析字段与构造器清单，最后回读方法清单 | 回读方法清单与首次完全一致；三类清单各归各域，不因其他入口解析而改变 | 无 | P1 | `【ai-规范】`INV-09 |
 
 ---
 
-## 三、极端边界测试（EB-001 ~ EB-006）
+## 三、极端边界测试（EB-001 ~ EB-010）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -73,12 +77,16 @@
 | EB-004 | `resolveConstructors` | `ResolverEnumFixture` | `resolveConstructors(ResolverEnumFixture.class)` | 抛 `IllegalArgumentException` | 无 | P1 | `【成员访问范围·构造器】`enum 行 |
 | EB-005 | `resolveFields` / `resolveMethods` | `Object.class`（无字段，且声明方法均被过滤） | 分别解析两个入口 | 均返回空列表，不抛异常 | 无 | P1 | `【成员访问范围·字段】`static 行 + `【成员访问范围·方法】`Object 声明排除行 |
 | EB-006 | `resolveMethods` | `ResolverRecordEntity` | `resolveMethods(ResolverRecordEntity.class)` | 不含声明类为 `java.lang.Record` 的方法；记录类自身声明的 `toString` / `hashCode` / `equals` / 分量访问器均保留且 `invokable()==true` | 无 | P1 | `【成员访问范围·方法】`Record 声明排除行及覆写说明 |
+| EB-007 | 三个 `resolveXxx` 入口 | `ResolverChildEntity` 已成功解析过 | 先正常解析三个入口，再对每个入口传 `null`，最后再次正常解析 | 传 `null` 时均抛 `NullPointerException`；前后两次正常解析结果一致，已缓存的条目不影响 `null` 的判定 | 无 | P1 | `【ai-规范】`§2 缓存与类级校验顺序 |
+| EB-008 | `resolveConstructors`（abstract 类） | `ResolverAbstractEntity` | 连续两次调用 `resolveConstructors`，再调用该类与另一目标类的 `resolveFields` / `resolveMethods` | 两次均抛 `IllegalArgumentException`；同类的字段 / 方法解析不抛异常（该夹具无成员时返回空清单）；另一目标类构造器清单正常，失败结果不进入缓存、不污染其他条目 | 无 | P1 | `【成员访问范围·构造器】`abstract 行 + `【ai-规范】`INV-09 |
+| EB-009 | `resolveConstructors`（enum 类） | `ResolverEnumFixture` | 连续两次调用 `resolveConstructors`，再解析另一目标类的构造器 | 两次均抛 `IllegalArgumentException`；另一目标类构造器清单正常返回，与首次解析结果一致 | 无 | P1 | `【成员访问范围·构造器】`enum 行 + `【ai-规范】`INV-09 |
+| EB-010 | 三个 `resolveXxx` 入口的返回列表 | `ResolverChildEntity` | 对返回列表调用 `add` / `clear` 等修改操作 | 抛 `UnsupportedOperationException`，原清单内容不变 | 无 | P1 | `【ai-规范】`INV-09 |
 
 ---
 
 ## 四、业务测试点映射（BT → 用例）
 
-依据 [`ByteBeanMemberResolver业务测试分析文档.md`](./ByteBeanMemberResolver业务测试分析文档.md)，逐条映射，编号 `BT-001 ~ BT-012` 无增删。
+依据 [`ByteBeanMemberResolver业务测试分析文档.md`](./ByteBeanMemberResolver业务测试分析文档.md)，逐条映射，编号 `BT-001 ~ BT-013` 无增删。
 
 | 业务测试点 | 对应用例 | 覆盖说明 |
 | :--- | :--- | :--- |
@@ -94,3 +102,4 @@
 | BT-010 不可实例化与枚举类型构造器解析 | EB-003、EB-004 | `abstract` / enum 构造器解析拒绝 |
 | BT-011 同一目标类型重复解析一致性 | FT-009 | 交错解析后结果一致 |
 | BT-012 深层继承与大量成员解析完整性 | FT-010、FT-007 | 多层与大规模类型清单完整 |
+| BT-013 解析结果的复用与失败不留痕 | FT-011 ~ FT-013、EB-007 ~ EB-010 | 缓存命中内容 / 顺序不变、条目重建一致、失败不入缓存、`null` 每次重判、列表只读 |

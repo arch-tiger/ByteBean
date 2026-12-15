@@ -24,7 +24,7 @@
 
 ---
 
-## 一、完整功能测试（FT-001 ~ FT-016）
+## 一、完整功能测试（FT-001 ~ FT-018）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -44,6 +44,8 @@
 | FT-014 | `indexOfNameAndParams` + `invoke` | 夹具 `BridgeEntity`（真实 `apply(String)` 与桥接 `apply(Object)`） | 分别以 `String.class` / `Object.class` 查询并调用 | 两者均返回 ≥ 0 的有效索引、各占一项；调用各自命中对应实现；真实方法返回入参字符串长度；两路径结论一致 | 无 | P1 | `【成员访问范围·方法】`synthetic / 桥接放开 |
 | FT-015 | `MethodAccessors.of` + `invoke` | 字节码 invoker 创建失败或评分超阈值的目标类 | `of(targetClass)` 后按索引调用 | 回退到 MethodHandle，返回非空 Holder，调用与直接调用结果一致；调用方 API 不变；若最终创建失败则返回空 Holder | 按方法语义改目标实例 | P1 | `README`回退与空 Holder 条款 |
 | FT-016 | `indexOfNameAndReturnType` | 夹具含 `getValue()` 返回 `String` | 以正确名参、错误返回类型 `int.class` 查询；再以 `String.class` 查询 | 前者返回 `-1`；后者返回 ≥ 0 | 无 | P0 | `README`异常访问表 |
+| FT-017 | `indexOfNameAndParams` + `invoke` | 夹具 `OverloadEntity`（`process(int)` / `process(String)` / `process(int, String)`） | 分别按三种参数签名查询并调用 | 三个索引均 ≥ 0 且互不相同；按参数类型精确命中各自重载，调用返回对应重载结果；查询另一参数类型组合返回 `-1` | 按方法语义改目标实例 | P0 | `【ai-访问器规范】`§2.3 按名与按签名匹配口径 |
+| FT-018 | `indexOfNameAndParams` / `indexOfMethod` | 夹具 `ResolverDeepChildEntity`（三层继承，三层各声明同签名方法 `getValue`） | 按名查询该方法；再分别以三层各自声明的 `Method` 对象查询 | 按名命中最新声明（统一索引最小者）；三个 `Method` 对象各返回互不相同的有效索引，且按名索引等于最新声明对应的索引 | 无 | P0 | `【成员访问范围·方法】`同签名并存条款 + `【ai-访问器规范】`§2.3 |
 
 ---
 
@@ -65,10 +67,10 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-016 |
+| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-018 |
 | `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-007 |
 
-夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；其余复用 `fixtures/method/` 现有实体。
+夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。
 
 ---
 
@@ -88,9 +90,9 @@
 | 业务测试点 | 对应用例 | 覆盖说明 |
 | :--- | :--- | :--- |
 | BT-001 按目标类型取得访问器并调用 | FT-001、FT-006 ~ FT-009 | 取得访问器、查询编号、调用闭环 |
-| BT-002 名称与参数类型精确查询 | FT-003 ~ FT-005、FT-016 | 精确匹配、未命中与返回类型不符返回 `-1` |
+| BT-002 名称与参数类型精确查询 | FT-003 ~ FT-005、FT-016 ~ FT-018 | 精确匹配、未命中与返回类型不符返回 `-1`；同名重载与三层同签名各自定位 |
 | BT-003 继承链与接口默认统一空间 | FT-007、FT-008 | 父类与接口默认方法调用 |
-| BT-004 父子同签名方法的位置归属 | FT-011、FT-013 | 父子声明各占一份，按名命中子类声明 |
+| BT-004 父子同签名方法的位置归属 | FT-011、FT-013、FT-018 | 父子声明各占一份，按名命中子类声明；三层同签名逐层各占一项 |
 | BT-005 不参与方法查询落空（仅 static、根类型与记录类型声明方法） | FT-004、`MethodInvoker测试用例.md` FT-012 ~ FT-015 | 排除口径以 README 为准；覆写版本按普通方法处理 |
 | BT-006 只读 / 仅声明 / 本地实现方法调用 | FT-012 | 三类方法经统一索引收录并可调用 |
 | BT-007 基础类型专用入口调用 | FT-009 | 特化 API 经统一索引 |

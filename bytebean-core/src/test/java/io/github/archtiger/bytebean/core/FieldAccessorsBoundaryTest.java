@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-010）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-011）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，覆盖非法索引、
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
@@ -165,5 +165,23 @@ class FieldAccessorsBoundaryTest {
         accessors.set(lastIndex, entity, 22);
         assertEquals(11, accessors.get(firstIndex, entity));
         assertEquals(22, accessors.get(lastIndex, entity));
+    }
+
+    /**
+     * EB-011：按名 + 类型查询对空入参抛 NullPointerException，类型或名称不符返回 -1。
+     */
+    @Test
+    void eb011NameAndTypeQueryRejectsNullAndMismatch() {
+        FieldAccessors accessors = Objects.requireNonNull(
+                FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+
+        assertThrows(NullPointerException.class, () -> accessors.getterIndexOfNameAndType(null, int.class));
+        assertThrows(NullPointerException.class, () -> accessors.getterIndexOfNameAndType("intField", null));
+        assertThrows(NullPointerException.class, () -> accessors.setterIndexOfNameAndType(null, int.class));
+        assertThrows(NullPointerException.class, () -> accessors.setterIndexOfNameAndType("intField", null));
+
+        assertEquals(-1, accessors.getterIndexOfNameAndType("intField", String.class));
+        assertEquals(-1, accessors.getterIndexOfNameAndType("nonExistent", int.class));
+        assertTrue(accessors.getterIndexOfNameAndType("intField", int.class) >= 0);
     }
 }
