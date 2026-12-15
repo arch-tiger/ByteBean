@@ -100,7 +100,7 @@
 3. 当前类方法占统一索引前缀段 `[0, C)`（`C` 为当前类方法数），该段局部索引与统一索引相同：聚合层直接用 `methodInvokers[0]` 转发当前类 invoker，不按索引查路由数组；其余索引按路由数组转发（实现约定）。
 4. 基础 invoker 在 `MethodGroup.of(declaringClass)` 上按声明类过滤，建立局部索引空间；聚合层保存每个统一索引的 `MethodInvoker` 与 `localIndex`，转发前先校验全局索引。
 5. 父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时子类与父类声明各有索引，分别路由到声明类基础 invoker。
-6. 所有入口直接把声明类局部索引交给生成方法，生成方法以桶首 / 段首 / 返回类型段首局部索引为 tableswitch 下界；返回类型特化入口由写入器扫描全量列表按段发多张表，`MethodByteCodeInvoker` 不做校验、换算或映射表查找。**分片决策**：N ≤ 1 不分片，ByteCode 类 N=1 时跳过 tableswitch，在实例强转后比较唯一合法局部索引（该入口唯一方法的局部索引 `sole.index()`）、不等则抛 `Invalid method index`，相等再写单 case 逻辑；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时动态枚举 shift=2..7，选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。分片仅应用于 0 参桶与 1 参桶（公开入口 P0/P1），其余入口保持单片；router 与叶子均使用原局部索引生成 default 消息。算法见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)。
+6. 所有入口直接把声明类局部索引交给生成方法，生成方法以桶首 / 段首 / 返回类型段首局部索引为 tableswitch 下界；返回类型特化入口由写入器扫描全量列表按段发多张表，`MethodByteCodeInvoker` 不做校验、换算或映射表查找。**分片决策**：N ≤ 1 不分片，ByteCode 类 N=1 时跳过 tableswitch，在实例强转后比较唯一合法局部索引（该入口唯一方法的局部索引 `sole.index()`）、不等则抛 `Invalid method index`，相等再写单 case 逻辑；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时动态枚举 shift=2..7，选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。分片应用于 0 参桶、1 参桶与通用 invoke 入口，其余入口（invoke2~5、基本类型返回 / 参数特化）覆盖方法子集、单片天然可内联，不分片；router 与叶子均使用原局部索引生成 default 消息。算法见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)。
 
 **调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。
 

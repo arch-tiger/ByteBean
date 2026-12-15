@@ -89,23 +89,23 @@
 
 本次改造删除了入口层的映射表构造与查表、区间比较与减法，生成方法只把 `tableswitch` 下界从 0 改为段首局部索引并为返回类型入口多发若干段表。热路径收益来自 Java 层零校验、零换算；降级评分公式与阈值不改。
 
-## 七、0 参与 1 参入口的动态分片
+## 七、0 参 / 1 参入口与通用 invoke 的动态分片
 
-当 0 参或 1 参桶的单片体估算 > `FreqInlineSize`(325) 时，`invoke(int, Object)` 与 `invoke1(int, Object, Object)` 拆成「公开 router + 私有叶子」。分片决策由 `MethodSharding.decide(methods, isP0)` 动态计算，不走硬编码阈值。
+当 0 参桶、1 参桶或全量方法的通用 invoke 单片体估算 > `FreqInlineSize`(325) 时，拆成「公开 router + 私有叶子」。分片决策由 `MethodSharding` 动态计算，不走硬编码阈值。三类入口分片结构同构（router 先 checkcast + 高位选叶子，参数适配下沉叶子），仅单片体估算、router 分支数与叶子签名不同。
 
 ### 7.1 分片决策流程
 
 ```
 1. SHARD_THRESHOLD_OVERRIDE / SHARD_SHIFT_OVERRIDE 系统属性传正值 → 直接使用
 2. N ≤ 1 → 不分片（K=1 时 router 白加一层，成本反而更高）
-3. estimateSingleBody(methods, isP0) ≤ 325 → 不分片
+3. estimateSingleBody 或 estimateGeneralBody ≤ 325 → 不分片
 4. 单片体 > 325 → 枚举 shift = 2..7（片宽 4..128）
    对每个 shift：
      K = ceil(N / 片宽)
-     maxLeaf = 21 + 片宽 × (4 + caseBytes)   // 单片体/叶体估算
-     router  = 28 + (isP0 ? 11 : 12) × K
+     maxLeaf = 21 + 片宽 × (4 + caseBytes)   // 叶体估算
+     router  = 28 + (P0:11 / P1:12 / general:12) × K
      total   = router + maxLeaf
-     maxLeaf > 2×325 跳过（放宽：方法 case 小）
+     maxLeaf > 2×325 跳过（方法 case 小，放宽）
    选 total 最小的 shift
 5. 所有候选 shift 都被过滤（anyValid=false）→ 兜底不分片
 ```
@@ -114,16 +114,21 @@
 
 - P0（0 参 getter）：header(5) + 20 + N × (4 + caseBytes=9 保守) = 25 + 13N
 - P1（1 参 setter）：header(6) + 20 + N × (4 + caseBytes=9 保守) = 26 + 13N
-
-caseBytes 保守取 9（假设所有 case 都是 1 参 setter 最坏情况），不会漏分片。
+- **通用 invoke**：header(7) + 20 + N × (4 + caseBytes=40 保守) = 27 + 44N
+  caseBytes=40 按最坏情况估算：取参（平均 2 参数）+ invokevirtual(3) + 装箱返回值(4)。通用 invoke 每 case 比 P0/P1 复杂得多，单片体膨胀快得多——50 方法即达 2227 字节远超 325，远早于 P0/P1 触发分片。
 
 ### 7.3 结构
 
-1. **N=1 直接路径**：ByteCode 类（`MethodP0ByteCode` / `MethodP1ByteCode` 等）在 `write()` 开头检查列表大小 = 1 时，跳过 tableswitch，改为在实例强转后比较唯一合法局部索引 `sole.index()`，不等则跳方法末尾由 `throwInvalidIndexViaFactory` 抛 `Invalid method index`，相等再写单 case 逻辑（instance checkcast + 参数加载 + 调用 + return）；分片叶子 size = 1 走同一路径。
+1. **N=1 直接路径**：ByteCode 类（`MethodP0ByteCode` / `MethodP1ByteCode` / `MethodByteCode`）在 `write()` 开头检查列表大小 = 1 时，跳过 tableswitch，改为在实例强转后比较唯一合法局部索引 `sole.index()`，不等则跳方法末尾由 `throwInvalidIndexViaFactory` 抛 `Invalid method index`，相等再写单 case 逻辑；分片叶子 size = 1 走同一路径。
 2. **router**：先完成一次目标类型强转，再以 `index >>> shift` 选择叶子。router 不做参数类型操作，参数适配（checkcast / unbox / box）完全下沉到叶子内部。
-3. **叶子**：每个叶子只覆盖同一高位分片内的连续局部索引，并以该片段的真实首索引为 `tableswitch` 下界。0 参叶子签名 `(int, TargetClass)`，1 参叶子签名 `(int, TargetClass, Object)`——router 已完成一次目标类型强转，叶子不再重复。
+3. **叶子**：每个叶子只覆盖同一高位分片内的连续局部索引，并以该片段的真实首索引为 `tableswitch` 下界。三类叶子签名：
+   - 0 参叶子：`(int, TargetClass)`
+   - 1 参叶子：`(int, TargetClass, Object)`
+   - 通用 invoke 叶子：`(int, TargetClass, Object[])`
+   
+   router 已完成一次目标类型强转并存回 slot 2，叶子 slot 2 已是 TargetClass（通过 `targetInstanceAtSlot2=true` 告知 ByteCode 类不再 checkcast）。通用 invoke 叶子复用 `MethodByteCode` 类，重载构造器接受 `low` 与 `targetInstanceAtSlot2` 参数。
 4. **边界兜底**：router 区间外索引落 router default；叶子区间内但不属于本入口的索引落叶子 default。两处都用原局部索引调用统一异常工厂，消息与单片实现一致。
-5. **未分片入口不变**：定长 `invoke2`~`invoke5`、通用 `invoke`、基本类型返回 / 参数特化入口仍使用单片算法；统一索引、`MethodAccessors` 路由与 `MethodGroup` 排序均不改变。
+5. **未分片入口**：定长 `invoke2`~`invoke5`、基本类型返回 / 参数特化入口仍使用单片算法（覆盖方法子集，单片体积天然可内联）。统一索引、`MethodAccessors` 路由与 `MethodGroup` 排序均不改变。
 6. **阈值可覆盖**：系统属性 `bytebean.shard.threshold` / `bytebean.shard.shift` 传正值覆盖决策，-1（默认）走动态。
 
 ## 八、落地要点

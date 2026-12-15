@@ -14,6 +14,12 @@ import java.util.List;
  * <p>
  * 通过 tableswitch 分发声明类局部索引到目标方法，支持任意参数数量。指令一律通过
  * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
+ * <p>
+ * 本类同时作为通用 invoke 的单片公开入口与分片叶子实现：
+ * <ul>
+ *   <li>公开入口：instance 在 slot 2 是 Object，需要 checkcast 后存 slot 4</li>
+ *   <li>分片叶子：router 已 checkcast，instance 在 slot 2 已是 TargetClass；tableswitch 下界取分片首索引 {@code low}</li>
+ * </ul>
  *
  * @author ZIJIDELU
  */
@@ -22,12 +28,25 @@ final class MethodByteCode implements MethodBodyWriter {
     /** 目标类 */
     private final Class<?> targetClass;
 
+    /** 本分片首个声明类局部索引；未分片的通用入口为 0。 */
+    private final int low;
+
     /** 全部方法，按声明类局部索引顺序排列（{@code MethodGroup.filterDeclared} 结果） */
     private final List<MethodIdentify> methodIdentifyList;
 
+    /** 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。 */
+    private final boolean targetInstanceAtSlot2;
+
     public MethodByteCode(Class<?> targetClass, List<MethodIdentify> methodIdentifyList) {
+        this(targetClass, 0, methodIdentifyList, false);
+    }
+
+    public MethodByteCode(Class<?> targetClass, int low, List<MethodIdentify> methodIdentifyList,
+                         boolean targetInstanceAtSlot2) {
         this.targetClass = targetClass;
+        this.low = low;
         this.methodIdentifyList = methodIdentifyList;
+        this.targetInstanceAtSlot2 = targetInstanceAtSlot2;
     }
 
     @Override
@@ -46,14 +65,17 @@ final class MethodByteCode implements MethodBodyWriter {
         }
 
         // 方法签名: invoke(int index, Object instance, Object... arguments)
-        // 局部变量表:
-        //   slot 0: this  slot 1: index  slot 2: instance
-        //   slot 3: Object[] arguments  slot 4: castedInstance（避开 slot 3）
+        // 叶子签名: leafXXX(int index, TargetClass instance, Object[] arguments)
+        // 局部变量表 slot 布局一致：slot 0=this, slot 1=index, slot 2=instance, slot 3=arguments
+        // 公开入口额外在 slot 4 存强转后的 TargetClass instance
 
-        // instance 强转放在 switch 外部一次完成
-        e.load(2, Object.class);
-        e.checkCast(targetClass);
-        e.store(4, targetClass);
+        int instanceSlot = 2;
+        if (!targetInstanceAtSlot2) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(4, targetClass);
+            instanceSlot = 4;
+        }
 
         e.load(1, int.class);
 
@@ -64,13 +86,13 @@ final class MethodByteCode implements MethodBodyWriter {
         }
 
         // 分派直接使用声明类局部索引，一次跳表 O(1)
-        e.tableSwitch(0, methodIdentifyList.size() - 1, defaultLabel, labels);
+        e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
             e.mark(labels[i]);
 
-            e.load(4, targetClass);
+            e.load(instanceSlot, targetClass);
 
             Class<?>[] paramTypes = method.getParameterTypes();
             for (int j = 0; j < paramTypes.length; j++) {
@@ -97,16 +119,21 @@ final class MethodByteCode implements MethodBodyWriter {
 
     private void writeSingle(ByteCodeEmitter e, MethodIdentify sole, int expectedIndex) {
         Method method = sole.access().method();
-        e.load(2, Object.class);
-        e.checkCast(targetClass);
-        e.store(4, targetClass);
+
+        int instanceSlot = 2;
+        if (!targetInstanceAtSlot2) {
+            e.load(2, Object.class);
+            e.checkCast(targetClass);
+            e.store(4, targetClass);
+            instanceSlot = 4;
+        }
 
         ByteCodeLabel invalidLabel = e.newLabel();
         e.load(1, int.class);
         e.pushInt(expectedIndex);
         e.ifIntNotEqual(invalidLabel);
 
-        e.load(4, targetClass);
+        e.load(instanceSlot, targetClass);
 
         Class<?>[] paramTypes = method.getParameterTypes();
         for (int j = 0; j < paramTypes.length; j++) {

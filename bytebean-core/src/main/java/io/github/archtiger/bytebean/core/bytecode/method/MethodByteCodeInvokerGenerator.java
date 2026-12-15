@@ -114,8 +114,7 @@ public final class MethodByteCodeInvokerGenerator {
             skeleton.defineInvalidIndexFactory();
 
             // Object invoke(int, Object, Object...)
-            skeleton.defineMethod("invoke", Object.class, new Class<?>[]{int.class, Object.class, Object[].class},
-                    new MethodByteCode(targetClass, methodGroup.methodAllList()));
+            MethodSharding.defineGeneral(skeleton, targetClass, methodGroup.methodAllList());
             // Object invoke(int, Object)
             MethodSharding.defineP0(skeleton, targetClass, methodGroup.method0List());
             // Object invoke1(int, Object, Object)
