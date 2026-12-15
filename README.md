@@ -200,7 +200,8 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 - 非 `static` 内部类构造器调用时要多传一个外部类实例。
 - 子类自行覆写的 `Object` / `Record` 同名方法按普通实例方法处理。
 - 构造器不继承，父类构造器不进入索引。
-- 索引按类结构排序：子类声明在前，父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组（`byte`、`short`、`int`、`long`、`float`、`double`、`boolean`、`char`、引用类型），组内按声明顺序。
+- 索引按类结构排序：子类声明在前，父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组（`byte`、`short`、`int`、`long`、`float`、`double`、`boolean`、`char`、引用类型），组内按声明顺序。声明顺序取自 class 文件；读不到 class 文件（隐藏类、自定义 `ClassLoader` 阻断资源）或资源超过读取上限时，按成员名称与描述符的字典序回退。
+- 解析规模有上限：继承链深度超过 128 层或单域成员数超过 10000 时拒绝解析（`IllegalArgumentException`），避免不受信类型放大内存与解析开销；正常 Bean 不会触达。单个 class 资源读取上限为 1 MiB，超出部分不读取，声明顺序按上一条回退。
 - 调用模型见「模块与能力」。
 
 ### 字段访问范围
@@ -338,6 +339,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 调用 | 构造器自身抛出 `RuntimeException` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 调用 | 构造器自身抛出 `Error` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 构建 `of()`（构造器域） | 目标类为接口、abstract 类或 enum 类 | 抛 `IllegalArgumentException` | `ByteBean constructor resolver does not support target class: <全限定名>` 后接类型说明：接口为 `interface has no usable constructor`、abstract 类为 `abstract class has no usable constructor`、enum 类为 `enum instantiation is forbidden by JVM` |
+| 构建 `of()` | 继承链深度或单域成员数超过解析上限 | 抛 `IllegalArgumentException` | `ByteBean resolver limit exceeded: <全限定名> (hierarchy depth exceeds 128)` 或 `(member count <实际个数> exceeds 10000)` |
 | 构建 `of()` | 目标类无可访问成员（隐藏类、整体不可访问，或仅有的成员为非 public），或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
 
 实参个数校验尚未统一（AUD-04），计划在 0.6.1 收敛为统一的 `IllegalArgumentException`；在此之前按上表所述差异处理，调用方应保证实参个数与目标方法一致。

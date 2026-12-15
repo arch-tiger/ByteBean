@@ -20,7 +20,8 @@
 - `targetClass == null` 抛 `NullPointerException`；primitive、void、数组类型抛 `IllegalArgumentException`（实现细化，见 §5）。
 - 解析器无状态，同一目标类重复调用应产生相同顺序和内容的列表。
 - 三个入口的解析结果按目标类缓存，返回**不可变列表**供多个下游共享（实现约定，见 §5）；调用方只读，不得依赖实例身份（条目回收后重建得到新的列表对象），也不得修改列表内容。
-- 类级校验先于缓存命中：`null` / primitive / void / 数组的异常与是否已缓存无关，每次调用都重新判定；`resolveConstructors` 的 abstract / enum 校验在缓存计算内抛出，缓存不保留失败结果，因此每次调用都会重新抛出。
+- 类级校验先于缓存命中：`null` / primitive / void / 数组的异常与是否已缓存无关，每次调用都重新判定；`resolveConstructors` 的接口 / abstract / enum 分类结果按 Class 弱键缓存，但**异常实例不缓存**——每次调用都新建异常，类型、消息与抛出时机保持一致。
+- 解析规模受上限保护（实现细化，见 §3.6）：继承链深度、单域成员数、单个 class 资源字节数超过上限即拒绝或回退，正常 Bean 不受影响。
 
 ## 3. 领域规则
 
@@ -41,6 +42,7 @@
 
 - 元数据：`final` 字段标记 `writable=false`，其余标记 `writable=true`；`transient` 不做特殊处理。
 - 排序：声明类层级升序（目标类为 0）→ 可写性（可写在前）→ 字段类型段位（`byte` 0、`short` 1、`int` 2、`long` 3、`float` 4、`double` 5、`boolean` 6、`char` 7、引用类型 8）→ 声明顺序（README）。该顺序使同一声明类内 `final` 字段连续排在尾部、同类型字段各自连续，供字段字节码写入器按索引区间分派（见 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md)）。
+- 声明顺序以 class 文件的成员顺序为准。class 资源不可用（隐藏类、自定义 `ClassLoader` 阻断读取）或读取失败、超过体积上限时，回退为「成员名称 + 描述符」的字典序，**不得**回退到反射视图顺序——反射顺序不保证跨 JVM 与 ClassLoader 稳定（实现细化）。
 
 ### 3.3 方法
 
@@ -81,10 +83,24 @@
 | 校验 | 三个入口 | `targetClass == null` | `NullPointerException` | 实现细化 |
 | 校验 | 三个入口 | primitive、void、数组 | `IllegalArgumentException` | 实现细化 |
 | 校验 | `resolveConstructors` | 接口、abstract 类、enum 类 | `IllegalArgumentException`，消息按目标类形态给出准确类型说明 | README（`of()` 阶段失败的实现落点） |
+| 校验 | 三个入口 | 继承链深度超过 128 层 | `IllegalArgumentException`，消息 `ByteBean resolver limit exceeded: <类名> (hierarchy depth exceeds 128)` | 实现细化 |
+| 校验 | 三个入口 | 单域成员数超过 10000 | `IllegalArgumentException`，消息 `ByteBean resolver limit exceeded: <类名> (member count <n> exceeds 10000)` | 实现细化 |
 | 过滤 | `resolveFields` | `static` 字段 | 跳过 | README |
 | 过滤 | `resolveMethods` | `static` 方法 | 跳过 | README |
 | 过滤 | `resolveMethods` | `Object` / `Record` 声明的方法 | 跳过 | README |
 | 过滤 | `resolveConstructors` | 父类构造器 | 不收集 | README |
+
+### 3.6 解析规模防护
+
+不受信的 `Class`（自定义 `ClassLoader`、极深继承链、海量成员）不得放大内存与解析成本，上限如下（实现细化，正常 Bean 不会触达）：
+
+| 防护项 | 上限 | 超限行为 |
+| :--- | :--- | :--- |
+| 继承链深度 | 128 层（含目标类自身） | 三个入口均抛 `IllegalArgumentException`，在读取反射视图之前拒绝 |
+| 单域成员数 | 10000（目标类及继承链原始反射视图合计） | 对应入口抛 `IllegalArgumentException`，在建立元数据与读取声明顺序之前拒绝 |
+| 单个 class 资源 | 1 MiB | 不读取超出部分，声明顺序按 §3.2 的确定性回退处理，不抛异常 |
+
+消息前缀统一为 `ByteBean resolver limit exceeded: `，后接目标类全限定名与超限项说明。
 
 ## 4. 不变量
 
@@ -98,13 +114,15 @@
 | INV-06 | 构造器列表不包含父类构造器 |
 | INV-07 | 列表内同一反射成员对象只出现一次；父子同名 / 同签名属于不同对象，不受此约束 |
 | INV-08 | 同一目标类重复调用同一入口，返回顺序与内容一致 |
-| INV-09 | 同一目标类的解析结果按类缓存并返回不可变列表；缓存命中不得改变 INV-03 / INV-04 / INV-07 / INV-08 的任何一项，且缓存不保留失败结果 |
+| INV-09 | 同一目标类的解析结果按类缓存并返回不可变列表；缓存命中不得改变 INV-03 / INV-04 / INV-07 / INV-08 的任何一项。不可构造分类结果可缓存，但异常实例不得缓存，重抛必须新建异常且类型、消息、时机一致 |
+| INV-10 | 声明顺序只取 class 文件成员顺序或名称 + 描述符回退，不得依赖反射视图顺序（INV-04 的实现前提） |
+| INV-11 | 解析规模防护超限必须显式拒绝，不得静默截断成员清单（成员数、继承链深度）；class 资源超限按 INV-10 回退 |
 
 ## 5. 实现细化与契约差异
 
 | 项 | README | 当前实现 | 性质 | 处理 |
 | :--- | :--- | :--- | :--- | :--- |
-| 同一声明类内排序 | 可写性 → 字段类型 → 声明顺序 | 类型段位固定为八种基本类型加引用类型；最后一级以 class 文件成员顺序为准，反射顺序仅作读取失败时的回退 | README 契约 | 保留 |
+| 同一声明类内排序 | 可写性 → 字段类型 → 声明顺序 | 类型段位固定为八种基本类型加引用类型；最后一级以 class 文件成员顺序为准，资源不可用或超出体积上限时按名称 + 描述符字典序回退 | README 契约 | 保留 |
 | 字段 synthetic | 可读、可写 | 按普通实例字段收录；若同时 `final` 则只读 | README 契约 | 保留 |
 | 方法 synthetic / 桥接 | 可索引、可调用 | 按普通实例方法收录 | README 契约 | 保留 |
 | 构造器 synthetic | 可索引、可创建 | 按普通构造器收录 | README 契约 | 保留 |
@@ -112,6 +130,8 @@
 | 类级入参校验 | 未声明 | `null` 抛 `NullPointerException`；primitive / void / 数组抛 `IllegalArgumentException` | 实现细化 | 保留 |
 | 同一反射对象重复 | 未声明 | 只保留首次出现 | 实现细化 | 保留 |
 | 解析结果缓存与列表可变性 | 未声明 | 按目标类用 Caffeine 弱键弱值缓存解析结果（与 `ReflectUtil` 一致），返回 `List.copyOf` 包装的不可变列表；条目可被 GC 提前回收，重建结果与原值顺序与内容一致；调用方只读，不依赖实例身份 | 实现细化 | 保留 |
+| 不可构造分类结果 | 未声明 | 接口 / abstract / enum 的原因字符串按 Class 弱键缓存（值为字符串，不引用 Class），异常实例每次新建 | 实现细化 | 保留 |
+| 解析规模防护 | 未声明 | 继承链深度 128、单域成员数 10000、单个 class 资源 1 MiB，见 §3.6 | 实现细化 | 保留 |
 
 ## 6. 测试文档
 

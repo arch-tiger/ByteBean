@@ -33,6 +33,9 @@ public class MessagePrefixes {
     /** 参数数量不符异常的中段连接词，后接期望参数个数 */
     public static final String ARG_COUNT_EXPECTED_INFIX = " expected: ";
 
+    /** 解析规模超限异常前缀，后接目标类全限定名与超限项说明 */
+    public static final String RESOLVER_LIMIT_PREFIX = "ByteBean resolver limit exceeded: ";
+
     private MessagePrefixes() {
     }
 }

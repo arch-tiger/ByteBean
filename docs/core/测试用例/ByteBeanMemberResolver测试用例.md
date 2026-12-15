@@ -21,8 +21,9 @@
 - 字段：当前类 / 父类全部权限实例字段可读；`final` 只读、`writable=false`；`static` 排除；synthetic（编译器合成）字段放开且 `writable=true`，若同时 `final` 则 `writable=false`；`transient` 不做特殊处理。
 - 方法：当前类 / 父类全部权限实例方法可索引、`invokable=true`；`static`、`Object` / `Record` 声明的方法排除；synthetic 与桥接（bridge）方法放开、可调用；子类自行覆写的 `Object` / `Record` 方法按普通方法处理。
 - 构造器：仅目标类自身声明的全部权限构造器进入索引；synthetic 构造器与非 `static` 内部类构造器放开（调用时多传外部类实例）；父类构造器、`abstract` / `enum` 类构造器排除，`abstract` / `enum` 在解析阶段抛 `IllegalArgumentException`。
-- 排序：子类声明在前、父类声明在后；字段在同一声明类内按「可写性 → 字段类型段位 → 声明顺序」排列，方法与构造器在同一声明类内按声明顺序（**不再按类型描述符 / 方法名 / 参数数量重排**）；同一反射成员对象只出现一次，父子同名 / 同签名不按名去重。
-- 缓存（`【实现约定】`）：三个入口按目标类缓存**不可变列表**并共享给下游；缓存命中不改变顺序与内容，条目被回收后按同源规则重建、结果一致；调用方只读，不依赖列表实例身份（不得以实例身份断言缓存命中）。类级校验先于缓存命中，`null` / primitive / void / 数组每次重新判定；`resolveConstructors` 的 abstract / enum 校验在缓存计算内抛出，失败结果不入缓存。弱引用条目被 GC 回收的时机不可控，**回收探针不纳入用例**，只在人工观察时使用。
+- 排序：子类声明在前、父类声明在后；字段在同一声明类内按「可写性 → 字段类型段位 → 声明顺序」排列，方法与构造器在同一声明类内按声明顺序（**不再按类型描述符 / 方法名 / 参数数量重排**）；声明顺序取自 class 文件，资源不可用或超过体积上限时按「名称 + 描述符」字典序回退；同一反射成员对象只出现一次，父子同名 / 同签名不按名去重。
+- 缓存（`【实现约定】`）：三个入口按目标类缓存**不可变列表**并共享给下游；缓存命中不改变顺序与内容，条目被回收后按同源规则重建、结果一致；调用方只读，不依赖列表实例身份（不得以实例身份断言缓存命中）。类级校验先于缓存命中，`null` / primitive / void / 数组每次重新判定；`resolveConstructors` 的接口 / abstract / enum 分类结果可缓存，但异常实例每次新建，类型、消息与抛出时机一致。弱引用条目被 GC 回收的时机不可控，**回收探针不纳入用例**，只在人工观察时使用。
+- 规模防护（`【实现约定】`）：继承链深度超过 128 层或单域成员数超过 10000 时拒绝解析；单个 class 资源读取上限 1 MiB，超出即按名称回退声明顺序。
 
 优先级：`FT` 准入与规则主路径为 P0，排序与重复性为 P1；`EB` 校验与拒绝为 P1。每个用例均写明被测对象、前置条件、输入、预期输出、预期副作用、优先级与依据。
 
@@ -44,6 +45,8 @@
 | `ResolverEnumFixture` | enum 类型，构造器解析硬约束 |
 | `ResolverSyntheticEntity`（待新增） | 非静态内部类：含 synthetic 字段 `this$0`、合成/桥接方法与合成构造器，验证「放开」口径 |
 | `LargeFieldsEntity` | 大规模字段类型，验证规模边界下解析完整性（行为边界，不涉及性能结论） |
+| `ResolverDeclarationOrderEntity` | 字段声明顺序与名称字典序相反，验证 class 资源不可用 / 超限时的确定性回退 |
+| `DetachedClassLoader`、`GeneratingClassLoader`（`fixtures/loader`） | 阻断或放大 class 资源、定义测试期生成的类 |
 
 ---
 
@@ -67,7 +70,7 @@
 
 ---
 
-## 三、极端边界测试（EB-001 ~ EB-010）
+## 三、极端边界测试（EB-001 ~ EB-016）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -78,17 +81,21 @@
 | EB-005 | `resolveFields` / `resolveMethods` | `Object.class`（无字段，且声明方法均被过滤） | 分别解析两个入口 | 均返回空列表，不抛异常 | 无 | P1 | `【成员访问范围·字段】`static 行 + `【成员访问范围·方法】`Object 声明排除行 |
 | EB-006 | `resolveMethods` | `ResolverRecordEntity` | `resolveMethods(ResolverRecordEntity.class)` | 不含声明类为 `java.lang.Record` 的方法；记录类自身声明的 `toString` / `hashCode` / `equals` / 分量访问器均保留且 `invokable()==true` | 无 | P1 | `【成员访问范围·方法】`Record 声明排除行及覆写说明 |
 | EB-007 | 三个 `resolveXxx` 入口 | `ResolverChildEntity` 已成功解析过 | 先正常解析三个入口，再对每个入口传 `null`，最后再次正常解析 | 传 `null` 时均抛 `NullPointerException`；前后两次正常解析结果一致，已缓存的条目不影响 `null` 的判定 | 无 | P1 | `【ai-规范】`§2 缓存与类级校验顺序 |
-| EB-008 | `resolveConstructors`（abstract 类） | `ResolverAbstractEntity` | 连续两次调用 `resolveConstructors`，再调用该类与另一目标类的 `resolveFields` / `resolveMethods` | 两次均抛 `IllegalArgumentException`；同类的字段 / 方法解析不抛异常（该夹具无成员时返回空清单）；另一目标类构造器清单正常，失败结果不进入缓存、不污染其他条目 | 无 | P1 | `【成员访问范围·构造器】`abstract 行 + `【ai-规范】`INV-09 |
-| EB-009 | `resolveConstructors`（enum 类） | `ResolverEnumFixture` | 连续两次调用 `resolveConstructors`，再解析另一目标类的构造器 | 两次均抛 `IllegalArgumentException`；另一目标类构造器清单正常返回，与首次解析结果一致 | 无 | P1 | `【成员访问范围·构造器】`enum 行 + `【ai-规范】`INV-09 |
+| EB-008 | `resolveConstructors`（abstract 类） | `ResolverAbstractEntity` | 连续两次调用 `resolveConstructors`，再调用该类与另一目标类的 `resolveFields` / `resolveMethods` | 两次均抛 `IllegalArgumentException`，消息一致但异常实例不同（不复用旧栈）；同类的字段 / 方法解析不抛异常（该夹具无成员时返回空清单）；另一目标类构造器清单正常，分类结果缓存不污染其他条目 | 无 | P1 | `【成员访问范围·构造器】`abstract 行 + `【ai-规范】`INV-09 |
+| EB-009 | `resolveConstructors`（enum 类） | `ResolverEnumFixture` | 连续两次调用 `resolveConstructors`，再解析另一目标类的构造器 | 两次均抛 `IllegalArgumentException` 且实例不同；另一目标类构造器清单正常返回，与首次解析结果一致 | 无 | P1 | `【成员访问范围·构造器】`enum 行 + `【ai-规范】`INV-09 |
 | EB-010 | 三个 `resolveXxx` 入口的返回列表 | `ResolverChildEntity` | 对返回列表调用 `add` / `clear` 等修改操作 | 抛 `UnsupportedOperationException`，原清单内容不变 | 无 | P1 | `【ai-规范】`INV-09 |
 | EB-011 | `resolveConstructors`（接口） | `ResolverTargetInterfaceFixture` | `resolveConstructors(ResolverTargetInterfaceFixture.class)` | 抛 `IllegalArgumentException`，消息含 `interface has no usable constructor`，不含 `abstract class` 措辞 | 无 | P1 | `【成员访问范围·构造器】`接口行 + `【ai-规范】`§3.4.1 |
 | EB-012 | `resolveConstructors`（三类不可构造目标） | `ResolverTargetInterfaceFixture`、`ResolverAbstractEntity`、`ResolverEnumFixture` | 依次解析三者构造器，比较消息 | 三次均抛 `IllegalArgumentException`；三条消息互不相同，且分别含 `interface` / `abstract class` / `enum` 对应措辞 | 无 | P1 | `【ai-规范】`§3.4.1 |
+| EB-013 | `resolveFields` 的声明顺序 | `ResolverDeclarationOrderEntity`（声明顺序 `zeta`、`alpha`），以及由阻断 class 资源的 `ClassLoader` 定义的副本 | 分别解析源类与副本的字段清单 | 源类按 class 文件顺序返回 `zeta`、`alpha`；副本读不到资源，按名称 + 描述符字典序返回 `alpha`、`zeta`，不依赖反射视图顺序 | 无 | P1 | `【ai-规范】`§3.2、INV-10 |
+| EB-014 | `resolveFields` 的 class 资源上限 | 同一夹具，`ClassLoader.getResourceAsStream` 返回 1 MiB + 1 字节伪 class 资源 | 解析副本字段清单 | 不读取超出上限的内容，按名称 + 描述符字典序返回 `alpha`、`zeta`，不抛异常 | 无 | P1 | `【ai-规范】`§3.6 |
+| EB-015 | 三个 `resolveXxx` 入口的继承链上限 | 测试期生成 129 层继承链（超过 128 层上限） | `resolveFields(最深层)` | 抛 `IllegalArgumentException`，消息含 `hierarchy depth exceeds` | 无 | P1 | `【ai-规范】`§3.6、INV-11 |
+| EB-016 | `resolveFields` 的成员数上限 | 测试期生成含 10001 个字段的类（超过 10000 上限） | `resolveFields(生成类)` | 抛 `IllegalArgumentException`，消息含 `member count` | 无 | P1 | `【ai-规范】`§3.6、INV-11 |
 
 ---
 
 ## 四、业务测试点映射（BT → 用例）
 
-依据 [`ByteBeanMemberResolver业务测试分析文档.md`](./ByteBeanMemberResolver业务测试分析文档.md)，逐条映射，编号 `BT-001 ~ BT-013` 无增删。
+依据 [`ByteBeanMemberResolver业务测试分析文档.md`](./ByteBeanMemberResolver业务测试分析文档.md)，逐条映射，新增 `BT-014`。
 
 | 业务测试点 | 对应用例 | 覆盖说明 |
 | :--- | :--- | :--- |
@@ -104,4 +111,5 @@
 | BT-010 不可实例化与枚举类型构造器解析 | EB-003、EB-004、EB-011、EB-012 | 接口 / `abstract` / enum 构造器解析拒绝，消息按类型给出准确措辞 |
 | BT-011 同一目标类型重复解析一致性 | FT-009 | 交错解析后结果一致 |
 | BT-012 深层继承与大量成员解析完整性 | FT-010、FT-007 | 多层与大规模类型清单完整 |
-| BT-013 解析结果的复用与失败不留痕 | FT-011 ~ FT-013、EB-007 ~ EB-010 | 缓存命中内容 / 顺序不变、条目重建一致、失败不入缓存、`null` 每次重判、列表只读 |
+| BT-013 解析结果的复用与失败不留痕 | FT-011 ~ FT-013、EB-007 ~ EB-010 | 缓存命中内容 / 顺序不变、条目重建一致、分类结果缓存但异常实例不复用、`null` 每次重判、列表只读 |
+| BT-014 声明顺序回退与解析规模防护 | EB-013 ~ EB-016 | 资源不可用 / 超过读取上限时按名称确定性回退；继承链与成员数超限显式拒绝 |
