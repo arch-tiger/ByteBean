@@ -65,7 +65,7 @@
 1. 聚合层用 `resolveFields(targetClass)` 剔除 `isUsable` 为假的字段后，按剩余列表顺序分配统一索引 `0..M-1`（`M` 为裁剪后字段数）。
 2. 按 `declaringClass` 路由到对应声明类基础 invoker，并把统一索引转换为声明类内局部索引后转发。
 3. 当前类字段占统一索引前缀段 `[0, C)`（`C` 为当前类字段数），该段局部索引与统一索引相同：聚合层直接用 `fieldInvokers[0]` 转发当前类 invoker，不按索引查逐字段路由数组；其余索引按路由数组转发（实现约定）。
-4. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤、并用与聚合层相同的 `isUsable` 谓词裁剪后同源重建，以字段名为键显式映射；不得用统一列表游标推算（实现约定，防止解析口径或访问能力变化时静默读错字段）。
+4. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤、并用与聚合层相同的 `isUsable` 谓词裁剪后同源重建，以 `Field` 对象为键显式映射；同一声明类内可能存在同名但类型描述符不同的字段，不得只以字段名为键。不得用统一列表游标推算（实现约定，防止解析口径或访问能力变化时静默读错字段）。
 5. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。`fieldNameOf(int)` 为反查，与 `getterIndexOfName` 互逆；父子同名字段各返回自身名称（实现约定，见 F-INV-08）。
 
 **两种基础实现**（实现约定）：`FieldByteCodeInvoker` 是工厂而非访问器——生成类实现 `FieldInvoker` 并以 `tableswitch` 分支访问，工厂按目标类缓存生成类实例；`FieldVarHandleInvoker` 持 `VarHandle[]`，并按可写字段数 W 与 `fieldTypes[]` 校验。阈值触发与生成失败时工厂返回 `null`，由聚合层回退 VarHandle。

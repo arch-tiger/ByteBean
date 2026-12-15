@@ -7,8 +7,8 @@ import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.LargeFieldsEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ModifierFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.SameNameDescriptorFieldGenerator;
 import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
-import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-023）。
+ * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-024）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，逐条验证聚合层的
  * 工厂、缓存、索引查询、统一索引读写与规模等价性。边界用例见 {@link FieldAccessorsBoundaryTest}。
@@ -427,5 +427,54 @@ class FieldAccessorsTest {
         assertEquals(childIndex, accessors.getterIndexOfName(accessors.fieldNameOf(childIndex)));
         assertEquals(7, accessors.getInt(childIndex, new SameNameDiffTypeChildEntity()));
         assertEquals("parent-dup", accessors.get(parentIndex, new SameNameDiffTypeChildEntity()));
+    }
+
+    /**
+     * FT-024：同一声明类中同名但描述符不同的字段分别路由，不发生覆盖或串写。
+     */
+    @Test
+    void ft024_sameNameDifferentDescriptorsRouteToOwnFields() throws Exception {
+        final SameNameDescriptorFieldGenerator.GeneratedClasses generated =
+                SameNameDescriptorFieldGenerator.generate();
+        final Class<?> baseClass = generated.baseClass();
+        final Class<?> childClass = generated.childClass();
+        final Field intField = declaredFieldByType(baseClass, int.class);
+        final Field longField = declaredFieldByType(baseClass, long.class);
+        final Object entity = childClass.getDeclaredConstructor().newInstance();
+
+        final FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(childClass).value());
+        final int intIndex = accessors.getterIndexOfField(intField);
+        final int longIndex = accessors.getterIndexOfField(longField);
+
+        assertTrue(intIndex >= 0 && longIndex >= 0);
+        assertNotEquals(intIndex, longIndex);
+        assertEquals(intIndex, accessors.getterIndexOfNameAndType("dup", int.class));
+        assertEquals(longIndex, accessors.getterIndexOfNameAndType("dup", long.class));
+        assertEquals(intIndex, accessors.setterIndexOfField(intField));
+        assertEquals(longIndex, accessors.setterIndexOfField(longField));
+        assertEquals(intIndex, accessors.getterIndexOfName("dup"), "按名查询仍命中类型排序靠前的 int 字段");
+
+        accessors.set(intIndex, entity, 111);
+        accessors.set(longIndex, entity, 222L);
+        assertEquals(111, accessors.getInt(intIndex, entity));
+        assertEquals(222L, accessors.getLong(longIndex, entity));
+        assertEquals(111, accessors.get(intIndex, entity));
+        assertEquals(222L, accessors.get(longIndex, entity));
+        assertEquals(111, intField.getInt(entity));
+        assertEquals(222L, longField.getLong(entity));
+
+        accessors.setInt(intIndex, entity, 333);
+        accessors.setLong(longIndex, entity, 444L);
+        assertEquals(333, intField.getInt(entity));
+        assertEquals(444L, longField.getLong(entity));
+    }
+
+    private static Field declaredFieldByType(Class<?> declaringClass, Class<?> type) {
+        for (Field field : declaringClass.getDeclaredFields()) {
+            if (field.getType() == type) {
+                return field;
+            }
+        }
+        throw new AssertionError("缺少类型为 " + type + " 的测试字段");
     }
 }

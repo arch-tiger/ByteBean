@@ -150,7 +150,7 @@ public final class FieldAccessors implements FieldInvoker {
 
             // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
             final Map<Class<?>, FieldInvoker> invokersByClass = new LinkedHashMap<>();
-            final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
+            final Map<Class<?>, Map<Field, Integer>> localIndexMaps = new LinkedHashMap<>();
             final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
             for (FieldAccessMeta meta : resolved) {
                 final Class<?> declaringClass = meta.field().getDeclaringClass();
@@ -161,7 +161,7 @@ public final class FieldAccessors implements FieldInvoker {
                     continue;
                 }
                 if (!localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
-                        .containsKey(meta.field().getName())) {
+                        .containsKey(meta.field())) {
                     continue;
                 }
                 fieldAccessMetaList.add(meta);
@@ -190,7 +190,7 @@ public final class FieldAccessors implements FieldInvoker {
 
                 writable[i] = fieldAccessMeta.writable();
                 fieldInvokers[i] = invokersByClass.get(declaringClass);
-                localIndexes[i] = localIndexMaps.get(declaringClass).get(field.getName());
+                localIndexes[i] = localIndexMaps.get(declaringClass).get(field);
                 fieldNames[i] = field.getName();
                 fieldIndexes.put(field, i);
             }
@@ -200,17 +200,17 @@ public final class FieldAccessors implements FieldInvoker {
         });
     }
 
-    // 建立声明类内「字段名 → 局部索引」映射，口径必须与基础 invoker 一致（含访问能力过滤）
-    private static Map<String, Integer> localIndexMapFor(Class<?> declaringClass) {
+    // 以 Field 为键区分同名不同描述符字段；过滤与排序口径必须与基础 invoker 一致
+    private static Map<Field, Integer> localIndexMapFor(Class<?> declaringClass) {
         final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(declaringClass)
                 .stream()
                 .filter(meta -> meta.field().getDeclaringClass() == declaringClass)
                 .filter(meta -> AccessCapability.isUsable(meta.field()))
                 .toList();
 
-        final Map<String, Integer> localIndexMap = new LinkedHashMap<>(fields.size());
+        final Map<Field, Integer> localIndexMap = new LinkedHashMap<>(fields.size());
         for (int i = 0; i < fields.size(); i++) {
-            localIndexMap.put(fields.get(i).field().getName(), i);
+            localIndexMap.put(fields.get(i).field(), i);
         }
         return Collections.unmodifiableMap(localIndexMap);
     }
