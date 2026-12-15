@@ -1,7 +1,9 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
+import io.github.archtiger.bytebean.core.fixtures.method.BusinessCheckedException;
 import io.github.archtiger.bytebean.core.fixtures.method.ExplodingMethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.ExplodingVariantsEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ManyParameterMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgChildEntity;
@@ -19,11 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-061）。
+ * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-062）。
  * <p>
  * 用例与预期以 {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
@@ -649,5 +652,17 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertEquals(0, parentLocalIndex);
         assertEquals(57, invoker(PrimitiveZeroArgParentEntity.class).intInvoke(parentLocalIndex, entity));
         assertEquals(57, accessors(PrimitiveZeroArgChildEntity.class).intInvoke(unifiedIndex, entity));
+    }
+
+    /** EB-062：受检异常原样抛出，与夹具暴露的实例同一，类型、消息与原因链不变。 */
+    @Test
+    void eb062CheckedExceptionPropagatesUnchanged() {
+        ExplodingVariantsEntity entity = new ExplodingVariantsEntity();
+        BusinessCheckedException thrown = assertThrows(BusinessCheckedException.class,
+                () -> invoker(ExplodingVariantsEntity.class)
+                        .invoke(localIndex(ExplodingVariantsEntity.class, "boomChecked"), entity));
+        assertSame(entity.checkedInstance(), thrown);
+        assertEquals("checked-boom", thrown.getMessage());
+        assertNull(thrown.getCause());
     }
 }

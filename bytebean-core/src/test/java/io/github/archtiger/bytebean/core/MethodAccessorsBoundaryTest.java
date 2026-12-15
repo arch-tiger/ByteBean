@@ -1,5 +1,9 @@
 package io.github.archtiger.bytebean.core;
 
+import io.github.archtiger.bytebean.core.fixtures.method.BusinessBoomError;
+import io.github.archtiger.bytebean.core.fixtures.method.BusinessBoomException;
+import io.github.archtiger.bytebean.core.fixtures.method.BusinessCheckedException;
+import io.github.archtiger.bytebean.core.fixtures.method.ExplodingVariantsEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import org.junit.jupiter.api.Test;
@@ -11,11 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-009、EB-048、EB-050、EB-051）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-048、EB-050、EB-051）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md} 与
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 的聚合层边界章节。
@@ -163,6 +168,39 @@ class MethodAccessorsBoundaryTest {
                 () -> accessors.invoke(methodCount, new MethodEntity()));
         assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(error));
         assertTrue(error.getMessage() != null && error.getMessage().contains(Integer.toString(methodCount)));
+    }
+
+    /**
+     * EB-010：目标方法抛出的运行时异常与 Error 经聚合层均原样透出，不被包装。
+     */
+    @Test
+    void eb010RuntimeExceptionAndErrorPropagateUnchanged() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(ExplodingVariantsEntity.class).value());
+        ExplodingVariantsEntity entity = new ExplodingVariantsEntity();
+
+        BusinessBoomException runtime = assertThrows(BusinessBoomException.class,
+                () -> accessors.invoke(accessors.indexOfNameAndParams("boomRuntime"), entity));
+        assertEquals("runtime-boom", runtime.getMessage());
+        assertNull(runtime.getCause());
+
+        BusinessBoomError error = assertThrows(BusinessBoomError.class,
+                () -> accessors.invoke(accessors.indexOfNameAndParams("boomError"), entity));
+        assertEquals("error-boom", error.getMessage());
+        assertNull(error.getCause());
+    }
+
+    /**
+     * EB-011：受检异常经聚合层原样透出，与夹具暴露的实例同一，类型、消息与原因链不变。
+     */
+    @Test
+    void eb011CheckedExceptionPropagatesUnchanged() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(ExplodingVariantsEntity.class).value());
+        ExplodingVariantsEntity entity = new ExplodingVariantsEntity();
+        BusinessCheckedException thrown = assertThrows(BusinessCheckedException.class,
+                () -> accessors.invoke(accessors.indexOfNameAndParams("boomChecked"), entity));
+        assertSame(entity.checkedInstance(), thrown);
+        assertEquals("checked-boom", thrown.getMessage());
+        assertNull(thrown.getCause());
     }
 
     /**

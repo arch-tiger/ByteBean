@@ -8,7 +8,7 @@ import java.util.Objects;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * 字节码路径的极端边界测试（EB-001 ~ EB-047、EB-052 ~ EB-061）。
+ * 字节码路径的极端边界测试（EB-001 ~ EB-047、EB-052 ~ EB-062）。
  * <p>
  * 用例实现在 {@link MethodInvokerBoundaryMirrorTests} 中，本类只提供字节码 invoker 工厂与路径特有预期。
  */

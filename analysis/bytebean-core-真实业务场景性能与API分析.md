@@ -984,6 +984,8 @@ README 之外，以下类型都是 `public` 且可被外部引用：`ByteBeanMem
 
 **建议**：删掉 `indexOfParams` 查询，直接 `accessors.newInstance()`；需要区分"无可访问构造器"与"缺无参构造器"时再保留 `holder.isEmpty()` 判定即可。收益：每份对象少 1 次 `O(构造器数)` 扫描 + 1 次空数组分配。风险：`newInstance()` 抛出的消息与现有自造消息不同（现有是自造文案），需确认 `BeanCopierBoundaryTest` 的断言。
 
+**状态（0.6.0 已落地，方案与建议不同）**：保留两条自造消息（因此不采用"直接 `newInstance()`"），改为把 `ConstructorAccessors` 解析与无参构造器存在性校验收进创建入口计划、按类型对缓存，每份对象只调用一次零参 `newInstance()`；`indexOfParams()` 不再出现在复制热路径。`copyInto` 不经过该校验，缺无参构造器的合法就地写目标照常成功。用例 FT-037，规范同步见 `docs/extensions/规范/ai-BeanCopier设计规范.md` §3.4 / INV-09。
+
 ### 6.2 `ConverterRegistry` 入口每份复制重建计划
 
 `BeanCopier` 的 `resolveCopierFresh`（`BeanCopier.java:237-239`）在 `registry != null` 时被调用，`CopyResolver.resolve` 每次重新走 `BeanNamingUtil.setterMap/getterMap`（每次新建、未缓存，`BeanNamingUtil.java:198-204`）+ 逐属性 `indexOfMethod` + `ConstructorAccessors.of`。而计划本身**与 registry 无关**（`CopyPlanBuilder` 的 lambda 把 registry 作为运行期参数，`CopyPlanBuilder.java:112-160`），`CopyResolver` 的类注释也写明"不需要额外的缓存键"（`CopyResolver.java:19-20`）。

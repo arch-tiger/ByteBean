@@ -136,6 +136,22 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
+     * EB-013：带参构造器传 null 实参数组时，两条路径均抛 NullPointerException（D6 已统一）。
+     */
+    @Test
+    void eb013_nullArgsArrayForParameterizedConstructorRejectedOnBothPaths() {
+        Class<?> target = ConstructorAllTypesEntity.class;
+        int index = accessorsOf(target).indexOfParams(int.class);
+        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        assertNotNull(byteCodeInvoker);
+        assertNotNull(handleInvoker);
+
+        assertThrows(NullPointerException.class, () -> byteCodeInvoker.newInstance(index, (Object[]) null));
+        assertThrows(NullPointerException.class, () -> handleInvoker.newInstance(index, (Object[]) null));
+    }
+
+    /**
      * EB-012：构造器自身抛出的运行时异常与 Error 在两条路径上原样透出，零参入口同口径。
      */
     @Test

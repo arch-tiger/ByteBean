@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 构造器极端边界镜像测试的共用用例集合（EB-001 ~ EB-018、EB-036、EB-037）。
+ * 构造器极端边界镜像测试的共用用例集合（EB-001 ~ EB-018、EB-036 ~ EB-038）。
  * <p>
  * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md}。EB-029 ~ EB-035 由聚合层边界测试承载。
  */
@@ -193,7 +193,16 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /**
-     * EB-015：基本类型参数传 null 按 README 路径差异被拦截。
+     * EB-038：有参构造器传 null 实参数组，两路径均抛 NullPointerException（D6 已统一）。
+     */
+    @Test
+    void eb038_nullArgsArrayForParameterizedConstructorRejected() {
+        assertThrows(NullPointerException.class,
+                () -> invoker.newInstance(testEntityIndexOf(int.class), (Object[]) null));
+    }
+
+    /**
+     * EB-015：基本类型参数传 null，两路径均抛 NullPointerException。
      */
     @Test
     void eb015_nullForPrimitiveParameterRejected() {

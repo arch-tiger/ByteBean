@@ -64,7 +64,7 @@
 | 输入与规模 | 动态类：`1x0` ~ `400x10` 等组合，格式为 `NxK` |
 | 指标 | 平均耗时（ns/op），主指标；判定量 `R = BYTECODE / METHODHANDLE`，`R > 1` 表示字节码更慢 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Thread)` |
-| 环境 | Temurin 17.0.21.1、JMH 1.37、Byte Buddy 1.18.17、Apple M3（8 核）、macOS 27.2.1 |
+| 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | 在误差区间不重叠且 `R > 1` 的最小组合处判定为性能交叉点；其评分值作为方法侧降级阈值 |
 
 ---

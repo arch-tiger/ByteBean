@@ -11,6 +11,7 @@ import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Bean/Record 属性复制器门面，基于 bytebean-core 的索引化访问提供高性能对象复制。
@@ -54,6 +55,18 @@ public final class BeanCopier {
                     .weakValues()
                     .build();
 
+    /**
+     * 创建入口计划缓存：在就地写 / 重建计划外再包一层目标实例工厂，按类型对复用。
+     * <p>
+     * 与 {@link #BEAN_COPIER_CACHE} 分开存放：{@code copyInto} 的合法目标可以没有无参构造器，
+     * 工厂校验不能挂在共用计划上，否则就地写会被创建入口的前置条件误伤。
+     * 缓存值忽略 {@code target} 参数（实例由计划内部创建），调用方传 {@code null} 占位。
+     */
+    private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_CREATOR_CACHE =
+            Caffeine.newBuilder()
+                    .weakValues()
+                    .build();
+
     private BeanCopier() {
         // 工具类不允许实例化。
     }
@@ -82,17 +95,10 @@ public final class BeanCopier {
         Objects.requireNonNull(origin, "origin must not be null");
         Objects.requireNonNull(targetClass, "targetClass must not be null");
 
-        if (targetClass.isRecord()) {
-            // Record 目标：lambda 内部以规范构造器重建，不读 target 参数，传 null 占位。
-            final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
-            return plan.copy(origin, null, null);
-        }
-
-        // Bean 目标：先校验并创建实例，失败即抛（不可实例化/缺少无参构造器）。
-        // 计划解析排在实例创建之后——实例创建失败时不做多余解析。
-        final T target = resolveNoArgConstructor(targetClass);
-        final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
-        return plan.copy(origin, target, null);
+        // 目标实例由计划内部创建：Bean 走已固化的无参构造器工厂，Record 走规范构造器重建，
+        // 每份对象都不再查询构造器索引。
+        final CopyFunction<O, T> plan = resolveCreator(origin.getClass(), targetClass);
+        return plan.copy(origin, null, null);
     }
 
     /**
@@ -121,15 +127,8 @@ public final class BeanCopier {
         // 规范化：null 或空 → 传 null 走快路径，避免空 registry 每次 lookup 白费。
         final ConverterRegistry effectiveRegistry = (registry == null || registry.isEmpty()) ? null : registry;
 
-        if (targetClass.isRecord()) {
-            final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
-            return plan.copy(origin, null, effectiveRegistry);
-        }
-
-        // Bean 目标：先校验并创建实例，再解析计划（同无 registry 入口顺序一致）。
-        final T target = resolveNoArgConstructor(targetClass);
-        final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), targetClass);
-        return plan.copy(origin, target, effectiveRegistry);
+        final CopyFunction<O, T> plan = resolveCreator(origin.getClass(), targetClass);
+        return plan.copy(origin, null, effectiveRegistry);
     }
 
     // ------------------------------------------------------------------------
@@ -207,7 +206,7 @@ public final class BeanCopier {
     // ------------------------------------------------------------------------
 
     /**
-     * 按类型对查询缓存的执行计划，未命中时由 {@link CopyResolver} 解析；四个入口共用。
+     * 按类型对查询缓存的执行计划，未命中时由 {@link CopyResolver} 解析；两个就地写入口共用。
      *
      * @param originClass 来源类型
      * @param targetClass 目标类型
@@ -222,7 +221,50 @@ public final class BeanCopier {
     }
 
     /**
-     * 创建 Bean 目标实例：经 core {@link ConstructorAccessors} 索引定位无参构造器并调用。
+     * 按类型对查询缓存的创建入口计划，未命中时由 {@link #createPlan} 解析；两个创建入口共用。
+     *
+     * @param originClass 来源类型
+     * @param targetClass 目标类型
+     * @param <O>         来源类型
+     * @param <T>         目标类型
+     * @return 复制函数，{@code target} 参数被忽略
+     */
+    @SuppressWarnings("unchecked")
+    private static <O, T> CopyFunction<O, T> resolveCreator(Class<?> originClass, Class<T> targetClass) {
+        final CopyKey key = new CopyKey(originClass, targetClass);
+        return (CopyFunction<O, T>) BEAN_CREATOR_CACHE.get(key, BeanCopier::createPlan);
+    }
+
+    /**
+     * 创建入口计划：就地写 / 重建计划 + 目标实例工厂。
+     * <p>
+     * Record 目标的实例由重建计划自身创建，复制函数原样复用；Bean 目标的无参构造器存在性校验
+     * 与 {@link ConstructorAccessors} 解析在这里只执行一次，后续每份对象只调用
+     * {@link ConstructorAccessors#newInstance(int, Object...)} 的零参入口。
+     * 校验只属于创建入口：{@code copyInto} 的合法目标可以没有无参构造器，不走本方法。
+     *
+     * @param key 复制键
+     * @param <O> 来源类型
+     * @param <T> 目标类型
+     * @return 复制函数，{@code target} 参数被忽略
+     * @throws IllegalArgumentException Bean 目标不可实例化或缺少无参构造器
+     */
+    @SuppressWarnings("unchecked")
+    private static <O, T> CopyFunction<O, T> createPlan(CopyKey key) {
+        final Class<T> targetClass = (Class<T>) key.targetClass();
+        if (targetClass.isRecord()) {
+            return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+        }
+
+        // 先校验目标可创建，再解析配对计划：不可实例化的类型（abstract / interface / enum）
+        // 与缺无参构造器的类型在解析配对前就失败，不触发对目标继承链的方法视图构建。
+        final Supplier<T> targetFactory = targetFactory(targetClass);
+        final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+        return (origin, ignored, registry) -> copier.copy(origin, targetFactory.get(), registry);
+    }
+
+    /**
+     * 创建 Bean 目标实例的工厂：解析构造器访问器并校验无参构造器，每个类型对只执行一次。
      * <p>
      * 无参构造器是 Bean 自动创建的唯一途径，可见性不限：core 的构造器索引收录全部权限，
      * 并通过受控访问执行。缺失时直接抛异常，不做反射绕过或静默降级，
@@ -230,11 +272,11 @@ public final class BeanCopier {
      *
      * @param beanClass 目标 Bean 类，须为可变 Bean，不含 Record
      * @param <T>       Bean 类型
-     * @return 通过无参构造器创建的新实例
+     * @return 目标实例工厂
      * @throws IllegalArgumentException 目标类不可实例化（abstract/interface/enum）、未找到任何可访问构造器，或缺少无参构造器
      */
     @SuppressWarnings("unchecked")
-    private static <T> T resolveNoArgConstructor(Class<T> beanClass) {
+    private static <T> Supplier<T> targetFactory(Class<T> beanClass) {
         final Holder<ConstructorAccessors> holder = ConstructorAccessors.of(beanClass);
         if (holder.isEmpty()) {
             throw new IllegalArgumentException(
@@ -242,15 +284,14 @@ public final class BeanCopier {
         }
 
         final ConstructorAccessors accessors = holder.value();
-        // 零参重载免去每份对象一次零长数组分配；存在性判定保留，以便区分「无可访问构造器」与「缺无参构造器」。
-        final int noArgIndex = accessors.indexOfParams();
-        if (noArgIndex == ExceptionCode.INVALID_INDEX) {
+        // 零参重载免去零长数组分配；存在性判定保留，以便区分「无可访问构造器」与「缺无参构造器」。
+        if (accessors.indexOfParams() == ExceptionCode.INVALID_INDEX) {
             throw new IllegalArgumentException(
                     "Cannot create instance of " + beanClass.getName()
                             + ": no no-arg constructor. Bean target requires a no-arg constructor for auto-creation.");
         }
 
-        return (T) accessors.newInstance();
+        return () -> (T) accessors.newInstance();
     }
 
 }

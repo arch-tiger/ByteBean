@@ -13,11 +13,11 @@
 | BT 编号 | 本文件用例 |
 | :--- | :--- |
 | BT-001 | FT-001 / FT-002 / FT-007 / FT-008 / EB-025 |
-| BT-002 | FT-014 / FT-015 |
+| BT-002 | FT-014 / FT-015 / FT-037 |
 | BT-003 | FT-009 / FT-010 / FT-011 / FT-012 / FT-029 / FT-033 / EB-005 / EB-006 / EB-012 / EB-013 / EB-026 / EB-042 |
 | BT-004 | EB-014 / EB-031 |
 | BT-005 | EB-001 / EB-002 / EB-015 / EB-016 |
-| BT-006 | EB-018 / EB-019 / EB-020 / EB-021 / EB-027 |
+| BT-006 | EB-018 / EB-019 / EB-020 / EB-021 / EB-027 / FT-037 |
 | BT-007 | FT-030 / FT-031 / EB-038 |
 | BT-008 | FT-004 / EB-022 / EB-023 |
 | BT-009 | FT-018 / FT-019 / FT-020 / FT-022 / FT-023 / FT-024 / FT-025 / FT-026 / EB-028 / EB-029 / EB-030 / EB-041 |
@@ -136,6 +136,7 @@
 | FT-034 | synthetic 取值入口被排除 | `BeanCopier.copyInto(origin, target)` | `SyntheticGetterSourceEntity{token="syn"}`；`TargetBeanEntity` 无 token 写入入口；改用 `SyntheticTargetEntity{token}` 作为目标 | origin、target | 返回原 target；token 保持 "old"；不因取值入口为 synthetic 而复制 | target 保持不变 | BT-012 | README 复制范围表对 synthetic 的排除；ai-BeanCopier §3.1、§5 | P1 |
 | FT-035 | 就地写：同一 registry 后注册的 converter 对下一次调用立即生效 | `BeanCopier.copyInto(origin, target, registry)` | 同一 `(SourceBeanEntity, TargetBeanEntity)` 类型对；同一个 `ConverterRegistry` 实例，首轮只注册 `Integer→Integer`，次轮追加 `String→String`（大写） | 两轮来源 name 分别为 "first" / "second" | ① name="first"（无 `String→String` 转换器，严格匹配原样写入）；② name="SECOND"（次轮注册的转换器生效） | 两个 target 各自被就地修改 | BT-014 | ai-BeanCopier §3.4、INV-07；ai-Converter §4、§5 | P1 |
 | FT-036 | Record 重建：同一 registry 追加注册后立即救回类型不匹配组件 | `BeanCopier.copy(origin, Class<T>, registry)`（BEAN_TO_RECORD） | 同一 `(MismatchValueSourceEntity, MismatchRecordTargetEntity)` 类型对；同一个 `ConverterRegistry` 实例，首轮无 `String→Integer`，次轮注册 `String→Integer` 为 `Integer::parseInt` | 两轮来源 value 分别为 "42" / "99" | ① name 原样、value=null（无转换器，类型不匹配传 null）；② name 原样、value=99 | 不修改 origin；两次返回不同新实例 | BT-014 | ai-BeanCopier §3.4、§3.5、INV-07；ai-Converter §4、§5 | P1 |
+| FT-037 | 创建入口复用类型对的实例工厂，且就地写不受无参构造器校验影响 | `BeanCopier.copy(origin, Class<T>)` / `BeanCopier.copyInto(origin, target)` | ① 同一 `(SourceBeanEntity, TargetBeanEntity)` 类型对连续 `copy` 三次；② `PublicArgsOnlyBeanEntity`（仅有 public 有参构造器）实例作为 `copyInto` 目标 | ① 每轮来源 name 分别为 "r0"/"r1"/"r2"；② `SourceBeanEntity{name="alice"}`、目标 `PublicArgsOnlyBeanEntity("keep")` | ① 每次返回新实例，三次互不相同，name 为当轮来源值、age 为 null；② 返回原 target 且 name="alice" | ① 每份对象只调用一次 `newInstance()`，不再查询构造器索引；② `copyInto` 不触发实例化校验 | BT-002 + BT-006 | ai-BeanCopier §3.4、INV-09 | P0 |
 
 ---
 
@@ -194,7 +195,7 @@
 
 | 文件 | 承载用例 |
 | :--- | :--- |
-| `BeanCopierTest.java` | FT-001 ~ FT-036 |
+| `BeanCopierTest.java` | FT-001 ~ FT-037 |
 | `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-046 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 

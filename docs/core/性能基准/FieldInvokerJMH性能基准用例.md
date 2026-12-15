@@ -70,7 +70,7 @@ Zipf 场景排除 DIRECT，其余对照维度（REFLECT / VARHANDLE / REFLECTASM
 | 输入与规模 | N 字段实体（N = 10 / 30 / 50 / 100），Integer 字段名 `field5`、int 字段名 `primitiveField5`；各字段单读、单写 |
 | 指标 | 平均耗时（ns/op），主指标；吞吐仅作辅助 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
-| 环境 | Temurin 17.0.21.1、JMH 1.37、Byte Buddy 1.18.17、Apple M3（8 核）、macOS 27.2.1 |
+| 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记；不写绝对耗时作为跨环境硬指标；**int 特化路径** ByteBean `getInt` 应明显快于 Integer 引用路径（省一次装箱） |
 
 ---

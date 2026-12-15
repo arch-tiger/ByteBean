@@ -104,6 +104,20 @@ public final class MethodHandleInvoker implements MethodInvoker {
         }
     }
 
+    /**
+     * 以不声明 throws 的方式原样抛出受检异常，使句柄路径与字节码路径的异常口径一致。
+     * 泛型擦除让调用点按未受检异常处理；运行时抛出的仍是原异常实例。
+     *
+     * @param throwable 目标方法抛出的异常
+     * @param <T>       异常类型
+     * @return 仅为让调用点可抛而声明，实际不会返回
+     * @throws T 原异常
+     */
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> RuntimeException sneakyThrow(Throwable throwable) throws T {
+        throw (T) throwable;
+    }
+
     private Object call(int index, Object instance, Object... arguments) {
         checkIndex(index);
         return callUnchecked(index, instance, arguments);
@@ -145,10 +159,11 @@ public final class MethodHandleInvoker implements MethodInvoker {
             };
         } catch (WrongMethodTypeException e) {
             throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // 运行时异常与 Error 直接重抛；受检异常在下方以 sneaky-throw 原样抛出，与字节码路径一致。
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
     }
 
@@ -159,10 +174,10 @@ public final class MethodHandleInvoker implements MethodInvoker {
             return methodHandles[index].invokeExact(instance);
         } catch (WrongMethodTypeException e) {
             throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
     }
 
@@ -172,10 +187,10 @@ public final class MethodHandleInvoker implements MethodInvoker {
             return methodHandles[index].invokeExact(instance, arg1);
         } catch (WrongMethodTypeException e) {
             throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
     }
 
@@ -185,10 +200,10 @@ public final class MethodHandleInvoker implements MethodInvoker {
             return methodHandles[index].invokeExact(instance, arg1, arg2);
         } catch (WrongMethodTypeException e) {
             throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
     }
 
@@ -198,10 +213,10 @@ public final class MethodHandleInvoker implements MethodInvoker {
             return methodHandles[index].invokeExact(instance, arg1, arg2, arg3);
         } catch (WrongMethodTypeException e) {
             throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
     }
 
@@ -211,10 +226,10 @@ public final class MethodHandleInvoker implements MethodInvoker {
             return methodHandles[index].invokeExact(instance, arg1, arg2, arg3, arg4);
         } catch (WrongMethodTypeException e) {
             throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
     }
 
@@ -224,10 +239,10 @@ public final class MethodHandleInvoker implements MethodInvoker {
             return methodHandles[index].invokeExact(instance, arg1, arg2, arg3, arg4, arg5);
         } catch (WrongMethodTypeException e) {
             throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
     }
 

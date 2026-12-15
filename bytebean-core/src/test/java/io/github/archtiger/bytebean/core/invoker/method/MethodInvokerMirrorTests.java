@@ -2,10 +2,12 @@ package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.fixtures.method.BridgeEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.BusinessBoomError;
 import io.github.archtiger.bytebean.core.fixtures.method.BusinessBoomException;
 import io.github.archtiger.bytebean.core.fixtures.method.ConcreteModifierEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ExplodingMethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.ExplodingVariantsEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodParentEntity;
@@ -37,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-057）。
+ * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-059）。
  * <p>
  * 具体测试类只提供对应实现路径的 invoker 工厂；用例与预期以
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
@@ -768,5 +770,47 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(0, localIndex(PrimitiveZeroArgParentEntity.class, "parentIntValue"));
         assertEquals(57, accessors.intInvoke(unifiedIndex, entity));
         assertEquals(57, accessors.intInvoke(unifiedIndex, entity, new Object[0]));
+    }
+
+    /**
+     * FT-058：目标方法抛出的运行时异常经基础路径与聚合层均原样透出，不被包装。
+     */
+    @Test
+    void ft058RuntimeExceptionPropagatesUnchanged() {
+        ExplodingVariantsEntity entity = new ExplodingVariantsEntity();
+        BusinessBoomException direct = assertThrows(BusinessBoomException.class, entity::boomRuntime);
+
+        BusinessBoomException basePath = assertThrows(BusinessBoomException.class,
+                () -> invoker(ExplodingVariantsEntity.class)
+                        .invoke(localIndex(ExplodingVariantsEntity.class, "boomRuntime"), entity));
+        assertEquals(direct.getMessage(), basePath.getMessage());
+        assertNull(basePath.getCause());
+
+        MethodAccessors accessors = accessors(ExplodingVariantsEntity.class);
+        BusinessBoomException aggregated = assertThrows(BusinessBoomException.class,
+                () -> accessors.invoke(accessors.indexOfNameAndParams("boomRuntime"), entity));
+        assertEquals(direct.getMessage(), aggregated.getMessage());
+        assertNull(aggregated.getCause());
+    }
+
+    /**
+     * FT-059：目标方法抛出的 Error 经基础路径与聚合层均原样透出，不被转为 RuntimeException。
+     */
+    @Test
+    void ft059ErrorPropagatesUnchanged() {
+        ExplodingVariantsEntity entity = new ExplodingVariantsEntity();
+        BusinessBoomError direct = assertThrows(BusinessBoomError.class, entity::boomError);
+
+        BusinessBoomError basePath = assertThrows(BusinessBoomError.class,
+                () -> invoker(ExplodingVariantsEntity.class)
+                        .invoke(localIndex(ExplodingVariantsEntity.class, "boomError"), entity));
+        assertEquals(direct.getMessage(), basePath.getMessage());
+        assertNull(basePath.getCause());
+
+        MethodAccessors accessors = accessors(ExplodingVariantsEntity.class);
+        BusinessBoomError aggregated = assertThrows(BusinessBoomError.class,
+                () -> accessors.invoke(accessors.indexOfNameAndParams("boomError"), entity));
+        assertEquals(direct.getMessage(), aggregated.getMessage());
+        assertNull(aggregated.getCause());
     }
 }

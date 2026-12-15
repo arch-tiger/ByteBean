@@ -18,7 +18,7 @@
 1. 聚合层解析目标类 + 继承链 + 接口默认方法，由 `MethodGroup.of` 按声明类分组（子类在前、父类在后），同类内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余）、各桶再按类型权重排序分配统一索引；基础 `MethodInvoker` 只接受声明类局部索引，路由时完成统一索引 → 声明类 + 局部索引转换。
 2. 当前类 / 父类全部权限实例方法、接口默认方法可索引、可调用；`static`、`Object` / `Record` 声明的方法排除；synthetic 与桥接方法**放开、可索引、可调用**；子类自行覆写的根类型方法按普通方法处理；`final` / `abstract` / `native` 不做额外过滤。
 3. 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` 抛 `NullPointerException`；未命中、名与参数匹配但返回类型不符返回 `-1`；空字符串按未命中处理。`indexOfName` 只按名称命中统一索引中首个同名方法，不约束参数与返回类型；`memberNameOf` 为其反查（索引 → 方法名），越界抛 `IllegalArgumentException`，消息取 `Invalid method index: <index>`。
-4. 调用：统一索引越界抛 `IllegalArgumentException`；基本类型参数为 `null`、目标实例为 `null` 抛 `NullPointerException`；目标方法自身抛出的异常原样透出，不包装、不转换。
+4. 调用：统一索引越界抛 `IllegalArgumentException`；基本类型参数为 `null`、目标实例为 `null` 抛 `NullPointerException`；目标方法自身抛出的异常（含受检异常）原样透出，不包装、不转换。
 5. 回退：字节码 invoker 创建失败或评分超阈值导致创建失败时回退 MethodHandle，调用方 API 不变；只有访问器最终创建失败或目标类无可访问方法时 `of()` 返回空 `Holder`。
 6. 每个用例写明被测对象、前置条件、输入、预期输出、预期副作用、优先级与依据；新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
 
@@ -51,7 +51,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-009）
+## 二、极端边界测试（EB-001 ~ EB-011）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -64,6 +64,8 @@
 | EB-007 | `invoke` | 夹具 `TestMethodEntity` | 以 `null` 实例调用无参方法；再以有效实例向引用类型参数传 `null` | 空实例抛 `NullPointerException`；`null` 取值按目标方法自身语义处理，不引入额外异常；异常后再次正常调用仍正确 | 按方法语义改目标实例 | P1 | `README`异常访问表 |
 | EB-008 | `indexOfName` | 任意有效聚合层实例 | 名称为 `null`；空串；另一端仅大小写不同的名称 | `null` 抛 `NullPointerException`（消息 `methodName must not be null`）；空串与大小写不符均返回 `-1`，不抛异常 | 无 | P1 | `README`异常访问表 + `【ai-访问器规范】`§2.3 |
 | EB-009 | `memberNameOf` | 方法数为 N 的聚合层实例 | 索引 `-1` 与 `N` | 均抛 `IllegalArgumentException`，消息为 `Invalid method index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`M-INV-10 |
+| EB-010 | `invoke` | 夹具 R 的 `boomRuntime()` 抛 `BusinessBoomException`、`boomError()` 抛 `BusinessBoomError` | 分别按统一索引调用 | 均直接抛出原异常实例，类型与消息与直接调用一致，`getCause()` 为 `null`；`Error` 不被转为 `RuntimeException` | 方法体副作用按原实现发生 | P1 | `README`异常访问表 + `【ai-访问器规范】`M-INV-06 |
+| EB-011 | `invoke` | 夹具 R 的 `boomChecked()` 声明并抛出受检异常 `BusinessCheckedException`（复用同一实例） | 按统一索引调用 | 直接抛出该 `BusinessCheckedException` 实例（与夹具暴露的实例同一），类型与消息 `checked-boom` 不改写，`getCause()` 为 `null`；不出现 `RuntimeException` 包装层 | 目标方法不返回结果 | P1 | `README`异常访问表 + `【ai-访问器规范】`M-INV-06 |
 
 ---
 
@@ -72,7 +74,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-020 |
-| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-009 |
+| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-011 |
 
 夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。名称维度与反查用例（FT-019、FT-020、EB-008、EB-009）复用上述 `OverloadEntity` 与 `ResolverDeepChildEntity`，不新增夹具。
 
@@ -103,7 +105,7 @@
 | BT-008 大规模方法集等价调用 | FT-010 | 规模边界两侧调用正确 |
 | BT-009 同一目标类型访问器复用 | FT-002 | 缓存语义 |
 | BT-010 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006 | 索引负数 / 越界、`null` 入参、空名称 |
-| BT-011 空实例与空取值处理 | EB-007 | 空实例拒绝、空取值按方法语义处理 |
+| BT-011 空实例与空取值处理 | EB-007、EB-010、EB-011 | 空实例拒绝、空取值按方法语义处理；目标方法自身的运行时异常、`Error` 与受检异常均原样透出 |
 | BT-012 不支持的目标类型 | EB-005 | `null` / 基础类型 / 数组 |
 | BT-013 按方法对象本身精确查询位置 | FT-013、EB-006 | 反射对象精确匹配；被子类覆写的父类方法对象同样查到独立索引 |
 | BT-014 编译器合成与桥接方法的发现与调用 | FT-014 | 桥接与真实方法各占索引、均可调用 |

@@ -39,7 +39,7 @@
 | 对照基线 | `DIRECT` 为主基线；`REFLECT` 为传统基线 |
 | 指标 | 平均耗时（ns/op），主指标；判定量 `R = BEANCOPIER / REFLECT` |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
-| 环境 | Temurin 17.0.21.1、JMH 1.37、Apple M3（8 核）、macOS 27.2.1 |
+| 环境 | JDK 17、JMH 1.37；机器 / CPU 记录于运行报告 |
 | 判定标准 | 以 `R` 与误差区间表述，不写绝对耗时作为跨环境硬指标 |
 
 ## 四、用例清单

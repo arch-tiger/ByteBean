@@ -123,7 +123,7 @@
 | 调用：索引越界、基本类型返回值特化入口返回类型不符 | `IllegalArgumentException` |
 | 调用：参数类型不符 | `ClassCastException` |
 | 调用：基本类型参数为 `null`、目标实例为 `null` | `NullPointerException` |
-| 调用：目标方法自身抛出异常 | 原样透出；ByteBean 不做包装或转换 |
+| 调用：目标方法自身抛出异常 | 两条路径均原样透出（含受检异常）；ByteBean 不做包装或转换 |
 
 **不变量（方法域）**：
 
@@ -134,7 +134,7 @@
 | M-INV-03 | 同一声明类方法在全局与局部视图中的相对顺序一致 |
 | M-INV-04 | 父类方法不重新注册到子类基础 invoker；override 不去重 |
 | M-INV-05 | `indexOfMethod` 按 `Method.equals` 精确匹配，不退化模糊比较 |
-| M-INV-06 | 目标方法抛出的异常不被包装、不被转换；适配失败与业务异常按 README 分列 |
+| M-INV-06 | 目标方法抛出的异常（含受检异常）不被包装、不被转换；MethodHandle 路径的受检异常经 sneaky-throw 助手原样抛出，不产生包装层；适配失败与业务异常按 README 分列 |
 | M-INV-07 | 字节码失败或评分超阈值时回退 MethodHandle，调用方 API 不变 |
 | M-INV-08 | 所有入口以声明类局部索引为分派键，tableswitch 下界取自同源方法列表的桶首 / 段首 / 返回类型段首索引；返回类型特化按连续段串表分派，入口层无换算；分片 router 只做高位选择，叶子使用片段真实首索引；default 消息必须含原局部索引 |
 | M-INV-09 | 零参定长入口必须是转发型 `default`：只把共享零长数组交给同类型变长入口，不承载校验逻辑，不生成真实方法，不改变参数个数不符的既有异常口径（字节码路径 `ArrayIndexOutOfBoundsException`、句柄路径 `IllegalArgumentException`） |
@@ -155,7 +155,7 @@
 - **N=1 直接路径**：构造器数 = 1 时，`newInstance(int, Object...)` 不读 index、不走 tableswitch，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`（`DirectBody`）。单构造器场景最常见（record canonical / 单构造器 Bean）；参数极多时方法体仍可能超过 325，但 N=1 分片只有 K=1 的 router 白加一层，故仍走此路径，由 JIT 内联策略决定。
 - **分片决策**：N ≤ 1 不分片（DirectBody 或单片）；单片体 ≤ `FreqInlineSize`(325) 不分片；单片体 > 325 时动态枚举 shift=2..7，选 `router+maxLeaf` 总成本最小的片宽；所有候选 shift 的 leaf 都超阈值时兜底不分片。构造器 case 字节数按真实参数个数、类型与下标指令宽度计算，单片 / leaf / router 估算均计入 tableswitch 对齐、分支字节与异常工厂兜底；leaf 严格卡 325，详见算法文档。
 - 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 按上述决策走 DirectBody / 单片 / 分片；参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回失败结果，由聚合层回退 MethodHandle。
-- 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量不符在句柄调用前校验并转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
+- 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量校验与字节码路径同序：先按无参构造器跳过（不读 `args`），再读 `args.length`，`args == null` 自然抛 `NullPointerException`，长度不等转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
 - 算法见 [`../算法/Constructor字节码算法.md`](../算法/Constructor字节码算法.md)。
 
 **异常映射**（README）：
@@ -167,9 +167,9 @@
 | 引用类型不兼容 | `ClassCastException` | `ClassCastException` |
 | 基本类型参数为 `null` | `NullPointerException` | `NullPointerException` |
 | 构造器自身抛出 `RuntimeException` / `Error` | 原样透出 | 原样透出（`catch (RuntimeException \| Error)` 直接重抛） |
-| `args == null` 且构造器有参 | `NullPointerException`（读取 `args.length`） | `IllegalArgumentException`（数量不符在调用前校验） |
+| `args == null` 且构造器有参 | `NullPointerException`（读取 `args.length`） | `NullPointerException`（同序读取 `args.length`） |
 
-> 除最后一行（待定，见 §5）外，两条路径的异常类型与消息一致（C-INV-06）。
+> 两条路径的异常类型与消息一致（C-INV-06）。
 
 **不变量（构造器域）**：
 
@@ -180,7 +180,7 @@
 | C-INV-03 | 父类构造器不进入索引；abstract / enum 构造器不入索引 |
 | C-INV-04 | 非法索引在路由前抛 `IllegalArgumentException`，消息取统一前缀 |
 | C-INV-05 | 目标构造器无参时不读取 `args`；`newInstance(<无参构造器索引>, null)` 成功 |
-| C-INV-06 | 字节码失败或评分超阈值时回退 MethodHandle，调用方 API 不变；回退路径的异常类型与消息须与字节码路径一致，唯一例外是 `args == null` 且构造器有参时的 `NullPointerException` / `IllegalArgumentException` 差异（待统一） |
+| C-INV-06 | 字节码失败或评分超阈值时回退 MethodHandle，调用方 API 不变；回退路径的异常类型与消息须与字节码路径一致（含 `args == null` 且构造器有参时的 `NullPointerException`） |
 | C-INV-07 | 生成类以 `NESTMATE` 隐藏类定义，owner 取目标类自身 |
 | C-INV-08 | `newInstance()` 必须保持独立零参实现，不得转发到 `newInstance(int, Object...)`；该路径不校验索引、不组装参数数组 |
 | C-INV-09 | `indexOfParams()` 与 `indexOfParams(Class<?>...)` 传入零长数组语义一致，仅省去调用方的零长数组分配；不新增查询维度，未命中仍返回 `-1` |
@@ -203,8 +203,8 @@
 
 | 项 | README | 当前实现 | 性质 | 处理 |
 | :--- | :--- | :--- | :--- | :--- |
-| 目标方法自身异常 | 原样透出，不包装或转换 | 方法域两路径对 `ClassCastException` 与目标方法异常均原样透出；MethodHandle 路径仍把 `WrongMethodTypeException`（参数个数不符）转 `IllegalArgumentException` | README 契约 + 实现约定 | 保留；不得把业务异常改写为适配异常 |
-| 构造器域两条路径异常 | 两路径一致：`ClassCastException` / `NullPointerException`，构造器自身异常原样透出 | 已收敛：`ConstructorHandleInvoker` 两入口对 `RuntimeException` 与 `Error` 直接重抛，仅受检异常包装；收敛依据见 `../算法/构造器异常收敛方案.md` | README 契约 | 已完成（0.6.0）；方法域 `Error` 口径另行评估 |
+| 目标方法自身异常 | 两路径均原样透出（含受检异常），不包装或转换 | 方法域两路径对 `ClassCastException` 与目标方法抛出的全部异常均原样透出；MethodHandle 路径的受检异常经 sneaky-throw 助手抛出，不产生包装层；MethodHandle 路径仍把 `WrongMethodTypeException`（参数个数不符）转 `IllegalArgumentException` | README 契约 + 实现约定 | 已完成（0.6.0）：`RuntimeException` / `Error` / 受检异常三类的路径口径与构造器域一致；不得把业务异常改写为适配异常 |
+| 构造器域两条路径异常 | 两路径一致：`ClassCastException` / `NullPointerException`（含 `args == null`），构造器自身异常原样透出 | 已收敛：`ConstructorHandleInvoker` 两入口对 `RuntimeException` 与 `Error` 直接重抛、仅受检异常包装，数量校验与字节码路径同序读取 `args.length`；收敛依据见 `../算法/构造器异常收敛方案.md` | README 契约 | 已完成（0.6.0）；方法域同口径已对齐（§3.2，含受检异常） |
 | synthetic / 桥接成员准入 | 字段、方法、构造器均放开 | 解析器按普通成员收录 | README 契约 | 见 `ai-ByteBeanMemberResolver设计规范.md` §5 |
 | 同一声明类内排序 | 可写性 → 字段类型 → 声明顺序 | 以 class 文件成员顺序作为最后一级键 | README 契约 | 见解析器规范 §5 |
 | 模块未开放 / 无反射授权 | 回退到 handle 实现；最终失败时空 `Holder` | 字节码路径返回 `null` 已回退；handle 路径创建失败由聚合层转空 `Holder` | README 契约 | 已修正；不泄漏访问异常 |
@@ -213,7 +213,7 @@
 | 无参索引命中 `newInstance(int, Object...)` | 未声明内部路由 | `ConstructorAccessors` 直接透传；无参构造器忽略参数由底层 invoker（`expected == 0` 跳过数量校验且不读 `args`）与生成分支 / 句柄零参绑定保证 | 实现约定 | 保留；对外异常与「无参构造器忽略多传参数」语义不变 |
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
-| `args == null` 且该索引为有参构造器 | 未声明 | 字节码 `NullPointerException`；句柄路径按参数数量不符转 `IllegalArgumentException` | 实现约定 | 保留；构造器域唯一残余路径差异（无参构造器两路径均不读 `args`），统一方案见 `../算法/构造器异常收敛方案.md` §10（D6） |
+| `args == null` 且该索引为有参构造器 | `NullPointerException`（README） | 两条路径同序读取 `args.length`，均抛 `NullPointerException`；无参构造器两路径均不读 `args` | README 契约 | 已统一（D6）；见 `../算法/构造器异常收敛方案.md` §3 |
 | 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅做上界检查保护路由数组；字段域与方法域全部入口的非法索引由生成方法分派校验抛出（tableswitch default 或 N=1 直接路径索引比较），字节码基础 invoker 为纯工厂；构造器域仍由基础 invoker 委托前校验，其 N>1 生成方法的 default 经私有静态异常工厂抛出 | 实现约定 | 保留 |
 | 字段校验落点 | 未声明 | 聚合层（FieldAccessors）仅做上界检查保护自身路由数组访问；`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不校验，合法性由生成方法分派校验决定：N>1 由 tableswitch 分派区间、N=1 直接路径在实例强转后比较唯一合法局部索引，非法均经统一工厂抛 `Invalid field index`；VarHandle 回退路径保留边界与类型校验，非法时先按目标类强转实例再判索引；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；两路径非法索引消息统一；两路径均实例强转先于索引校验，实例类型错误与非法索引并存时统一抛 `ClassCastException` |
 | 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；`MethodByteCodeInvoker` 是纯工厂、返回生成类实例本身、无委托层，生成方法直接以局部索引分派，N>1 default 抛 `Invalid method index`，N=1 直接路径在实例强转后比较唯一合法局部索引、不等经统一工厂抛出；0 参大桶由 router 分片到私有叶子；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；非法索引的异常类型与消息不变；README 未声明非法索引与实例类型错误并存的优先级 |

@@ -18,7 +18,7 @@
 1. 聚合层对目标类自身声明的全部权限构造器建立索引，构造器不继承、无跨类路由；synthetic 与非 `static` 内部类构造器放开，内部类调用时多传外部类实例；父类、`abstract`、`enum` 构造器排除，后两者在 `of()` 阶段抛 `IllegalArgumentException`。
 2. 索引来自 `resolveConstructors` 列表下标，同类内按声明顺序；无参创建入口按参数个数 0 定位构造器，与索引无关；无参构造器多传参数被忽略。
 3. 查询入参为 `null` 抛 `NullPointerException`；未命中返回 `-1`；primitive 与包装类型不互相匹配。
-4. 调用两路径异常已收敛（0.6.0）：引用类型不兼容均抛 `ClassCastException`、基本类型参数为 `null` 均抛 `NullPointerException`、构造器自身抛出的 `RuntimeException` 与 `Error` 原样透出；唯一残余差异是 `args == null` 且构造器有参（待统一）。
+4. 调用两路径异常已收敛（0.6.0）：引用类型不兼容均抛 `ClassCastException`、基本类型参数为 `null` 均抛 `NullPointerException`、带参构造器传 `null` 实参数组均抛 `NullPointerException`、构造器自身抛出的 `RuntimeException` 与 `Error` 原样透出。
 5. 字节码 invoker 创建失败或评分超阈值导致创建失败时回退 MethodHandle，调用方 API 不变；只有访问器最终创建失败或目标类无可访问构造器时 `of()` 返回空 `Holder`。
 6. 每个用例写明被测对象、前置条件、输入、预期输出、预期副作用、优先级与依据；新增用例在所属分组末尾顺延，废弃编号直接删除、不复用（`BT-004` 对应用例已删除）。
 
@@ -50,7 +50,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-012）
+## 二、极端边界测试（EB-001 ~ EB-013）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -66,6 +66,7 @@
 | EB-010 | `indexOfParams` | 夹具 `ConstructorAllTypesEntity` | 查询该类不存在的参数个数与参数类型组合（如 `(long, long)`、`(int, int)`） | 均返回 `-1`，不抛异常；同参数个数的其它已有构造器索引不受影响 | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-011 | `indexOfParams()`（零参重载） | 夹具 `ConstructorVarargsEntity`（仅 `(String...)` 与 `(int, String...)`） | 调用 `indexOfParams()` | 返回 `-1`，不抛异常；与 `indexOfParams(new Class<?>[0])` 结论一致 | 无 | P1 | `【ai-访问器规范】`C-INV-09 |
 | EB-012 | 两条实现路径 `newInstance` / `newInstance()` | 夹具 `ConstructorThrowingEntity`（无参与 `(int)` 构造器均抛 `IllegalStateException`）、`ConstructorErrorEntity`（`(int)` 抛 `AssertionError`） | 分别经带参入口与零参入口创建 | 两路径均抛出构造器自身的 `IllegalStateException` / `AssertionError`，类型与消息不改写、不再包一层；`getCause()` 为 `null` | 无实例 | P1 | `README`异常访问表 + C-INV-06 |
+| EB-013 | 两条实现路径 `newInstance` | 夹具 `ConstructorAllTypesEntity`（含 `(int)` 构造器） | 对 `(int)` 构造器传 `null` 实参数组 `newInstance(index, (Object[]) null)` | 两路径均抛 `NullPointerException`，无实例产生 | 无实例 | P1 | `README`异常访问表 |
 
 ---
 
@@ -74,7 +75,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-019 |
-| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-012 |
+| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-013 |
 
 夹具归属：复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 实体；非静态内部类构造器使用 `ConstructorOuterEntity.ConstructorInnerEntity`；FT-019 使用 `ConstructorNoArgNotFirstEntity`，EB-011 使用 `ConstructorVarargsEntity`。
 
@@ -88,7 +89,7 @@
 | 容器重复获取访问器与规模差异 | FT-002、FT-006 ~ FT-008 | 缓存不承诺同一实例但语义不变；回退不改变对外 API |
 | 配置校验 `abstract` / enum 类 | FT-009、FT-010 | 类级硬约束拒绝 |
 | 非静态内部类与合成构造器 | FT-012 | 可索引、可创建，多传外部实例 |
-| 引用类型不兼容 / 基本类型 `null` / 构造器自身异常 | EB-008、EB-009、EB-012 | 收敛后两路径异常一致，构造器自身异常原样透出 |
+| 引用类型不兼容 / 基本类型 `null` / `null` 实参数组 / 构造器自身异常 | EB-008、EB-009、EB-012、EB-013 | 收敛后两路径异常一致，构造器自身异常原样透出 |
 
 ### 业务测试点映射（BT → 用例）
 
@@ -105,7 +106,7 @@
 | BT-008 无参构造器多传参数被忽略 | FT-005、EB-007 | 无参入口不校验数量 |
 | BT-009 无参构造器的查询与创建 | FT-005、EB-007 | 无参构造器的查询与创建 |
 | BT-010 同一目标类型访问器复用 | FT-002 | 缓存语义 |
-| BT-011 非法位置编号与参数不符的拦截 | EB-001、EB-002、EB-008、EB-009、EB-012 | 索引拦截与两路径一致的异常口径；构造器自身异常原样透出 |
+| BT-011 非法位置编号与参数不符的拦截 | EB-001、EB-002、EB-008、EB-009、EB-012、EB-013 | 索引拦截与两路径一致的异常口径；构造器自身异常原样透出 |
 | BT-012 不支持的目标类型 | EB-005 | `null` / 基础类型 / 数组 |
 | BT-013 按构造器对象本身精确查询位置 | FT-016、EB-004 | 反射对象查询与按参数类型查询一致；声明类不同则落空 |
 | BT-014 访问实现回退与最终失败 | FT-017 | 创建失败 / 评分超阈值回退，最终失败空 Holder |

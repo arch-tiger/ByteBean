@@ -74,6 +74,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 3. `CopyResolver` 按模型分派 → 选来源视图 → `CopyPlanBuilder` 配对 → 产出不可变就地写 `CopyAction[]` 或 Record 重建计划（getter 索引数组 + 构造器索引）。
 4. 执行按计划调用 core 索引化 API；就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`，解析器不复制配对逻辑。
 5. 缓存值为弱引用：条目只在计划被回收后移除，键与计划对 Class 的引用随之释放，不长期钉住已卸载的类（实现约定）。
+6. 创建入口的目标实例创建与计划同生命周期：Bean 目标的 `ConstructorAccessors` 解析与无参构造器存在性校验在类型对首次调用时完成一次，后续每份对象只调用 `newInstance()`；Record 目标由重建计划自身创建实例。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
 
 ### 3.5 null 与 Record 重建
 
@@ -99,6 +100,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 | INV-06 | `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽 |
 | INV-07 | 同一类型对在全部入口（含 registry 非空）命中同一份计划；Registry 配置只在执行期生效，不进入计划 |
 | INV-08 | 路径差异与失败形态按 §5 区分 README 契约与实现约定 |
+| INV-09 | 创建入口的目标实例工厂按类型对缓存，每份对象只执行一次 `newInstance()`；`copyInto` 不做无参构造器校验 |
 
 ## 5. 实现细化与契约差异
 
@@ -108,7 +110,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 | 名称归一算法 | 名称归一后匹配 | 去前缀后仅首字母小写，无缩写特殊规则 | 实现约定 | 保留 |
 | `copyInto` 目标为 Record | ❌，未声明异常 | 抛 `IllegalArgumentException` | 实现约定 | 保留 |
 | null 覆盖策略 | 就地写示例显示不覆盖；重建未声明 | 就地写跳过 null；重建传 null 或交 Converter | 实现约定 | 保留 |
-| Bean 目标缺少无参构造器 | 未声明 | 抛 `IllegalArgumentException` | 实现约定 | 保留 |
+| Bean 目标缺少无参构造器 | 未声明 | 抛 `IllegalArgumentException`；存在性与访问器在类型对首次调用时解析一次，消息为 `no accessible constructor found` / `no no-arg constructor` | 实现约定 | 保留 |
 | 入参为 null | 未声明 | 抛 `NullPointerException` | 实现约定 | 保留 |
 | 缓存与 Registry | 未声明 | 计划按类型对缓存，与 Registry 无关；非空 Registry 只影响执行期逐属性查表 | 实现约定 | 保留 |
 | 重载冲突 | 未声明 | 同键保留子类优先的首个声明 | 实现约定 | 保留 |

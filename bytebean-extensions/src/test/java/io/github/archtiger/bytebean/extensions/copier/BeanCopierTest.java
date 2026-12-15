@@ -11,6 +11,7 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchRecordTar
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.NoSetterTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.PublicArgsOnlyBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.RecordTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceRecordEntity;
@@ -34,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-034）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-037）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -731,5 +732,31 @@ class BeanCopierTest {
         assertEquals("alice", secondCopy.name());
         assertEquals(99, secondCopy.value());
         assertNotSame(firstCopy, secondCopy);
+    }
+
+    /** FT-037 */
+    @Test
+    void createEntry_shouldReuseTargetFactoryWhileInPlaceCopyNeedsNoNoArgConstructor() {
+        final TargetBeanEntity[] created = new TargetBeanEntity[3];
+        for (int round = 0; round < created.length; round++) {
+            final SourceBeanEntity origin = new SourceBeanEntity();
+            origin.setName("r" + round);
+
+            created[round] = BeanCopier.copy(origin, TargetBeanEntity.class);
+
+            assertEquals("r" + round, created[round].getName());
+            assertNull(created[round].getAge());
+        }
+        assertNotSame(created[0], created[1]);
+        assertNotSame(created[1], created[2]);
+
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+        final PublicArgsOnlyBeanEntity target = new PublicArgsOnlyBeanEntity("keep");
+
+        final PublicArgsOnlyBeanEntity copied = BeanCopier.copyInto(origin, target);
+
+        assertSame(target, copied);
+        assertEquals("alice", copied.getName());
     }
 }

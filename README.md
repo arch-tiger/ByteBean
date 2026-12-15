@@ -321,13 +321,14 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
 | 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 目标实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 目标方法自身抛出异常 | 字节码路径原样透出；MethodHandle 路径运行时异常原样透出，受检异常与 `Error` 包成 `RuntimeException` | 字节码为原异常消息；MethodHandle 包装后消息为 `cause.toString()` |
+| 调用 | 目标方法自身抛出异常 | 两条实现路径均原样透出（含受检异常）；ByteBean 不做包装或转换 | 原异常消息 |
 | **构造器** |  |  |  |
 | 索引查询 | 入参为 `null`（参数类型数组或反射构造器） | 抛 `NullPointerException` | `paramTypes must not be null`／`constructor must not be null` |
 | 索引查询 | 未命中 | 返回 `-1` | — |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid constructor index: <index>` |
 | 调用（`newInstance()`） | 目标类不存在无参构造器 | 抛 `IllegalArgumentException` | `No no-arg constructor: <目标类全限定名>` |
 | 调用 | 参数数量不符 | 抛 `IllegalArgumentException`；无参构造器不校验数量，多传参数被忽略 | `wrong number of arguments: <实际个数> expected: <期望个数>` |
+| 调用 | 参数数组为 `null` 且构造器有参 | 两条实现路径均抛 `NullPointerException`；无参构造器不读取参数数组，传 `null` 仍成功 | JVM 生成，消息不保证固定 |
 | 调用 | 引用类型不兼容 | 两条实现路径均抛 `ClassCastException` | JVM 生成，消息不保证固定 |
 | 调用 | 基本类型参数为 `null` | 两条实现路径均抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 构造器自身抛出 `RuntimeException` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |

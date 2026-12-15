@@ -116,9 +116,9 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
             return newInstance();
         }
 
-        // asSpreader 的参数数量检查抛 IllegalArgumentException，先显式校验，避免与构造器自身异常混淆。
-        if (args == null || args.length != paramTypes.length) {
-            throw wrongArgumentCount(args == null ? 0 : args.length, paramTypes.length);
+        // 数量校验与字节码路径同序：先按无参跳过，再读 args.length，args == null 自然抛 NullPointerException（D6）。
+        if (args.length != paramTypes.length) {
+            throw wrongArgumentCount(args.length, paramTypes.length);
         }
         try {
             return constructorHandles[index].invoke(args);

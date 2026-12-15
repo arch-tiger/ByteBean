@@ -33,7 +33,7 @@
 
 1. 索引越界（`index < 0 || index >= parameterCounts.length`）抛 `IllegalArgumentException`，消息 `Invalid constructor index: <index>`，与生成类 default 分支逐字一致。
 2. 取 `expected = parameterCounts[index]`；`expected == 0`（无参构造器）直接委托，不读取 `args`，多传参数与 `args == null` 均被忽略（C-INV-05、EB-014）。
-3. `expected > 0` 时读 `args.length`：`args == null` 自然抛 `NullPointerException`，与现状一致；长度不等抛 `IllegalArgumentException`，消息按 `WRONG_ARGUMENT_COUNT_PREFIX + actual + ARG_COUNT_EXPECTED_INFIX + expected` 拼接，与 `ConstructorHandleInvoker.wrongArgumentCount` 同源、逐字一致。
+3. `expected > 0` 时读 `args.length`：`args == null` 自然抛 `NullPointerException`，与句柄路径同序、同型；长度不等抛 `IllegalArgumentException`，消息按 `WRONG_ARGUMENT_COUNT_PREFIX + actual + ARG_COUNT_EXPECTED_INFIX + expected` 拼接，与 `ConstructorHandleInvoker.wrongArgumentCount` 同源、逐字一致。
 4. 校验通过后委托生成类的 `newInstance(int, Object...)`，不做索引换算。
 
 ### 生成类 newInstance(int, Object...)
@@ -54,10 +54,10 @@
 | 统一索引越界（负数、等于 C、极值） | Java 层边界校验 | `IllegalArgumentException`，`Invalid constructor index: <index>` |
 | 无参索引 + 任意参数（含多余参数、`null`） | Java 层跳过校验 + 生成分支跳过取参 | 正常实例化，参数被忽略（C-INV-05） |
 | 带参索引 + 参数数量不符 | Java 层校验 | `IllegalArgumentException`，消息与改造前逐字一致 |
-| 带参索引 + `args == null` | Java 层读 `args.length` | `NullPointerException`，与现状一致 |
+| 带参索引 + `args == null` | Java 层读 `args.length` | `NullPointerException`，两路径一致 |
 | 实参类型不符 / 目标构造器自身抛异常 | `unboxOrCast` / 目标构造器 | 保持现状，本文不触及 |
 
-校验顺序仍为「索引边界 → 实例创建前的数量校验 → 类型适配 → 调用」，抛异常时机略早于改造前（在 `new` 之前），但 `new` 与数量校验均无可见副作用，对外可观察行为不变。MethodHandle 路径的既有差异（`args == null` 且带参时抛 `IllegalArgumentException`）保留。
+校验顺序仍为「索引边界 → 实例创建前的数量校验 → 类型适配 → 调用」，抛异常时机略早于改造前（在 `new` 之前），但 `new` 与数量校验均无可见副作用，对外可观察行为不变。MethodHandle 路径的数量校验与本文同序，`args == null` 两路径均抛 `NullPointerException`。
 
 常量池变化：改造前每个不同期望个数对应一个字符串常量，改造后两个消息前缀与句柄路径共用，不再为每个期望个数生成字符串。
 

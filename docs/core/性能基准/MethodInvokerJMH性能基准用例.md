@@ -68,7 +68,7 @@ Zipf 场景排除 DIRECT（编译期静态绑定不支持运行时索引切换�
 | 输入与规模 | 动态生成的 N 字段实体（N = 10 / 30 / 50 / 100，方法数 2N），遍历该实体的全部 `getFieldX` / `setFieldX` 方法 |
 | 指标 | 平均耗时（ns/op），主指标 |
 | JMH 配置 | `@BenchmarkMode(AverageTime)`、`@OutputTimeUnit(NANOSECONDS)`、`@Warmup(2 × 1s)`、`@Measurement(2 × 1s)`、`@Fork(1)`、`@State(Scope.Benchmark)` |
-| 环境 | Temurin 17.0.21.1、JMH 1.37、Byte Buddy 1.18.17、Apple M3（8 核）、macOS 27.2.1 |
+| 环境 | JDK 17、JMH 1.37、Byte Buddy 1.18.17；机器 / CPU 记录于运行报告 |
 | 判定标准 | `BYTEBEAN` 相对 `DIRECT` 的比值区间与容差在运行报告中登记 |
 
 ---
