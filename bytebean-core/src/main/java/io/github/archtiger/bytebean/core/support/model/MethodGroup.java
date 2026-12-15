@@ -2,6 +2,8 @@ package io.github.archtiger.bytebean.core.support.model;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -76,21 +78,22 @@ public record MethodGroup(
         return createGroup(ByteBeanMemberResolver.resolveMethods(targetClass));
     }
 
-    /** 全局视图缓存：同一目标类的分组只计算一次。 */
-    private static final ClassValue<MethodGroup> GROUP_CACHE = new ClassValue<>() {
-        @Override
-        protected MethodGroup computeValue(Class<?> type) {
-            return doCreate(type);
-        }
-    };
+    /**
+     * 全局视图缓存：弱键弱值，条目随目标 Class 生命周期回收，值被 GC 后下次访问按同源规则重建。
+     */
+    private static final LoadingCache<Class<?>, MethodGroup> GROUP_CACHE = Caffeine.newBuilder()
+            .weakKeys()
+            .weakValues()
+            .build(MethodGroup::doCreate);
 
-    /** 单声明类局部视图缓存；计算式与 {@link #localOf(Class)} 的声明保持一致。 */
-    private static final ClassValue<MethodGroup> LOCAL_GROUP_CACHE = new ClassValue<>() {
-        @Override
-        protected MethodGroup computeValue(Class<?> type) {
-            return of(type).filterDeclared(type);
-        }
-    };
+    /**
+     * 单声明类局部视图缓存；计算式与 {@link #localOf(Class)} 的声明保持一致。
+     * 值内的 Method 反向强引用声明类，故与全局视图同样使用弱键弱值，避免条目钉住 Class。
+     */
+    private static final LoadingCache<Class<?>, MethodGroup> LOCAL_GROUP_CACHE = Caffeine.newBuilder()
+            .weakKeys()
+            .weakValues()
+            .build(type -> of(type).filterDeclared(type));
 
     /**
      * 从当前分组中过滤出指定声明类自身声明的方法，并重新分配局部索引。
@@ -249,8 +252,8 @@ public record MethodGroup(
      * 返回目标类的方法分组结果。
      * 调用方应先通过 {@link #ok()} 判断结果是否有效。
      * <p>
-     * 结果按目标类缓存，同一 Class 复用同一实例；分组内容在缓存有效期内只读，
-     * 调用方不得修改返回的列表。
+     * 结果按目标类弱引用缓存，不承诺同一 Class 复用同一实例；条目被回收后按同源规则重建，
+     * 索引空间由确定性排序保证不变。分组内容只读，调用方不得修改返回的列表。
      *
      * @param targetClass 目标类，非 {@code null}
      * @return 目标类的方法分组；无可访问方法时返回 {@code ok=false} 的结果
@@ -262,7 +265,7 @@ public record MethodGroup(
     /**
      * 返回指定声明类自身声明方法的分组视图（局部索引空间）。
      * <p>
-     * 等价于 {@code of(declaringClass).filterDeclared(declaringClass)}，按声明类缓存。
+     * 等价于 {@code of(declaringClass).filterDeclared(declaringClass)}，按声明类弱引用缓存。
      * 聚合层的局部索引映射与基础 invoker 的建表必须使用同一入口，保证局部索引同源。
      *
      * @param declaringClass 声明类，非 {@code null}

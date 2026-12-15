@@ -4,6 +4,8 @@ import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.utils.ReflectUtil;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
@@ -18,6 +20,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * ByteBean 成员解析器。
@@ -57,29 +60,26 @@ public final class ByteBeanMemberResolver {
 
     // ══════════════════════════════════════════════════════════════
     // 解析结果缓存（实现约定，见 ai-ByteBeanMemberResolver设计规范 §2 / §5）
-    // ClassValue 按类强引用，随 Class 卸载回收；值为不可变列表，供多个访问器共享
+    // 与 ReflectUtil 一致：弱键弱值，条目随目标 Class 生命周期回收，值被 GC 后下次访问按同源规则重建
     // ══════════════════════════════════════════════════════════════
 
-    private static final ClassValue<List<FieldAccessMeta>> FIELDS_CACHE = new ClassValue<>() {
-        @Override
-        protected List<FieldAccessMeta> computeValue(Class<?> type) {
-            return List.copyOf(doResolveFields(type));
-        }
-    };
+    private static final LoadingCache<Class<?>, List<FieldAccessMeta>> FIELDS_CACHE =
+            newCache(ByteBeanMemberResolver::doResolveFields);
 
-    private static final ClassValue<List<MethodAccessMeta>> METHODS_CACHE = new ClassValue<>() {
-        @Override
-        protected List<MethodAccessMeta> computeValue(Class<?> type) {
-            return List.copyOf(doResolveMethods(type));
-        }
-    };
+    private static final LoadingCache<Class<?>, List<MethodAccessMeta>> METHODS_CACHE =
+            newCache(ByteBeanMemberResolver::doResolveMethods);
 
-    private static final ClassValue<List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE = new ClassValue<>() {
-        @Override
-        protected List<ConstructorAccessMeta> computeValue(Class<?> type) {
-            return List.copyOf(doResolveConstructors(type));
-        }
-    };
+    private static final LoadingCache<Class<?>, List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE =
+            newCache(ByteBeanMemberResolver::doResolveConstructors);
+
+    // 解析结果不常驻：弱键弱值让值被 GC 后下次访问重算，条目随 Class 卸载清理。
+    // 值内的 Field / Method / Constructor 反向强引用目标 Class，只弱键不强弱值会让条目把 Class 长期钉住
+    private static <T> LoadingCache<Class<?>, List<T>> newCache(Function<Class<?>, List<T>> loader) {
+        return Caffeine.newBuilder()
+                .weakKeys()
+                .weakValues()
+                .build(type -> List.copyOf(loader.apply(type)));
+    }
 
     // ══════════════════════════════════════════════════════════════
     // 字段解析
