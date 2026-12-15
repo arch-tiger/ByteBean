@@ -51,7 +51,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-017）
+## 二、极端边界测试（EB-001 ~ EB-018）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -72,6 +72,7 @@
 | EB-015 | `of` | JDK 公开类 `java.util.Collections`（唯一构造器为 private） | 取访问器 | 返回空 Holder，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
 | EB-016 | `of` | lambda 隐藏类 | 取访问器 | 返回空 Holder，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
 | EB-017 | `of` | `ResolverAbstractEntity`（abstract 类） | 连续两次取访问器 | 两次均抛 `IllegalArgumentException`，消息一致且含 `abstract class has no usable constructor`，但异常实例不同（分类结果可缓存，异常实例不复用） | 无 | P1 | `README`异常访问表（`of()` 行）+ `【ai-规范】`INV-09 |
+| EB-018 | 接口分层 | `ConstructorAccessors`、`RawConstructorInvoker`、`ConstructorHandleInvoker`、`ConstructorByteCodeInvoker` | 检查接口可赋值关系 | `ConstructorAccessors` 可赋给 `ConstructorInvoker`；两类基础实现与 `RawConstructorInvoker` 均不可赋给 `ConstructorInvoker` | 无 | P1 | `【ai-访问器规范】`M-INV-10 |
 
 ---
 
@@ -80,7 +81,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-019 |
-| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-017 |
+| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-018 |
 
 夹具归属：复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 实体；非静态内部类构造器使用 `ConstructorOuterEntity.ConstructorInnerEntity`；FT-019 使用 `ConstructorNoArgNotFirstEntity`，EB-011 使用 `ConstructorVarargsEntity`。
 

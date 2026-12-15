@@ -2,6 +2,8 @@
 
 **状态**：路线 A 已落地（2026-12-15）。契约与不变量已并入 [`ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §2.3 与 M-INV-09；本文保留设计、代价与实测记录，与 [`分片路由算法.md`](./分片路由算法.md) 同构——只登记在「core/算法」文件清单，不进入代码明细。路线 B 未启动。
 
+**2026-12-16 分层调整**：公开接口的 8 个 `default` 保留为接口自洽语义，但实际调用路径改由 `MethodAccessors` 显式覆盖并直接委派基础层零参入口；机制接口 `RawMethodInvoker` 的零参入口保持抽象，由 `AbstractRawMethodInvoker` 统一实现（生成类改为继承该类）。下文 §3.3、§4.1 中标注「不改」的行已被该调整取代，调用点不分配、异常口径与 §5 实测数值不变。
+
 **索引关系**：按 [`文档索引.md`](../../文档索引.md) 的「摆放与命名规则」置于 `算法/`，与 [`分片路由算法.md`](./分片路由算法.md) 同构。契约与既有算法以 `ai-访问器设计规范.md`、`Method字节码算法.md` 为准，本文只写增量，不复述。
 
 ## 1. 现状与缺口
@@ -128,9 +130,10 @@ final class MethodInvokerArgs {
 | :--- | :--- | :--- |
 | `MethodInvoker` | 改动 | 8 个 `default` |
 | `MethodInvokerArgs` | 新增 | 常量载体 |
-| `MethodAccessors` | **不改** | 实现 `MethodInvoker`，自动继承 default；转发链 `intInvoke → primaryInvoker/invoker` 不变 |
-| `MethodHandleInvoker` | **不改** | 同上；`checkReturnType` 与 `callUnchecked` 仍由变长入口承担 |
-| `MethodByteCodeInvokerGenerator` | **不改** | 不生成新方法 |
+| `MethodAccessors` | 改动 | 显式覆盖 8 个零参入口，直接委派基础层零参入口（统一索引 → 局部索引只映射一次） |
+| `AbstractRawMethodInvoker` | 新增 | 机制层基类，实现 8 个零参入口并转发到同类型变长入口，共享零长数组 |
+| `MethodHandleInvoker` | 改动 | 改为继承 `AbstractRawMethodInvoker`；`checkReturnType` 与 `callUnchecked` 仍由变长入口承担 |
+| `MethodByteCodeInvokerGenerator` | 改动 | 生成类父类改为 `AbstractRawMethodInvoker`，实现机制接口 `RawMethodInvoker`；不生成新方法 |
 | `PrimitiveMethodByteCode` | **不改** | 方法体不变 |
 | `MethodGroup` / 索引与分桶 | **不改** | 无新索引空间 |
 | `ByteCodeBudgetScore` | **不改** | 生成体积不变 |
@@ -147,8 +150,8 @@ final class MethodInvokerArgs {
 | :--- | :--- |
 | 二进制兼容 | 兼容。接口新增 `default` 方法不产生新的抽象成员（JLS §13.5.2），既有实现类无需重编译 |
 | 源码兼容 | 兼容。无歧义：`intInvoke(i, o)` 与 `intInvoke(i, o, args)` 参数个数不同，不会与变长入口冲突；显式传 `(Object[]) null` 的调用仍绑定变长入口 |
-| 是否必须用 `default` | **必须**。若声明为抽象方法，任何第三方 `implements MethodInvoker`（装饰器、代理、测试桩）在调用时抛 `AbstractMethodError`；`default` 是唯一不破坏实现者的形式 |
-| 现状佐证 | 落地前 core 接口中 0 个 `default`，本次 8 个成为首例；均只做参数转发，不承载校验，口径已写入 `ai-访问器设计规范.md` M-INV-09 |
+| 是否必须用 `default` | 公开接口保留 `default` 作为接口自洽与实现者兼容；机制接口 `RawMethodInvoker` 的零参入口为抽象，由 `AbstractRawMethodInvoker` 统一实现。实际调用路径不再经过公开接口 `default` |
+| 现状佐证 | 落地前 core 接口中 0 个 `default`，本次 8 个成为首例；2026-12-16 分层的真实路径为「聚合层零参入口 → 基础层零参入口 → 变长入口」，口径已写入 `ai-访问器设计规范.md` M-INV-09 / M-INV-10 |
 
 ### 4.2 语义等价
 

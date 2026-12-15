@@ -178,7 +178,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 - 反射对象入口的维度词取域名词：`Field` / `Method` / `Constructor`。
 - 维度叠加不超过两个；超过时不再入名，改用反射对象入口或结构化查询参数。
 - 反查入口为方法域 `memberNameOf(int)`、字段域 `fieldNameOf(int)`：由索引取名称，与本域按名查询互逆；反查越界抛 `IllegalArgumentException`。
-- `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 由 ByteBean 自身实现，不是扩展点（不是 SPI）；接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。
+- `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 是面向调用方的公开接口，只由聚合层实现，不是扩展点（不是 SPI）；机制层实现使用独立的内部接口（`@Internal`），两组接口不互相继承。接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。
 
 复制入口：
 
