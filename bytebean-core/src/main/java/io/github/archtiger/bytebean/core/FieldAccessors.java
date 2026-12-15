@@ -83,6 +83,12 @@ public final class FieldAccessors implements FieldInvoker {
     private final Map<Field, Integer> fieldIndexes;
 
     /**
+     * 字段名到同名字段槽位的只读映射，槽位按统一索引升序排列，首元素即按名查询的首命中。
+     * 构建期固化类型与可写性，使按名查询不再回调反射、也不随字段总数线性增长。
+     */
+    private final Map<String, FieldSlot[]> slotsByName;
+
+    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      * 三份并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
      *
@@ -105,6 +111,7 @@ public final class FieldAccessors implements FieldInvoker {
         this.writable = writable;
         this.localIndexes = localIndexes;
         this.fieldIndexes = fieldIndexes;
+        this.slotsByName = buildSlotsByName(fieldIndexes, writable);
     }
 
     /**
@@ -187,6 +194,35 @@ public final class FieldAccessors implements FieldInvoker {
         return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));
     }
 
+    // ══════════════════════════════════════════════════════════════
+    // 索引查询
+    // ══════════════════════════════════════════════════════════════
+
+    /**
+     * 单字段查询槽位：类型、统一索引与可写标记在构建期固化，查询期不再回调反射。
+     *
+     * @param type     字段声明类型
+     * @param index    统一索引
+     * @param writable 字段是否可写
+     */
+    private record FieldSlot(Class<?> type, int index, boolean writable) {
+    }
+
+    // 按字段名归组；fieldIndexes 的迭代顺序即统一索引顺序，故同名槽位天然按索引升序
+    private static Map<String, FieldSlot[]> buildSlotsByName(Map<Field, Integer> fieldIndexes, boolean[] writable) {
+        final Map<String, List<FieldSlot>> building = new LinkedHashMap<>();
+        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
+            final Field field = entry.getKey();
+            final int index = entry.getValue();
+            building.computeIfAbsent(field.getName(), key -> new ArrayList<>(2))
+                    .add(new FieldSlot(field.getType(), index, writable[index]));
+        }
+
+        final Map<String, FieldSlot[]> slotsByName = new LinkedHashMap<>(building.size() * 2);
+        building.forEach((name, slots) -> slotsByName.put(name, slots.toArray(new FieldSlot[0])));
+        return Collections.unmodifiableMap(slotsByName);
+    }
+
     /**
      * 按字段名获取字段索引
      *
@@ -197,13 +233,8 @@ public final class FieldAccessors implements FieldInvoker {
     public int getterIndexOfName(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
 
-        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
-            if (entry.getKey().getName().equals(fieldName)) {
-                return entry.getValue();
-            }
-        }
-
-        return ExceptionCode.INVALID_INDEX;
+        final FieldSlot[] slots = slotsByName.get(fieldName);
+        return slots == null ? ExceptionCode.INVALID_INDEX : slots[0].index();
     }
 
     /**
@@ -215,9 +246,14 @@ public final class FieldAccessors implements FieldInvoker {
      */
     public int setterIndexOfName(String fieldName) {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
-        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
-            if (writable[entry.getValue()] && entry.getKey().getName().equals(fieldName)) {
-                return entry.getValue();
+
+        final FieldSlot[] slots = slotsByName.get(fieldName);
+        if (slots == null) {
+            return ExceptionCode.INVALID_INDEX;
+        }
+        for (FieldSlot slot : slots) {
+            if (slot.writable()) {
+                return slot.index();
             }
         }
 
@@ -253,13 +289,13 @@ public final class FieldAccessors implements FieldInvoker {
         Objects.requireNonNull(fieldName, "fieldName must not be null");
         Objects.requireNonNull(fieldType, "fieldType must not be null");
 
-        for (Map.Entry<Field, Integer> entry : fieldIndexes.entrySet()) {
-            final Field field = entry.getKey();
-            final int index = entry.getValue();
-            if (field.getName().equals(fieldName)
-                    && field.getType() == fieldType
-                    && (!requireWritable || writable[index])) {
-                return index;
+        final FieldSlot[] slots = slotsByName.get(fieldName);
+        if (slots == null) {
+            return ExceptionCode.INVALID_INDEX;
+        }
+        for (FieldSlot slot : slots) {
+            if (slot.type() == fieldType && (!requireWritable || slot.writable())) {
+                return slot.index();
             }
         }
 

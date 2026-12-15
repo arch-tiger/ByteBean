@@ -73,8 +73,8 @@ public final class MethodByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
      */
     private static ByteCodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
-        // 基础 invoker 只处理 targetClass 自己声明的方法：先取目标类全局视图，再丢弃非当前类方法。
-        final MethodGroup methodGroup = MethodGroup.of(targetClass).filterDeclared(targetClass);
+        // 基础 invoker 只处理 targetClass 自己声明的方法：直接取该类的局部视图（按声明类缓存）。
+        final MethodGroup methodGroup = MethodGroup.localOf(targetClass);
         // 无可访问方法时生成访问器没有意义
         if (!methodGroup.ok()) {
             return ByteCodeGenerateResult.FAIL;

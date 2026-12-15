@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-010）。
+ * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-013）。
  * <p>
  * 预期取自 README「ByteBean 成员访问范围说明」与 ai-解析器规范：字段按「子类声明在前、父类声明在后、
  * 同类内可写性 → 字段类型 → 声明顺序」入索引；方法、构造器按「子类声明在前、父类声明在后、同类内声明顺序」
@@ -325,5 +325,76 @@ class ByteBeanMemberResolverTest {
         Set<String> names = new HashSet<>();
         accesses.forEach(access -> names.add(access.field().getName()));
         return names;
+    }
+
+    /**
+     * FT-011：同一目标类连续两次解析，三个入口的成员序列与顺序完全相同。
+     */
+    @Test
+    void ft011CachedResultsKeepContentAndOrder() {
+        for (Class<?> targetClass : new Class<?>[]{ResolverChildEntity.class, ResolverDeepChildEntity.class}) {
+            String name = targetClass.getName();
+
+            List<String> firstFields = fieldSignatures(ByteBeanMemberResolver.resolveFields(targetClass));
+            List<String> secondFields = fieldSignatures(ByteBeanMemberResolver.resolveFields(targetClass));
+            assertEquals(firstFields, secondFields, name + " 字段清单两次不一致");
+
+            List<String> firstMethods = methodSignatures(ByteBeanMemberResolver.resolveMethods(targetClass));
+            List<String> secondMethods = methodSignatures(ByteBeanMemberResolver.resolveMethods(targetClass));
+            assertEquals(firstMethods, secondMethods, name + " 方法清单两次不一致");
+
+            List<String> firstConstructors = constructorSignatures(
+                    ByteBeanMemberResolver.resolveConstructors(targetClass));
+            List<String> secondConstructors = constructorSignatures(
+                    ByteBeanMemberResolver.resolveConstructors(targetClass));
+            assertEquals(firstConstructors, secondConstructors, name + " 构造器清单两次不一致");
+        }
+    }
+
+    /**
+     * FT-012：交错解析其他目标类后，已解析目标类的三份清单仍与首轮完全一致。
+     */
+    @Test
+    void ft012RebuiltEntriesStayConsistent() {
+        List<String> childFields = fieldSignatures(ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class));
+        List<String> childMethods = methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class));
+        List<String> childConstructors = constructorSignatures(
+                ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class));
+
+        for (int round = 0; round < 3; round++) {
+            ByteBeanMemberResolver.resolveFields(ResolverDeepChildEntity.class);
+            ByteBeanMemberResolver.resolveMethods(ResolverDeepChildEntity.class);
+            ByteBeanMemberResolver.resolveConstructors(ResolverDeepChildEntity.class);
+
+            assertEquals(childFields,
+                    fieldSignatures(ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class)),
+                    "第 " + round + " 轮字段清单变化");
+            assertEquals(childMethods,
+                    methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class)),
+                    "第 " + round + " 轮方法清单变化");
+            assertEquals(childConstructors,
+                    constructorSignatures(ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class)),
+                    "第 " + round + " 轮构造器清单变化");
+        }
+    }
+
+    /**
+     * FT-013：三个入口的解析结果按域隔离，解析其它域不改变已取得的清单。
+     */
+    @Test
+    void ft013EntriesAreIsolatedPerDomain() {
+        List<String> methods = methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverDeepChildEntity.class));
+        List<String> fields = fieldSignatures(ByteBeanMemberResolver.resolveFields(ResolverDeepChildEntity.class));
+        List<String> constructors = constructorSignatures(
+                ByteBeanMemberResolver.resolveConstructors(ResolverDeepChildEntity.class));
+
+        assertEquals(methods,
+                methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverDeepChildEntity.class)));
+        assertEquals(fields, fieldSignatures(ByteBeanMemberResolver.resolveFields(ResolverDeepChildEntity.class)));
+        assertEquals(constructors,
+                constructorSignatures(ByteBeanMemberResolver.resolveConstructors(ResolverDeepChildEntity.class)));
+        assertFalse(fields.isEmpty());
+        assertFalse(methods.isEmpty());
+        assertFalse(constructors.isEmpty());
     }
 }

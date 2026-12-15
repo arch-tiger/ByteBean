@@ -4,6 +4,8 @@ import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.utils.ReflectUtil;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
@@ -18,6 +20,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * ByteBean 成员解析器。
@@ -56,6 +59,29 @@ public final class ByteBeanMemberResolver {
     }
 
     // ══════════════════════════════════════════════════════════════
+    // 解析结果缓存（实现约定，见 ai-ByteBeanMemberResolver设计规范 §2 / §5）
+    // 与 ReflectUtil 一致：弱键弱值，条目随目标 Class 生命周期回收，值被 GC 后下次访问按同源规则重建
+    // ══════════════════════════════════════════════════════════════
+
+    private static final LoadingCache<Class<?>, List<FieldAccessMeta>> FIELDS_CACHE =
+            newCache(ByteBeanMemberResolver::doResolveFields);
+
+    private static final LoadingCache<Class<?>, List<MethodAccessMeta>> METHODS_CACHE =
+            newCache(ByteBeanMemberResolver::doResolveMethods);
+
+    private static final LoadingCache<Class<?>, List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE =
+            newCache(ByteBeanMemberResolver::doResolveConstructors);
+
+    // 解析结果不常驻：弱键弱值让值被 GC 后下次访问重算，条目随 Class 卸载清理。
+    // 值内的 Field / Method / Constructor 反向强引用目标 Class，只弱键不强弱值会让条目把 Class 长期钉住
+    private static <T> LoadingCache<Class<?>, List<T>> newCache(Function<Class<?>, List<T>> loader) {
+        return Caffeine.newBuilder()
+                .weakKeys()
+                .weakValues()
+                .build(type -> List.copyOf(loader.apply(type)));
+    }
+
+    // ══════════════════════════════════════════════════════════════
     // 字段解析
     // ══════════════════════════════════════════════════════════════
 
@@ -75,13 +101,16 @@ public final class ByteBeanMemberResolver {
      * 使 final 字段连续排在尾部、同类型字段各自连续，供字节码写入器按索引区间分派。
      *
      * @param targetClass 目标类
-     * @return 字段访问元数据列表；无可用字段时返回空列表
+     * @return 不可变字段访问元数据列表；无可用字段时返回空列表
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void 或数组类型时抛出
      */
     public static List<FieldAccessMeta> resolveFields(Class<?> targetClass) {
         validateCommon(targetClass);
+        return FIELDS_CACHE.get(targetClass);
+    }
 
+    private static List<FieldAccessMeta> doResolveFields(Class<?> targetClass) {
         final List<Field> rawFields = ReflectUtil.getFields(targetClass);
         if (rawFields.isEmpty()) {
             return Collections.emptyList();
@@ -215,13 +244,16 @@ public final class ByteBeanMemberResolver {
      * 排序按类层级稳定排序（子类在前），同一声明类内保留反射视图的声明顺序。返回列表顺序是下游 MethodGroup 分桶和索引分配的基础。
      *
      * @param targetClass 目标类
-     * @return 方法访问元数据列表；无可用方法时返回空列表
+     * @return 不可变方法访问元数据列表；无可用方法时返回空列表
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void 或数组类型时抛出
      */
     public static List<MethodAccessMeta> resolveMethods(Class<?> targetClass) {
         validateCommon(targetClass);
+        return METHODS_CACHE.get(targetClass);
+    }
 
+    private static List<MethodAccessMeta> doResolveMethods(Class<?> targetClass) {
         final List<Method> rawMethods = ReflectUtil.getMethods(targetClass);
         if (rawMethods.isEmpty()) {
             return Collections.emptyList();
@@ -263,12 +295,16 @@ public final class ByteBeanMemberResolver {
      * 排序保留反射视图的声明顺序；无参构造器声明在首位时索引为 0，供无参入口使用。
      *
      * @param targetClass 目标类
-     * @return 构造器访问元数据列表
+     * @return 不可变构造器访问元数据列表
      * @throws NullPointerException     targetClass 为 null 时抛出
      * @throws IllegalArgumentException targetClass 为 primitive、void、数组、abstract 或 enum 类型时抛出
      */
     public static List<ConstructorAccessMeta> resolveConstructors(Class<?> targetClass) {
         validateCommon(targetClass);
+        return CONSTRUCTORS_CACHE.get(targetClass);
+    }
+
+    private static List<ConstructorAccessMeta> doResolveConstructors(Class<?> targetClass) {
         validateConstructable(targetClass);
 
         final List<Constructor<?>> rawConstructors = ReflectUtil.getDeclaredConstructors(targetClass);

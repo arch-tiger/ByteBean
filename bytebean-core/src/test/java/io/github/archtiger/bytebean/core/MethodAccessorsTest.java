@@ -9,9 +9,11 @@ import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodReturnTypeEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.NoMethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.OverloadEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SpecialSignatureEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
@@ -26,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 完整功能测试（FT-001 ~ FT-016）。
+ * {@link MethodAccessors} 完整功能测试（FT-001 ~ FT-018）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md}。
  */
@@ -210,5 +212,56 @@ class MethodAccessorsTest {
         assertEquals("v0", accessors.invoke(accessors.indexOfNameAndParams("method0"), entity));
         assertEquals("v" + (methodCount - 1),
                 accessors.invoke(accessors.indexOfNameAndParams("method" + (methodCount - 1)), entity));
+    }
+
+    /** FT-017：同名重载按参数类型精确命中，三个索引互不相同且各自返回对应结果。 */
+    @Test
+    void ft017OverloadsHitExactSignature() {
+        MethodAccessors accessors = accessors(OverloadEntity.class);
+        int intIndex = accessors.indexOfNameAndParams("process", int.class);
+        int stringIndex = accessors.indexOfNameAndParams("process", String.class);
+        int twoArgIndex = accessors.indexOfNameAndParams("process", int.class, String.class);
+
+        assertTrue(intIndex >= 0 && stringIndex >= 0 && twoArgIndex >= 0);
+        assertEquals(3, java.util.Set.of(intIndex, stringIndex, twoArgIndex).size(), "三个重载应各占一个索引");
+        assertEquals("int:1", accessors.invoke(intIndex, new OverloadEntity(), 1));
+        assertEquals("string:x", accessors.invoke(stringIndex, new OverloadEntity(), "x"));
+        assertEquals("int-string:1x", accessors.invoke(twoArgIndex, new OverloadEntity(), 1, "x"));
+        assertEquals(-1, accessors.indexOfNameAndParams("process", int.class, int.class));
+    }
+
+    /** FT-018：三层同签名方法按名命中最新声明，三个方法对象各得独立索引。 */
+    @Test
+    void ft018DeepOverrideHitsNewestDeclaration() {
+        MethodAccessors accessors = accessors(ResolverDeepChildEntity.class);
+        Class<?> child = ResolverDeepChildEntity.class;
+        Class<?> middle = child.getSuperclass();
+        Class<?> top = middle.getSuperclass();
+
+        int byName = accessors.indexOfNameAndParams("getValue");
+        int childIndex = accessors.indexOfMethod(method(child, "getValue"));
+        int middleIndex = accessors.indexOfMethod(method(middle, "getValue"));
+        int topIndex = accessors.indexOfMethod(method(top, "getValue"));
+
+        assertTrue(byName >= 0 && childIndex >= 0 && middleIndex >= 0 && topIndex >= 0);
+        assertEquals(byName, childIndex, "按名应命中最新声明");
+        assertEquals(3, java.util.Set.of(childIndex, middleIndex, topIndex).size(), "三层声明应各占一个索引");
+        assertEquals("deep-child", accessors.invoke(byName, new ResolverDeepChildEntity()));
+    }
+
+    /** 反射取声明类自身声明的无参方法。 */
+    private static Method method(Class<?> declaringClass, String name) {
+        try {
+            return declaringClass.getDeclaredMethod(name);
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 取得目标类的非空聚合访问器。 */
+    private static MethodAccessors accessors(Class<?> targetClass) {
+        Holder<MethodAccessors> holder = MethodAccessors.of(targetClass);
+        assertFalse(holder.isEmpty(), "目标类应可定位方法: " + targetClass.getName());
+        return Objects.requireNonNull(holder.value());
     }
 }

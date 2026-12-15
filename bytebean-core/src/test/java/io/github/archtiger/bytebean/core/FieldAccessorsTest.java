@@ -7,6 +7,9 @@ import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.LargeFieldsEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ModifierFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeParentEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
@@ -363,5 +366,46 @@ class FieldAccessorsTest {
         accessors.set(index, entity, 456);
         assertEquals(456, accessors.get(index, entity));
         assertEquals(456, entity.field1);
+    }
+
+    /**
+     * FT-021：父子同名异类型字段按名命中子类，按名 + 类型分别命中两处声明。
+     */
+    @Test
+    void ft021_nameAndTypeQueryHitFirstMatch() throws Exception {
+        FieldAccessors accessors = Objects.requireNonNull(
+                FieldAccessors.of(SameNameDiffTypeChildEntity.class).value());
+
+        int childByType = accessors.getterIndexOfNameAndType("dup", int.class);
+        int parentByType = accessors.getterIndexOfNameAndType("dup", String.class);
+        int childByName = accessors.getterIndexOfName("dup");
+
+        assertTrue(childByType >= 0 && parentByType >= 0);
+        assertNotEquals(childByType, parentByType, "同名异类型的父子字段应各占一个索引");
+        assertEquals(childByType, childByName, "按名应命中统一索引最小的子类声明");
+        assertEquals(childByType, accessors.setterIndexOfNameAndType("dup", int.class));
+        assertEquals(parentByType, accessors.setterIndexOfNameAndType("dup", String.class));
+        assertEquals(childByType, accessors.setterIndexOfName("dup"));
+    }
+
+    /**
+     * FT-022：三层同名字段按名命中最新声明，三个字段对象各得独立索引。
+     */
+    @Test
+    void ft022_deepShadowedFieldHitsNewestDeclaration() throws Exception {
+        FieldAccessors accessors = Objects.requireNonNull(
+                FieldAccessors.of(ResolverDeepChildEntity.class).value());
+
+        int deep = accessors.getterIndexOfField(ResolverDeepChildEntity.class.getDeclaredField("publicField"));
+        int middle = accessors.getterIndexOfField(
+                ResolverDeepChildEntity.class.getSuperclass().getDeclaredField("publicField"));
+        int top = accessors.getterIndexOfField(
+                ResolverDeepChildEntity.class.getSuperclass().getSuperclass().getDeclaredField("publicField"));
+
+        assertTrue(deep >= 0 && middle >= 0 && top >= 0);
+        assertEquals(3, new java.util.LinkedHashSet<>(java.util.List.of(deep, middle, top)).size(),
+                "三层同名字段应各占一个索引");
+        assertEquals(deep, accessors.getterIndexOfName("publicField"), "按名应命中最新声明");
+        assertEquals(deep, Math.min(deep, Math.min(middle, top)), "最新声明应位于统一索引最前");
     }
 }

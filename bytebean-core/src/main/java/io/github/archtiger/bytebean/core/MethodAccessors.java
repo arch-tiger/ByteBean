@@ -79,6 +79,12 @@ public final class MethodAccessors implements MethodInvoker {
     private final Map<Method, Integer> methodIndexes;
 
     /**
+     * 方法名到同名方法槽位的只读映射，槽位按统一索引升序排列，首元素即按名查询的首命中。
+     * 槽位在构建期固化参数类型与返回类型，使按名 / 按签名查询不再回调反射、也不克隆参数数组。
+     */
+    private final Map<String, MethodSlot[]> slotsByName;
+
+    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
      * @param methodInvokers 按声明类路由的基础访问器数组
@@ -97,6 +103,7 @@ public final class MethodAccessors implements MethodInvoker {
         this.directPrimary = primaryCount == this.totalCount;
         this.localIndexes = localIndexes;
         this.methodIndexes = methodIndexes;
+        this.slotsByName = buildSlotsByName(methodIndexes);
     }
 
     /**
@@ -151,10 +158,10 @@ public final class MethodAccessors implements MethodInvoker {
         });
     }
 
-    // 按 Method 对象为键建立声明类的局部索引映射
+    // 按 Method 对象为键建立声明类的局部索引映射；局部视图由 MethodGroup.localOf 按声明类缓存
     private static Map<Method, Integer> createLocalIndexMap(Class<?> declaringClass) {
         Map<Method, Integer> localIndexMap = new LinkedHashMap<>();
-        for (MethodIdentify identify : MethodGroup.of(declaringClass).filterDeclared(declaringClass).methodAllList()) {
+        for (MethodIdentify identify : MethodGroup.localOf(declaringClass).methodAllList()) {
             localIndexMap.put(identify.access().method(), identify.index());
         }
         return localIndexMap;
@@ -180,6 +187,35 @@ public final class MethodAccessors implements MethodInvoker {
         return new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
     }
 
+    // ══════════════════════════════════════════════════════════════
+    // 索引查询
+    // ══════════════════════════════════════════════════════════════
+
+    /**
+     * 单方法查询槽位：参数类型数组、返回类型与统一索引在构建期固化。
+     * 参数类型数组取自一次 {@code getParameterTypes()}，本类独占持有，查询期只读。
+     *
+     * @param parameterTypes 参数类型数组，按声明顺序
+     * @param returnType     返回类型
+     * @param index          统一索引
+     */
+    private record MethodSlot(Class<?>[] parameterTypes, Class<?> returnType, int index) {
+    }
+
+    // 按方法名归组；methodIndexes 的迭代顺序即统一索引顺序，故同名槽位天然按索引升序
+    private static Map<String, MethodSlot[]> buildSlotsByName(Map<Method, Integer> methodIndexes) {
+        final Map<String, List<MethodSlot>> building = new LinkedHashMap<>();
+        for (Map.Entry<Method, Integer> entry : methodIndexes.entrySet()) {
+            final Method method = entry.getKey();
+            building.computeIfAbsent(method.getName(), key -> new ArrayList<>(2))
+                    .add(new MethodSlot(method.getParameterTypes(), method.getReturnType(), entry.getValue()));
+        }
+
+        final Map<String, MethodSlot[]> slotsByName = new LinkedHashMap<>(building.size() * 2);
+        building.forEach((name, slots) -> slotsByName.put(name, slots.toArray(new MethodSlot[0])));
+        return Collections.unmodifiableMap(slotsByName);
+    }
+
     /**
      * 按方法名与参数类型精确匹配统一索引。
      *
@@ -192,11 +228,13 @@ public final class MethodAccessors implements MethodInvoker {
         Objects.requireNonNull(methodName, "methodName must not be null");
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
 
-        for (Map.Entry<Method, Integer> entry : methodIndexes.entrySet()) {
-            final Method method = entry.getKey();
-            final Integer index = entry.getValue();
-            if (method.getName().equals(methodName) && Arrays.equals(paramTypes, method.getParameterTypes())) {
-                return index;
+        final MethodSlot[] slots = slotsByName.get(methodName);
+        if (slots == null) {
+            return ExceptionCode.INVALID_INDEX;
+        }
+        for (MethodSlot slot : slots) {
+            if (Arrays.equals(paramTypes, slot.parameterTypes())) {
+                return slot.index();
             }
         }
 
@@ -217,12 +255,13 @@ public final class MethodAccessors implements MethodInvoker {
         Objects.requireNonNull(returnType, "returnType must not be null");
         Objects.requireNonNull(paramTypes, "paramTypes must not be null");
 
-        for (Map.Entry<Method, Integer> entry : methodIndexes.entrySet()) {
-            final Method method = entry.getKey();
-            if (method.getName().equals(methodName)
-                    && method.getReturnType() == returnType
-                    && Arrays.equals(paramTypes, method.getParameterTypes())) {
-                return entry.getValue();
+        final MethodSlot[] slots = slotsByName.get(methodName);
+        if (slots == null) {
+            return ExceptionCode.INVALID_INDEX;
+        }
+        for (MethodSlot slot : slots) {
+            if (slot.returnType() == returnType && Arrays.equals(paramTypes, slot.parameterTypes())) {
+                return slot.index();
             }
         }
 

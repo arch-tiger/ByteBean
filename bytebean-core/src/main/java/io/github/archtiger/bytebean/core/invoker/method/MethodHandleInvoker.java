@@ -80,7 +80,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
      */
     private static MethodHandleInvoker create(Class<?> targetClass) {
         try {
-            MethodGroup methodGroup = MethodGroup.of(targetClass).filterDeclared(targetClass);
+            MethodGroup methodGroup = MethodGroup.localOf(targetClass);
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             int size = methodGroup.methodAllList().size();
             MethodHandle[] methodHandles = new MethodHandle[size];

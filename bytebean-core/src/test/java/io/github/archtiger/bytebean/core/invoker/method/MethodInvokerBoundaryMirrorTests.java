@@ -1,14 +1,19 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
+import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.fixtures.method.ExplodingMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ManyParameterMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgChildEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SingleArityMethodsEntity;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-055）。
+ * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-061）。
  * <p>
  * 用例与预期以 {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
@@ -26,6 +31,18 @@ abstract class MethodInvokerBoundaryMirrorTests {
 
     /** 返回指定声明类对应的基础 invoker。 */
     protected abstract MethodInvoker invoker(Class<?> declaringClass);
+
+    /** 获取目标类的非空聚合访问器。 */
+    private static MethodAccessors accessors(Class<?> targetClass) {
+        Holder<MethodAccessors> holder = MethodAccessors.of(targetClass);
+        assertTrue(holder.nonEmpty(), "目标类应可定位方法: " + targetClass.getName());
+        return Objects.requireNonNull(holder.value());
+    }
+
+    /** 查询目标类的统一索引。 */
+    private static int unifiedIndex(Class<?> targetClass, String name, Class<?>... parameterTypes) {
+        return accessors(targetClass).indexOfNameAndParams(name, parameterTypes);
+    }
 
     /** 查询声明类局部索引。 */
     protected static int localIndex(Class<?> declaringClass, String name, Class<?>... parameterTypes) {
@@ -565,5 +582,72 @@ abstract class MethodInvokerBoundaryMirrorTests {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> explodingInvoker.invoke(invalidIndex, explodingEntity, new Object[0]));
         assertEquals("Invalid method index: " + invalidIndex, error.getMessage());
+    }
+
+    /** EB-056：零参定长入口对参数个数不符方法的表现与本路径传零长数组的变长入口一致。 */
+    @Test
+    void eb056ZeroArgEntryMatchesEmptyArrayOnArgumentCountMismatch() {
+        MethodInvoker invoker = a();
+        int index = idx("addInt", int.class);
+        RuntimeException zeroArgEntry = assertThrows(RuntimeException.class,
+                () -> invoker.intInvoke(index, new MethodEntity()));
+        RuntimeException emptyArrayEntry = assertThrows(RuntimeException.class,
+                () -> invoker.intInvoke(index, new MethodEntity(), new Object[0]));
+        assertEquals(emptyArrayEntry.getClass(), zeroArgEntry.getClass());
+        assertEquals(emptyArrayEntry.getMessage(), zeroArgEntry.getMessage());
+    }
+
+    /** EB-057：零参定长入口返回类型不符抛 IllegalArgumentException。 */
+    @Test
+    void eb057ZeroArgEntryReturnTypeMismatch() {
+        MethodInvoker invoker = a();
+        assertThrows(IllegalArgumentException.class, () -> invoker.intInvoke(idx("getLong"), new MethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> invoker.longInvoke(idx("getInt"), new MethodEntity()));
+        assertThrows(IllegalArgumentException.class, () -> invoker.charInvoke(idx("getInt"), new MethodEntity()));
+    }
+
+    /** EB-058：该类没有该返回类型的方法时零参定长入口抛 IllegalArgumentException。 */
+    @Test
+    void eb058ZeroArgEntryNoMatchingReturnType() {
+        ExplodingMethodEntity entity = new ExplodingMethodEntity();
+        MethodInvoker explodingInvoker = invoker(ExplodingMethodEntity.class);
+        int soleIndex = localIndex(ExplodingMethodEntity.class, "boom");
+        assertThrows(IllegalArgumentException.class, () -> explodingInvoker.intInvoke(soleIndex, entity));
+
+        MethodInvoker singleArityInvoker = invoker(SingleArityMethodsEntity.class);
+        assertThrows(IllegalArgumentException.class, () -> singleArityInvoker.booleanInvoke(
+                localIndex(SingleArityMethodsEntity.class, "zeroArg"), new SingleArityMethodsEntity()));
+    }
+
+    /** EB-059：零参定长入口实例为 null 抛 NullPointerException。 */
+    @Test
+    void eb059ZeroArgEntryNullInstance() {
+        MethodInvoker invoker = a();
+        assertThrows(NullPointerException.class, () -> invoker.intInvoke(idx("getInt"), null));
+        assertThrows(NullPointerException.class, () -> invoker.charInvoke(idx("getChar"), null));
+    }
+
+    /** EB-060：零参定长入口负索引与越界索引抛 IllegalArgumentException，消息含原索引。 */
+    @Test
+    void eb060ZeroArgEntryIllegalIndex() {
+        MethodInvoker invoker = a();
+        int outOfRange = localCount(MethodEntity.class);
+        for (int invalidIndex : new int[]{-1, outOfRange}) {
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> invoker.intInvoke(invalidIndex, new MethodEntity()));
+            assertTrue(error.getMessage().contains(Integer.toString(invalidIndex)));
+        }
+    }
+
+    /** EB-061：零参定长入口命中父类声明方法时，统一索引经局部索引换算后正确分派。 */
+    @Test
+    void eb061ZeroArgEntryRoutesParentDeclaration() {
+        PrimitiveZeroArgChildEntity entity = new PrimitiveZeroArgChildEntity();
+        int unifiedIndex = unifiedIndex(PrimitiveZeroArgChildEntity.class, "parentIntValue");
+        int parentLocalIndex = localIndex(PrimitiveZeroArgParentEntity.class, "parentIntValue");
+        assertEquals(1, unifiedIndex);
+        assertEquals(0, parentLocalIndex);
+        assertEquals(57, invoker(PrimitiveZeroArgParentEntity.class).intInvoke(parentLocalIndex, entity));
+        assertEquals(57, accessors(PrimitiveZeroArgChildEntity.class).intInvoke(unifiedIndex, entity));
     }
 }

@@ -12,6 +12,8 @@ import io.github.archtiger.bytebean.core.fixtures.method.MethodParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ModifierMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.NoMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.OverloadEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgChildEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SingleArityMethodsEntity;
@@ -35,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-047）。
+ * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-057）。
  * <p>
  * 具体测试类只提供对应实现路径的 invoker 工厂；用例与预期以
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
@@ -634,5 +636,137 @@ abstract class MethodInvokerMirrorTests {
                 localIndex(SingleArityMethodsEntity.class, "fiveArg",
                         String.class, String.class, String.class, String.class, String.class),
                 entity, "a", "b", "c", "d", "e"));
+    }
+
+    /**
+     * FT-048：零参定长 intInvoke 返回 int。
+     */
+    @Test
+    void ft048IntInvokeZeroArg() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeInt1(localIndex(MethodEntity.class, "setInt", int.class), entity, 48);
+        assertEquals(48, invoker.intInvoke(localIndex(MethodEntity.class, "getInt"), entity));
+    }
+
+    /**
+     * FT-049：零参定长 longInvoke 返回 long。
+     */
+    @Test
+    void ft049LongInvokeZeroArg() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeLong1(localIndex(MethodEntity.class, "setLong", long.class), entity, 49L);
+        assertEquals(49L, invoker.longInvoke(localIndex(MethodEntity.class, "getLong"), entity));
+    }
+
+    /**
+     * FT-050：零参定长 floatInvoke 返回 float。
+     */
+    @Test
+    void ft050FloatInvokeZeroArg() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeFloat1(localIndex(MethodEntity.class, "setFloat", float.class), entity, 50.5f);
+        assertEquals(50.5f, invoker.floatInvoke(localIndex(MethodEntity.class, "getFloat"), entity), 0.0001f);
+    }
+
+    /**
+     * FT-051：零参定长 doubleInvoke 返回 double。
+     */
+    @Test
+    void ft051DoubleInvokeZeroArg() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeDouble1(localIndex(MethodEntity.class, "setDouble", double.class), entity, 51.25);
+        assertEquals(51.25, invoker.doubleInvoke(localIndex(MethodEntity.class, "getDouble"), entity), 0.000001);
+    }
+
+    /**
+     * FT-052：零参定长 booleanInvoke 返回 boolean。
+     */
+    @Test
+    void ft052BooleanInvokeZeroArg() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeBoolean1(localIndex(MethodEntity.class, "setBoolean", boolean.class), entity, true);
+        assertTrue(invoker.booleanInvoke(localIndex(MethodEntity.class, "getBoolean"), entity));
+    }
+
+    /**
+     * FT-053：零参定长 byteInvoke 返回 byte。
+     */
+    @Test
+    void ft053ByteInvokeZeroArg() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeByte1(localIndex(MethodEntity.class, "setByte", byte.class), entity, (byte) 53);
+        assertEquals((byte) 53, invoker.byteInvoke(localIndex(MethodEntity.class, "getByte"), entity));
+    }
+
+    /**
+     * FT-054：零参定长 shortInvoke 返回 short。
+     */
+    @Test
+    void ft054ShortInvokeZeroArg() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeShort1(localIndex(MethodEntity.class, "setShort", short.class), entity, (short) 54);
+        assertEquals((short) 54, invoker.shortInvoke(localIndex(MethodEntity.class, "getShort"), entity));
+    }
+
+    /**
+     * FT-055：零参定长 charInvoke 返回 char。
+     */
+    @Test
+    void ft055CharInvokeZeroArg() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeChar1(localIndex(MethodEntity.class, "setChar", char.class), entity, 'Z');
+        assertEquals('Z', invoker.charInvoke(localIndex(MethodEntity.class, "getChar"), entity));
+    }
+
+    /**
+     * FT-056：8 个零参定长入口与传零长数组的变长入口结果一致。
+     */
+    @Test
+    void ft056ZeroArgEntriesMatchEmptyArray() {
+        MethodEntity entity = new MethodEntity();
+        MethodInvoker invoker = invoker(MethodEntity.class);
+        invoker.invokeChar1(localIndex(MethodEntity.class, "setChar", char.class), entity, 'Y');
+        Object[] empty = new Object[0];
+
+        assertEquals(invoker.intInvoke(localIndex(MethodEntity.class, "getInt"), entity, empty),
+                invoker.intInvoke(localIndex(MethodEntity.class, "getInt"), entity));
+        assertEquals(invoker.longInvoke(localIndex(MethodEntity.class, "getLong"), entity, empty),
+                invoker.longInvoke(localIndex(MethodEntity.class, "getLong"), entity));
+        assertEquals(Float.compare(invoker.floatInvoke(localIndex(MethodEntity.class, "getFloat"), entity, empty),
+                        invoker.floatInvoke(localIndex(MethodEntity.class, "getFloat"), entity)),
+                0);
+        assertEquals(Double.compare(invoker.doubleInvoke(localIndex(MethodEntity.class, "getDouble"), entity, empty),
+                        invoker.doubleInvoke(localIndex(MethodEntity.class, "getDouble"), entity)),
+                0);
+        assertEquals(invoker.booleanInvoke(localIndex(MethodEntity.class, "getBoolean"), entity, empty),
+                invoker.booleanInvoke(localIndex(MethodEntity.class, "getBoolean"), entity));
+        assertEquals(invoker.byteInvoke(localIndex(MethodEntity.class, "getByte"), entity, empty),
+                invoker.byteInvoke(localIndex(MethodEntity.class, "getByte"), entity));
+        assertEquals(invoker.shortInvoke(localIndex(MethodEntity.class, "getShort"), entity, empty),
+                invoker.shortInvoke(localIndex(MethodEntity.class, "getShort"), entity));
+        assertEquals(invoker.charInvoke(localIndex(MethodEntity.class, "getChar"), entity, empty),
+                invoker.charInvoke(localIndex(MethodEntity.class, "getChar"), entity));
+    }
+
+    /**
+     * FT-057：父类声明的零参 int 方法经子类聚合对象按统一索引调用成功。
+     */
+    @Test
+    void ft057ZeroArgEntryRoutesToParentDeclaration() {
+        MethodAccessors accessors = accessors(PrimitiveZeroArgChildEntity.class);
+        PrimitiveZeroArgChildEntity entity = new PrimitiveZeroArgChildEntity();
+        int unifiedIndex = accessors.indexOfNameAndParams("parentIntValue");
+        assertEquals(1, unifiedIndex);
+        assertEquals(0, localIndex(PrimitiveZeroArgParentEntity.class, "parentIntValue"));
+        assertEquals(57, accessors.intInvoke(unifiedIndex, entity));
+        assertEquals(57, accessors.intInvoke(unifiedIndex, entity, new Object[0]));
     }
 }
