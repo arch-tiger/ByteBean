@@ -34,6 +34,7 @@
 - 按名 / 按签名 / 按反射对象查询未命中返回 `-1`（`ExceptionCode.INVALID_INDEX`）；入参为 `null` 抛 `NullPointerException`（README）。
 - 按名与按签名的匹配口径（实现约定）：命中统一索引顺序中首个匹配项（同名的父子声明按统一索引升序取首个，字段域 setter 维度只认可写项）；匹配只读构建期哈希视图与槽位内固化的类型信息，不回调 `Field` / `Method` / `Constructor`，也不克隆参数类型数组，因此耗时与成员总数无关，只与同名重载数有关。
 - 执行入口只接受统一索引；聚合层仅做上界检查保护自身数组访问，负数索引走 primary 分支后由基础 invoker 兜底（字节码路径由生成方法分派校验或 N=1 直接路径索引比较兜底、VarHandle 路径边界检查）。基础 invoker 只接受声明类局部索引。
+- 方法域基本类型返回值的零参定长入口（`<t>Invoke(int, Object)`）为接口 `default` 转发：仅把共享零长数组交给同类型变长入口 `<t>Invoke(int, Object, Object...)`，不承载校验、不改变异常口径，语义与该变长入口传零长数组完全一致（实现约定，见 M-INV-09）。
 - 不提供成员枚举、日志、指标、回退计数或诊断接口（实现约定）；新增能力先从 README 发起。
 
 ### 2.4 实现管线（实现约定）
@@ -129,6 +130,7 @@
 | M-INV-06 | 目标方法抛出的异常不被包装、不被转换；适配失败与业务异常按 README 分列 |
 | M-INV-07 | 字节码失败或评分超阈值时回退 MethodHandle，调用方 API 不变 |
 | M-INV-08 | 所有入口以声明类局部索引为分派键，tableswitch 下界取自同源方法列表的桶首 / 段首 / 返回类型段首索引；返回类型特化按连续段串表分派，入口层无换算；分片 router 只做高位选择，叶子使用片段真实首索引；default 消息必须含原局部索引 |
+| M-INV-09 | 零参定长入口必须是转发型 `default`：只把共享零长数组交给同类型变长入口，不承载校验逻辑，不生成真实方法，不改变参数个数不符的既有异常口径（字节码路径 `ArrayIndexOutOfBoundsException`、句柄路径 `IllegalArgumentException`） |
 
 ### 3.3 构造器域
 
@@ -203,6 +205,8 @@
 | 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；`MethodByteCodeInvoker` 是纯工厂、返回生成类实例本身、无委托层，生成方法直接以局部索引分派，N>1 default 抛 `Invalid method index`，N=1 直接路径在实例强转后比较唯一合法局部索引、不等经统一工厂抛出；0 参大桶由 router 分片到私有叶子；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；非法索引的异常类型与消息不变；README 未声明非法索引与实例类型错误并存的优先级 |
 | 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，N>1 的索引越界兜底经私有静态异常工厂抛出（N=1 DirectBody 无兜底分支，不生成工厂）；`ConstructorByteCodeInvoker` 的异常构造走私有静态冷路径方法 | 实现约定 | 保留；异常类型、消息与校验顺序不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
+| 方法域零参定长入口 | 未声明零参重载 | 基本类型返回值 8 个入口以接口 `default` 转发同类型变长入口，参数为 `MethodInvokerArgs.EMPTY` 共享零长数组；不生成真实方法，生成类体积、分派表与 `ByteCodeBudgetScore` 不变；约定见 M-INV-09 | 实现约定 | 保留；接口 `default` 在本库首次引入，仅为兼容转发，不得承载逻辑 |
+| 方法域参数个数不符 | 未声明 | 零参定长入口与传零长数组的变长入口一致：字节码路径抛 `ArrayIndexOutOfBoundsException`（读取空参数数组），句柄路径由 `WrongMethodTypeException` 转 `IllegalArgumentException` | 实现约定 | 保留；属既有行为，本次不改 |
 
 ## 6. 测试文档
 

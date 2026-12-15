@@ -18,9 +18,9 @@
 1. 当前类 / 父类全部权限实例方法、接口默认方法可索引、可调用；`static`、`Object` / `Record` 声明的方法排除；synthetic 与桥接（bridge）方法**放开、可索引、可调用**；子类自行覆写的 `Object` / `Record` 方法按普通方法处理；`final` / `abstract` / `native` 不做额外过滤。
 2. 统一索引由 `MethodGroup.of(targetClass)` 按解析结果二次排序分配：声明类分组（子类在前、父类在后），同类内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），各桶再按类型权重排序——0 参与 2 参及以上按返回类型权重（`int=1, long=2, float=3, double=4, boolean=5, byte=6, short=7, char=8, 引用=9`）→ 声明顺序，1 参桶先按参数类型权重、再按返回类型权重、最后按声明顺序。统一索引与声明类局部索引各自从 0 连续分配，互不混用。
 3. 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` 抛 `NullPointerException`；未命中、名与参数匹配但返回类型不符（`indexOfNameAndReturnType`）返回 `-1`；按名命中统一顺序中首个匹配，`indexOfMethod` 按 `Method.equals` 精确匹配；空字符串按未命中处理。
-4. 调用：索引越界、基本类型返回值特化入口返回类型不符抛 `IllegalArgumentException`；参数类型不符两路径均抛 `ClassCastException`；基本类型参数为 `null`、目标实例为 `null` 抛 `NullPointerException`；**目标方法自身抛出的异常原样透出，ByteBean 不做包装或转换**。
+4. 调用：索引越界、基本类型返回值特化入口返回类型不符抛 `IllegalArgumentException`；参数类型不符两路径均抛 `ClassCastException`；基本类型参数为 `null`、目标实例为 `null` 抛 `NullPointerException`；**目标方法自身抛出的异常原样透出，ByteBean 不做包装或转换**；基本类型返回值的零参定长入口与同类型变长入口传零长数组语义一致（转发型 `default`）。
 5. 回退：字节码 invoker 创建失败，或评分超阈值导致其创建失败时，回退到 MethodHandle 实现，调用方 API 不变；只有访问器最终创建失败或目标类无可访问成员时，`of()` 才返回空 `Holder`。
-6. 两条实现路径镜像用例编号相同、预期一致；README 明列的路径差异仅在构造器域（引用类型不兼容、基本类型参数为 `null`），差异用例在预期列分别标注。
+6. 两条实现路径镜像用例编号相同、预期一致；README 明列的路径差异仅在构造器域（引用类型不兼容、基本类型参数为 `null`），差异用例在预期列分别标注。方法域参数个数不符的异常类型按路径不同（EB-056：字节码 `ArrayIndexOutOfBoundsException`、句柄 `IllegalArgumentException`），同属既有行为，按路径分别标注。
 7. 优先级按类别固定：`FT` 主流程与规则 P0，`EB` 边界与极值 P1，`DF` 见各例；预期副作用按行为类别固定：查询与只读调用无副作用，写状态调用只改目标实例，缓存 / 回退只改变对外可观察状态。新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
 
 ---
@@ -47,10 +47,11 @@
 | N `Method400Entity` / `Method401Entity` | 不同规模的无参方法集合 | 规模边界行为 |
 | O `SpecialSignatureEntity`（待新增） | 含难以生成字节码的特殊方法签名 | 回退触发验证 |
 | P `SingleArityMethodsEntity` | 0～5 参方法各一个，每个参数桶均为单成员 | FT-047、EB-055 单成员直接分派的正确调用与索引校验 |
+| Q `PrimitiveZeroArgParentEntity` / `PrimitiveZeroArgChildEntity` | 父类只声明一个零参 `int` 方法，子类另声明一个当前类方法 | FT-057、EB-061 零参定长入口的跨类路由与局部索引换算 |
 
 ---
 
-## 二、完整功能测试（FT-001 ~ FT-047）
+## 二、完整功能测试（FT-001 ~ FT-057）
 
 ### 2.1 统一索引空间与查询契约（FT-001 ~ FT-003）
 
@@ -149,9 +150,26 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | FT-047 | 两条镜像路径的 `invoke`、`invoke1` ~ `invoke5` | 夹具 P 的 0～5 参桶各只有一个方法 | 按各方法的声明类局部索引调用，并传入 `a`～`e` | 分别返回 `zero`、`a`、`ab`、`abc`、`abcd`、`abcde`，不发生跨桶错派 | 无 | P1 | `【ai-访问器规范】`M-INV-08 |
 
+### 2.11 基本类型返回值零参定长入口（FT-048 ~ FT-057）
+
+> FT-048 ~ FT-056 在字节码路径（`MethodByteCodeInvoker`）与 MethodHandle 路径（`MethodHandleInvoker`）各执行一次，预期一致；FT-057 经聚合层（`MethodAccessors`）执行。
+
+| 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| FT-048 | `intInvoke(int, Object)` | 夹具 A，先用 `setInt` 写入 48 | 调用 `getInt()` | 返回 `48` | 无 | P0 | `【公开 API】` |
+| FT-049 | `longInvoke(int, Object)` | 夹具 A，先用 `setLong` 写入 49 | 调用 `getLong()` | 返回 `49L` | 无 | P0 | `【公开 API】` |
+| FT-050 | `floatInvoke(int, Object)` | 夹具 A，先用 `setFloat` 写入 50.5 | 调用 `getFloat()` | 返回 `50.5f` | 无 | P0 | `【公开 API】` |
+| FT-051 | `doubleInvoke(int, Object)` | 夹具 A，先用 `setDouble` 写入 51.25 | 调用 `getDouble()` | 返回 `51.25` | 无 | P0 | `【公开 API】` |
+| FT-052 | `booleanInvoke(int, Object)` | 夹具 A，先用 `setBoolean` 写入 `true` | 调用 `getBoolean()` | 返回 `true` | 无 | P0 | `【公开 API】` |
+| FT-053 | `byteInvoke(int, Object)` | 夹具 A，先用 `setByte` 写入 53 | 调用 `getByte()` | 返回 `(byte) 53` | 无 | P0 | `【公开 API】` |
+| FT-054 | `shortInvoke(int, Object)` | 夹具 A，先用 `setShort` 写入 54 | 调用 `getShort()` | 返回 `(short) 54` | 无 | P0 | `【公开 API】` |
+| FT-055 | `charInvoke(int, Object)` | 夹具 A，先用 `setChar` 写入 `'Z'` | 调用 `getChar()` | 返回 `'Z'` | 无 | P0 | `【公开 API】` |
+| FT-056 | 8 个零参定长入口 | 夹具 A | 对 8 种基本返回类型分别调用零参定长入口与同类型变长入口（显式传 `new Object[0]`） | 两者返回值相同（浮点按 `Float.compare` / `Double.compare` 判等） | 无 | P0 | `【ai-访问器规范】`M-INV-09 |
+| FT-057 | 聚合层 `intInvoke(int, Object)` | 夹具 Q（父类声明零参 `int` 方法，子类另有当前类方法） | 按统一索引调用父类声明的零参 `int` 方法；再以零长数组调用同一入口 | 统一索引为 1、父类局部索引为 0，两次调用均返回 `57` | 无 | P0 | `【ai-访问器规范】`M-INV-09、§3.2 索引与路由 |
+
 ---
 
-## 三、极端边界测试（EB-001 ~ EB-055）
+## 三、极端边界测试（EB-001 ~ EB-061）
 
 ### 3.1 非法索引（EB-001 ~ EB-006、EB-055）
 
@@ -242,6 +260,19 @@
 | EB-050 | `indexOfNameAndParams` | 夹具 A | 参数类型数组为 `null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-051 | `MethodAccessors` 调用入口 | 夹具 A | 以 `-1` 与方法总数调用 `invoke` | 均抛 `IllegalArgumentException`，消息含索引；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`M-INV-01 |
 
+### 3.8 零参定长入口边界（EB-056 ~ EB-061）
+
+> EB-056 为路径差异用例：字节码路径与句柄路径的异常类型不同，分别在路径特有测试类中断言；镜像用例只断言「与同路径传零长数组的变长入口一致」。
+
+| 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| EB-056 | 8 个零参定长入口 | 夹具 A，取 1 参 `int` 方法 `addInt(int)` | 以零参定长入口调用该 1 参方法，并与同路径传 `new Object[0]` 的变长入口比较 | 两者异常类型与消息相同；字节码路径抛 `ArrayIndexOutOfBoundsException`，句柄路径抛 `IllegalArgumentException` | 目标方法不执行，实例不变 | P1 | `【ai-访问器规范】`M-INV-09、§5 方法域参数个数不符 |
+| EB-057 | 零参定长入口 | 夹具 A | `intInvoke` 调 `getLong()`、`longInvoke` 调 `getInt()`、`charInvoke` 调 `getInt()` | 均抛 `IllegalArgumentException` | 实例不变 | P1 | `README`异常访问表 |
+| EB-058 | 零参定长入口 | 夹具 M 只有 `void` 方法；夹具 P 的 0 参方法返回 `String` | 对夹具 M 调用 `intInvoke`；对夹具 P 的 `zeroArg()` 调用 `booleanInvoke` | 均抛 `IllegalArgumentException` | 实例不变 | P1 | `README`异常访问表 |
+| EB-059 | 零参定长入口 | 夹具 A | 以 `null` 实例调用 `intInvoke` / `charInvoke` | 均抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
+| EB-060 | 零参定长入口 | 夹具 A | 以 `-1` 与方法总数调用 `intInvoke` | 均抛 `IllegalArgumentException`，消息含原索引 | 实例不变 | P1 | `【ai-访问器规范】`M-INV-01 |
+| EB-061 | 零参定长入口 + 聚合层 | 夹具 Q | 父类声明的零参 `int` 方法经父类基础 invoker（局部索引 0）与子类聚合层（统一索引 1）分别调用 | 两者均返回 `57`，统一索引经局部索引换算后正确分派 | 无 | P1 | `【ai-访问器规范】`M-INV-02、M-INV-09 |
+
 ---
 
 ## 四、领域功能测试（DF-001 ~ DF-005）
@@ -260,7 +291,7 @@
 
 ## 五、业务测试点映射（BT → 用例）
 
-依据 [`MethodInvoker业务测试分析文档.md`](./MethodInvoker业务测试分析文档.md)；`BT-001 ~ BT-018` 全部覆盖，`BT-019` 为新增并映射到 FT-045。
+依据 [`MethodInvoker业务测试分析文档.md`](./MethodInvoker业务测试分析文档.md)；`BT-001 ~ BT-018` 全部覆盖，`BT-019` 为新增并映射到 FT-045，`BT-020` 映射到 EB-054、`BT-021` 映射到 FT-048 ~ FT-057、EB-056 ~ EB-061。
 
 | 业务测试点 | 对应用例 | 覆盖说明 |
 | :--- | :--- | :--- |
@@ -284,3 +315,4 @@
 | BT-017 并发首次定位同一类型的一致性 | DF-004 | 16 单元统一放行、索引与读写一致 |
 | BT-018 并发多实例交替读写的一致性 | DF-005 | 8 单元 × 50 轮、多实例互不串扰 |
 | BT-019 目标业务动作自身异常原样透出 | FT-045 | 三入口异常类型与消息与直接调用一致 |
+| BT-021 基本类型返回值零参定长入口 | FT-048 ~ FT-057、EB-056 ~ EB-061 | 8 类型两路径调用、与零长数组等价、跨类路由及参数个数 / 返回类型 / 空实例 / 越界边界 |

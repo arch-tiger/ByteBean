@@ -1,19 +1,19 @@
 # MethodInvoker 零参返回入口算法
 
-**状态**：未实现备份（设计 + 可行性实测），不构成契约。实现依据仍为 [`ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) 与 [`Method字节码算法.md`](./Method字节码算法.md)；本文只登记「基本类型返回值特化入口补零参定长重载」这一项的设计、代价与验证方案，落地后按 §8 回填。
+**状态**：路线 A 已落地（2026-12-15）。契约与不变量已并入 [`ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §2.3 与 M-INV-09；本文保留设计、代价与实测记录，与 [`分片路由算法.md`](./分片路由算法.md) 同构——只登记在「core/算法」文件清单，不进入代码明细。路线 B 未启动。
 
-**索引关系**：按 [`文档索引.md`](../../文档索引.md) 的「摆放与命名规则」置于 `算法/`，与 [`分片路由算法.md`](./分片路由算法.md) 同构——只登记在「core/算法」文件清单，**不进入代码明细**（未实现，不冒充任何代码文件的文档列）。契约与既有算法以 `ai-访问器设计规范.md`、`Method字节码算法.md` 为准，本文只写增量，不复述。
+**索引关系**：按 [`文档索引.md`](../../文档索引.md) 的「摆放与命名规则」置于 `算法/`，与 [`分片路由算法.md`](./分片路由算法.md) 同构。契约与既有算法以 `ai-访问器设计规范.md`、`Method字节码算法.md` 为准，本文只写增量，不复述。
 
 ## 1. 现状与缺口
 
-`MethodInvoker` 的返回值族有 8 个变长入口，但没有零参定长重载：
+`MethodInvoker` 的返回值族有 8 个变长入口，落地前没有零参定长重载：
 
-| 返回值 | 变长入口（现状） | 零参定长入口 |
+| 返回值 | 变长入口 | 零参定长入口 |
 | :--- | :--- | :--- |
-| `Object` | `invoke(int, Object, Object...)` | `invoke(int, Object)`（**已有**） |
-| 8 种基本类型 | `<t>Invoke(int, Object, Object...)` | **缺失** |
+| `Object` | `invoke(int, Object, Object...)` | `invoke(int, Object)`（**原有**） |
+| 8 种基本类型 | `<t>Invoke(int, Object, Object...)` | 落地前缺失，路线 A 已补（§3） |
 
-后果：调用零参基本类型 getter 时必须写 `intInvoke(idx, bean)`，javac 按变长语义在**每个调用点**发一次零长数组。实测（`javac` + `javap`，JDK 17）：
+缺口后果：调用零参基本类型 getter 时必须写 `intInvoke(idx, bean)`，javac 按变长语义在**每个调用点**发一次零长数组。实测（`javac` + `javap`，JDK 17）：
 
 ```
 static int zeroArgCurrentApi(MethodInvoker, int, Object);
@@ -148,7 +148,7 @@ final class MethodInvokerArgs {
 | 二进制兼容 | 兼容。接口新增 `default` 方法不产生新的抽象成员（JLS §13.5.2），既有实现类无需重编译 |
 | 源码兼容 | 兼容。无歧义：`intInvoke(i, o)` 与 `intInvoke(i, o, args)` 参数个数不同，不会与变长入口冲突；显式传 `(Object[]) null` 的调用仍绑定变长入口 |
 | 是否必须用 `default` | **必须**。若声明为抽象方法，任何第三方 `implements MethodInvoker`（装饰器、代理、测试桩）在调用时抛 `AbstractMethodError`；`default` 是唯一不破坏实现者的形式 |
-| 现状佐证 | core 现有接口中尚无 `default` 方法（全库 0 处），本次会成为首例，需在 `ai-访问器设计规范.md` 明确「仅为兼容而用的转发型 default，不得承载逻辑」 |
+| 现状佐证 | 落地前 core 接口中 0 个 `default`，本次 8 个成为首例；均只做参数转发，不承载校验，口径已写入 `ai-访问器设计规范.md` M-INV-09 |
 
 ### 4.2 语义等价
 
@@ -300,12 +300,18 @@ EB-056 是两条路线的**唯一**期望差异，必须按最终采纳的路线
 
 ## 8. 按批次的实施顺序与回填
 
-| 批次 | 内容 | 完成标志 |
-| :--- | :--- | :--- |
-| 1 | 本文档 + 索引登记 | 文档评审通过 |
-| 2 | `MethodInvokerArgs` + 8 个 `default` | core / extensions 回归全绿 |
-| 3 | 用例文档 + 用例代码（FT-048~057、EB-056~061） | 新增用例全绿 |
-| 4 | 基准对照（人工触发） | 结论回填本文 §7.4 |
-| 5 | 若需 B：契约变更 + 生成器 8 行 + 体积复核 | 回填 §5 实测值 |
+| 批次 | 内容 | 完成标志 | 状态 |
+| :--- | :--- | :--- | :--- |
+| 1 | 本文档 + 索引登记 | 文档评审通过 | 已完成 |
+| 2 | `MethodInvokerArgs` + 8 个 `default` | core / extensions 回归全绿 | 已完成 |
+| 3 | 用例文档 + 用例代码（FT-048~057、EB-056~061） | 新增用例全绿 | 已完成 |
+| 4 | 基准对照（人工触发） | 结论回填本文 §7.4 | 未启动 |
+| 5 | 若需 B：契约变更 + 生成器 8 行 + 体积复核 | 回填 §5 实测值 | 未启动 |
+
+落地实测（2026-12-15，JDK 17.0.21.1）：
+
+- `javap -c` 确认 default 方法体为 `iconst/getstatic MethodInvokerArgs.EMPTY; invokeinterface (ILjava/lang/Object;[Ljava/lang/Object;)`，无 `anewarray`；
+- 调用点由 `iconst_0; anewarray java/lang/Object` 变为 `invokeinterface MethodInvoker.intInvoke:(ILjava/lang/Object;)I`；
+- 方法域用例 228 条（含新增 FT-048~057、EB-056~061）全绿。
 
 本文落地后若要转为正式依据，应把「零参定长入口的语义与不变量」并入 `ai-访问器设计规范.md`，本文只保留算法与实测记录（与 `分片路由算法.md` 的定位一致）。
