@@ -69,11 +69,11 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 ### 3.4 计划解析、缓存与执行
 
-1. `registry == null || isEmpty()` 时规范化为严格匹配快路径，按 `CopyKey(originClass, targetClass)` 查缓存，命中直接执行。
-2. registry 非空时每次现解析，不读写缓存，避免不同注册配置串场（实现约定）。
+1. `registry == null || isEmpty()` 时规范化为严格匹配快路径；registry 非空时同一份计划在执行期逐属性查表。两条分支共用同一次解析与同一份缓存（实现约定）。
+2. 按 `CopyKey(originClass, targetClass)` 查缓存，命中直接执行；键只含来源类与目标类，Registry 不入键、也不进入计划内容（实现约定）。
 3. `CopyResolver` 按模型分派 → 选来源视图 → `CopyPlanBuilder` 配对 → 产出不可变就地写 `CopyAction[]` 或 Record 重建计划（getter 索引数组 + 构造器索引）。
 4. 执行按计划调用 core 索引化 API；就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`，解析器不复制配对逻辑。
-5. 缓存值为弱引用，键只含来源类与目标类；Registry 不入键（实现约定）。
+5. 缓存值为弱引用：条目只在计划被回收后移除，键与计划对 Class 的引用随之释放，不长期钉住已卸载的类（实现约定）。
 
 ### 3.5 null 与 Record 重建
 
@@ -97,7 +97,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 | INV-04 | Record 目标仅由 `copy` 的规范构造器重建，不进入就地写 |
 | INV-05 | 类型不完全相等且无匹配 Converter 的属性不入复制计划 |
 | INV-06 | `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽 |
-| INV-07 | 同一类型对在无 Registry 入口下命中同一计划；registry 非空时计划不跨配置复用 |
+| INV-07 | 同一类型对在全部入口（含 registry 非空）命中同一份计划；Registry 配置只在执行期生效，不进入计划 |
 | INV-08 | 路径差异与失败形态按 §5 区分 README 契约与实现约定 |
 
 ## 5. 实现细化与契约差异
@@ -110,7 +110,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 | null 覆盖策略 | 就地写示例显示不覆盖；重建未声明 | 就地写跳过 null；重建传 null 或交 Converter | 实现约定 | 保留 |
 | Bean 目标缺少无参构造器 | 未声明 | 抛 `IllegalArgumentException` | 实现约定 | 保留 |
 | 入参为 null | 未声明 | 抛 `NullPointerException` | 实现约定 | 保留 |
-| 缓存与 Registry | 未声明 | 无 Registry 缓存；非空 Registry 每次现解析 | 实现约定 | 保留 |
+| 缓存与 Registry | 未声明 | 计划按类型对缓存，与 Registry 无关；非空 Registry 只影响执行期逐属性查表 | 实现约定 | 保留 |
 | 重载冲突 | 未声明 | 同键保留子类优先的首个声明 | 实现约定 | 保留 |
 
 ## 6. 测试文档

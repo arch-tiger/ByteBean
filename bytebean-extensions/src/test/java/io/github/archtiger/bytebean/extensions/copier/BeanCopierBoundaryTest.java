@@ -10,6 +10,7 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.EnumBeanTargetEnt
 import io.github.archtiger.bytebean.extensions.fixtures.entity.ExtendedNameEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.GetterlessSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.HiddenFieldChildEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.IdNameTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.IntValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueTargetEntity;
@@ -46,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-044）。
+ * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-046）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md；废弃编号 EB-009、EB-017 不保留。
  */
@@ -689,5 +690,50 @@ class BeanCopierBoundaryTest {
         assertSame(target, copied);
         assertEquals("old", target.getToString());
         assertEquals("keep", target.getName());
+    }
+
+    /** EB-045 */
+    @Test
+    void copyInto_withRegistry_inheritedSourceNullValue_shouldSkipConverterOnWarmPlan() {
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(String.class, String.class, String::toUpperCase));
+
+        final ExtendedNameEntity firstOrigin = new ExtendedNameEntity();
+        firstOrigin.setId(7);
+        firstOrigin.setName("child");
+        final IdNameTargetEntity firstTarget = new IdNameTargetEntity();
+        BeanCopier.copyInto(firstOrigin, firstTarget, registry);
+        assertEquals("CHILD", firstTarget.getName());
+        assertEquals(7, firstTarget.getId());
+
+        final ExtendedNameEntity secondOrigin = new ExtendedNameEntity();
+        secondOrigin.setId(7);
+        secondOrigin.setName(null);
+        final IdNameTargetEntity secondTarget = new IdNameTargetEntity();
+        secondTarget.setName("old");
+        BeanCopier.copyInto(secondOrigin, secondTarget, registry);
+        assertEquals("old", secondTarget.getName());
+        assertEquals(7, secondTarget.getId());
+    }
+
+    /** EB-046 */
+    @Test
+    void copyInto_alternatingRegistries_shouldNotLeakConverterConfiguration() {
+        final ConverterRegistry upper = new ConverterRegistry()
+                .register(Converter.of(String.class, String.class, String::toUpperCase));
+        final ConverterRegistry trim = new ConverterRegistry()
+                .register(Converter.of(String.class, String.class, String::trim));
+
+        final ConverterRegistry[] registries = {upper, trim, upper};
+        final String[] expected = {" ALICE ", "alice", " ALICE "};
+        for (int i = 0; i < registries.length; i++) {
+            final SourceBeanEntity origin = new SourceBeanEntity();
+            origin.setName(" alice ");
+            final TargetBeanEntity target = new TargetBeanEntity();
+
+            BeanCopier.copyInto(origin, target, registries[i]);
+
+            assertEquals(expected[i], target.getName());
+        }
     }
 }

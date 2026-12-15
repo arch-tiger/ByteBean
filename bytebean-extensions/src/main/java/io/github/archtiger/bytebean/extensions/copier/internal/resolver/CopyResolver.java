@@ -17,7 +17,7 @@ import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
  * </table>
  * 本类不实现配对逻辑：来源 getter 视图由各解析器自行选择，写入骨架收敛在 {@link CopyPlanBuilder}。
  * 统一入口：解析仅在每个类型对首次调用时执行一次（缓存路径），产出不可变执行计划；
- * converter 效果由执行期传入的 registry 参数动态驱动，不需要额外的缓存键。
+ * 该计划与 converter 配置无关，转换效果由执行期传入的 registry 参数动态驱动，因此不需要额外的缓存键。
  * 模块内部实现细节，不对外承诺兼容。
  *
  * @author ZIJIDELU
@@ -59,8 +59,7 @@ public final class CopyResolver {
 
     /**
      * 为来源/目标类型对解析复制函数：先推导模型，再分派到对应的独立解析器。
-     * 统一入口：无 Registry 调用的结果缓存在 BeanCopier 的 CopyKey 级别复用；
-     * registry 非空的调用由 BeanCopier 每次现解析，不写入缓存。
+     * 统一入口：结果按 CopyKey 缓存复用，带不带 registry 的调用共用同一份计划。
      *
      * @param key 复制键（来源类 + 目标类）
      * @param <O> 来源类型

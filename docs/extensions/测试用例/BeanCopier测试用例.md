@@ -25,7 +25,7 @@
 | BT-011 | FT-021 |
 | BT-012 | FT-003 / FT-034 / EB-007 / EB-008 / EB-011 / EB-039 / EB-044 |
 | BT-013 | FT-006 / EB-010 / EB-024 |
-| BT-014 | FT-013 / FT-016 / FT-027 |
+| BT-014 | FT-013 / FT-016 / FT-027 / FT-035 / FT-036 / EB-045 / EB-046 |
 | BT-015 | FT-017 |
 | BT-016 | 领域功能测试，见 `BeanCopier场景测试用例.md` DF-001 ~ DF-004 |
 | BT-017 | FT-005 |
@@ -43,7 +43,7 @@
 5. 桥接（bridge）与 synthetic 方法不进入复制视图；其余同名同键冲突保留 core 视图中更靠前的声明（子类优先）。
 6. 名称归一为去前缀后首字母小写；同一属性 `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽，即使类型更匹配也不改变选择。
 7. 严格路径（registry 为 null 或空）要求来源返回类型与目标类型 `Class.equals`；不拆装箱、不隐式转换。
-8. Registry 非空时每次现解析，执行期按 `(来源类型, 目标类型)` 精确查表；仅精确类型对命中，未命中且类型不匹配则跳过；不做父子类 / 装箱兼容、链式转换或按属性名绑定。
+8. 复制计划按来源类与目标类缓存，与 Registry 无关；Registry 非空时执行期按 `(来源类型, 目标类型)` 精确查表；仅精确类型对命中，未命中且类型不匹配则跳过；不做父子类 / 装箱兼容、链式转换或按属性名绑定。后注册的转换器对下一次调用立即生效。
 9. 就地写：来源值为 null 时跳过转换与写入；转换结果为 null 时跳过写入；转换器异常原样传播，异常前已写入属性不回滚。
 10. Record 重建：缺失或类型不匹配的组件传 null；来源 null 仍可进入转换器；转换器异常原样传播；基本类型组件收到 null 时拆箱异常原样传播。
 11. 复制是浅拷贝：只搬运 getter 返回值引用，不克隆引用对象。
@@ -134,6 +134,8 @@
 | FT-032 | Record 来源仅分量同名公开无参访问器参与复制 | `BeanCopier.copy(origin, Class<T>)`（RECORD_TO_BEAN） | `SourceRecordEntity("bob", 30, true, "extra")`；`TargetBeanEntity` 含 name/age/enabled/note | record 来源、`TargetBeanEntity.class` | 返回新实例；name="bob"；age=30；enabled=true；note=null；extra 无对应写入入口被忽略 | 不修改来源；新实例与来源不同 | BT-018 | README 复制范围表 Record 来源侧；ai-BeanCopier §3.1、§3.2 | P0 |
 | FT-033 | Record 目标规范构造器非 public 仍可重建 | `BeanCopier.copy(origin, Class<T>)`（BEAN_TO_RECORD） | `SourceBeanEntity{name="alice"}`；`NonPublicCanonicalRecordTargetEntity` 为包私有 record 且规范构造器非 public | bean 来源、通过类型字面量或反射取得的目标类型 | 返回新实例；name="alice"；不因构造器非 public 失败 | 不修改 origin | BT-021 + BT-003 | README 复制范围表 Record 目标侧；ai-BeanCopier §3.1、§3.5 | P0 |
 | FT-034 | synthetic 取值入口被排除 | `BeanCopier.copyInto(origin, target)` | `SyntheticGetterSourceEntity{token="syn"}`；`TargetBeanEntity` 无 token 写入入口；改用 `SyntheticTargetEntity{token}` 作为目标 | origin、target | 返回原 target；token 保持 "old"；不因取值入口为 synthetic 而复制 | target 保持不变 | BT-012 | README 复制范围表对 synthetic 的排除；ai-BeanCopier §3.1、§5 | P1 |
+| FT-035 | 就地写：同一 registry 后注册的 converter 对下一次调用立即生效 | `BeanCopier.copyInto(origin, target, registry)` | 同一 `(SourceBeanEntity, TargetBeanEntity)` 类型对；同一个 `ConverterRegistry` 实例，首轮只注册 `Integer→Integer`，次轮追加 `String→String`（大写） | 两轮来源 name 分别为 "first" / "second" | ① name="first"（无 `String→String` 转换器，严格匹配原样写入）；② name="SECOND"（次轮注册的转换器生效） | 两个 target 各自被就地修改 | BT-014 | ai-BeanCopier §3.4、INV-07；ai-Converter §4、§5 | P1 |
+| FT-036 | Record 重建：同一 registry 追加注册后立即救回类型不匹配组件 | `BeanCopier.copy(origin, Class<T>, registry)`（BEAN_TO_RECORD） | 同一 `(MismatchValueSourceEntity, MismatchRecordTargetEntity)` 类型对；同一个 `ConverterRegistry` 实例，首轮无 `String→Integer`，次轮注册 `String→Integer` 为 `Integer::parseInt` | 两轮来源 value 分别为 "42" / "99" | ① name 原样、value=null（无转换器，类型不匹配传 null）；② name 原样、value=99 | 不修改 origin；两次返回不同新实例 | BT-014 | ai-BeanCopier §3.4、§3.5、INV-07；ai-Converter §4、§5 | P1 |
 
 ---
 
@@ -183,6 +185,8 @@
 | EB-042 | 重建路径 converter 异常原样传播 | BT-020 | 异常路径 | 重建时命中的 converter 内部抛 `IllegalStateException("rebuild-boom")` | `BeanCopier.copy(origin, Class<T>, registry)`（BEAN_TO_RECORD） | `SourceBeanEntity{name="alice"}`；注册 `String→String` 恒抛异常；`RecordTargetEntity.class` | 抛 `IllegalStateException`，消息为 "rebuild-boom" | converter 执行时异常原样传播，不包装 | 不产生目标实例；不修改 origin | ai-Converter §1、§8 | P1 |
 | EB-043 | 无 getter 的 public 字段不复制 | BT-018 | 名称冲突 / 缺失 | 来源仅有 public 字段与被遮蔽字段，无对应取值入口 | `BeanCopier.copyInto(origin, target)` | `PublicFieldSourceEntity{name="alice"}`、`TargetBeanEntity{name="old"}` | 返回原 target；name="old" | 来源视图不读字段，配对阶段无可用入口 | target 保持不变 | README 复制范围表来源侧 | P0 |
 | EB-044 | Object 声明方法不参与复制 | BT-012 | 名称冲突 / 缺失 | 来源无业务取值入口，仅基础根类型通用方法；目标存在同名写入入口 | `BeanCopier.copyInto(origin, target)` | `ObjectOnlySourceEntity`、`ObjectMethodTargetEntity{toString="old", name="keep"}` | 返回原 target；toString="old"；name="keep" | 来源视图排除声明类为基础根类型的方法 | target 保持不变 | README 方法访问范围 / 复制范围表来源侧 | P1 |
+| EB-045 | 继承来源在计划命中后，来源值为 null 仍跳过转换 | BT-014 | 空与缺失 / 继承 | 同一类型对的计划已缓存，次轮来源同名属性为 null，且 registry 注册了该属性的转换器 | `BeanCopier.copyInto(origin, target, registry)` | 同一个 registry（注册 `String→String` 为大写）；首轮 `ExtendedNameEntity{id=7, name="child"}`、次轮 `ExtendedNameEntity{id=7, name=null}`；`IdNameTargetEntity{id=0, name="old"}` | ① 返回原 target；name="CHILD"；id=7（父类 getter 参与配对）；② name="old"（null 跳过转换与写入）；id=7 | 执行期 null 检查跳过 converter | 次轮 target.name 保持原值 | ai-BeanCopier §3.2、§3.5、INV-07；ai-Converter §4 | P1 |
+| EB-046 | 两个非空 registry 交替使用不串场 | BT-014 | 状态 / 缓存热切换 | 同一类型对连续多轮交替使用两个不同的非空 registry | `BeanCopier.copyInto(origin, target, registry)` | `SourceBeanEntity{name=" alice "}`；三个 `TargetBeanEntity`；A 注册 `String→String` 为 `String::toUpperCase`，B 注册同键为 `String::trim` | 三轮依次 A / B / A：① name=" ALICE "；② name="alice"；③ name=" ALICE " | 执行期按当次 registry 查表，计划不含转换结果 | 三个 target 各自只反映本轮配置 | ai-BeanCopier §3.4、INV-07；ai-Converter §5 | P1 |
 
 ---
 
@@ -190,8 +194,8 @@
 
 | 文件 | 承载用例 |
 | :--- | :--- |
-| `BeanCopierTest.java` | FT-001 ~ FT-034 |
-| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-044 |
+| `BeanCopierTest.java` | FT-001 ~ FT-036 |
+| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-046 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
 例外登记：

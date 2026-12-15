@@ -42,6 +42,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-15 | `BeanCopier` 的带 `ConverterRegistry` 入口改用与无 Registry 入口相同的按类型对缓存计划，删除每次现解析的 `resolveCopierFresh`；计划与 registry 无关，转换仍在执行期按当次注册表逐属性查表。新增 FT-035 / FT-036 / EB-045 / EB-046，同步 ai-/human-BeanCopier 规范 §3.4 / INV-07 / §5、ai-Converter §5、用例与业务分析 BT-014、场景用例公共约定、索引 | 每份对象的完整反射配对降为每类型对一次；复制结果、null 语义、异常与转换语义不变，后注册的转换器对下一次调用立即生效 |
 | 2026-12-15 | `BeanNamingUtil` 的成员视图改为取自 core `ByteBeanMemberResolver.resolveMethods`，只保留权限与 synthetic / 桥接两项收窄；`BeanCopier` 无参构造器判定改用 core 新增的零参 `indexOfParams()`。新增 `BeanNamingUtil` FT-013，同步用例文档公共约定 | 消除与 core 两套成员准入规则漂移；视图内容、空入参消息与复制结果不变；每次 `copy` 少一次零长数组分配 |
 | 2026-12-10 | BeanCopier ai- 规范移除「extensions 自带第二套字节码生成器」的错误表述 | 与「ASM 仅 core 使用」一致 |
 | 2026-12-10 | BeanCopier 契约修正：bridge / synthetic 方法不进入复制视图，README、规范、用例、代码与 `BeanNamingUtil` 同步 | 复制范围收紧；core 访问器不受影响 |

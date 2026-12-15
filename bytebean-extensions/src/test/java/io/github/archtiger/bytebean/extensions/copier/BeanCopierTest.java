@@ -681,4 +681,55 @@ class BeanCopierTest {
         assertSame(target, copied);
         assertEquals("old", copied.getToken());
     }
+
+    /** FT-035 */
+    @Test
+    void sameTypePair_registryRegisteredLater_shouldTakeEffectOnNextCall() {
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(Integer.class, Integer.class, value -> value + 1));
+
+        final SourceBeanEntity firstOrigin = new SourceBeanEntity();
+        firstOrigin.setName("first");
+        firstOrigin.setAge(10);
+        final TargetBeanEntity firstTarget = new TargetBeanEntity();
+        BeanCopier.copyInto(firstOrigin, firstTarget, registry);
+        assertEquals("first", firstTarget.getName());
+        assertEquals(11, firstTarget.getAge());
+
+        registry.register(Converter.of(String.class, String.class, String::toUpperCase));
+
+        final SourceBeanEntity secondOrigin = new SourceBeanEntity();
+        secondOrigin.setName("second");
+        secondOrigin.setAge(10);
+        final TargetBeanEntity secondTarget = new TargetBeanEntity();
+        BeanCopier.copyInto(secondOrigin, secondTarget, registry);
+        assertEquals("SECOND", secondTarget.getName());
+        assertEquals(11, secondTarget.getAge());
+    }
+
+    /** FT-036 */
+    @Test
+    void recordRebuild_registryRegisteredLater_shouldRescueComponentOnNextCall() {
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(Boolean.class, Boolean.class, value -> value));
+
+        final MismatchValueSourceEntity firstOrigin = new MismatchValueSourceEntity();
+        firstOrigin.setName("alice");
+        firstOrigin.setValue("42");
+        final MismatchRecordTargetEntity firstCopy =
+                BeanCopier.copy(firstOrigin, MismatchRecordTargetEntity.class, registry);
+        assertEquals("alice", firstCopy.name());
+        assertNull(firstCopy.value());
+
+        registry.register(Converter.of(String.class, Integer.class, Integer::parseInt));
+
+        final MismatchValueSourceEntity secondOrigin = new MismatchValueSourceEntity();
+        secondOrigin.setName("alice");
+        secondOrigin.setValue("99");
+        final MismatchRecordTargetEntity secondCopy =
+                BeanCopier.copy(secondOrigin, MismatchRecordTargetEntity.class, registry);
+        assertEquals("alice", secondCopy.name());
+        assertEquals(99, secondCopy.value());
+        assertNotSame(firstCopy, secondCopy);
+    }
 }

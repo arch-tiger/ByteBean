@@ -990,6 +990,8 @@ README 之外，以下类型都是 `public` 且可被外部引用：`ByteBeanMem
 
 **建议**：`copy(..., registry)` / `copyInto(..., registry)` 一律走 `resolveCopier`（缓存），删除 `resolveCopierFresh`。收益量级：把"每份对象一次完整反射配对"降到"每类型对一次"，这是本文估算的**最大单点收益**，且不涉及 core。
 
+**状态（0.6.0 已落地）**：`resolveCopierFresh` 已删除，四个入口共用按类型对缓存的计划；配对与 registry 无关，转换仍在执行期按当次注册表查表。用例 FT-035 / FT-036 / EB-045 / EB-046，规范同步见 `docs/extensions/规范/ai-BeanCopier设计规范.md` §3.4。§6.1 的 `resolveNoArgConstructor` 存在性判定未动。
+
 > 两条都属于 `bytebean-extensions`，本文只记录、不修改；若要做，应各自走 `docs/extensions/规范/ai-BeanCopier设计规范.md` 的变更流程。
 
 ---
