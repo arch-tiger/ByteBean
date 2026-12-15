@@ -51,7 +51,7 @@
 | `Object` / `Record` 声明的方法 | ❌ | README |
 | synthetic 方法、桥接（bridge）方法 | ✅ | README「放开」 |
 
-- `Object` / `Record` 声明的方法一律不入索引，不随 `--add-opens` 等运行参数改变（README）；子类自行覆写的按普通方法处理（README）。
+- `Object` / `Record` 声明的方法一律不入索引（规则性排除：JDK 基础契约方法随继承重复出现且无业务语义），不随模块开放度或 `--add-opens` 等运行参数改变（README）；子类自行覆写的按普通方法处理（README）。
 - `final` / `abstract` / `native` 不做额外过滤；收录的方法标记 `invokable=true`。
 - 排序：声明类层级升序（子类在前）→ 同类内声明顺序（README）。
 

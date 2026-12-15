@@ -140,7 +140,7 @@
 | M-INV-06 | 目标方法抛出的异常（含受检异常）不被包装、不被转换；MethodHandle 路径的受检异常经 sneaky-throw 助手原样抛出，不产生包装层；适配失败与业务异常按 README 分列 |
 | M-INV-07 | 字节码失败或评分超阈值时回退 MethodHandle，调用方 API 不变 |
 | M-INV-08 | 所有入口以声明类局部索引为分派键，tableswitch 下界取自同源方法列表的桶首 / 段首 / 返回类型段首索引；返回类型特化按连续段串表分派，入口层无换算；分片 router 只做高位选择，叶子使用片段真实首索引；default 消息必须含原局部索引 |
-| M-INV-09 | 零参定长入口必须是转发型 `default`：只把共享零长数组交给同类型变长入口，不承载校验逻辑，不生成真实方法，不改变参数个数不符的既有异常口径（字节码路径 `ArrayIndexOutOfBoundsException`、句柄路径 `IllegalArgumentException`） |
+| M-INV-09 | 零参定长入口必须是转发型 `default`：只把共享零长数组交给同类型变长入口，不承载校验逻辑，不生成真实方法，不改变参数个数不符的既有异常口径（字节码路径多传忽略、少传 `ArrayIndexOutOfBoundsException`；句柄路径 `IllegalArgumentException`）。该差异已登记于 README 方法异常表，0.6.1 计划统一为 `IllegalArgumentException`（AUD-04，实现暂不改） |
 | M-INV-10 | `indexOfName` 命中统一索引中首个同名方法；`memberNameOf` 与其互逆；反查越界抛 `IllegalArgumentException` 并取统一消息前缀；两者只读构建期固定的名称视图，不回调反射 |
 
 ### 3.3 构造器域
