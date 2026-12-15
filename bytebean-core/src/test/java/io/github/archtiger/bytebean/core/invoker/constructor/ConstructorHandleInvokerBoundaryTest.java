@@ -6,8 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * EB-001 ~ EB-018 的 MethodHandle 路径镜像文件。
- * 用例方法由 {@link AbstractConstructorInvokerBoundaryTest} 提供，本文件提供路径差异断言钩子。
+ * EB-001 ~ EB-018、EB-036、EB-037 的 MethodHandle 路径镜像文件。
+ * 用例方法由 {@link AbstractConstructorInvokerBoundaryTest} 提供；0.6.0 起两条路径的异常口径一致，
+ * 本文件只提供本路径的 invoker 构建方式与非法索引断言。
  */
 class ConstructorHandleInvokerBoundaryTest extends AbstractConstructorInvokerBoundaryTest {
 
@@ -32,25 +33,5 @@ class ConstructorHandleInvokerBoundaryTest extends AbstractConstructorInvokerBou
     protected void assertInvalidIndexRejected(int index, Executable invocation) {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, invocation);
         assertEquals("Invalid constructor index: " + index, e.getMessage());
-    }
-
-    /**
-     * 引用类型不兼容断言：README 允许句柄路径包成 RuntimeException。
-     *
-     * @param invocation 触发调用的动作
-     */
-    @Override
-    protected void assertTypeMismatchRejected(Executable invocation) {
-        assertThrows(RuntimeException.class, invocation);
-    }
-
-    /**
-     * 基本类型参数为 null 断言：README 允许句柄路径包成 RuntimeException。
-     *
-     * @param invocation 触发调用的动作
-     */
-    @Override
-    protected void assertPrimitiveNullRejected(Executable invocation) {
-        assertThrows(RuntimeException.class, invocation);
     }
 }

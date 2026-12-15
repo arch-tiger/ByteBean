@@ -24,7 +24,7 @@
 
 ---
 
-## 一、完整功能测试（FT-001 ~ FT-022）
+## 一、完整功能测试（FT-001 ~ FT-023）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -50,10 +50,11 @@
 | FT-020 | `FieldAccessors.of` + 读写 | 字节码 invoker 创建失败或评分超阈值的目标类 | `of(targetClass)` 后按索引读写 | 回退到 VarHandle 实现，返回非空 Holder，读写结果与直接访问一致；调用方 API 不变；若最终创建失败则返回空 Holder | 只改目标实例字段 | P1 | `README`回退与空 Holder 条款 |
 | FT-021 | `getterIndexOfName` / `getterIndexOfNameAndType` / `setterIndexOfNameAndType` | 夹具 `SameNameDiffTypeChildEntity extends SameNameDiffTypeParentEntity`（父子同名、类型分别为 `int` / `String`） | 按名查询；再分别以 `int.class` 与 `String.class` 查询 getter / setter 维度 | 按名命中子类声明（统一索引较小者）；`int.class` 命中子类、`String.class` 命中父类，两者索引不同；`int` 与 `String` 两维度的 getter / setter 索引各自相等 | 无 | P0 | `【ai-访问器规范】`§2.3 按名与按签名匹配口径 |
 | FT-022 | `getterIndexOfName` / `getterIndexOfField` | 夹具 `ResolverDeepChildEntity`（三层继承，三层各声明同名字段 `publicField`） | 按名查询该字段；再分别以三层各自声明的 `Field` 对象查询 | 按名命中最新声明（统一索引最小者）；三个 `Field` 对象各返回互不相同的有效索引，且按名索引等于最新声明对应的索引 | 无 | P0 | `【成员访问范围·字段】`同名并存条款 + `【ai-访问器规范】`§2.3 |
+| FT-023 | `fieldNameOf` | 夹具 `SameNameDiffTypeChildEntity`（父子同名字段 `value`，类型分别为 `int` / `String`） | 分别对两个统一索引反查字段名，再用名称回查 | 两个索引都反查到 `value`；按名查询命中子类索引（等于两者中较小者）；反查不改变索引空间与读写结果 | 无 | P0 | `【ai-访问器规范】`F-INV-08 |
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-011）
+## 二、极端边界测试（EB-001 ~ EB-012）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -68,6 +69,7 @@
 | EB-009 | `getterIndexOfField` / `setterIndexOfField` | 任意有效聚合层实例 | 传入 `null` | 均抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-010 | `setterIndexOfField` | 夹具 `FinalFieldEntity` | 取 `finalField` 反射对象分别查 setter / getter 索引 | setter 返回 `-1`；getter 返回 ≥ 0 | 无 | P1 | `README`final 只读 |
 | EB-011 | `getterIndexOfNameAndType` / `setterIndexOfNameAndType` | 任意有效聚合层实例 | 名称或类型参数为 `null`；再以不匹配的字段类型查询 | `null` 抛 `NullPointerException`；类型不匹配返回 `-1` | 无 | P1 | `README`异常访问表 + `【ai-访问器规范】`§2.3 |
+| EB-012 | `fieldNameOf` | 字段数为 N 的聚合层实例 | 索引 `-1` 与 `N` | 均抛 `IllegalArgumentException`，消息为 `Invalid field index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`F-INV-08 |
 
 ---
 
@@ -75,10 +77,10 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-022 |
-| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-011 |
+| `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-023 |
+| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-012 |
 
-夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具；FT-021 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
+夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具；FT-021、FT-023 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
 
 ---
 
@@ -93,7 +95,7 @@
 
 ### 业务测试点映射（BT → 用例）
 
-依据 [`FieldAccessors业务测试分析文档.md`](./FieldAccessors业务测试分析文档.md)；`BT-001 ~ BT-013` 全部覆盖，新增 `BT-014` 映射到 FT-020。
+依据 [`FieldAccessors业务测试分析文档.md`](./FieldAccessors业务测试分析文档.md)；`BT-001 ~ BT-013` 全部覆盖，新增 `BT-014`、`BT-015`。
 
 | 业务测试点 | 对应用例 | 覆盖说明 |
 | :--- | :--- | :--- |
@@ -111,3 +113,4 @@
 | BT-012 不支持的目标类型 | EB-005、EB-006 | `null` / 基础类型 / 数组 |
 | BT-013 按字段对象本身定位位置 | FT-017 ~ FT-019、EB-009、EB-010 | 反射对象精确匹配 |
 | BT-014 访问实现回退与最终失败 | FT-020 | 字节码失败 / 评分超阈值回退 VarHandle，最终失败空 Holder |
+| BT-015 字段名反查与名称视图 | FT-023、EB-012 | 编号反查字段名，与按名查询互逆；父子同名字段各返回自身名称；越界按统一口径拒绝 |

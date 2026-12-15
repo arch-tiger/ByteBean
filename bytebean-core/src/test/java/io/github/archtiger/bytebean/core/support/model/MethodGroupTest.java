@@ -10,11 +10,10 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * MethodGroup 测试类
- * 验证参数0-5特化表的全局索引连续性
- *
- * @author ZIJIDELU
- * @datetime 2026/1/19
+ * {@link MethodGroup} 完整功能测试（FT-001 ~ FT-007）：分桶索引回指全量清单、全量索引连续唯一、
+ * 桶内连续与空目标类型可判定。
+ * <p>
+ * 用例依据 {@code docs/core/测试用例/MethodGroup测试用例.md}。
  */
 class MethodGroupTest {
 
@@ -51,8 +50,7 @@ class MethodGroupTest {
     }
 
     /**
-     * 测试方法索引全局唯一性
-     * 验证：同一个方法在不同列表中的索引必须一致
+     * FT-001：分桶列表中的方法索引都能回指 methodAllList 中的同一方法。
      */
     @Test
     void testMethodIndexUniqueness() {
@@ -96,7 +94,7 @@ class MethodGroupTest {
     }
 
     /**
-     * 测试索引连续性
+     * FT-002：methodAllList 的索引自 0 起连续无跳号。
      */
     @Test
     void testIndexContinuity() {
@@ -115,7 +113,7 @@ class MethodGroupTest {
     }
 
     /**
-     * 测试空类的情况
+     * FT-003：无可访问方法的类型仍返回可判定的分组对象。
      */
     @Test
     void testEmptyClass() {
@@ -125,7 +123,7 @@ class MethodGroupTest {
     }
 
     /**
-     * 测试方法分类的正确性
+     * FT-004：按参数个数分桶的数量符合目标类型声明。
      */
     @Test
     void testMethodClassification() {
@@ -146,7 +144,7 @@ class MethodGroupTest {
     }
 
     /**
-     * 测试索引在跨列表引用时的一致性
+     * FT-005：同名重载跨分桶与全量清单的索引一致。
      */
     @Test
     void testIndexConsistencyAcrossLists() {
@@ -185,7 +183,7 @@ class MethodGroupTest {
     }
 
     /**
-     * 测试特化组的索引连续性（核心：tableswitch优化）
+     * FT-006：各分桶内部索引连续无跳跃（tableswitch 连续段前提）。
      */
     @Test
     void testSpecializedGroupIndexContinuity() {
@@ -224,7 +222,7 @@ class MethodGroupTest {
     }
 
     /**
-     * 测试全局索引的唯一性
+     * FT-007：全局索引互不重复，最大索引等于方法数减一。
      */
     @Test
     void testGlobalIndexUniqueness() {

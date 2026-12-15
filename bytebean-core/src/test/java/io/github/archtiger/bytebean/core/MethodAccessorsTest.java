@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 完整功能测试（FT-001 ~ FT-018）。
+ * {@link MethodAccessors} 完整功能测试（FT-001 ~ FT-020）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md}。
  */
@@ -247,6 +247,38 @@ class MethodAccessorsTest {
         assertEquals(byName, childIndex, "按名应命中最新声明");
         assertEquals(3, java.util.Set.of(childIndex, middleIndex, topIndex).size(), "三层声明应各占一个索引");
         assertEquals("deep-child", accessors.invoke(byName, new ResolverDeepChildEntity()));
+    }
+
+    /** FT-019：按名查询命中统一索引中首个同名重载，未命中返回 -1。 */
+    @Test
+    void ft019IndexOfNameHitsFirstOverload() {
+        MethodAccessors accessors = accessors(OverloadEntity.class);
+
+        int byName = accessors.indexOfName("process");
+        int bySignature = accessors.indexOfNameAndParams("process", int.class);
+        int otherSignature = accessors.indexOfNameAndParams("process", int.class, String.class);
+
+        assertTrue(byName >= 0 && bySignature >= 0 && otherSignature >= 0);
+        assertTrue(byName <= bySignature && byName <= otherSignature, "按名应命中统一索引最小的同名重载");
+        assertEquals("process", accessors.memberNameOf(byName));
+        assertEquals(-1, accessors.indexOfName("absent"));
+    }
+
+    /** FT-020：反查方法名与按名查询互逆，不改变索引空间。 */
+    @Test
+    void ft020MemberNameOfInvertsIndexOfName() {
+        MethodAccessors accessors = accessors(ResolverDeepChildEntity.class);
+        Class<?> child = ResolverDeepChildEntity.class;
+        int childIndex = accessors.indexOfMethod(method(child, "getValue"));
+
+        assertEquals("getValue", accessors.memberNameOf(childIndex));
+        assertTrue(accessors.indexOfName(accessors.memberNameOf(childIndex)) <= childIndex,
+                "同名多声明时按名只能命中首个索引");
+
+        MethodAccessors overloads = accessors(OverloadEntity.class);
+        int firstOverload = overloads.indexOfName("process");
+        assertEquals("process", overloads.memberNameOf(firstOverload));
+        assertEquals(firstOverload, overloads.indexOfName(overloads.memberNameOf(firstOverload)));
     }
 
     /** 反射取声明类自身声明的无参方法。 */

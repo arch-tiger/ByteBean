@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-007、EB-048、EB-050、EB-051）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-009、EB-048、EB-050、EB-051）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md} 与
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 的聚合层边界章节。
@@ -108,6 +108,33 @@ class MethodAccessorsBoundaryTest {
 
         accessors.invoke(setStringIndex, entity, "ok");
         assertEquals("ok", accessors.invoke(getStringIndex, entity));
+    }
+
+    /** EB-008：按名查询名称为 null 抛 NPE，空串与大小写不符均返回 -1。 */
+    @Test
+    void eb008IndexOfNameNullAndMiss() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        NullPointerException error = assertThrows(NullPointerException.class,
+                () -> accessors.indexOfName(null));
+        assertEquals("methodName must not be null", error.getMessage());
+        assertEquals(-1, accessors.indexOfName(""));
+        assertEquals(-1, accessors.indexOfName("GETINT"));
+    }
+
+    /** EB-009：反查索引 -1 与 N 均抛 IAE，消息为统一前缀且不是数组越界。 */
+    @Test
+    void eb009MemberNameOfOutOfRange() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        int methodCount = MethodGroup.of(MethodEntity.class).methodAllList().size();
+
+        IllegalArgumentException negative = assertThrows(IllegalArgumentException.class,
+                () -> accessors.memberNameOf(-1));
+        IllegalArgumentException overflow = assertThrows(IllegalArgumentException.class,
+                () -> accessors.memberNameOf(methodCount));
+        assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(negative));
+        assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(overflow));
+        assertEquals("Invalid method index: -1", negative.getMessage());
+        assertEquals("Invalid method index: " + methodCount, overflow.getMessage());
     }
 
     /** EB-048：方法名为 null 抛 NPE，空串按未命中返回 -1。 */

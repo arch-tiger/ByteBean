@@ -121,6 +121,18 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     }
 
     /**
+     * 获取无参构造器索引，等价于 {@code indexOfParams(new Class<?>[0])}，省去调用方零长数组分配。
+     * <p>
+     * 0 参桶内每个构造器的参数类型数组必然为空，故直接取桶内首项。
+     *
+     * @return 无参构造器索引；不存在时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     */
+    public int indexOfParams() {
+        final ConstructorSlot[] slots = slotsByArity.get(0);
+        return slots == null ? ExceptionCode.INVALID_INDEX : slots[0].index();
+    }
+
+    /**
      * 获取构造器索引
      *
      * @param paramTypes 构造器参数类型，非 null

@@ -52,8 +52,8 @@ public interface Converter<F, T> {
 ## 5. 与缓存的关系
 
 - 缓存键只含来源类与目标类；`Registry` 不入键。
-- 入口层把 `registry == null || registry.isEmpty()` 规范化为 null，走严格匹配缓存计划。
-- registry 非空时每次重新解析，不读写缓存，避免不同注册配置共用计划。
+- 复制计划按类型对缓存，与 `Registry` 无关：入口层把 `registry == null || isEmpty()` 归一为 null 走严格匹配，非空时同一份计划在执行期逐属性 `lookup`。
+- 计划的配对内容与缓存生命周期见 [`ai-BeanCopier设计规范.md`](./ai-BeanCopier设计规范.md) §3.4。
 
 ## 6. 明确不做的事
 

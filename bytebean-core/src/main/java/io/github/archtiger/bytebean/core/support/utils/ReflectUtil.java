@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.support.utils;
 
+import io.github.archtiger.bytebean.core.support.Internal;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 
@@ -25,6 +26,7 @@ import java.util.function.Function;
  *
  * @author archtiger
  */
+@Internal
 public final class ReflectUtil {
 
     /**

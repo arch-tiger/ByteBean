@@ -10,6 +10,10 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
  * （字节码生成类 / {@code FieldVarHandleInvoker}）只接受声明类内的局部索引。
  * 两层下标不可混用，混用会静默读到错误字段。
  * <p>
+ * 定位：本接口由 ByteBean 自身实现（字节码生成类 / {@code FieldVarHandleInvoker}），不是扩展点，
+ * 不保证外部实现兼容；新增入口可能以 {@code default} 方法提供。调用方应经聚合层
+ * {@link FieldAccessors} 使用，不直接实现本接口。
+ * <p>
  * 所有入口的共同异常行为：
  * <ul>
  *   <li>{@code instance} 为 {@code null} 抛 {@link NullPointerException}。</li>

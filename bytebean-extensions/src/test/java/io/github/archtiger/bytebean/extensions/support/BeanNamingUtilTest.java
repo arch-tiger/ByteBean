@@ -1,9 +1,12 @@
 package io.github.archtiger.bytebean.extensions.support;
 
+import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.ExtendedNameEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.NamingBoundaryEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.NonPublicNamingEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedGetterSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.OverloadedSetterTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SourceRecordEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SyntheticBridgeNamingEntity;
 import org.junit.jupiter.api.Test;
@@ -11,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanNamingUtil 完整功能测试（FT-001 ~ FT-012）。
+ * BeanNamingUtil 完整功能测试（FT-001 ~ FT-013）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanNamingUtil测试用例.md。
  */
@@ -152,5 +156,45 @@ class BeanNamingUtilTest {
 
         assertNull(getters.get("synthetic"));
         assertNull(getters.get("bridge"));
+    }
+
+    /** FT-013：视图准入与 core 索引同源；core 收录的非 public 与 static 方法仍由视图收窄掉。 */
+    @Test
+    void views_shouldAlignWithCoreMethodIndexSpace() {
+        final Class<?> target = SourceBeanEntity.class;
+        final MethodAccessors accessors = Objects.requireNonNull(
+                MethodAccessors.of(target).value());
+
+        final Map<String, Method> getters = BeanNamingUtil.getterMap(target);
+        final Map<String, Method> setters = BeanNamingUtil.setterMap(target);
+
+        assertFalse(getters.isEmpty());
+        assertFalse(setters.isEmpty());
+        getters.forEach((name, method) -> assertTrue(accessors.indexOfMethod(method) >= 0,
+                "getter 应能在 core 索引中命中: " + name));
+        setters.forEach((name, method) -> assertTrue(accessors.indexOfMethod(method) >= 0,
+                "setter 应能在 core 索引中命中: " + name));
+
+        final Class<?> narrowTarget = NonPublicNamingEntity.class;
+        final MethodAccessors narrowAccessors = Objects.requireNonNull(
+                MethodAccessors.of(narrowTarget).value());
+        assertTrue(narrowAccessors.indexOfMethod(readMethod(narrowTarget, "getPrivate")) >= 0,
+                "core 索引应收录 private 实例方法");
+        assertEquals(-1, narrowAccessors.indexOfMethod(readMethod(narrowTarget, "getStatic")),
+                "static 方法两侧均排除，准入结论一致");
+
+        final Map<String, Method> narrowGetters = BeanNamingUtil.getterMap(narrowTarget);
+        assertNull(narrowGetters.get("getPrivate"));
+        assertNull(narrowGetters.get("getProtected"));
+        assertNull(narrowGetters.get("getStatic"));
+    }
+
+    /** 取目标类自身声明的方法，供准入对照使用。 */
+    private static Method readMethod(Class<?> target, String name) {
+        try {
+            return target.getDeclaredMethod(name);
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

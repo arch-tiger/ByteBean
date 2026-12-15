@@ -18,9 +18,9 @@
 1. 仅目标类自身声明的全部权限构造器进入索引；synthetic 构造器与非 `static` 内部类构造器**放开、可索引、可创建**，内部类调用时需多传一个外部类实例作为首参；父类构造器、`abstract` / `enum` 类构造器排除，后两者在 `of()` / 解析阶段抛 `IllegalArgumentException`。
 2. 索引来自 `resolveConstructors(targetClass)` 列表下标，同类内按声明顺序；无参创建入口按参数个数 0 定位构造器，与索引无关。构造器不继承，无跨类路由。
 3. 查询：参数类型数组 / 反射构造器为 `null` 抛 `NullPointerException`；未命中返回 `-1`；按参数类型序列与 `Constructor.equals` 精确匹配，`int` 与 `Integer` 互不匹配。
-4. 调用：索引越界、参数数量不符抛 `IllegalArgumentException`；**无参构造器不校验数量，多传参数被忽略**；引用类型不兼容——字节码路径抛 `ClassCastException`，MethodHandle 路径包成 `RuntimeException`；基本类型参数为 `null`——字节码路径抛 `NullPointerException`，MethodHandle 路径包成 `RuntimeException`。
+4. 调用：索引越界、参数数量不符抛 `IllegalArgumentException`；**无参构造器不校验数量，多传参数被忽略**；引用类型不兼容两路径均抛 `ClassCastException`；基本类型参数为 `null` 两路径均抛 `NullPointerException`；**构造器自身抛出的 `RuntimeException` 与 `Error` 原样透出，ByteBean 不包装、不转换**。唯一残余路径差异是 `args == null` 且构造器有参（待统一，见访问器规范 §5）。
 5. 回退：字节码 invoker 创建失败，或评分超阈值导致其创建失败时，回退到 MethodHandle 实现，调用方 API 不变；只有访问器最终创建失败或目标类无可访问构造器时，`of()` 才返回空 `Holder`。
-6. 两条镜像路径编号相同；除上述 README 明列差异外，预期一致。优先级按类别固定：`FT` 主流程 P0，`EB` 边界与极值 P1，`DF` 见各例；预期副作用：查询无副作用，实例化只创建新实例，缓存 / 回退只改对外可观察状态。新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
+6. 两条镜像路径编号相同、预期一致（0.6.0 起构造器域不再有 README 允许的异常差异）。优先级按类别固定：`FT` 主流程 P0，`EB` 边界与极值 P1，`DF` 见各例；预期副作用：查询无副作用，实例化只创建新实例，缓存 / 回退只改对外可观察状态。新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
 
 ---
 
@@ -40,6 +40,7 @@
 | H `ResolverPrivateConstructorOnlyEntity` | 仅 private 无参构造器 | FT-009 |
 | I `ResolverAbstractEntity` / `ResolverEnumFixture` | `abstract` / enum 类 | FT-017、FT-018、EB-033 |
 | J `ConstructorNoArgNotFirstEntity` | 无参构造器声明在单参构造器之后 | FT-031 无参构造器位置无关 |
+| K `ConstructorThrowingEntity` / `ConstructorErrorEntity` | 构造器体主动抛 `IllegalStateException` / `AssertionError` | EB-036、EB-037 异常原样透出 |
 
 ---
 
@@ -138,7 +139,7 @@
 
 ---
 
-## 三、极端边界测试（EB-001 ~ EB-035）
+## 三、极端边界测试（EB-001 ~ EB-037）
 
 ### 3.1 非法索引（EB-001 ~ EB-006）
 
@@ -153,16 +154,16 @@
 
 ### 3.2 参数数量与类型不匹配（EB-007 ~ EB-014）
 
-> 路径差异按 README 允许范围保留：引用类型不兼容 / 基本类型参数为 `null` 时，字节码路径抛 `ClassCastException` / `NullPointerException`，MethodHandle 路径包成 `RuntimeException`；其余异常两路径一致。
+> 两条路径异常已收敛（0.6.0）：引用类型不兼容 / 基本类型参数为 `null` / 构造器自身异常均两路径一致；`args == null` 且构造器有参是唯一残余差异（待统一）。
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| EB-007 | 两条镜像路径 | 夹具 A | 向 `(int)` 构造器传 `"abc"` | 字节码路径抛 `ClassCastException`；MethodHandle 路径抛 `RuntimeException` | 无实例 | P1 | `README`异常访问表 |
-| EB-008 | 两条镜像路径 | 夹具 A | 向 `(int)` 构造器传 `100L` | 字节码路径抛 `ClassCastException`；MethodHandle 路径抛 `RuntimeException`，不做自动拓宽 | 无实例 | P1 | 同上 |
+| EB-007 | 两条镜像路径 | 夹具 A | 向 `(int)` 构造器传 `"abc"` | 两路径均抛 `ClassCastException` | 无实例 | P1 | `README`异常访问表 |
+| EB-008 | 两条镜像路径 | 夹具 A | 向 `(int)` 构造器传 `100L` | 两路径均抛 `ClassCastException`，不做自动拓宽 | 无实例 | P1 | 同上 |
 | EB-009 | 两条镜像路径 | 夹具 A | `(int,long)` 索引少传一个参数 | 两路径均抛 `IllegalArgumentException` | 无实例 | P1 | `README`异常访问表 |
 | EB-010 | 两条镜像路径 | 夹具 A | `(int)` 索引多传一个参数 | 两路径均抛 `IllegalArgumentException`（区别于无参构造器多传被忽略） | 无实例 | P1 | `README`异常访问表 + C-INV-05 |
-| EB-011 | 两条镜像路径 | 夹具 A | 向 `(String)` 构造器传 `123` | 字节码路径抛 `ClassCastException`；MethodHandle 路径抛 `RuntimeException` | 无实例 | P1 | `README`异常访问表 |
-| EB-012 | 两条镜像路径 | 夹具 A | 向 `(Integer)` 构造器传 `"abc"` | 字节码路径抛 `ClassCastException`；MethodHandle 路径抛 `RuntimeException` | 无实例 | P1 | 同上 |
+| EB-011 | 两条镜像路径 | 夹具 A | 向 `(String)` 构造器传 `123` | 两路径均抛 `ClassCastException` | 无实例 | P1 | `README`异常访问表 |
+| EB-012 | 两条镜像路径 | 夹具 A | 向 `(Integer)` 构造器传 `"abc"` | 两路径均抛 `ClassCastException` | 无实例 | P1 | 同上 |
 | EB-013 | `indexOfParams` | 夹具 A | 分别以 `int.class` / `Integer.class` 查询 | 两者均返回有效索引且互不相同 | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-014 | `newInstance` | 夹具 A | 对无参构造器传 `null` 数组 `newInstance(0, (Object[]) null)` | 成功创建实例（无参不读取 `args`） | 只创建新实例 | P1 | `【ai-访问器规范】`C-INV-05 |
 
@@ -170,7 +171,7 @@
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| EB-015 | 两条镜像路径 | 夹具 A | 向 `(int)` 构造器传 `null` | 字节码路径抛 `NullPointerException`；MethodHandle 路径抛 `RuntimeException` | 无实例 | P1 | `README`异常访问表 |
+| EB-015 | 两条镜像路径 | 夹具 A | 向 `(int)` 构造器传 `null` | 两路径均抛 `NullPointerException` | 无实例 | P1 | `README`异常访问表 |
 | EB-016 | 两条镜像路径 | 夹具 A | 向 `(String)` 构造器传 `null` | 实例化成功，目标字段为 `null` | 只创建新实例 | P1 | `README`引用类型参数允许 null |
 | EB-017 | 两条镜像路径 | 夹具 A | 向 `(Integer)` 构造器传 `null` | 实例化成功，目标字段为 `null` | 只创建新实例 | P1 | `README`引用类型参数允许 null |
 | EB-018 | `indexOfParams` + `newInstance` | 夹具 E（非静态内部类） | 以外部实例类型 + 内部类参数类型查询并创建 | 返回有效索引（非 `-1`）；`newInstance(index, outer, value)` 成功，字段正确；漏传外部实例时两路径均抛 `IllegalArgumentException`（数量不符） | 只创建新实例 | P1 | `【成员访问范围·构造器】`非静态内部类放开 + README 多传一个参数 |
@@ -190,7 +191,7 @@
 | EB-027 | 两条镜像路径 | 夹具 A | 向 `(String)` 传空串 / 空白 / 换行 / 制表 / 反斜杠 / 双引号 / 中文 / `"null"` | 字段值与传入完全一致，无转义 | 只创建新实例 | P1 | `【本文档约定】` |
 | EB-028 | 两条镜像路径 | 夹具 A | 向 8 参构造器传各类型极值组合 | 8 个字段值全部精确一致 | 只创建新实例 | P1 | `【本文档约定】` |
 
-### 3.5 聚合层查询、类级参数与回退边界（EB-029 ~ EB-035）
+### 3.5 聚合层查询、类级参数、构造器自身异常与回退边界（EB-029 ~ EB-037）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -201,6 +202,8 @@
 | EB-033 | `ConstructorAccessors.of` | 夹具 I | 对 `abstract` / enum 类取得访问器 | 抛 `IllegalArgumentException` | 无 | P1 | `【成员访问范围·构造器】`abstract / enum 行 |
 | EB-034 | `ConstructorAccessors.of` | 无 | `of(null)`；`of(int.class)` / `of(String[].class)` | `null` 抛 `NullPointerException`；primitive / 数组抛 `IllegalArgumentException` | 无 | P1 | `【ai-访问器规范】`§3.5 |
 | EB-035 | `ConstructorAccessors.of` + `newInstance` | 目标类所在模块未开放或无反射授权 | 取得访问器并按索引实例化 | 字节码 invoker 创建失败或评分超阈值时回退 MethodHandle，调用方 API 不变并返回非空 Holder；若 handle 路径也无法取得访问权而最终创建失败，则 `of()` 返回空 `Holder`，不得抛 `InaccessibleObjectException` 泄漏给调用方 | 无实例产生 | P1 | `README`回退与空 Holder 条款 |
+| EB-036 | 两条镜像路径 | 夹具 `ConstructorThrowingEntity`（无参与 `(int)` 构造器均抛 `IllegalStateException`） | 分别经 `newInstance(index, 1)` 与 `newInstance()` 创建 | 两路径均抛出构造器自身的 `IllegalStateException`，类型与消息不改写、不再包一层；`getCause()` 为 `null` | 无实例 | P1 | `README`异常访问表 + C-INV-06 |
+| EB-037 | 两条镜像路径 | 夹具 `ConstructorErrorEntity`（`(int)` 构造器抛 `AssertionError`） | 经 `newInstance(index, 1)` 创建 | 两路径均抛出原 `AssertionError`，不被转成 `RuntimeException` | 无实例 | P1 | `README`异常访问表 + C-INV-06 |
 
 ---
 

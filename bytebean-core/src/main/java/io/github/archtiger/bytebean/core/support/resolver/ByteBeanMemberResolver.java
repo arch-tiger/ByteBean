@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.support.resolver;
 
+import io.github.archtiger.bytebean.core.support.Internal;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
@@ -53,6 +54,7 @@ import java.util.function.Function;
  *
  * @author ZIJIDELU
  */
+@Internal
 public final class ByteBeanMemberResolver {
 
     private ByteBeanMemberResolver() {

@@ -2,7 +2,9 @@ package io.github.archtiger.bytebean.core.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorErrorEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorThrowingEntity;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 构造器极端边界镜像测试的共用用例集合（EB-001 ~ EB-018）。
+ * 构造器极端边界镜像测试的共用用例集合（EB-001 ~ EB-018、EB-036、EB-037）。
  * <p>
  * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md}。EB-029 ~ EB-035 由聚合层边界测试承载。
  */
@@ -39,11 +41,15 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /** 由镜像文件按 README 明列的路径差异断言非法索引。 */
     protected abstract void assertInvalidIndexRejected(int index, Executable invocation);
 
-    /** 由镜像文件断言引用类型不兼容：字节码 CCE / 句柄 RuntimeException。 */
-    protected abstract void assertTypeMismatchRejected(Executable invocation);
+    /** 引用类型不兼容：两路径均抛 ClassCastException（0.6.0 收敛）。 */
+    protected final void assertTypeMismatchRejected(Executable invocation) {
+        assertThrows(ClassCastException.class, invocation);
+    }
 
-    /** 由镜像文件断言基本类型参数为 null：字节码 NPE / 句柄 RuntimeException。 */
-    protected abstract void assertPrimitiveNullRejected(Executable invocation);
+    /** 基本类型参数为 null：两路径均抛 NullPointerException（0.6.0 收敛）。 */
+    protected final void assertPrimitiveNullRejected(Executable invocation) {
+        assertThrows(NullPointerException.class, invocation);
+    }
 
     private static int testEntityIndexOf(Class<?>... paramTypes) {
         Holder<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorAllTypesEntity.class);
@@ -348,5 +354,41 @@ abstract class AbstractConstructorInvokerBoundaryTest {
         assertEquals(0, Double.compare(Double.POSITIVE_INFINITY, entity.getDoubleValue()));
         assertFalse(entity.isBooleanValue());
         assertEquals('\uFFFF', entity.getCharValue());
+    }
+
+    /**
+     * EB-036：构造器自身抛出的运行时异常原样透出，带参与零参入口均不包装。
+     */
+    @Test
+    void eb036_constructorThrownRuntimeExceptionRethrown() {
+        ConstructorInvoker throwingInvoker = invokerFor(ConstructorThrowingEntity.class);
+        assertNotNull(throwingInvoker);
+        int index = constructorIndexOf(ConstructorThrowingEntity.class, int.class);
+        assertTrue(index >= 0);
+
+        IllegalStateException withArg = assertThrows(IllegalStateException.class,
+                () -> throwingInvoker.newInstance(index, 1));
+        assertEquals(ConstructorThrowingEntity.MESSAGE, withArg.getMessage());
+        assertNull(withArg.getCause());
+
+        IllegalStateException noArg = assertThrows(IllegalStateException.class,
+                () -> throwingInvoker.newInstance());
+        assertEquals(ConstructorThrowingEntity.MESSAGE, noArg.getMessage());
+        assertNull(noArg.getCause());
+    }
+
+    /**
+     * EB-037：构造器自身抛出的 Error 原样透出，不被转成运行时异常。
+     */
+    @Test
+    void eb037_constructorThrownErrorRethrown() {
+        ConstructorInvoker errorInvoker = invokerFor(ConstructorErrorEntity.class);
+        assertNotNull(errorInvoker);
+        int index = constructorIndexOf(ConstructorErrorEntity.class, int.class);
+        assertTrue(index >= 0);
+
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> errorInvoker.newInstance(index, 1));
+        assertEquals(ConstructorErrorEntity.MESSAGE, error.getMessage());
     }
 }

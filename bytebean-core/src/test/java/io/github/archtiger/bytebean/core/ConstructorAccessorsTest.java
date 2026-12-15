@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorChildEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorNoArgNotFirstEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOverThresholdEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
@@ -29,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-018）。
+ * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-019）。
  * <p>
  * 依据 {@code docs/core/测试用例/ConstructorAccessors测试用例.md}；同时承载
  * {@code ConstructorInvoker测试用例.md} 中属聚合层职责的 FT-017 / FT-018、FT-025 ~ FT-028。
@@ -372,6 +373,21 @@ class ConstructorAccessorsTest {
         assertEquals("seven", fromIntString.getStringValue());
         assertEquals(8, fromStringInt.getIntValue());
         assertEquals("eight", fromStringInt.getStringValue());
+    }
+
+    /** FT-019：零参查询重载与传零长数组结论一致，且与声明顺序无关。 */
+    @Test
+    void ft019NoArgOverloadMatchesEmptyArray() {
+        ConstructorAccessors accessors = accessors(ConstructorNoArgNotFirstEntity.class);
+
+        int byOverload = accessors.indexOfParams();
+        int byEmptyArray = accessors.indexOfParams(new Class<?>[0]);
+
+        assertEquals(byEmptyArray, byOverload);
+        assertEquals(1, byOverload, "无参构造器声明在单参之后，索引应为 1 而非 0");
+        ConstructorNoArgNotFirstEntity created =
+                (ConstructorNoArgNotFirstEntity) accessors.newInstance(byOverload);
+        assertTrue(created.noArgUsed, "按该索引应命中无参构造器");
     }
 
     /** 取得目标类的非空聚合访问器。 */

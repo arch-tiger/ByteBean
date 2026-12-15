@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-020）。
+ * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-023）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，逐条验证聚合层的
  * 工厂、缓存、索引查询、统一索引读写与规模等价性。边界用例见 {@link FieldAccessorsBoundaryTest}。
@@ -407,5 +407,25 @@ class FieldAccessorsTest {
                 "三层同名字段应各占一个索引");
         assertEquals(deep, accessors.getterIndexOfName("publicField"), "按名应命中最新声明");
         assertEquals(deep, Math.min(deep, Math.min(middle, top)), "最新声明应位于统一索引最前");
+    }
+
+    /**
+     * FT-023：反查字段名与按名查询互逆，父子同名字段各返回自身名称。
+     */
+    @Test
+    void ft023_fieldNameOfInvertsNameQuery() {
+        FieldAccessors accessors = Objects.requireNonNull(
+                FieldAccessors.of(SameNameDiffTypeChildEntity.class).value());
+
+        int childIndex = accessors.getterIndexOfNameAndType("dup", int.class);
+        int parentIndex = accessors.getterIndexOfNameAndType("dup", String.class);
+
+        assertTrue(childIndex >= 0 && parentIndex >= 0 && childIndex != parentIndex);
+        assertEquals("dup", accessors.fieldNameOf(childIndex));
+        assertEquals("dup", accessors.fieldNameOf(parentIndex));
+        assertEquals(childIndex, Math.min(childIndex, parentIndex), "按名应命中子类声明");
+        assertEquals(childIndex, accessors.getterIndexOfName(accessors.fieldNameOf(childIndex)));
+        assertEquals(7, accessors.getInt(childIndex, new SameNameDiffTypeChildEntity()));
+        assertEquals("parent-dup", accessors.get(parentIndex, new SameNameDiffTypeChildEntity()));
     }
 }
