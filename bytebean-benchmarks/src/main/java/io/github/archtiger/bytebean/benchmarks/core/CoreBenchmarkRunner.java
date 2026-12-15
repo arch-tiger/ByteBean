@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.benchmarks.core;
 
+import io.github.archtiger.bytebean.benchmarks.core.accessor.AccessorBenchmarkRunner;
 import io.github.archtiger.bytebean.benchmarks.core.invoker.constructor.compare.ConstructorInvokerBenchmarkRunner;
 import io.github.archtiger.bytebean.benchmarks.core.invoker.field.compare.FieldInvokerBenchmarkRunner;
 import io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare.MethodInvokerBenchmarkRunner;
@@ -12,8 +13,8 @@ import java.util.List;
 /**
  * core 模块 JMH 基准总启动器。
  * <p>
- * 聚合 invoker 下三个领域 compare 子包的 runner（field / method / constructor），
- * 一次启动 core 模块的 API 层性能对比基准。机制层 raw 与策略拐点 degrade 分别由对应入口独立运行；
+ * 聚合 invoker 下三个领域 compare 子包的 runner（field / method / constructor）与聚合层受控对照 runner（accessor），
+ * 一次启动 core 模块的 API 层基准。机制层 raw 与策略拐点 degrade 分别由对应入口独立运行；
  * degrade 基准由 DegradeScoreBenchmarkRunner 管理，避免两类基准混在一起。
  * <p>
  * 全部基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
@@ -39,6 +40,7 @@ public final class CoreBenchmarkRunner {
         classes.addAll(Arrays.asList(FieldInvokerBenchmarkRunner.benchmarkClasses()));
         classes.addAll(Arrays.asList(MethodInvokerBenchmarkRunner.benchmarkClasses()));
         classes.addAll(Arrays.asList(ConstructorInvokerBenchmarkRunner.benchmarkClasses()));
+        classes.addAll(Arrays.asList(AccessorBenchmarkRunner.benchmarkClasses()));
         return classes.toArray(new String[0]);
     }
 
