@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-15 | 新增 [`MethodInvoker零参返回入口算法.md`](./core/算法/MethodInvoker零参返回入口算法.md)：基本类型返回值特化入口补零参定长重载的两条路线（接口 `default` 转发 / 生成真实方法）、写入器零改动的槽位论证、实测体积与异常差异、验证与用例设计。索引同步 | 仅设计与实测记录，标注「未实现备份」；不改变现有契约、生成器与用例 |
 | 2026-12-15 | 解析与分组结果按类缓存：`resolveFields` / `resolveMethods` / `resolveConstructors` 返回 Caffeine 弱键弱值的不可变列表（与 `ReflectUtil` 一致）；`MethodGroup` 新增 `of` 全局视图与 `localOf` 局部视图的同类弱引用缓存，聚合层与两个基础 invoker 改用 `localOf`。同步解析器规范 INV-09 / §2 / §5、访问器规范 §2.2 / §3.2 | 访问器创建期全量解析由 3~7 次降为 1 次且跨子类共享；条目可随值被 GC 提前回收，不随 Class 常驻；索引空间、顺序、异常与对外的空 `Holder` 语义不变 |
 | 2026-12-15 | 索引查询去线性扫描与数组克隆：三个聚合访问器在构建期建立「名称 → 成员槽位」只读视图（方法域槽位固化参数类型 / 返回类型、构造器域按参数个数分桶），按名 / 按签名查询改为哈希命中 + 同名重载内比较。同步访问器规范 §2.2 / §2.3 | 查询由 O(成员总数) 降为 O(同名重载数)，不再产生 `getParameterTypes()` 克隆；命中值、`-1` 与 `NullPointerException` 语义不变 |
 | 2026-12-14 | 构造器域低风险微优化：`ConstructorSharding` 按真实参数类型 / 下标宽度 / tableswitch 对齐 / router 分支 / 异常工厂兜底精确估算；`unboxOrCast` 目标为 `Object` 时跳过 `checkcast`；生成类 N>1 索引越界改走共享异常工厂，`ConstructorByteCodeInvoker` 异常构造走冷路径。同步 ai- 规范、Constructor 算法 | 分片体估算更准确；热方法体更短；异常类型、消息、校验顺序与对外契约不变 |
