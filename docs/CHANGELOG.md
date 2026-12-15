@@ -6,6 +6,9 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-15 | `MethodAccessors` 新增 `indexOfName(String)`（按名命中统一索引中首个同名方法）与 `memberNameOf(int)`（索引反查方法名）；`FieldAccessors` 新增 `fieldNameOf(int)`；`ConstructorAccessors` 新增零参重载 `indexOfParams()`。新增用例：方法域 FT-019 / FT-020 / EB-008 / EB-009、字段域 FT-023 / EB-012、构造器域 FT-019 / EB-011 与 BT-016 / BT-015 / BT-015，同步访问器规范 §2.3 / §3.1 / §3.2 / §3.3 / M-INV-10 / F-INV-08 / C-INV-09 / §5、索引 | 纯新增：按名查询与反查互逆，调用方可自建「名称 → 索引」表；既有入口的匹配口径、`-1` 与异常语义不变 |
+| 2026-12-15 | `*Invoker` 三接口 Javadoc 声明非 SPI；`core.support` 新增 `package-info.java` 与 `@Internal`（标注 `ByteBeanMemberResolver`、`ReflectUtil`）。同步工程规范 §4.2、解析器规范 §1、访问器规范 §2.3 / §5 | `support.*` 定位明确，签名随版本可演进；接口新增入口可用 `default` 提供，实现类无需重编译 |
+| 2026-12-15 | 新增 [`构造器异常收敛方案.md`](./core/算法/构造器异常收敛方案.md)：构造器域两路径异常收敛的目标语义、差异清单（含两处未登记差异）、完整实现代码、兼容性影响、版本策略选项与推荐、README 待改段落、用例调整清单。索引同步 | 仅方案，未改 README、未改生产代码、未统一异常行为；现状契约与两路径差异保持不变 |
 | 2026-12-15 | `MethodGroupTest` 的 7 条既有用例登记为 `MethodGroup测试用例.md` 的 FT-001 ~ FT-007（分桶索引回指全量清单、全量索引连续唯一、桶内连续、空目标类型可判定），新增 BT-003 并同步 BT 映射、索引与测试类登记 | 仅补登记，测试代码与行为不变；`MethodGroup.java` 与 `MethodGroupTest.java` 的文档列指向新用例文档 |
 | 2026-12-15 | 新增 `MethodGroup` 独立测试文档（`MethodGroup业务测试分析文档.md` BT-001 ~ BT-002、`MethodGroup测试用例.md` DF-001 ~ DF-003，独立起编并在文档内说明编号口径）；`MethodGroup.of` / `localOf` 全局与局部视图一致性从 `MethodInvoker测试用例.md` 的 DF-006 与 `MethodInvoker业务测试分析文档.md` 的 BT-022 迁出，测试类改为 `support/model/scenario/MethodGroupConsistencyTest`。索引同步 | 仅测试文档与用例归属调整，测试行为不变；方法域 FT / EB 仍由原文档承载 |
 | 2026-12-15 | `MethodInvoker` 新增 8 个基本类型返回值零参定长 `default` 入口（`<t>Invoke(int, Object)`），转发同类型变长入口并复用包内常量 `MethodInvokerArgs.EMPTY`；生成器、写入器、聚合层、调用方均零改动。新增 FT-048 ~ FT-057、EB-056 ~ EB-061、BT-021，同步访问器规范 §2.3 / M-INV-09 / §5、算法文档状态与索引 | 调用点省去每次零长数组分配；源码与二进制兼容（`default` 不产生新抽象成员）；异常语义、生成类体积与评分不变 |
@@ -38,6 +41,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-15 | `BeanNamingUtil` 的成员视图改为取自 core `ByteBeanMemberResolver.resolveMethods`，只保留权限与 synthetic / 桥接两项收窄；`BeanCopier` 无参构造器判定改用 core 新增的零参 `indexOfParams()`。新增 `BeanNamingUtil` FT-013，同步用例文档公共约定 | 消除与 core 两套成员准入规则漂移；视图内容、空入参消息与复制结果不变；每次 `copy` 少一次零长数组分配 |
 | 2026-12-10 | BeanCopier ai- 规范移除「extensions 自带第二套字节码生成器」的错误表述 | 与「ASM 仅 core 使用」一致 |
 | 2026-12-10 | BeanCopier 契约修正：bridge / synthetic 方法不进入复制视图，README、规范、用例、代码与 `BeanNamingUtil` 同步 | 复制范围收紧；core 访问器不受影响 |
 | 2026-12-10 | 按 README 重写 BeanCopier ai- 规范，落实复制范围表并登记桥接方法偏差 | README 为唯一契约；实现与用例按差异表待修正 |

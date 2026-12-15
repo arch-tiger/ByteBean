@@ -5,7 +5,7 @@
 
 ## 〇、公共约定
 
-1. 视图收录前提：`public`、非 `static`、声明类非 `Object` 且非 `java.lang.Record`，且非 synthetic、非桥接（bridge）方法。
+1. 视图收录前提：`public`、非 `static`、声明类非 `Object` 且非 `java.lang.Record`，且非 synthetic、非桥接（bridge）方法。成员准入取自 core 的 `ByteBeanMemberResolver.resolveMethods`（与 core 索引同源），本类只再收窄权限与 synthetic / 桥接两项，不自建反射扫描。
 2. getter：无参且 `getXxx`（长度>3）或 `isXxx`（长度>2 且返回 `boolean` 原始类型或包装类型 `Boolean`；`AtomicBoolean` 不计）。
 3. setter：单参且 `setXxx`（长度>3）。
 4. `noArgAccessorMap`：仅要求 `public` 非 `static` 无参，不校验命名前缀；Record 分量同名访问器归入此视图。
@@ -31,6 +31,7 @@
 | FT-010 | 字段名→getter 候选名 | `BeanNamingUtil.getterNameOf` / `isGetterNameOf` | 纯函数 | "enabled"、"age"、"active" | `isGetterNameOf("enabled")→"isEnabled"`；`getterNameOf("enabled")→"getEnabled"`；`getterNameOf("age")→"getAge"`；`isGetterNameOf("active")→"isActive"` | 无 | P0 |
 | FT-011 | 谓词命名边界 | `isGetterWithGet` / `isGetterWithIs` / `isSetter` | 纯函数 | "get"、"getX"、"is"、"isY"、"isW"、"isZ"、"set"、"setA" | get→false、getX→true；is→false、isY（boolean 返回）→true、isW（Boolean 返回）→true、isZ（String 返回）→false；set→false、setA→true | 无 | P1 |
 | FT-012 | bridge 与 synthetic 入口被过滤 | `getterMap` | `SyntheticBridgeNamingEntity` 提供 public synthetic 无参 `getSynthetic()` 与协变覆写产生的桥接入口 `getBridge()` | `SyntheticBridgeNamingEntity.class` | getterMap 不含 "synthetic" 与 "bridge" 两个键；两者均不进入复制视图 | 无 | P0 |
+| FT-013 | 视图准入与 core 索引同源 | 三个视图 + `MethodAccessors` | 视图方法清单取自 core `ByteBeanMemberResolver.resolveMethods`，本类只再收窄权限与 synthetic / 桥接 | `SourceBeanEntity`、`NonPublicNamingEntity` 分别构建视图，再对视图内每个方法查 core 索引 | 视图中每个 public 访问器都能在 core 统一索引中命中（非 `-1`）；core 索引收录的 `private` / `protected` 方法仍被视图排除；`static` 与 `Object` / `Record` 声明方法两侧排除结论一致 | 无 | P0 |
 
 ## 二、极端边界测试（EB-xxx）
 

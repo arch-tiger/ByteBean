@@ -1,12 +1,14 @@
 package io.github.archtiger.bytebean.extensions.support;
 
-import io.github.archtiger.bytebean.core.support.utils.ReflectUtil;
+import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
+import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Bean 命名约定工具：getter/setter 识别、方法名与字段名互转、按名称索引的方法视图构建。
@@ -15,7 +17,8 @@ import java.util.Map;
  * {@code utils.ByteBeanCopierUtil}（依据 docs/extensions/规范/ai-BeanCopier设计规范.md 第 2 节）。
  * 改动说明：
  * <ul>
- *   <li>方法枚举改用 core 的 {@link ReflectUtil#getMethods(Class)}，移除 hutool 依赖（设计规范 9）；</li>
+ *   <li>方法枚举改用 core 的 {@link ByteBeanMemberResolver#resolveMethods(Class)}，与 core 索引同源，
+ *       移除 hutool 依赖并消除两套准入规则漂移（设计规范 9）；</li>
  *   <li>同名方法冲突时保留首个声明（core 视图子类在前），修复旧实现
  *       {@code Collectors.toMap} 遇同名重载抛 {@code IllegalStateException} 的缺陷（设计规范 5.1）。</li>
  * </ul>
@@ -186,19 +189,22 @@ public final class BeanNamingUtil {
     /**
      * 收集目标类及继承链上的 public 非 static、声明类非 Object 的实例方法。
      * <p>
-     * 排除 synthetic 与 bridge 方法：它们不进入 BeanCopier 复制视图，
-     * 也不参与同名视图冲突。
+     * 成员准入直接取自 core 的 {@link ByteBeanMemberResolver#resolveMethods(Class)}，与 core 索引同源，
+     * 避免本类自建反射扫描导致两套视图的准入规则漂移；本类只在其上再收窄：
+     * 排除 protected / 包私有 / private（BeanCopier 只复制 public 访问器）与 synthetic / bridge 方法。
      * <p>
-     * 顺序约束：core {@link ReflectUtil#getMethods(Class)} 保证子类声明在前，
-     * 是"首个声明优先"去重语义的前提，不得更换为无序来源。
+     * 顺序约束：解析结果保证子类声明在前、同一声明类内按声明顺序排列，是「首个声明优先」去重语义的前提，
+     * 不得更换为无序来源。
      *
      * @param clazz 目标类，非 null
      * @return 过滤后的方法列表（每次新建，未缓存）
      */
     private static List<Method> visibleInstanceMethods(Class<?> clazz) {
-        return ReflectUtil.getMethods(clazz).stream()
-                .filter(method -> method.getDeclaringClass() != Object.class)
-                .filter(method -> Modifier.isPublic(method.getModifiers()) && !Modifier.isStatic(method.getModifiers()))
+        // 空入参按本类既有口径先拒绝，避免透出 core 解析器的参数名
+        Objects.requireNonNull(clazz, "beanClass must not be null");
+        return ByteBeanMemberResolver.resolveMethods(clazz).stream()
+                .map(MethodAccessMeta::method)
+                .filter(method -> Modifier.isPublic(method.getModifiers()))
                 .filter(method -> !method.isSynthetic() && !method.isBridge())
                 .toList();
     }

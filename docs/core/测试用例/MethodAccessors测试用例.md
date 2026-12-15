@@ -17,14 +17,14 @@
 **核心口径（纠正旧版）**：
 1. 聚合层解析目标类 + 继承链 + 接口默认方法，由 `MethodGroup.of` 按声明类分组（子类在前、父类在后），同类内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余）、各桶再按类型权重排序分配统一索引；基础 `MethodInvoker` 只接受声明类局部索引，路由时完成统一索引 → 声明类 + 局部索引转换。
 2. 当前类 / 父类全部权限实例方法、接口默认方法可索引、可调用；`static`、`Object` / `Record` 声明的方法排除；synthetic 与桥接方法**放开、可索引、可调用**；子类自行覆写的根类型方法按普通方法处理；`final` / `abstract` / `native` 不做额外过滤。
-3. 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` 抛 `NullPointerException`；未命中、名与参数匹配但返回类型不符返回 `-1`；空字符串按未命中处理。
+3. 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` 抛 `NullPointerException`；未命中、名与参数匹配但返回类型不符返回 `-1`；空字符串按未命中处理。`indexOfName` 只按名称命中统一索引中首个同名方法，不约束参数与返回类型；`memberNameOf` 为其反查（索引 → 方法名），越界抛 `IllegalArgumentException`，消息取 `Invalid method index: <index>`。
 4. 调用：统一索引越界抛 `IllegalArgumentException`；基本类型参数为 `null`、目标实例为 `null` 抛 `NullPointerException`；目标方法自身抛出的异常原样透出，不包装、不转换。
 5. 回退：字节码 invoker 创建失败或评分超阈值导致创建失败时回退 MethodHandle，调用方 API 不变；只有访问器最终创建失败或目标类无可访问方法时 `of()` 返回空 `Holder`。
 6. 每个用例写明被测对象、前置条件、输入、预期输出、预期副作用、优先级与依据；新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
 
 ---
 
-## 一、完整功能测试（FT-001 ~ FT-018）
+## 一、完整功能测试（FT-001 ~ FT-020）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -46,10 +46,12 @@
 | FT-016 | `indexOfNameAndReturnType` | 夹具含 `getValue()` 返回 `String` | 以正确名参、错误返回类型 `int.class` 查询；再以 `String.class` 查询 | 前者返回 `-1`；后者返回 ≥ 0 | 无 | P0 | `README`异常访问表 |
 | FT-017 | `indexOfNameAndParams` + `invoke` | 夹具 `OverloadEntity`（`process(int)` / `process(String)` / `process(int, String)`） | 分别按三种参数签名查询并调用 | 三个索引均 ≥ 0 且互不相同；按参数类型精确命中各自重载，调用返回对应重载结果；查询另一参数类型组合返回 `-1` | 按方法语义改目标实例 | P0 | `【ai-访问器规范】`§2.3 按名与按签名匹配口径 |
 | FT-018 | `indexOfNameAndParams` / `indexOfMethod` | 夹具 `ResolverDeepChildEntity`（三层继承，三层各声明同签名方法 `getValue`） | 按名查询该方法；再分别以三层各自声明的 `Method` 对象查询 | 按名命中最新声明（统一索引最小者）；三个 `Method` 对象各返回互不相同的有效索引，且按名索引等于最新声明对应的索引 | 无 | P0 | `【成员访问范围·方法】`同签名并存条款 + `【ai-访问器规范】`§2.3 |
+| FT-019 | `indexOfName` | 夹具 `OverloadEntity`（`process(int)` / `process(String)` / `process(int, String)`） | 以 `"process"` 查询；再以不存在的方法名查询 | 前者返回 ≥ 0，且等于统一索引最小的同名重载的索引（与 `indexOfNameAndParams` 对该签名查询的结果一致）；后者返回 `-1` | 无 | P0 | `【ai-访问器规范】`§2.3 名称维度 |
+| FT-020 | `memberNameOf` | 夹具 `ResolverDeepChildEntity`（三层各声明同签名 `getValue`）与 `OverloadEntity` | 遍历统一索引逐个反查方法名，再用名称回查；对同名重载另按 `indexOfMethod` 比对 | 每个索引反查到的名称与该方法声明名一致；`indexOfName(memberNameOf(i))` 等于该名称的首个统一索引（≤ `i`）；反查不改变索引空间与调用结果 | 无 | P0 | `【ai-访问器规范】`M-INV-10 |
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-007）
+## 二、极端边界测试（EB-001 ~ EB-009）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -60,6 +62,8 @@
 | EB-005 | `of` | 无 | 依次传 `null` / `int.class` / `String[].class` | `null` 抛 `NullPointerException`；primitive / 数组抛 `IllegalArgumentException` | 无 | P0 | `【ai-访问器规范】`§3.5 |
 | EB-006 | `indexOfMethod` | 任意有效聚合层实例 | 传入 `null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-007 | `invoke` | 夹具 `TestMethodEntity` | 以 `null` 实例调用无参方法；再以有效实例向引用类型参数传 `null` | 空实例抛 `NullPointerException`；`null` 取值按目标方法自身语义处理，不引入额外异常；异常后再次正常调用仍正确 | 按方法语义改目标实例 | P1 | `README`异常访问表 |
+| EB-008 | `indexOfName` | 任意有效聚合层实例 | 名称为 `null`；空串；另一端仅大小写不同的名称 | `null` 抛 `NullPointerException`（消息 `methodName must not be null`）；空串与大小写不符均返回 `-1`，不抛异常 | 无 | P1 | `README`异常访问表 + `【ai-访问器规范】`§2.3 |
+| EB-009 | `memberNameOf` | 方法数为 N 的聚合层实例 | 索引 `-1` 与 `N` | 均抛 `IllegalArgumentException`，消息为 `Invalid method index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`M-INV-10 |
 
 ---
 
@@ -67,10 +71,10 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-018 |
-| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-007 |
+| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-020 |
+| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-009 |
 
-夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。
+夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。名称维度与反查用例（FT-019、FT-020、EB-008、EB-009）复用上述 `OverloadEntity` 与 `ResolverDeepChildEntity`，不新增夹具。
 
 ---
 
@@ -85,7 +89,7 @@
 
 ### 业务测试点映射（BT → 用例）
 
-依据 [`MethodAccessors业务测试分析文档.md`](./MethodAccessors业务测试分析文档.md)；`BT-001 ~ BT-013` 全部覆盖，新增 `BT-014`、`BT-015`。
+依据 [`MethodAccessors业务测试分析文档.md`](./MethodAccessors业务测试分析文档.md)；`BT-001 ~ BT-013` 全部覆盖，新增 `BT-014`、`BT-015`、`BT-016`。
 
 | 业务测试点 | 对应用例 | 覆盖说明 |
 | :--- | :--- | :--- |
@@ -104,3 +108,4 @@
 | BT-013 按方法对象本身精确查询位置 | FT-013、EB-006 | 反射对象精确匹配；被子类覆写的父类方法对象同样查到独立索引 |
 | BT-014 编译器合成与桥接方法的发现与调用 | FT-014 | 桥接与真实方法各占索引、均可调用 |
 | BT-015 访问实现回退与最终失败 | FT-015 | 字节码失败 / 评分超阈值回退 MethodHandle，最终失败空 Holder |
+| BT-016 名称视图与索引反查 | FT-019、FT-020、EB-008、EB-009 | 只按名称定位（不关心重载）与索引反查名称互逆，支撑消费方自建「名称 → 索引」表；名称非法与反查越界按统一口径拒绝 |

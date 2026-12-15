@@ -1,6 +1,7 @@
 package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
@@ -21,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-010）。
+ * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-011）。
  * <p>
  * 同时承载 {@code ConstructorInvoker测试用例.md} 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
@@ -173,5 +174,17 @@ class ConstructorAccessorsBoundaryTest {
         assertEquals(-1, accessors.indexOfParams(int.class, int.class));
         assertEquals(-1, accessors.indexOfParams(int.class, long.class, long.class));
         assertEquals(existingTwoArg, accessors.indexOfParams(int.class, long.class));
+    }
+
+    /**
+     * EB-011：零参查询重载在只有带参（含 varargs）构造器的类上返回 -1，与传零长数组一致。
+     */
+    @Test
+    void eb011NoArgOverloadReturnsMinusOneWithoutNoArgConstructor() {
+        ConstructorAccessors accessors = Objects.requireNonNull(
+                ConstructorAccessors.of(ConstructorVarargsEntity.class).value());
+
+        assertEquals(-1, accessors.indexOfParams());
+        assertEquals(accessors.indexOfParams(new Class<?>[0]), accessors.indexOfParams());
     }
 }

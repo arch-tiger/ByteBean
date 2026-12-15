@@ -85,17 +85,24 @@ public final class MethodAccessors implements MethodInvoker {
     private final Map<String, MethodSlot[]> slotsByName;
 
     /**
+     * 统一索引对应的方法名数组，供 {@link #memberNameOf(int)} 反查；只存名称，不持有 {@code Method} 引用。
+     */
+    private final String[] memberNames;
+
+    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
      * @param methodInvokers 按声明类路由的基础访问器数组
      * @param primaryCount   当前类声明的方法数，折叠为 primary 前缀段上界
      * @param localIndexes   声明类内局部索引数组
      * @param methodIndexes  反射方法对象到统一索引的映射
+     * @param memberNames    统一索引对应的方法名数组
      */
     private MethodAccessors(MethodInvoker[] methodInvokers,
                             int primaryCount,
                             int[] localIndexes,
-                            Map<Method, Integer> methodIndexes) {
+                            Map<Method, Integer> methodIndexes,
+                            String[] memberNames) {
         this.methodInvokers = methodInvokers;
         this.totalCount = methodInvokers.length;
         this.primaryInvoker = methodInvokers[0];
@@ -103,6 +110,7 @@ public final class MethodAccessors implements MethodInvoker {
         this.directPrimary = primaryCount == this.totalCount;
         this.localIndexes = localIndexes;
         this.methodIndexes = methodIndexes;
+        this.memberNames = memberNames;
         this.slotsByName = buildSlotsByName(methodIndexes);
     }
 
@@ -129,6 +137,7 @@ public final class MethodAccessors implements MethodInvoker {
             }
             final MethodInvoker[] methodInvokers = new MethodInvoker[methodCount];
             final int[] localIndexes = new int[methodCount];
+            final String[] memberNames = new String[methodCount];
             final Map<Method, Integer> methodIndexes = new LinkedHashMap<>(methodCount);
 
             final Map<Class<?>, MethodInvoker> invokerCache = new LinkedHashMap<>();
@@ -150,11 +159,12 @@ public final class MethodAccessors implements MethodInvoker {
 
                 methodInvokers[i] = invoker;
                 localIndexes[i] = localIndex;
+                memberNames[i] = method.getName();
                 methodIndexes.put(method, i);
             }
 
             return Holder.of(new MethodAccessors(methodInvokers, primaryCount,
-                    localIndexes, Collections.unmodifiableMap(methodIndexes)));
+                    localIndexes, Collections.unmodifiableMap(methodIndexes), memberNames));
         });
     }
 
@@ -266,6 +276,39 @@ public final class MethodAccessors implements MethodInvoker {
         }
 
         return ExceptionCode.INVALID_INDEX;
+    }
+
+    /**
+     * 按方法名匹配统一索引，不约束参数类型与返回类型。
+     * <p>
+     * 命中统一索引顺序中首个同名方法；重载场景需精确匹配时改用
+     * {@link #indexOfNameAndParams(String, Class...)}。
+     *
+     * @param methodName 方法名，非 null
+     * @return 匹配的统一索引；未命中时返回 {@link ExceptionCode#INVALID_INDEX}（-1）
+     * @throws NullPointerException methodName 为 null
+     */
+    public int indexOfName(String methodName) {
+        Objects.requireNonNull(methodName, "methodName must not be null");
+
+        final MethodSlot[] slots = slotsByName.get(methodName);
+        return slots == null ? ExceptionCode.INVALID_INDEX : slots[0].index();
+    }
+
+    /**
+     * 返回统一索引对应的方法名，与 {@link #indexOfName(String)} 互逆。
+     * <p>
+     * 供调用方把索引空间转成「名称 → 索引」表，无需再反射遍历成员。
+     *
+     * @param index 统一索引，须在 [0, 方法总数) 内
+     * @return 该索引上的方法名
+     * @throws IllegalArgumentException 索引越界
+     */
+    public String memberNameOf(int index) {
+        if (index < 0 || index >= memberNames.length) {
+            throw invalidMethodIndex(index);
+        }
+        return memberNames[index];
     }
 
     /**

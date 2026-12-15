@@ -259,7 +259,8 @@ public final class BeanCopier {
         }
 
         final ConstructorAccessors accessors = holder.value();
-        final int noArgIndex = accessors.indexOfParams(new Class<?>[0]);
+        // 零参重载免去每份对象一次零长数组分配；存在性判定保留，以便区分「无可访问构造器」与「缺无参构造器」。
+        final int noArgIndex = accessors.indexOfParams();
         if (noArgIndex == ExceptionCode.INVALID_INDEX) {
             throw new IllegalArgumentException(
                     "Cannot create instance of " + beanClass.getName()

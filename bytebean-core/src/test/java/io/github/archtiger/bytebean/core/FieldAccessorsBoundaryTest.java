@@ -6,6 +6,7 @@ import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-011）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-012）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，覆盖非法索引、
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
@@ -183,5 +184,25 @@ class FieldAccessorsBoundaryTest {
         assertEquals(-1, accessors.getterIndexOfNameAndType("intField", String.class));
         assertEquals(-1, accessors.getterIndexOfNameAndType("nonExistent", int.class));
         assertTrue(accessors.getterIndexOfNameAndType("intField", int.class) >= 0);
+    }
+
+    /**
+     * EB-012：反查索引 -1 与 N 均抛 IllegalArgumentException，消息带统一前缀。
+     */
+    @Test
+    void eb012FieldNameOfOutOfRange() {
+        FieldAccessors accessors = Objects.requireNonNull(
+                FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        int fieldCount = ByteBeanMemberResolver.resolveFields(AllTypesFieldTestEntity.class).size();
+
+        IllegalArgumentException negative = assertThrows(IllegalArgumentException.class,
+                () -> accessors.fieldNameOf(-1));
+        IllegalArgumentException overflow = assertThrows(IllegalArgumentException.class,
+                () -> accessors.fieldNameOf(fieldCount));
+
+        assertEquals("Invalid field index: -1", negative.getMessage());
+        assertEquals("Invalid field index: " + fieldCount, overflow.getMessage());
+        assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(negative));
+        assertTrue(accessors.fieldNameOf(0) != null);
     }
 }
