@@ -43,6 +43,7 @@
 | J `ThresholdFieldsEntity` | 规模边界夹具，字段名 `field1`…`fieldN`，用于索引连续性验证 |
 | K `SameNameDiffTypeChildEntity extends SameNameDiffTypeParentEntity` | 父类 `String dup`("parent-dup")、子类 `int dup`(7) |
 | L `ShadowPrivateChildEntity extends ShadowPrivateParentEntity` | 父类 `private String dupPrivate`、子类 `public int dupPrivate`(7) |
+| M `ConcurrentFirstUseEntity` | 单字段夹具，仅由并发首次使用用例触达，保证首次生成发生在多线程竞争下 |
 
 **夹具 A 统一索引**：0 `byteField`、1 `shortField`、2 `intField`、3 `longField`、4 `floatField`、5 `doubleField`、6 `booleanField`、7 `charField`、8 `stringField`、9 `integerField`。
 
@@ -144,7 +145,7 @@
 
 ---
 
-## 三、极端边界测试（EB-001 ~ EB-057）
+## 三、极端边界测试（EB-001 ~ EB-058）
 
 ### 3.1 非法索引（EB-001 ~ EB-006、EB-057）
 
@@ -237,6 +238,12 @@
 | EB-051 | 空类基础层行为 | 夹具 H | `of(H)` 断言 `isEmpty()`；再以索引 0 调用基础读取 | Holder 为空；基础访问器字段数为 0，索引 0 抛 `IllegalArgumentException` | 无 | P1 | `README`空 Holder 条款 |
 | EB-054 | `FieldAccessors` 读写入口 | 夹具 C | 以 `-1` 与 `9`（字段总数）执行 `get`/`setInt` | 均抛 `IllegalArgumentException`，消息 `Invalid field index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`异常映射 |
 | EB-055 | `resolveFields` + `FieldAccessors` | 夹具 G | 解析 `InnerEntity.class` 字段列表；以越界索引 2 执行读取 | 列表大小为 2，含合成字段 `this$0` 与普通字段 `x`；`this$0` 因 `final` 无 setter 索引；索引 2 抛 `IllegalArgumentException`，不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【成员访问范围·字段】`synthetic 放开 + final 只读 |
+
+### 3.8 并发首次使用（EB-058）
+
+| 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| EB-058 | `FieldByteCodeInvoker.of` | 夹具 `ConcurrentFirstUseEntity`，本用例是该类首次触达点 | 16 个执行单元经屏障同时首次调用 `of` | 均取得非空访问器；全部访问器实例的生成类相同（去重后为 1） | 只定义一个隐藏类，不并发重复定义 | P1 | `【ai-访问器规范】`§2.2 |
 
 ---
 

@@ -54,7 +54,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-016）
+## 二、极端边界测试（EB-001 ~ EB-018）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -74,6 +74,8 @@
 | EB-014 | `of` | JDK 公开类 `String`（字段全为 private） | 取访问器 | 返回空 Holder，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
 | EB-015 | `of` / `getInt` / `setInt` | JDK 公开类 `java.awt.Point` | 按名读取 `x`、`y`，再写入 `x` | 只索引 public 字段，经 `publicLookup` 回退读写：读得 1、2，写入后目标实例 `x` 为 9 | 目标实例被写入 | P0 | `README`成员访问范围 |
 | EB-016 | `of` / `get` / `set` / `fieldNameOf` | 夹具 `JdkChildArrayListDtoEntity`、`JdkChildHashMapDtoEntity`、`JdkChildThreadDtoEntity`（继承 JDK 公开类并含自有 `label` 字段与 getter / setter） | 取三者的访问器；按名读写 `label`；反查索引 0 与越界索引 1 | 三者均为非空 Holder，不抛 `IllegalStateException`；`label` 可读写；索引 0 为 `label`，索引 1 越界（继承的 JDK 字段不入索引） | 无 | P0 | `README` 成员访问范围 + `【ai-访问器规范】`§2.2 |
+| EB-017 | 三域 `of` 与类卸载 | 由隔离 `ClassLoader` 定义的夹具副本，建立字段 / 方法 / 构造器访问器并写入一次字段 | 丢弃全部强引用后反复触发 GC | 目标 Class 与其 `ClassLoader` 的弱引用均被清除：聚合层 `ClassValue` 缓存、解析缓存与生成的隐藏类都不钉住 Class（`ClassValue` 条目随 Class 卸载回收） | 无 | P1 | `【ai-访问器规范】`§2.2 缓存与类卸载 |
+| EB-018 | `FieldAccessors.of` | 目标 Class 存活 | 取访问器后触发 GC，再重复取三次 | 仍返回同一访问器实例：`ClassValue` 缓存不因弱值回收而重建（`README` 不承诺实例身份，此处为实现约定的回归证据） | 无 | P2 | `【ai-访问器规范】`§2.2 |
 
 ---
 
@@ -82,7 +84,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-023 |
-| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-016 |
+| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-018 |
 
 夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具；FT-021、FT-023 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
 

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -295,5 +296,20 @@ class ConstructorAccessorsBoundaryTest {
         };
         assertTrue(lambda.getClass().isHidden());
         assertTrue(ConstructorAccessors.of(lambda.getClass()).isEmpty());
+    }
+
+    /**
+     * EB-017：abstract 类重复调用 `of()` 均抛异常，类型与消息一致但异常实例不复用。
+     */
+    @Test
+    void eb017RepeatedUnconstructableCallThrowsFreshException() {
+        IllegalArgumentException first = assertThrows(IllegalArgumentException.class,
+                () -> ConstructorAccessors.of(ResolverAbstractEntity.class));
+        IllegalArgumentException second = assertThrows(IllegalArgumentException.class,
+                () -> ConstructorAccessors.of(ResolverAbstractEntity.class));
+
+        assertNotSame(first, second);
+        assertEquals(first.getMessage(), second.getMessage());
+        assertTrue(second.getMessage().contains("abstract class has no usable constructor"));
     }
 }

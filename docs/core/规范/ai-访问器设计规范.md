@@ -18,10 +18,11 @@
 ### 2.2 入口与缓存
 
 - 三个聚合工厂入口：`FieldAccessors.of(Class<?>)`、`MethodAccessors.of(Class<?>)`、`ConstructorAccessors.of(Class<?>)`，均返回 `Holder<访问器>`；调用方以 `holder.value()` 取访问器。
+- 三个聚合工厂按目标类使用 `ClassValue` 缓存（实现约定）：条目随目标 Class 卸载回收，Class 存活期间复用同一实例，不因 GC 回收弱值而反复重建；值内对 Class 的反向引用不构成外部根，不钉住 ClassLoader（类卸载用例见 `../测试用例/FieldAccessors测试用例.md` EB-017）。
 - 基础层六个 invoker 工厂均按目标类用 Caffeine 弱键弱值缓存（实现约定），缓存有效期内同一 Class 复用同一实例，弱值被回收后按需重建：
   - 三个字节码工厂 `FieldByteCodeInvoker.of` / `MethodByteCodeInvoker.of` / `ConstructorByteCodeInvoker.of`：返回访问器实例，生成失败返回 null，不返回 Holder；以空 Holder 缓存失败结果。字段域与方法域返回生成类实例本身（工厂非访问器、无委托层），构造器域保留委托壳。
   - 三个回退工厂 `FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`：`of(Class)` 返回访问器实例、构建失败抛异常；`tryOf(Class)` 与 `tryOf(Class, boolean publicOnly)` 构建失败返回 null，供聚合层按失败处理；均直接缓存实例、无空 Holder。public / private 两种视图各用一份独立缓存，避免同一 Class 的两种视图互相顶替。
-- README：索引可由调用方缓存复用；访问器按目标类弱引用缓存，内部依赖已封装，不向调用方传递第三方缓存依赖。实现采用 shaded 缓存并弱键弱值；不承诺重复 `of` 返回同一实例，不提供手动失效、容量或过期策略。
+- README：索引可由调用方缓存复用；访问器按目标类缓存、条目随类卸载回收，内部依赖已封装，不向调用方传递第三方缓存依赖。实现采用 shaded 缓存与 `ClassValue`；不承诺跨实现或跨版本重复 `of` 返回同一实例，不提供手动失效、容量或过期策略。
 - 空 `Holder` 仅表示访问器最终创建失败，或按访问器规则目标类无可访问成员（README）；解析列表为空、基础路径失败且无可用回退均归入此语义。
 - README：字节码 invoker 创建失败，或降级评分超过阈值导致创建失败时，回退到等价 JDK handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。字段回退由聚合层按基础 invoker 返回值触发；方法 / 构造器同理。
 - 访问能力分档（实现约定，`support/utils/AccessCapability`）：`PRIVATE` = 取得私有访问权，全部实例成员可访问；`PUBLIC_ONLY` = 无私有访问权但声明类可公开访问，只访问 public 成员；`NONE` = primitive、数组、隐藏类与不可公开访问的非 public 类。探测按 Class 弱键缓存。

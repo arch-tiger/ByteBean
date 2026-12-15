@@ -9,8 +9,6 @@ import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Field;
 import java.util.*;
@@ -25,20 +23,23 @@ import java.util.*;
  * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组；
  * 全部字段均由当前类声明时连前缀段判断也跳过，越界由基础 invoker 的 checkIndex 兜底。
  * <p>
- * 使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除。
+ * 使用按类的 {@link ClassValue} 缓存，条目随目标 Class 卸载回收，Class 存活期间复用同一实例。
  *
  * @author archtiger
  */
 public final class FieldAccessors implements FieldInvoker {
 
     /**
-     * 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。
+     * 全局缓存，按目标类索引。ClassValue 条目随目标 Class 卸载回收；
+     * Class 存活期间复用同一实例，不会因弱值被 GC 回收而反复重建。
      */
-    private static final Cache<Class<?>, Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build();
+    private static final ClassValue<Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
+            new ClassValue<>() {
+                @Override
+                protected Holder<FieldAccessors> computeValue(Class<?> type) {
+                    return build(type);
+                }
+            };
 
     /**
      * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
@@ -134,70 +135,72 @@ public final class FieldAccessors implements FieldInvoker {
      * @return FieldAccessors 实例；目标类无可访问字段时返回空 Holder（Holder.empty()）
      */
     public static Holder<FieldAccessors> of(Class<?> targetClass) {
-        return FIELD_ACCESSORS_CACHE.get(targetClass, k -> {
-            final List<FieldAccessMeta> resolvedFields = ByteBeanMemberResolver.resolveFields(targetClass);
-            if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
-                return Holder.empty();
+        return FIELD_ACCESSORS_CACHE.get(targetClass);
+    }
+
+    private static Holder<FieldAccessors> build(Class<?> targetClass) {
+        final List<FieldAccessMeta> resolvedFields = ByteBeanMemberResolver.resolveFields(targetClass);
+        if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
+            return Holder.empty();
+        }
+
+        // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的成员全部保留
+        final List<FieldAccessMeta> resolved = resolvedFields.stream()
+                .filter(meta -> AccessCapability.isUsable(meta.field()))
+                .toList();
+        if (resolved.isEmpty()) {
+            return Holder.empty();
+        }
+
+        // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
+        final Map<Class<?>, FieldInvoker> invokersByClass = new LinkedHashMap<>();
+        final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
+        final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
+        for (FieldAccessMeta meta : resolved) {
+            final Class<?> declaringClass = meta.field().getDeclaringClass();
+            if (!invokersByClass.containsKey(declaringClass)) {
+                invokersByClass.put(declaringClass, invokerFor(declaringClass));
             }
-
-            // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的成员全部保留
-            final List<FieldAccessMeta> resolved = resolvedFields.stream()
-                    .filter(meta -> AccessCapability.isUsable(meta.field()))
-                    .toList();
-            if (resolved.isEmpty()) {
-                return Holder.empty();
+            if (invokersByClass.get(declaringClass) == null) {
+                continue;
             }
-
-            // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
-            final Map<Class<?>, FieldInvoker> invokersByClass = new LinkedHashMap<>();
-            final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
-            final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
-            for (FieldAccessMeta meta : resolved) {
-                final Class<?> declaringClass = meta.field().getDeclaringClass();
-                if (!invokersByClass.containsKey(declaringClass)) {
-                    invokersByClass.put(declaringClass, invokerFor(declaringClass));
-                }
-                if (invokersByClass.get(declaringClass) == null) {
-                    continue;
-                }
-                if (!localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
-                        .containsKey(meta.field().getName())) {
-                    continue;
-                }
-                fieldAccessMetaList.add(meta);
+            if (!localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
+                    .containsKey(meta.field().getName())) {
+                continue;
             }
-            if (fieldAccessMetaList.isEmpty()) {
-                return Holder.empty();
-            }
+            fieldAccessMetaList.add(meta);
+        }
+        if (fieldAccessMetaList.isEmpty()) {
+            return Holder.empty();
+        }
 
-            final int fieldCount = fieldAccessMetaList.size();
-            final boolean[] writable = new boolean[fieldCount];
-            final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldCount];
-            final int[] localIndexes = new int[fieldCount];
-            final String[] fieldNames = new String[fieldCount];
-            final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
+        final int fieldCount = fieldAccessMetaList.size();
+        final boolean[] writable = new boolean[fieldCount];
+        final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldCount];
+        final int[] localIndexes = new int[fieldCount];
+        final String[] fieldNames = new String[fieldCount];
+        final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
 
-            int primaryCount = 0;
-            while (primaryCount < fieldCount
-                    && fieldAccessMetaList.get(primaryCount).field().getDeclaringClass() == targetClass) {
-                primaryCount++;
-            }
+        int primaryCount = 0;
+        while (primaryCount < fieldCount
+                && fieldAccessMetaList.get(primaryCount).field().getDeclaringClass() == targetClass) {
+            primaryCount++;
+        }
 
-            for (int i = 0; i < fieldCount; i++) {
-                final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
-                final Field field = fieldAccessMeta.field();
-                final Class<?> declaringClass = field.getDeclaringClass();
+        for (int i = 0; i < fieldCount; i++) {
+            final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
+            final Field field = fieldAccessMeta.field();
+            final Class<?> declaringClass = field.getDeclaringClass();
 
-                writable[i] = fieldAccessMeta.writable();
-                fieldInvokers[i] = invokersByClass.get(declaringClass);
-                localIndexes[i] = localIndexMaps.get(declaringClass).get(field.getName());
-                fieldNames[i] = field.getName();
-                fieldIndexes.put(field, i);
-            }
+            writable[i] = fieldAccessMeta.writable();
+            fieldInvokers[i] = invokersByClass.get(declaringClass);
+            localIndexes[i] = localIndexMaps.get(declaringClass).get(field.getName());
+            fieldNames[i] = field.getName();
+            fieldIndexes.put(field, i);
+        }
 
-            return Holder.of(new FieldAccessors(fieldInvokers, primaryCount,
-                    writable, localIndexes, Collections.unmodifiableMap(fieldIndexes), fieldNames));
-        });
+        return Holder.of(new FieldAccessors(fieldInvokers, primaryCount,
+                writable, localIndexes, Collections.unmodifiableMap(fieldIndexes), fieldNames));
     }
 
     // 建立声明类内「字段名 → 局部索引」映射，口径必须与基础 invoker 一致（含访问能力过滤）
