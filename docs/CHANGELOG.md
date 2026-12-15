@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-15 | `MethodGroupTest` 的 7 条既有用例登记为 `MethodGroup测试用例.md` 的 FT-001 ~ FT-007（分桶索引回指全量清单、全量索引连续唯一、桶内连续、空目标类型可判定），新增 BT-003 并同步 BT 映射、索引与测试类登记 | 仅补登记，测试代码与行为不变；`MethodGroup.java` 与 `MethodGroupTest.java` 的文档列指向新用例文档 |
 | 2026-12-15 | 新增 `MethodGroup` 独立测试文档（`MethodGroup业务测试分析文档.md` BT-001 ~ BT-002、`MethodGroup测试用例.md` DF-001 ~ DF-003，独立起编并在文档内说明编号口径）；`MethodGroup.of` / `localOf` 全局与局部视图一致性从 `MethodInvoker测试用例.md` 的 DF-006 与 `MethodInvoker业务测试分析文档.md` 的 BT-022 迁出，测试类改为 `support/model/scenario/MethodGroupConsistencyTest`。索引同步 | 仅测试文档与用例归属调整，测试行为不变；方法域 FT / EB 仍由原文档承载 |
 | 2026-12-15 | `MethodInvoker` 新增 8 个基本类型返回值零参定长 `default` 入口（`<t>Invoke(int, Object)`），转发同类型变长入口并复用包内常量 `MethodInvokerArgs.EMPTY`；生成器、写入器、聚合层、调用方均零改动。新增 FT-048 ~ FT-057、EB-056 ~ EB-061、BT-021，同步访问器规范 §2.3 / M-INV-09 / §5、算法文档状态与索引 | 调用点省去每次零长数组分配；源码与二进制兼容（`default` 不产生新抽象成员）；异常语义、生成类体积与评分不变 |
 | 2026-12-15 | 新增 [`MethodInvoker零参返回入口算法.md`](./core/算法/MethodInvoker零参返回入口算法.md)：基本类型返回值特化入口补零参定长重载的两条路线（接口 `default` 转发 / 生成真实方法）、写入器零改动的槽位论证、实测体积与异常差异、验证与用例设计。索引同步 | 仅设计与实测记录，不改变现有契约、生成器与用例；路线 A 已落地 |

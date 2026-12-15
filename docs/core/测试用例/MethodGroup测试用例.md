@@ -14,7 +14,7 @@
 | `【公开 API】` | `MethodGroup.of` / `MethodGroup.localOf` / `filterDeclared` / `methodAllList` 的签名与 Javadoc |
 | `【本文档约定】` | README 与设计规范未约束的测试层可判定口径 |
 
-**编号口径**：本文档独立起编，领域功能测试（`DF`）自 `DF-001` 顺延；方法域的完整功能 / 极端边界用例（`FT` / `EB`）仍由 [`MethodInvoker测试用例.md`](./MethodInvoker测试用例.md) 与 [`MethodAccessors测试用例.md`](./MethodAccessors测试用例.md) 承载，本文档不重复登记。归入 `DF` 的理由：被测对象是「同一份分组结果在全局 / 局部两个视图与两套索引空间中的一致性」，属跨实现一致性规则，不是单一主类的正常路径或边界。
+**编号口径**：本文档独立起编——完整功能测试（`FT`）自 `FT-001`、领域功能测试（`DF`）自 `DF-001` 顺延，跨文档不共用编号空间（与 `FieldAccessors` / `MethodAccessors` 等文档一致）。方法域「调用与查询」的 `FT` / `EB` 用例仍由 [`MethodInvoker测试用例.md`](./MethodInvoker测试用例.md) 与 [`MethodAccessors测试用例.md`](./MethodAccessors测试用例.md) 承载，本文档只登记分组结果自身的规则与一致性。归入 `DF` 的理由：被测对象是「同一份分组结果在全局 / 局部两个视图与两套索引空间中的一致性」，属跨实现一致性规则，不是单一主类的正常路径或边界。
 
 **核心口径**：
 1. `of(targetClass)` 返回面向目标类及其继承链的全局视图（统一索引空间）；`localOf(declaringClass)` 返回该声明类自身方法的局部视图（局部索引空间），等价于 `of(declaringClass).filterDeclared(declaringClass)`。
@@ -25,7 +25,23 @@
 
 ---
 
-## 一、领域功能测试（DF-001 ~ DF-003）
+## 一、完整功能测试（FT-001 ~ FT-007）
+
+> 全部用例以夹具 `MethodGroupTest.TestClass`（0～5 参、8 种基本返回类型、`overloaded` 重载各一）为目标类型，经单一路径 `MethodGroup.of` 断言；不存在字节码 / 句柄双路径。
+
+| 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| FT-001 | `methodAllList` 与 `method0List` ~ `method5List` | 夹具目标类分组成功（`ok()` 为 true） | 先按 `methodAllList` 建立「索引 → 方法」映射，再逐一比对六个按参数个数分桶的列表 | 分桶列表中每个方法的索引都能在 `methodAllList` 中找到，且指向同一方法；不存在映射缺失或方法不一致 | 无 | P0 | `【ai-访问器规范】`§3.2-1、§3.2-6 |
+| FT-002 | `methodAllList` | 夹具目标类分组成功 | 按列表顺序遍历 | 第 `i` 个方法的索引等于 `i`，索引自 0 起连续无跳号 | 无 | P0 | `【ai-访问器规范】`§3.2-1 |
+| FT-003 | `MethodGroup.of` | 目标类型为 `Object.class`（声明方法全部被过滤） | `of(Object.class)` | 返回非 `null` 的分组对象；调用方以 `ok()` 判断是否可用，不抛异常 | 无 | P0 | `【ai-访问器规范】`§2.2 空结果语义 |
+| FT-004 | `method0List` ~ `method5List` | 夹具目标类分组成功 | 分别读取六个分桶列表的规模 | 0 参桶至少 1 项；1 参桶至少 9 项（8 种基本类型各一 + `overloaded(int)`）；2 参、3 参、4 参、5 参桶各至少 1 项 | 无 | P0 | `【ai-访问器规范】`§3.2-1 参数个数分桶 |
+| FT-005 | `method1List` / `method2List` 与 `methodAllList` | 夹具含同名重载 `overloaded(int)` 与 `overloaded(int, int)` | 分别从 1 参桶与 2 参桶取同名重载，再按方法对象在 `methodAllList` 中定位 | 两处索引与 `methodAllList` 中同一方法的索引完全一致；同名重载分属不同桶、各占独立索引 | 无 | P0 | `【ai-访问器规范】`§3.2-1、§3.2-6 |
+| FT-006 | `method0List` ~ `method5List` | 夹具目标类分组成功 | 逐个分桶检查其内部索引序列 | 分桶内索引自桶首起逐项递增 1，无跳跃；空桶与单元素桶直接判定通过；桶首不必为 0 | 无 | P0 | `【ai-访问器规范】`§3.2-6（tableswitch 连续段前提） |
+| FT-007 | `methodAllList` | 夹具目标类分组成功 | 收集全部索引构成集合 | 索引互不重复；索引数量等于方法数；最大索引等于方法数减 1 | 无 | P0 | `【ai-访问器规范】`§3.2-1 |
+
+---
+
+## 二、领域功能测试（DF-001 ~ DF-003）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -35,17 +51,20 @@
 
 ---
 
-## 二、用例归属与测试文件
+## 三、用例归属与测试文件
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
+| `MethodGroupTest` | `bytebean-core/src/test/java/.../core/support/model/MethodGroupTest.java` | FT-001 ~ FT-007 |
 | `MethodGroupConsistencyTest` | `bytebean-core/src/test/java/.../core/support/model/scenario/MethodGroupConsistencyTest.java` | DF-001 ~ DF-003 |
 
-夹具归属：复用 `fixtures/method/SameSignatureChildEntity`（父子同签名）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`），不新增夹具。`MethodGroup` 位于 `core/support/model`，领域功能测试按工程规范放在同域 `scenario/` 下。
+测试类位置：两个文件都与被测类 `core/support/model` 同包或同域——镜像功能测试与被测类同包，领域功能测试放在同域 `scenario/` 下，符合工程规范的镜像规则，本轮未调整位置。
+
+夹具归属：`MethodGroupTest` 的目标类型是内联于测试类的 `TestClass`（既有夹具，本轮只登记用例、不迁出到 `fixtures/`，后续如需统一夹具归属再单独迁移）；`MethodGroupConsistencyTest` 复用 `fixtures/method/SameSignatureChildEntity`（父子同签名）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`）。
 
 ---
 
-## 三、业务测试点映射（BT → 用例）
+## 四、业务测试点映射（BT → 用例）
 
 依据 [`MethodGroup业务测试分析文档.md`](./MethodGroup业务测试分析文档.md)，逐条映射。
 
@@ -53,3 +72,4 @@
 | :--- | :--- | :--- |
 | BT-001 全量清单与声明类型清单的一致 | DF-001 | 全量视图按声明类型拆分后与声明类型清单逐项一致 |
 | BT-002 两套位置体系的换算与调用一致 | DF-002、DF-003 | 局部下标与统一位置一一对应；两条调用路径结果相同 |
+| BT-003 分桶清单与位置编号的自洽 | FT-001 ~ FT-007 | 分桶索引回指全量清单、全量索引自 0 连续且唯一、桶内连续、空目标类型可判定 |
