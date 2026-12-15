@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.core;
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.Holder;
@@ -16,7 +17,7 @@ import java.util.*;
 
 /**
  * 方法访问器集合，聚合目标类及其继承链上的全部可访问方法，
- * 维护统一索引空间并委托给对应声明类的 {@link MethodInvoker} 执行调用。
+ * 维护统一索引空间并委托给对应声明类的 {@link RawMethodInvoker} 执行调用。
  * <p>
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
  * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
@@ -45,7 +46,7 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 按声明类路由的基础访问器数组，同一声明类的方法共享同一个 invoker 实例。
      */
-    private final MethodInvoker[] methodInvokers;
+    private final RawMethodInvoker[] methodInvokers;
 
     /**
      * 声明方法总数，等于 methodInvokers.length，缓存以避免每次 arraylength。
@@ -55,7 +56,7 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 当前类（primary 段）专用 invoker，用固定偏移的 getfield 替代 methodInvokers[0] 的 aaload。
      */
-    private final MethodInvoker primaryInvoker;
+    private final RawMethodInvoker primaryInvoker;
 
     /**
      * primary 前缀段的统一索引上界，构造期由 primaryCount 折叠三态而来：
@@ -100,7 +101,7 @@ public final class MethodAccessors implements MethodInvoker {
      * @param methodIndexes  反射方法对象到统一索引的映射
      * @param memberNames    统一索引对应的方法名数组
      */
-    private MethodAccessors(MethodInvoker[] methodInvokers,
+    private MethodAccessors(RawMethodInvoker[] methodInvokers,
                             int primaryCount,
                             int[] localIndexes,
                             Map<Method, Integer> methodIndexes,
@@ -147,7 +148,7 @@ public final class MethodAccessors implements MethodInvoker {
         }
 
         // 声明类建立不了基础 invoker 时跳过其方法，避免单个 JDK 声明类的失败拖垮整个访问器
-        final Map<Class<?>, MethodInvoker> invokersByClass = new LinkedHashMap<>();
+        final Map<Class<?>, RawMethodInvoker> invokersByClass = new LinkedHashMap<>();
         final Map<Class<?>, Map<Method, Integer>> localIndexMaps = new LinkedHashMap<>();
         final List<MethodIdentify> methods = new ArrayList<>(resolved.size());
         for (MethodIdentify identify : resolved) {
@@ -177,7 +178,7 @@ public final class MethodAccessors implements MethodInvoker {
             }
             primaryCount++;
         }
-        final MethodInvoker[] methodInvokers = new MethodInvoker[methodCount];
+        final RawMethodInvoker[] methodInvokers = new RawMethodInvoker[methodCount];
         final int[] localIndexes = new int[methodCount];
         final String[] memberNames = new String[methodCount];
         final Map<Method, Integer> methodIndexes = new LinkedHashMap<>(methodCount);
@@ -214,11 +215,11 @@ public final class MethodAccessors implements MethodInvoker {
 
     // 优先字节码，失败回退 MethodHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码。
     // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的方法，不让单个 JDK 声明类拖垮整体构建
-    private static MethodInvoker invokerFor(Class<?> declaringClass) {
+    private static RawMethodInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
             return MethodHandleInvoker.tryOf(declaringClass, true);
         }
-        final MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
+        final RawMethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 
@@ -385,6 +386,72 @@ public final class MethodAccessors implements MethodInvoker {
             return primaryInvoker.invoke1(index, instance, arg0);
         }
         return methodInvokers[index].invoke1(localIndexes[index], instance, arg0);
+    }
+
+    // 零参定长入口一次性映射到基础层零参入口：不走公开接口默认方法 → 本类变长入口的二次路径，
+    // 基础层由 AbstractRawMethodInvoker 共享零长数组，调用点不分配参数数组
+    @Override
+    public int intInvoke(int index, Object instance) {
+        if (directPrimary || isPrimaryIndex(index)) {
+            return primaryInvoker.intInvoke(index, instance);
+        }
+        return methodInvokers[index].intInvoke(localIndexes[index], instance);
+    }
+
+    @Override
+    public long longInvoke(int index, Object instance) {
+        if (directPrimary || isPrimaryIndex(index)) {
+            return primaryInvoker.longInvoke(index, instance);
+        }
+        return methodInvokers[index].longInvoke(localIndexes[index], instance);
+    }
+
+    @Override
+    public float floatInvoke(int index, Object instance) {
+        if (directPrimary || isPrimaryIndex(index)) {
+            return primaryInvoker.floatInvoke(index, instance);
+        }
+        return methodInvokers[index].floatInvoke(localIndexes[index], instance);
+    }
+
+    @Override
+    public double doubleInvoke(int index, Object instance) {
+        if (directPrimary || isPrimaryIndex(index)) {
+            return primaryInvoker.doubleInvoke(index, instance);
+        }
+        return methodInvokers[index].doubleInvoke(localIndexes[index], instance);
+    }
+
+    @Override
+    public boolean booleanInvoke(int index, Object instance) {
+        if (directPrimary || isPrimaryIndex(index)) {
+            return primaryInvoker.booleanInvoke(index, instance);
+        }
+        return methodInvokers[index].booleanInvoke(localIndexes[index], instance);
+    }
+
+    @Override
+    public byte byteInvoke(int index, Object instance) {
+        if (directPrimary || isPrimaryIndex(index)) {
+            return primaryInvoker.byteInvoke(index, instance);
+        }
+        return methodInvokers[index].byteInvoke(localIndexes[index], instance);
+    }
+
+    @Override
+    public short shortInvoke(int index, Object instance) {
+        if (directPrimary || isPrimaryIndex(index)) {
+            return primaryInvoker.shortInvoke(index, instance);
+        }
+        return methodInvokers[index].shortInvoke(localIndexes[index], instance);
+    }
+
+    @Override
+    public char charInvoke(int index, Object instance) {
+        if (directPrimary || isPrimaryIndex(index)) {
+            return primaryInvoker.charInvoke(index, instance);
+        }
+        return methodInvokers[index].charInvoke(localIndexes[index], instance);
     }
 
     @Override

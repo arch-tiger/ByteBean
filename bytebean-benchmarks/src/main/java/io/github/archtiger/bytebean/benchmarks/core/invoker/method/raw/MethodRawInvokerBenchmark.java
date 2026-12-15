@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.raw;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 单次 getter / setter 裸调用机制基准（JMH 用例 PF-009，机制层）。
  * <p>
- * ByteBean 侧用 {@link MethodByteCodeInvokerGenerator} 产出的裸 {@link MethodInvoker}：
+ * ByteBean 侧用 {@link MethodByteCodeInvokerGenerator} 产出的裸 {@link RawMethodInvoker}：
  * 方法体只含实例 checkcast + tableswitch，不经过 {@code MethodAccessors} 的统一索引路由、
  * 入口归属校验与 ClassCastException 包装。一次基准只做一次调用，与 REFLECT / METHODHANDLE /
  * REFLECTASM 同构对比，回答「方法分派机制本身是否比反射慢」。
@@ -66,7 +66,7 @@ public class MethodRawInvokerBenchmark {
     private MethodAccess reflectasmMethodAccess;
     private int reflectasmGetterIndex;
     private int reflectasmSetterIndex;
-    private MethodInvoker rawMethodInvoker;
+    private RawMethodInvoker rawMethodInvoker;
     private int rawGetterIndex;
     private int rawSetterIndex;
 
@@ -101,7 +101,7 @@ public class MethodRawInvokerBenchmark {
             throw new IllegalStateException("Cannot find getter/setter by ReflectASM: " + FIELD_NAME);
         }
 
-        final ByteCodeGenerateResult<Class<? extends MethodInvoker>> result =
+        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> result =
                 MethodByteCodeInvokerGenerator.generateClass(entityClass);
         if (!result.ok()) {
             throw new IllegalStateException("Cannot generate raw MethodInvoker for " + entityClass.getName());

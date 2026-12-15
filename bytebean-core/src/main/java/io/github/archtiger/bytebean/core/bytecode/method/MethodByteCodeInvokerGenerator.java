@@ -2,7 +2,9 @@ package io.github.archtiger.bytebean.core.bytecode.method;
 
 import io.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.invoker.method.AbstractRawMethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
@@ -62,8 +64,8 @@ public final class MethodByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
      */
     @SuppressWarnings("unchecked")
-    public static ByteCodeGenerateResult<Class<? extends MethodInvoker>> generateClass(Class<?> targetClass) {
-        return (ByteCodeGenerateResult<Class<? extends MethodInvoker>>) CACHE.get(targetClass);
+    public static ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> generateClass(Class<?> targetClass) {
+        return (ByteCodeGenerateResult<Class<? extends RawMethodInvoker>>) CACHE.get(targetClass);
     }
 
     /**
@@ -106,7 +108,8 @@ public final class MethodByteCodeInvokerGenerator {
     private static ByteCodeGenerateResult<?> createClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
         byte[] bytecode;
         try {
-            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, MethodInvoker.class);
+            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName,
+                    AbstractRawMethodInvoker.class, RawMethodInvoker.class);
 
             skeleton.defineDefaultConstructor();
 
@@ -175,7 +178,7 @@ public final class MethodByteCodeInvokerGenerator {
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
-                            .asSubclass(MethodInvoker.class));
+                            .asSubclass(RawMethodInvoker.class));
         } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate MethodInvoker for " + targetClass.getName()

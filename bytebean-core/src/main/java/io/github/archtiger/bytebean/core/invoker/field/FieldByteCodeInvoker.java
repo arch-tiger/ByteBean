@@ -23,7 +23,7 @@ public final class FieldByteCodeInvoker {
     /**
      * 生成类实例缓存，按目标 Class 索引。Caffeine 弱键弱值，失败以空 Holder 缓存。
      */
-    private static final Cache<Class<?>, Holder<FieldInvoker>> INVOKER_CACHE =
+    private static final Cache<Class<?>, Holder<RawFieldInvoker>> INVOKER_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -39,7 +39,7 @@ public final class FieldByteCodeInvoker {
      * @return 生成类实例；生成失败时为 null
      */
     @Nullable
-    public static FieldInvoker of(Class<?> targetClass) {
+    public static RawFieldInvoker of(Class<?> targetClass) {
         return INVOKER_CACHE.get(targetClass, FieldByteCodeInvoker::create).value();
     }
 
@@ -49,13 +49,13 @@ public final class FieldByteCodeInvoker {
      * @param targetClass 目标类
      * @return 生成类实例的 Holder；生成失败时为空 Holder
      */
-    private static Holder<FieldInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends FieldInvoker>> generateResult =
+    private static Holder<RawFieldInvoker> create(Class<?> targetClass) {
+        final ByteCodeGenerateResult<Class<? extends RawFieldInvoker>> generateResult =
                 FieldByteCodeInvokerGenerator.generateClass(targetClass);
         if (!generateResult.ok()) {
             return Holder.empty();
         }
-        final Class<? extends FieldInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
+        final Class<? extends RawFieldInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
         try {
             return Holder.of(invokerClass.getDeclaredConstructor().newInstance());
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |

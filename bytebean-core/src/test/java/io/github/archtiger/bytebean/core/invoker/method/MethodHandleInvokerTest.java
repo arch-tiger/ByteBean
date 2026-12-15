@@ -8,7 +8,7 @@ package io.github.archtiger.bytebean.core.invoker.method;
 class MethodHandleInvokerTest extends MethodInvokerMirrorTests {
 
     @Override
-    protected MethodInvoker invoker(Class<?> declaringClass) {
+    protected RawMethodInvoker invoker(Class<?> declaringClass) {
         return MethodHandleInvoker.of(declaringClass);
     }
 }

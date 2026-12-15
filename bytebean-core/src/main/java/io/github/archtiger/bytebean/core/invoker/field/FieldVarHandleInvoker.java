@@ -17,7 +17,7 @@ import java.util.List;
  * 当字段数量过多导致字节码生成不可行，或目标类无私有访问权时，作为回退策略使用。
  * 私有视图使用 privateLookupIn 支持私有字段访问，公开视图使用 publicLookup 只访问 public 字段。
  */
-public final class FieldVarHandleInvoker implements FieldInvoker {
+public final class FieldVarHandleInvoker implements RawFieldInvoker {
 
     /**
      * 私有视图缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。

@@ -5,7 +5,7 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
@@ -50,7 +50,7 @@ public class FieldMethodParityBenchmark {
     private FieldAccessors fields;
     private MethodAccessors methods;
     private MethodHandleInvoker handleInvoker;
-    private MethodInvoker rawInvoker;
+    private RawMethodInvoker rawInvoker;
 
     private int intFieldGetterIndex;
     private int intFieldSetterIndex;
@@ -93,7 +93,7 @@ public class FieldMethodParityBenchmark {
         final MethodGroup declaredGroup = MethodGroup.of(FieldMethodParityEntity.class)
                 .filterDeclared(FieldMethodParityEntity.class);
         rawGetterIndex = indexOfMethod(declaredGroup.method0List(), "getRefValue");
-        final ByteCodeGenerateResult<Class<? extends MethodInvoker>> generated =
+        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> generated =
                 MethodByteCodeInvokerGenerator.generateClass(FieldMethodParityEntity.class);
         if (!generated.ok()) {
             throw new IllegalStateException("Cannot generate raw MethodInvoker for FieldMethodParityEntity");

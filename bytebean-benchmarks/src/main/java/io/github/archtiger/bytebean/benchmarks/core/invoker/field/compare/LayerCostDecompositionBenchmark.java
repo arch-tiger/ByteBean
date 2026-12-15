@@ -7,8 +7,8 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
@@ -56,7 +56,7 @@ public class LayerCostDecompositionBenchmark {
     private LayerCostSingleEntity singleEntity;
 
     private FieldAccessors fields;
-    private FieldInvoker fieldInvoker;
+    private RawFieldInvoker fieldInvoker;
     private int valueIndex;
     private int refIndex;
 
@@ -67,7 +67,7 @@ public class LayerCostDecompositionBenchmark {
     private int altValueIndex;
 
     private MethodAccessors methods;
-    private MethodInvoker rawMethodInvoker;
+    private RawMethodInvoker rawMethodInvoker;
     private int methodGetterIndex;
     private int methodSetterIndex;
     private int rawMethodGetterIndex;
@@ -108,7 +108,7 @@ public class LayerCostDecompositionBenchmark {
         final MethodGroup declared = MethodGroup.of(LayerCostEntity.class).filterDeclared(LayerCostEntity.class);
         rawMethodGetterIndex = localIndex(declared.method0List(), "getValue");
         rawMethodSetterIndex = localIndex(declared.method1List(), "setValue");
-        final ByteCodeGenerateResult<Class<? extends MethodInvoker>> generated =
+        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> generated =
                 MethodByteCodeInvokerGenerator.generateClass(LayerCostEntity.class);
         if (!generated.ok()) {
             throw new IllegalStateException("Cannot generate raw MethodInvoker for LayerCostEntity");

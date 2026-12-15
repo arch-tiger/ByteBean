@@ -11,7 +11,7 @@ import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEnt
 import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.Test;
@@ -235,7 +235,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft014_bothPathsProduceEquivalentReadbackValues() {
-        FieldInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
+        RawFieldInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         FieldVarHandleInvoker varHandleInvoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
         FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
         assertNotNull(byteCodeInvoker);

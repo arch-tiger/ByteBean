@@ -22,7 +22,7 @@ import java.util.List;
  * 异常口径与字节码路径一致：{@link RuntimeException} 与 {@link Error} 原样透出，仅受检异常包装为
  * {@link RuntimeException}（构造器不能声明受检异常，该分支实际不可达）。
  */
-public final class ConstructorHandleInvoker implements ConstructorInvoker {
+public final class ConstructorHandleInvoker implements RawConstructorInvoker {
 
     /**
      * 私有视图缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。

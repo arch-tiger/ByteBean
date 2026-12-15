@@ -11,6 +11,10 @@ import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
+import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,7 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -335,5 +340,20 @@ class FieldAccessorsBoundaryTest {
             }
         }
         return false;
+    }
+
+    /**
+     * EB-019：字段域公开接口与机制接口不互相继承，基础实现不可赋给公开接口。
+     */
+    @Test
+    void eb019PublicAndRawInterfacesAreSeparated() {
+        assertTrue(FieldInvoker.class.isAssignableFrom(FieldAccessors.class));
+        assertFalse(FieldInvoker.class.isAssignableFrom(RawFieldInvoker.class));
+        assertFalse(FieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
+        assertTrue(RawFieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
+
+        RawFieldInvoker generated = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
+        assertNotNull(generated);
+        assertFalse(generated instanceof FieldInvoker, "生成类只实现机制接口");
     }
 }

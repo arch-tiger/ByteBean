@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.core;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
@@ -14,7 +15,7 @@ import java.util.*;
 
 /**
  * 构造器访问器集合，聚合目标类的全部可访问构造器，
- * 维护构造器对象 → 索引的映射并委托给底层 {@link ConstructorInvoker} 执行实例化。
+ * 维护构造器对象 → 索引的映射并委托给底层 {@link RawConstructorInvoker} 执行实例化。
  * <p>
  * 构造器不涉及继承链路由，整个目标类共享一个底层 invoker；
  * 优先字节码生成策略，失败时自动回退 MethodHandle。
@@ -39,7 +40,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     /**
      * 底层构造器调用器，优先字节码实现，失败回退 MethodHandle。
      */
-    private final ConstructorInvoker constructorInvoker;
+    private final RawConstructorInvoker constructorInvoker;
 
     /**
      * 反射构造器对象到索引的精确映射，键为 Constructor.equals 语义。
@@ -58,7 +59,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @param constructorInvoker 底层构造器调用器
      * @param constructorIndexes 反射构造器对象到索引的映射
      */
-    private ConstructorAccessors(ConstructorInvoker constructorInvoker,
+    private ConstructorAccessors(RawConstructorInvoker constructorInvoker,
                                  Map<Constructor<?>, Integer> constructorIndexes) {
         this.constructorInvoker = constructorInvoker;
         this.constructorIndexes = constructorIndexes;

@@ -7,7 +7,7 @@ import org.objectweb.asm.Type;
 
 /**
  * 生成类的骨架展开器：类声明、默认构造器、public 方法、私有静态异常工厂与最终字节数组。
- * 封装 ClassWriter，组件生成器只需给出类名、接口、方法签名和 {@link MethodBodyWriter}，拿回 byte[]。
+ * 封装 ClassWriter，组件生成器只需给出类名、父类、接口、方法签名和 {@link MethodBodyWriter}，拿回 byte[]。
  * 版本 V17，flags public final，COMPUTE_FRAMES | COMPUTE_MAXS。
  */
 public final class ByteCodeSkeleton {
@@ -23,9 +23,18 @@ public final class ByteCodeSkeleton {
     /** 生成类自身的内部名，供方法体写入器发出对自身静态方法的调用 */
     private final String selfInternalName;
 
-    public ByteCodeSkeleton(String className, Class<?>... interfaces) {
+    /** 生成类的父类内部名，构造器委托父类无参构造 */
+    private final String superInternalName;
+
+    /**
+     * @param className  生成类全限定名
+     * @param superclass 父类，必须有无参构造
+     * @param interfaces 实现接口
+     */
+    public ByteCodeSkeleton(String className, Class<?> superclass, Class<?>... interfaces) {
         this.classWriter = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         this.selfInternalName = className.replace('.', '/');
+        this.superInternalName = Type.getInternalName(superclass);
         String[] internalInterfaces = new String[interfaces.length];
         for (int i = 0; i < interfaces.length; i++) {
             internalInterfaces[i] = Type.getInternalName(interfaces[i]);
@@ -34,7 +43,7 @@ public final class ByteCodeSkeleton {
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
                 this.selfInternalName,
                 null,
-                "java/lang/Object",
+                this.superInternalName,
                 internalInterfaces);
     }
 
@@ -42,7 +51,7 @@ public final class ByteCodeSkeleton {
         MethodVisitor init = classWriter.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();
         init.visitVarInsn(Opcodes.ALOAD, 0);
-        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, superInternalName, "<init>", "()V", false);
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();

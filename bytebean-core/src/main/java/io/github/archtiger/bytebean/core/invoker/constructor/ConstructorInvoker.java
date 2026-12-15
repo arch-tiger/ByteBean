@@ -4,9 +4,9 @@ package io.github.archtiger.bytebean.core.invoker.constructor;
  * 构造器访问器接口，提供通过索引快速调用构造器的能力。
  * 支持带参数和无参数的构造器调用。
  * <p>
- * 定位：本接口由 ByteBean 自身实现（字节码生成类 / {@code ConstructorHandleInvoker}），不是扩展点，
- * 不保证外部实现兼容；新增入口可能以 {@code default} 方法提供。调用方应经聚合层
- * {@code ConstructorAccessors} 使用。
+ * 定位：公开调用入口，只由聚合层 {@code ConstructorAccessors} 实现，索引语义为统一索引；
+ * 基础实现只实现机制接口 {@link RawConstructorInvoker}，两个接口不互相继承。本接口不是扩展点，
+ * 不保证外部实现兼容；调用方应经聚合层使用。
  */
 public interface ConstructorInvoker {
 

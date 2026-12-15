@@ -5,7 +5,7 @@ import io.github.archtiger.bytebean.benchmarks.core.BenchmarkChartGenerator;
 import java.io.File;
 
 /**
- * ConstructorInvoker JMH 基准统一启动器。
+ * RawConstructorInvoker JMH 基准统一启动器。
  * <p>
  * 管理构造器包的性能对比基准：
  * <ul>

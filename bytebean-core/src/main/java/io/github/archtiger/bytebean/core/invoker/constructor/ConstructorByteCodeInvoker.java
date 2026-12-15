@@ -22,7 +22,7 @@ import java.util.Objects;
  * 生成方法只保留分派与构造调用，避免每个带参分支内联校验与全类异常工厂的体积开销。
  * 异常类型与消息与 MethodHandle 路径同源，索引边界校验先于数量校验。
  */
-public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
+public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
 
     /**
      * 访问器实例缓存，按目标 Class 索引。Caffeine 弱键弱值，失败以空 Holder 缓存。
@@ -33,14 +33,14 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
                     .weakValues()
                     .build();
 
-    private final ConstructorInvoker constructorInvoker;
+    private final RawConstructorInvoker constructorInvoker;
 
     /**
      * 局部索引 → 该构造器的参数个数，与生成类 tableswitch 下标同源
      */
     private final int[] parameterCounts;
 
-    private ConstructorByteCodeInvoker(ConstructorInvoker constructorInvoker, int[] parameterCounts) {
+    private ConstructorByteCodeInvoker(RawConstructorInvoker constructorInvoker, int[] parameterCounts) {
         this.constructorInvoker = constructorInvoker;
         this.parameterCounts = parameterCounts;
     }
@@ -63,15 +63,15 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
      * @return 访问器 Holder；生成失败时为空 Holder
      */
     private static Holder<ConstructorByteCodeInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends ConstructorInvoker>> classByteCodeGenerateResult =
+        final ByteCodeGenerateResult<Class<? extends RawConstructorInvoker>> classByteCodeGenerateResult =
                 ConstructorByteCodeInvokerGenerator.generateClass(targetClass);
         if (!classByteCodeGenerateResult.ok()) {
             return Holder.empty();
         }
 
         try {
-            final Class<? extends ConstructorInvoker> invokerClass = classByteCodeGenerateResult.invokerClass();
-            final ConstructorInvoker constructorInvoker = Objects.requireNonNull(invokerClass).getDeclaredConstructor().newInstance();
+            final Class<? extends RawConstructorInvoker> invokerClass = classByteCodeGenerateResult.invokerClass();
+            final RawConstructorInvoker constructorInvoker = Objects.requireNonNull(invokerClass).getDeclaredConstructor().newInstance();
             // 与生成器同源：参数个数表按下标即 tableswitch 索引
             final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
             final int[] parameterCounts = new int[constructors.size()];

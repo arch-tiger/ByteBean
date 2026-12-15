@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 abstract class AbstractConstructorInvokerBoundaryTest {
 
-    private ConstructorInvoker invoker;
+    private RawConstructorInvoker invoker;
 
     @BeforeEach
     void setUp() {
@@ -36,7 +36,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /** 由镜像文件提供本路径的基础 invoker 构建方式。 */
-    protected abstract ConstructorInvoker invokerFor(Class<?> targetClass);
+    protected abstract RawConstructorInvoker invokerFor(Class<?> targetClass);
 
     /** 由镜像文件按 README 明列的路径差异断言非法索引。 */
     protected abstract void assertInvalidIndexRejected(int index, Executable invocation);
@@ -235,7 +235,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
         int index = constructorIndexOf(innerClass, ConstructorOuterEntity.class, int.class);
         assertTrue(index >= 0, "内部类构造器应可索引");
 
-        ConstructorInvoker innerInvoker = invokerFor(innerClass);
+        RawConstructorInvoker innerInvoker = invokerFor(innerClass);
         assertNotNull(innerInvoker);
         Object outer = new ConstructorOuterEntity(1);
         Object instance = innerInvoker.newInstance(index, outer, 7);
@@ -370,7 +370,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      */
     @Test
     void eb036_constructorThrownRuntimeExceptionRethrown() {
-        ConstructorInvoker throwingInvoker = invokerFor(ConstructorThrowingEntity.class);
+        RawConstructorInvoker throwingInvoker = invokerFor(ConstructorThrowingEntity.class);
         assertNotNull(throwingInvoker);
         int index = constructorIndexOf(ConstructorThrowingEntity.class, int.class);
         assertTrue(index >= 0);
@@ -391,7 +391,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      */
     @Test
     void eb037_constructorThrownErrorRethrown() {
-        ConstructorInvoker errorInvoker = invokerFor(ConstructorErrorEntity.class);
+        RawConstructorInvoker errorInvoker = invokerFor(ConstructorErrorEntity.class);
         assertNotNull(errorInvoker);
         int index = constructorIndexOf(ConstructorErrorEntity.class, int.class);
         assertTrue(index >= 0);

@@ -26,7 +26,7 @@ public final class MethodByteCodeInvoker {
     /**
      * 生成类实例缓存，按目标 Class 索引。Caffeine 弱键弱值，失败以空 Holder 缓存。
      */
-    private static final Cache<Class<?>, Holder<MethodInvoker>> INVOKER_CACHE =
+    private static final Cache<Class<?>, Holder<RawMethodInvoker>> INVOKER_CACHE =
             Caffeine.newBuilder()
                     .weakKeys()
                     .weakValues()
@@ -42,7 +42,7 @@ public final class MethodByteCodeInvoker {
      * @return 生成类实例；生成失败时为 null
      */
     @Nullable
-    public static MethodInvoker of(Class<?> targetClass) {
+    public static RawMethodInvoker of(Class<?> targetClass) {
         return INVOKER_CACHE.get(targetClass, MethodByteCodeInvoker::create).value();
     }
 
@@ -52,13 +52,13 @@ public final class MethodByteCodeInvoker {
      * @param targetClass 声明类
      * @return 生成类实例的 Holder；生成失败时为空 Holder
      */
-    private static Holder<MethodInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends MethodInvoker>> generateResult =
+    private static Holder<RawMethodInvoker> create(Class<?> targetClass) {
+        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> generateResult =
                 MethodByteCodeInvokerGenerator.generateClass(targetClass);
         if (!generateResult.ok()) {
             return Holder.empty();
         }
-        final Class<? extends MethodInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
+        final Class<? extends RawMethodInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
         try {
             return Holder.of(invokerClass.getDeclaredConstructor().newInstance());
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |

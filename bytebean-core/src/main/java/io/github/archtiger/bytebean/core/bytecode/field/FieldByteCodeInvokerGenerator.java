@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.core.bytecode.field;
 import io.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
@@ -53,8 +54,8 @@ public final class FieldByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
      */
     @SuppressWarnings("unchecked")
-    public static ByteCodeGenerateResult<Class<? extends FieldInvoker>> generateClass(Class<?> targetClass) {
-        return (ByteCodeGenerateResult<Class<? extends FieldInvoker>>) CACHE.get(targetClass);
+    public static ByteCodeGenerateResult<Class<? extends RawFieldInvoker>> generateClass(Class<?> targetClass) {
+        return (ByteCodeGenerateResult<Class<? extends RawFieldInvoker>>) CACHE.get(targetClass);
     }
 
     /**
@@ -96,7 +97,7 @@ public final class FieldByteCodeInvokerGenerator {
                                                          List<FieldAccessMeta> fields) {
         byte[] bytecode;
         try {
-            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, FieldInvoker.class);
+            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, RawFieldInvoker.class);
 
             skeleton.defineDefaultConstructor();
 
@@ -136,7 +137,7 @@ public final class FieldByteCodeInvokerGenerator {
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
-                            .asSubclass(FieldInvoker.class));
+                            .asSubclass(RawFieldInvoker.class));
         } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate FieldInvoker for " + targetClass.getName()

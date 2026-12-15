@@ -19,7 +19,7 @@ class ConstructorHandleInvokerBoundaryTest extends AbstractConstructorInvokerBou
      * @return 句柄路径 invoker
      */
     @Override
-    protected ConstructorInvoker invokerFor(Class<?> targetClass) {
+    protected RawConstructorInvoker invokerFor(Class<?> targetClass) {
         return ConstructorHandleInvoker.of(targetClass);
     }
 

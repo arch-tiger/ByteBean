@@ -8,7 +8,7 @@ package io.github.archtiger.bytebean.core.invoker.field;
 class FieldVarHandleInvokerBoundaryTest extends FieldInvokerBoundaryMirrorTests {
 
     @Override
-    protected FieldInvoker createInvoker(Class<?> targetClass) {
+    protected RawFieldInvoker createInvoker(Class<?> targetClass) {
         return FieldVarHandleInvoker.of(targetClass);
     }
 }

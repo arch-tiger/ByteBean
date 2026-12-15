@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
@@ -15,7 +16,7 @@ import java.util.*;
 
 /**
  * 字段访问器集合，聚合目标类及其父类的所有可访问字段，
- * 维护统一索引空间并委托给对应声明类的 {@link FieldInvoker} 执行读写。
+ * 维护统一索引空间并委托给对应声明类的 {@link RawFieldInvoker} 执行读写。
  * <p>
  * 内部将统一索引映射到具体声明类的基础 invoker（优先字节码、失败回退 VarHandle），
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
@@ -44,7 +45,7 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
      */
-    private final FieldInvoker[] fieldInvokers;
+    private final RawFieldInvoker[] fieldInvokers;
 
     /**
      * 声明类总数，等于 fieldInvokers.length，缓存以避免每次 arraylength。
@@ -54,7 +55,7 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 当前类（primary 段）专用 invoker，等于 fieldInvokers[0]，用固定偏移的 getfield 替代 aaload。
      */
-    private final FieldInvoker primaryInvoker;
+    private final RawFieldInvoker primaryInvoker;
 
     /**
      * primary 前缀段的统一索引上界，构造期由 primaryCount 折叠三态而来：
@@ -106,7 +107,7 @@ public final class FieldAccessors implements FieldInvoker {
      * @param fieldIndexes  反射字段对象到统一索引的映射
      * @param fieldNames    统一索引对应的字段名数组
      */
-    private FieldAccessors(FieldInvoker[] fieldInvokers,
+    private FieldAccessors(RawFieldInvoker[] fieldInvokers,
                            int primaryCount,
                            boolean[] writable,
                            int[] localIndexes,
@@ -128,7 +129,7 @@ public final class FieldAccessors implements FieldInvoker {
      * 为目标类创建 FieldAccessors 实例（有缓存）。
      * <p>
      * 解析目标类及其父类的全部可访问字段，分配统一索引空间；
-     * 按字段的声明类路由到对应的基础 FieldInvoker，记录每个统一索引在该声明类内的局部索引。
+     * 按字段的声明类路由到对应的基础 {@link RawFieldInvoker}，记录每个统一索引在该声明类内的局部索引。
      * 某个声明类建立不了基础 invoker 时跳过该声明类的字段，其余成员仍可用且索引保持连续。
      *
      * @param targetClass 目标类，不能为 null
@@ -153,7 +154,7 @@ public final class FieldAccessors implements FieldInvoker {
         }
 
         // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
-        final Map<Class<?>, FieldInvoker> invokersByClass = new LinkedHashMap<>();
+        final Map<Class<?>, RawFieldInvoker> invokersByClass = new LinkedHashMap<>();
         final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
         final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
         for (FieldAccessMeta meta : resolved) {
@@ -176,7 +177,7 @@ public final class FieldAccessors implements FieldInvoker {
 
         final int fieldCount = fieldAccessMetaList.size();
         final boolean[] writable = new boolean[fieldCount];
-        final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldCount];
+        final RawFieldInvoker[] fieldInvokers = new RawFieldInvoker[fieldCount];
         final int[] localIndexes = new int[fieldCount];
         final String[] fieldNames = new String[fieldCount];
         final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
@@ -220,11 +221,11 @@ public final class FieldAccessors implements FieldInvoker {
 
     // 优先 ByteCode，生成失败回退 VarHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码。
     // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的成员，不让单个 JDK 声明类拖垮整体构建
-    private static FieldInvoker invokerFor(Class<?> declaringClass) {
+    private static RawFieldInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
             return FieldVarHandleInvoker.tryOf(declaringClass, true);
         }
-        final FieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
+        final RawFieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));
     }
 

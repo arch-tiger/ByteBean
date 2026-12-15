@@ -44,7 +44,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
     private AllTypesFieldTestEntity entity;
 
     /** 当前镜像路径的基础 invoker。 */
-    private FieldInvoker invoker;
+    private RawFieldInvoker invoker;
 
     private int booleanFieldIndex;
     private int byteFieldIndex;
@@ -58,7 +58,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
     private int stringFieldIndex;
 
     /** 由镜像文件提供基础 invoker 创建方式。 */
-    protected abstract FieldInvoker createInvoker(Class<?> targetClass);
+    protected abstract RawFieldInvoker createInvoker(Class<?> targetClass);
 
     /** 每个用例前重建夹具、访问器与局部索引。 */
     @BeforeEach
@@ -241,7 +241,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
      */
     @Test
     void eb056NotWritableReportsInvalidFieldIndex() {
-        FieldInvoker finalInvoker = Objects.requireNonNull(createInvoker(FinalFieldEntity.class));
+        RawFieldInvoker finalInvoker = Objects.requireNonNull(createInvoker(FinalFieldEntity.class));
         int index = localIndexOf(FinalFieldEntity.class, "finalField");
         FinalFieldEntity finalEntity = new FinalFieldEntity();
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -670,7 +670,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
     @Test
     void eb051EmptyClassAggregateAndBaseBehavior() {
         assertTrue(FieldAccessors.of(EmptyFieldEntity.class).isEmpty());
-        FieldInvoker emptyInvoker = FieldVarHandleInvoker.of(EmptyFieldEntity.class);
+        RawFieldInvoker emptyInvoker = FieldVarHandleInvoker.of(EmptyFieldEntity.class);
         assertNotNull(emptyInvoker);
         assertInvalidFieldIndex(() -> emptyInvoker.get(0, new EmptyFieldEntity()), 0);
     }
@@ -713,7 +713,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
     /** EB-057：单声明字段的直接读写路径拒绝其他索引，失败写入不改变字段值。 */
     @Test
     void eb057SingleFieldDispatchRejectsOtherIndices() {
-        FieldInvoker singleFieldInvoker = Objects.requireNonNull(createInvoker(SameNameDiffTypeChildEntity.class));
+        RawFieldInvoker singleFieldInvoker = Objects.requireNonNull(createInvoker(SameNameDiffTypeChildEntity.class));
         SameNameDiffTypeChildEntity singleFieldEntity = new SameNameDiffTypeChildEntity();
         int validIndex = localIndexOf(SameNameDiffTypeChildEntity.class, "dup");
         int invalidIndex = validIndex + 1;

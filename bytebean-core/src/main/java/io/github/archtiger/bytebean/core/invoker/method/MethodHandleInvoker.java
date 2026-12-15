@@ -20,7 +20,7 @@ import java.util.List;
  * 私有视图使用 privateLookupIn，公开视图使用 publicLookup 且只保留 public 方法。
  * 所有句柄适配为通用 (Object, Object...)Object 签名，便于 invokeExact 在固定参数分支上直接调用。
  */
-public final class MethodHandleInvoker implements MethodInvoker {
+public final class MethodHandleInvoker extends AbstractRawMethodInvoker {
 
     /**
      * 私有视图缓存，按目标 Class 索引。Caffeine 弱键弱值，Class 卸载时自动清除。
