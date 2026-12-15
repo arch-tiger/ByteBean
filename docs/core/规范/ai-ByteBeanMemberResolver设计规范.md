@@ -61,12 +61,18 @@
 | :--- | :--- | :--- |
 | 当前类：`public` / `protected` / 包私有 / `private` 构造器 | ✅ | README |
 | 父类任意权限构造器 | ❌（构造器不继承） | README |
-| abstract 类、enum 类构造器 | ❌；`of()` 抛 `IllegalArgumentException` | README |
+| 接口、abstract 类、enum 类构造器 | ❌；`of()` 抛 `IllegalArgumentException`，消息给出准确类型说明 | README |
 | synthetic 构造器 | ✅ | README「放开」 |
 | 非 `static` 内部类构造器 | ✅；调用时需多传一个外部类实例 | README「放开」 |
 
 - 只从目标类自身声明的构造器建立索引，不向父类链扩展。
 - 排序按类结构口径：同类内按声明顺序（README），无参构造器不享有特殊排序。
+
+### 3.4.1 不可构造类型消息
+
+拒绝消息模板为 `ByteBean constructor resolver does not support target class: <全限定名> (<类型说明>)`，类型说明按实际形态取三者之一：`interface has no usable constructor`、`abstract class has no usable constructor`、`enum instantiation is forbidden by JVM`。
+
+判定顺序固定为 enum → 接口 → abstract 类：`enum` 常量类若含抽象方法同时带 `abstract` 修饰符，接口也带 `abstract` 修饰符，故先按 enum、再按接口分类，其余 `abstract` 类才归入第三类。三类的消息不得互相复用措辞。
 
 ### 3.5 校验与过滤落点
 
@@ -74,7 +80,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | 校验 | 三个入口 | `targetClass == null` | `NullPointerException` | 实现细化 |
 | 校验 | 三个入口 | primitive、void、数组 | `IllegalArgumentException` | 实现细化 |
-| 校验 | `resolveConstructors` | abstract 类、enum 类 | `IllegalArgumentException` | README（`of()` 阶段失败的实现落点） |
+| 校验 | `resolveConstructors` | 接口、abstract 类、enum 类 | `IllegalArgumentException`，消息按目标类形态给出准确类型说明 | README（`of()` 阶段失败的实现落点） |
 | 过滤 | `resolveFields` | `static` 字段 | 跳过 | README |
 | 过滤 | `resolveMethods` | `static` 方法 | 跳过 | README |
 | 过滤 | `resolveMethods` | `Object` / `Record` 声明的方法 | 跳过 | README |

@@ -36,8 +36,9 @@
 | FT-006 | `ConstructorAccessors.of` + `newInstance` | 夹具构造器数量在常规范围 | `of(...)` 后实例化若干构造器 | 返回非空 Holder；实例化成功；字节码创建失败或评分超阈值时回退 MethodHandle，调用方 API 不变 | 只创建新实例 | P1 | `README`回退条款 |
 | FT-007 | `ConstructorAccessors.of` + `newInstance` | 夹具 `ConstructorOverThresholdEntity`（构造器数量较多） | `of(...)` 后实例化若干构造器 | 返回非空 Holder；调用正常；规模不改变索引空间与调用语义 | 只创建新实例 | P1 | `README`回退条款 |
 | FT-008 | 两条实现路径 | 夹具 `TestConstructorEntity` | 对同一批构造器分别经两路径实例化并对比字段 | 字段值完全一致（README 明列的路径差异只出现在异常入口，不在正常实例化结果） | 只创建新实例 | P0 | `【ai-访问器规范】`INV-03 |
-| FT-009 | `ConstructorAccessors.of` | `ResolverAbstractEntity` | `of(ResolverAbstractEntity.class)` | 抛 `IllegalArgumentException` | 无 | P0 | `【成员访问范围·构造器】`abstract 行 |
-| FT-010 | `ConstructorAccessors.of` | `ResolverEnumFixture` | `of(ResolverEnumFixture.class)` | 抛 `IllegalArgumentException` | 无 | P0 | `【成员访问范围·构造器】`enum 行 |
+| FT-009 | `ConstructorAccessors.of` | `ResolverAbstractEntity` | `of(ResolverAbstractEntity.class)` | 抛 `IllegalArgumentException`，消息含 `abstract class has no usable constructor` | 无 | P0 | `【成员访问范围·构造器】`abstract 行 |
+| FT-010 | `ConstructorAccessors.of` | `ResolverEnumFixture` | `of(ResolverEnumFixture.class)` | 抛 `IllegalArgumentException`，消息含 `enum instantiation is forbidden by JVM` | 无 | P0 | `【成员访问范围·构造器】`enum 行 |
+| FT-020 | `ConstructorAccessors.of` | `ResolverTargetInterfaceFixture`（接口） | `of(ResolverTargetInterfaceFixture.class)` | 抛 `IllegalArgumentException`，消息含 `interface has no usable constructor`，不含 `abstract class` 措辞 | 无 | P0 | `【成员访问范围·构造器】`接口行 + `【ai-规范】`§3.4.1 |
 | FT-011 | `indexOfParams` + 统一索引 `newInstance` | 夹具 `ConstructorVisibilityEntity` | 按四种可见性构造器参数类型分别查询并实例化 | 四种均返回有效索引并成功创建；实例字段由所选构造器决定 | 只创建新实例 | P0 | `【成员访问范围·构造器】`当前类全部权限 |
 | FT-012 | `indexOfParams` + `newInstance` | 夹具 `ConstructorVarargsEntity` | 以 `String[].class` 查询，再按展开的多个 `String.class` 查询，并按数组实例化 | 数组类型查询返回有效索引；展开查询返回 `-1`；实例化后数组内容正确 | 只创建新实例 | P0 | `【ai-访问器规范】`§3.3 |
 | FT-013 | `newInstance` | 夹具含基本类型与包装类型参数构造器 | 双向传值：基本参数传包装值、包装参数传基本值 | 两种方向均成功，字段值与传入值一致 | 只创建新实例 | P0 | `【ai-访问器规范】`§3.3 |
@@ -115,3 +116,4 @@
 | BT-014 访问实现回退与最终失败 | FT-017 | 创建失败 / 评分超阈值回退，最终失败空 Holder |
 | BT-015 无参构造器的零参查询重载 | FT-019、EB-011 | 零参重载与传零长数组结论一致；缺无参构造器返回 `-1`，不新增维度 |
 | BT-016 未开放模块与整体不可访问 | EB-014 ~ EB-016 | JDK 公开类只索引 public 构造器并经 `publicLookup` 回退创建；构造器全非 public 的 JDK 类与隐藏类返回空 Holder |
+| BT-017 不可构造类型的拒绝消息 | FT-009、FT-010、FT-020、EB-016 | 接口 / 抽象类 / 枚举三类目标在 `of()` 阶段被拒绝，消息按目标类实际形态给出准确类型措辞 |

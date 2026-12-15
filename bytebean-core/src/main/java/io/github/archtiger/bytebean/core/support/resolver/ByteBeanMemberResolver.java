@@ -350,23 +350,37 @@ public final class ByteBeanMemberResolver {
     }
 
     /**
-     * 构造器专属校验：abstract 类与 enum 类不可实例化。
+     * 构造器专属校验：接口、abstract 类与 enum 类不可实例化。
      * <p>
-     * abstract 类构造器必然抛 {@link InstantiationException}，
-     * enum 类构造器由 JVM 禁止通过反射或 MethodHandle 调用，
-     * 因此直接抛异常。三个 resolver 独立入口，构造器 resolver 抛异常不影响字段/方法解析。
+     * 接口没有可调用构造器，abstract 类构造器必然抛 {@link InstantiationException}，
+     * enum 类构造器由 JVM 禁止通过反射或 MethodHandle 调用，因此直接抛异常；
+     * 消息按目标类的实际形态给出准确类型说明。
+     * 三个 resolver 独立入口，构造器 resolver 抛异常不影响字段/方法解析。
      *
      * @param targetClass 目标类（已通过 {@link #validateCommon(Class)}）
-     * @throws IllegalArgumentException targetClass 为 abstract 类或 enum 类时抛出
+     * @throws IllegalArgumentException targetClass 为接口、abstract 类或 enum 类时抛出
      */
     private static void validateConstructable(Class<?> targetClass) {
-        final int modifiers = targetClass.getModifiers();
-        if (Modifier.isAbstract(modifiers) || Enum.class.isAssignableFrom(targetClass)) {
+        final String reason = unconstructableReason(targetClass);
+        if (reason != null) {
             throw new IllegalArgumentException(
                     "ByteBean constructor resolver does not support target class: "
-                            + targetClass.getName()
-                            + " (abstract class has no usable constructor; enum instantiation is forbidden by JVM)");
+                            + targetClass.getName() + " (" + reason + ")");
         }
+    }
+
+    // 按 enum → 接口 → abstract 类的顺序分类：枚举与接口都可能带 abstract 修饰符，不能据此判为抽象类
+    private static String unconstructableReason(Class<?> targetClass) {
+        if (Enum.class.isAssignableFrom(targetClass)) {
+            return "enum instantiation is forbidden by JVM";
+        }
+        if (targetClass.isInterface()) {
+            return "interface has no usable constructor";
+        }
+        if (Modifier.isAbstract(targetClass.getModifiers())) {
+            return "abstract class has no usable constructor";
+        }
+        return null;
     }
 
     // ══════════════════════════════════════════════════════════════

@@ -34,6 +34,7 @@
 | BT-020 | EB-032 / EB-033 / EB-034 / EB-035 / EB-036 / EB-037 / EB-041 / EB-042 |
 | BT-021 | FT-033 / EB-012 |
 | BT-022 | FT-038 / EB-047 |
+| BT-023 | FT-039 / FT-040 / EB-048 |
 
 ### 0.2 规则口径
 
@@ -139,6 +140,8 @@
 | FT-036 | Record 重建：同一 registry 追加注册后立即救回类型不匹配组件 | `BeanCopier.copy(origin, Class<T>, registry)`（BEAN_TO_RECORD） | 同一 `(MismatchValueSourceEntity, MismatchRecordTargetEntity)` 类型对；同一个 `ConverterRegistry` 实例，首轮无 `String→Integer`，次轮注册 `String→Integer` 为 `Integer::parseInt` | 两轮来源 value 分别为 "42" / "99" | ① name 原样、value=null（无转换器，类型不匹配传 null）；② name 原样、value=99 | 不修改 origin；两次返回不同新实例 | BT-014 | ai-BeanCopier §3.4、§3.5、INV-07；ai-Converter §4、§5 | P1 |
 | FT-037 | 创建入口复用类型对的实例工厂，且就地写不受无参构造器校验影响 | `BeanCopier.copy(origin, Class<T>)` / `BeanCopier.copyInto(origin, target)` | ① 同一 `(SourceBeanEntity, TargetBeanEntity)` 类型对连续 `copy` 三次；② `PublicArgsOnlyBeanEntity`（仅有 public 有参构造器）实例作为 `copyInto` 目标 | ① 每轮来源 name 分别为 "r0"/"r1"/"r2"；② `SourceBeanEntity{name="alice"}`、目标 `PublicArgsOnlyBeanEntity("keep")` | ① 每次返回新实例，三次互不相同，name 为当轮来源值、age 为 null；② 返回原 target 且 name="alice" | ① 每份对象只调用一次 `newInstance()`，不再查询构造器索引；② `copyInto` 不触发实例化校验 | BT-002 + BT-006 | ai-BeanCopier §3.4、INV-09 | P0 |
 | FT-038 | 就地写：基本类型属性经类型化入口复制，引用类型与转换器混合时结果不变 | `BeanCopier.copyInto(origin, target)` / `BeanCopier.copyInto(origin, target, registry)` | ① `IntValueSourceEntity{value=7}`、`PrimitiveSetterTargetEntity{value=0}`；② `SourceBeanEntity{name="alice", age=20, enabled=true}`、`TargetBeanEntity`；③ 同一 `(IntValueSourceEntity, PrimitiveSetterTargetEntity)` 配 registry 注册 `int.class → int.class` 加一 | 三组类型对分别调用 | ① value=7；② name="alice"、age=20、enabled=true；③ value=8 | ① 不修改来源；② 各组 target 只反映本轮规则 | BT-022 | ai-BeanCopier §3.4、INV-10；README 复制范围表 | P0 |
+| FT-039 | 源与目标均继承 JDK 公开类（`ArrayList`） | `BeanCopier.copy(origin, Class<T>)` | 源 `JdkChildArrayListSourceEntity{name="alice", age=20}`，自身集合含 1 个元素；目标同为 `ArrayList` 子类且无参构造可用 | origin、`JdkChildArrayListTargetEntity.class` | 返回新实例；name="alice"；age=20；目标继承的集合内容为空 | 不修改 origin | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
+| FT-040 | 源与目标均继承 JDK 公开类（`HashMap`），就地写 | `BeanCopier.copyInto(origin, target)` | 源 `JdkChildHashMapSourceEntity{name="bob", age=30}` 含 1 个条目；目标同为 `HashMap` 子类 | origin、target | 返回原 target；name="bob"；age=30；目标继承的映射内容为空 | target 被就地修改 | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
 
 ---
 
@@ -192,14 +195,16 @@
 | EB-046 | 两个非空 registry 交替使用不串场 | BT-014 | 状态 / 缓存热切换 | 同一类型对连续多轮交替使用两个不同的非空 registry | `BeanCopier.copyInto(origin, target, registry)` | `SourceBeanEntity{name=" alice "}`；三个 `TargetBeanEntity`；A 注册 `String→String` 为 `String::toUpperCase`，B 注册同键为 `String::trim` | 三轮依次 A / B / A：① name=" ALICE "；② name="alice"；③ name=" ALICE " | 执行期按当次 registry 查表，计划不含转换结果 | 三个 target 各自只反映本轮配置 | ai-BeanCopier §3.4、INV-07；ai-Converter §5 | P1 |
 | EB-047 | 同一类型对在无 registry / 有 registry 之间切换，类型化入口与 Object 路径结果一致 | BT-022 | 状态 / 缓存热切换 | 类型化入口与 registry 转换共用同一份缓存计划 | `BeanCopier.copyInto` / `BeanCopier.copyInto(..., registry)` | `IntValueSourceEntity{value=7}`；三个 `PrimitiveSetterTargetEntity`；第二轮 registry 注册 `int.class → int.class` 加一 | 同一类型对三轮：无 registry / 有 registry / 无 registry | ① value=7；② value=8；③ value=7 | 计划缓存不因 registry 变化改变结果口径；类型化快路径只在无 registry 时生效 | 三个 target 各自只反映本轮规则 | ai-BeanCopier §3.4、INV-07、INV-10 | P1 |
 
+| EB-048 | 目标为 JDK 公开类本身（`ArrayList`） | BT-023 | 空与缺失 | 目标类无任何可配对属性，仅继承 JDK 成员 | `BeanCopier.copy(origin, Class<T>)` | `JdkChildArrayListSourceEntity{name="alice"}`、`ArrayList.class` | 返回非空实例，内容为空 | 目标侧无 setter，配对为空；继承成员不参与配对 | 不修改 origin | core 成员访问范围（`publicLookup` 回退） | P1 |
+
 ---
 
 ## 三、镜像文件与例外登记
 
 | 文件 | 承载用例 |
 | :--- | :--- |
-| `BeanCopierTest.java` | FT-001 ~ FT-038 |
-| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-047 |
+| `BeanCopierTest.java` | FT-001 ~ FT-040 |
+| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-048 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
 例外登记：

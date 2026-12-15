@@ -7,6 +7,7 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargs
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
@@ -193,14 +194,21 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * ConstructorInvoker EB-033：abstract / enum 类在 of() 阶段被拒绝。
+     * ConstructorInvoker EB-033：接口 / abstract / enum 类在 of() 阶段被拒绝，消息按类型给出准确措辞。
      */
     @Test
     void eb033_abstractAndEnumRejectedAtOf() {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException abstractError = assertThrows(IllegalArgumentException.class,
                 () -> ConstructorAccessors.of(ResolverAbstractEntity.class));
-        assertThrows(IllegalArgumentException.class,
+        assertTrue(abstractError.getMessage().contains("abstract class has no usable constructor"));
+
+        IllegalArgumentException enumError = assertThrows(IllegalArgumentException.class,
                 () -> ConstructorAccessors.of(ResolverEnumFixture.class));
+        assertTrue(enumError.getMessage().contains("enum instantiation is forbidden by JVM"));
+
+        IllegalArgumentException interfaceError = assertThrows(IllegalArgumentException.class,
+                () -> ConstructorAccessors.of(ResolverTargetInterfaceFixture.class));
+        assertTrue(interfaceError.getMessage().contains("interface has no usable constructor"));
     }
 
     /**

@@ -9,6 +9,7 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargs
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
@@ -30,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-019）。
+ * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-020）。
  * <p>
  * 依据 {@code docs/core/测试用例/ConstructorAccessors测试用例.md}；同时承载
  * {@code ConstructorInvoker测试用例.md} 中属聚合层职责的 FT-017 / FT-018、FT-025 ~ FT-028。
@@ -185,21 +186,34 @@ class ConstructorAccessorsTest {
     }
 
     /**
-     * FT-009 / ConstructorInvoker FT-017：abstract 类在 of() 阶段抛 IllegalArgumentException。
+     * FT-009 / ConstructorInvoker FT-017：abstract 类在 of() 阶段被拒绝，消息给出抽象类措辞。
      */
     @Test
     void ft009_abstractClassRejectedAtOf() {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> ConstructorAccessors.of(ResolverAbstractEntity.class));
+        assertTrue(error.getMessage().contains("abstract class has no usable constructor"));
     }
 
     /**
-     * FT-010 / ConstructorInvoker FT-018：enum 类在 of() 阶段抛 IllegalArgumentException。
+     * FT-010 / ConstructorInvoker FT-018：enum 类在 of() 阶段被拒绝，消息给出枚举措辞。
      */
     @Test
     void ft010_enumClassRejectedAtOf() {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> ConstructorAccessors.of(ResolverEnumFixture.class));
+        assertTrue(error.getMessage().contains("enum instantiation is forbidden by JVM"));
+    }
+
+    /**
+     * FT-020：接口在 of() 阶段被拒绝，消息给出接口措辞，不复用抽象类措辞。
+     */
+    @Test
+    void ft020_interfaceRejectedAtOfWithInterfaceMessage() {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> ConstructorAccessors.of(ResolverTargetInterfaceFixture.class));
+        assertTrue(error.getMessage().contains("interface has no usable constructor"));
+        assertFalse(error.getMessage().contains("abstract class"));
     }
 
     /**

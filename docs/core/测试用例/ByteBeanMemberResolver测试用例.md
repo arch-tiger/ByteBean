@@ -73,14 +73,16 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | EB-001 | 三个 `resolveXxx` 入口 | `targetClass = null` | 分别调用三个入口 | 均抛 `NullPointerException` | 无 | P1 | `【ai-规范】`§3.5 |
 | EB-002 | 三个 `resolveXxx` 入口 | primitive / void / 数组类型 | 以 `int.class` / `void.class` / `String[].class` 分别调用三个入口 | 均抛 `IllegalArgumentException`，不返回半解析列表 | 无 | P1 | `【ai-规范】`§3.5 |
-| EB-003 | `resolveConstructors` | `ResolverAbstractEntity` | `resolveConstructors(ResolverAbstractEntity.class)` | 抛 `IllegalArgumentException` | 无 | P1 | `【成员访问范围·构造器】`abstract 行 |
-| EB-004 | `resolveConstructors` | `ResolverEnumFixture` | `resolveConstructors(ResolverEnumFixture.class)` | 抛 `IllegalArgumentException` | 无 | P1 | `【成员访问范围·构造器】`enum 行 |
+| EB-003 | `resolveConstructors` | `ResolverAbstractEntity` | `resolveConstructors(ResolverAbstractEntity.class)` | 抛 `IllegalArgumentException`，消息含 `abstract class has no usable constructor` | 无 | P1 | `【成员访问范围·构造器】`abstract 行 |
+| EB-004 | `resolveConstructors` | `ResolverEnumFixture` | `resolveConstructors(ResolverEnumFixture.class)` | 抛 `IllegalArgumentException`，消息含 `enum instantiation is forbidden by JVM` | 无 | P1 | `【成员访问范围·构造器】`enum 行 |
 | EB-005 | `resolveFields` / `resolveMethods` | `Object.class`（无字段，且声明方法均被过滤） | 分别解析两个入口 | 均返回空列表，不抛异常 | 无 | P1 | `【成员访问范围·字段】`static 行 + `【成员访问范围·方法】`Object 声明排除行 |
 | EB-006 | `resolveMethods` | `ResolverRecordEntity` | `resolveMethods(ResolverRecordEntity.class)` | 不含声明类为 `java.lang.Record` 的方法；记录类自身声明的 `toString` / `hashCode` / `equals` / 分量访问器均保留且 `invokable()==true` | 无 | P1 | `【成员访问范围·方法】`Record 声明排除行及覆写说明 |
 | EB-007 | 三个 `resolveXxx` 入口 | `ResolverChildEntity` 已成功解析过 | 先正常解析三个入口，再对每个入口传 `null`，最后再次正常解析 | 传 `null` 时均抛 `NullPointerException`；前后两次正常解析结果一致，已缓存的条目不影响 `null` 的判定 | 无 | P1 | `【ai-规范】`§2 缓存与类级校验顺序 |
 | EB-008 | `resolveConstructors`（abstract 类） | `ResolverAbstractEntity` | 连续两次调用 `resolveConstructors`，再调用该类与另一目标类的 `resolveFields` / `resolveMethods` | 两次均抛 `IllegalArgumentException`；同类的字段 / 方法解析不抛异常（该夹具无成员时返回空清单）；另一目标类构造器清单正常，失败结果不进入缓存、不污染其他条目 | 无 | P1 | `【成员访问范围·构造器】`abstract 行 + `【ai-规范】`INV-09 |
 | EB-009 | `resolveConstructors`（enum 类） | `ResolverEnumFixture` | 连续两次调用 `resolveConstructors`，再解析另一目标类的构造器 | 两次均抛 `IllegalArgumentException`；另一目标类构造器清单正常返回，与首次解析结果一致 | 无 | P1 | `【成员访问范围·构造器】`enum 行 + `【ai-规范】`INV-09 |
 | EB-010 | 三个 `resolveXxx` 入口的返回列表 | `ResolverChildEntity` | 对返回列表调用 `add` / `clear` 等修改操作 | 抛 `UnsupportedOperationException`，原清单内容不变 | 无 | P1 | `【ai-规范】`INV-09 |
+| EB-011 | `resolveConstructors`（接口） | `ResolverTargetInterfaceFixture` | `resolveConstructors(ResolverTargetInterfaceFixture.class)` | 抛 `IllegalArgumentException`，消息含 `interface has no usable constructor`，不含 `abstract class` 措辞 | 无 | P1 | `【成员访问范围·构造器】`接口行 + `【ai-规范】`§3.4.1 |
+| EB-012 | `resolveConstructors`（三类不可构造目标） | `ResolverTargetInterfaceFixture`、`ResolverAbstractEntity`、`ResolverEnumFixture` | 依次解析三者构造器，比较消息 | 三次均抛 `IllegalArgumentException`；三条消息互不相同，且分别含 `interface` / `abstract class` / `enum` 对应措辞 | 无 | P1 | `【ai-规范】`§3.4.1 |
 
 ---
 
@@ -99,7 +101,7 @@
 | BT-007 方法与构造器清单排序约定 | FT-008 | 同类内声明顺序 |
 | BT-008 无可用成员的目标类型 | EB-005 | 空列表稳定返回 |
 | BT-009 空引用与不支持的目标类型 | EB-001、EB-002 | `null` / primitive / void / 数组拒绝 |
-| BT-010 不可实例化与枚举类型构造器解析 | EB-003、EB-004 | `abstract` / enum 构造器解析拒绝 |
+| BT-010 不可实例化与枚举类型构造器解析 | EB-003、EB-004、EB-011、EB-012 | 接口 / `abstract` / enum 构造器解析拒绝，消息按类型给出准确措辞 |
 | BT-011 同一目标类型重复解析一致性 | FT-009 | 交错解析后结果一致 |
 | BT-012 深层继承与大量成员解析完整性 | FT-010、FT-007 | 多层与大规模类型清单完整 |
 | BT-013 解析结果的复用与失败不留痕 | FT-011 ~ FT-013、EB-007 ~ EB-010 | 缓存命中内容 / 顺序不变、条目重建一致、失败不入缓存、`null` 每次重判、列表只读 |

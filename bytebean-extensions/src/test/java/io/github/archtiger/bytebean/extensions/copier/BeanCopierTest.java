@@ -8,6 +8,10 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.ExtendedNameEntit
 import io.github.archtiger.bytebean.extensions.fixtures.entity.GetOnlyBooleanSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.IdNameTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.IntValueSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.JdkChildArrayListSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.JdkChildArrayListTargetEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.JdkChildHashMapSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.JdkChildHashMapTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchRecordTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueTargetEntity;
@@ -37,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-038）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-040）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -792,5 +796,43 @@ class BeanCopierTest {
         BeanCopier.copyInto(primitiveOrigin, convertedTarget, registry);
 
         assertEquals(8, convertedTarget.getValue());
+    }
+
+    /**
+     * FT-039：源与目标都继承 JDK 公开类时，自有属性正常复制，继承成员不参与配对。
+     */
+    @Test
+    void ft039_jdkChildArrayListOwnPropertiesCopied() {
+        final JdkChildArrayListSourceEntity origin = new JdkChildArrayListSourceEntity();
+        origin.setName("alice");
+        origin.setAge(20);
+        origin.add("origin-element");
+
+        final JdkChildArrayListTargetEntity target =
+                BeanCopier.copy(origin, JdkChildArrayListTargetEntity.class);
+
+        assertEquals("alice", target.getName());
+        assertEquals(20, target.getAge());
+        assertTrue(target.isEmpty());
+        assertEquals(1, origin.size());
+    }
+
+    /**
+     * FT-040：源与目标都继承 JDK 公开类（HashMap）时，就地写只复制自有属性。
+     */
+    @Test
+    void ft040_jdkChildHashMapOwnPropertiesCopiedInto() {
+        final JdkChildHashMapSourceEntity origin = new JdkChildHashMapSourceEntity();
+        origin.setName("bob");
+        origin.setAge(30);
+        origin.put("k", "v");
+
+        final JdkChildHashMapTargetEntity target = new JdkChildHashMapTargetEntity();
+        BeanCopier.copyInto(origin, target);
+
+        assertEquals("bob", target.getName());
+        assertEquals(30, target.getAge());
+        assertTrue(target.isEmpty());
+        assertEquals(1, origin.size());
     }
 }

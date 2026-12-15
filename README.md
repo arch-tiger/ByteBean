@@ -255,6 +255,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | └ | 包私有（`default`） | ✅ | ✅ |
 | └ | `private` | ✅ | ✅ |
 | **不入索引** |  |  |  |
+| └ | 接口构造器 | ❌ | ❌ |
 | └ | abstract 类构造器 | ❌ | ❌ |
 | └ | enum 类构造器 | ❌ | ❌ |
 | **父类** |  |  |  |
@@ -263,7 +264,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | └ | synthetic（编译器合成）构造器 | ✅ | ✅ |
 | └ | 内部类（非 `static`）的构造器：调用时要多传一个外部类实例 | ✅ | ✅ |
 
-abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构造器不继承。
+接口 / abstract 类 / enum 类在 `of()` 阶段抛 `IllegalArgumentException`，消息按目标类的实际形态给出对应类型说明；父类构造器不继承。
 
 ## BeanCopier 复制范围说明
 
@@ -334,6 +335,7 @@ abstract / enum 类在 `of()` 阶段抛 `IllegalArgumentException`；父类构�
 | 调用 | 基本类型参数为 `null` | 两条实现路径均抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 构造器自身抛出 `RuntimeException` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 调用 | 构造器自身抛出 `Error` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
+| 构建 `of()`（构造器域） | 目标类为接口、abstract 类或 enum 类 | 抛 `IllegalArgumentException` | `ByteBean constructor resolver does not support target class: <全限定名>` 后接类型说明：接口为 `interface has no usable constructor`、abstract 类为 `abstract class has no usable constructor`、enum 类为 `enum instantiation is forbidden by JVM` |
 | 构建 `of()` | 目标类无可访问成员（隐藏类、整体不可访问，或仅有的成员为非 public），或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
 
 ## 依赖

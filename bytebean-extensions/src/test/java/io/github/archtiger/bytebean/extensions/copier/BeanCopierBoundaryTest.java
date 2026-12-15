@@ -12,6 +12,7 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.GetterlessSourceE
 import io.github.archtiger.bytebean.extensions.fixtures.entity.HiddenFieldChildEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.IdNameTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.IntValueSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.JdkChildArrayListSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.NoSetterTargetEntity;
@@ -37,6 +38,7 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.UnmatchedSourceEn
 import io.github.archtiger.bytebean.extensions.fixtures.entity.WideCtorRecordTargetEntity;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-047）。
+ * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-048）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md；废弃编号 EB-009、EB-017 不保留。
  */
@@ -756,5 +758,21 @@ class BeanCopierBoundaryTest {
         final PrimitiveSetterTargetEntity third = new PrimitiveSetterTargetEntity();
         BeanCopier.copyInto(origin, third);
         assertEquals(7, third.getValue());
+    }
+
+    /**
+     * EB-048：以 JDK 公开类本身为目标时没有可配对属性，返回空实例且不抛访问异常。
+     */
+    @Test
+    void eb048JdkClassTargetYieldsEmptyInstance() {
+        final JdkChildArrayListSourceEntity origin = new JdkChildArrayListSourceEntity();
+        origin.setName("alice");
+        origin.setAge(20);
+
+        final ArrayList<?> target = BeanCopier.copy(origin, ArrayList.class);
+
+        assertNotNull(target);
+        assertTrue(target.isEmpty());
+        assertEquals("alice", origin.getName());
     }
 }

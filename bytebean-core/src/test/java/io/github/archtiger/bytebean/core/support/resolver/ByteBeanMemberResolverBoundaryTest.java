@@ -4,6 +4,7 @@ import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntit
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverRecordEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ByteBeanMemberResolver} 极端边界测试（EB-001 ~ EB-010）。
+ * {@link ByteBeanMemberResolver} 极端边界测试（EB-001 ~ EB-012）。
  * <p>
  * 依据 docs/core/测试用例/ByteBeanMemberResolver测试用例.md，验证 null、非法类型、
  * abstract/enum 硬约束与无实例成员类型的拦截行为。
@@ -47,21 +48,52 @@ class ByteBeanMemberResolverBoundaryTest {
     }
 
     /**
-     * EB-003：abstract 类的构造器解析被类级别硬约束拒绝。
+     * EB-003：abstract 类的构造器解析被类级别硬约束拒绝，消息给出抽象类措辞。
      */
     @Test
     void eb003AbstractClassConstructorIsRejected() {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> ByteBeanMemberResolver.resolveConstructors(ResolverAbstractEntity.class));
+        assertTrue(error.getMessage().contains("abstract class has no usable constructor"));
     }
 
     /**
-     * EB-004：enum 类型的构造器解析被类级别硬约束拒绝。
+     * EB-004：enum 类型的构造器解析被类级别硬约束拒绝，消息给出枚举措辞。
      */
     @Test
     void eb004EnumClassConstructorIsRejected() {
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> ByteBeanMemberResolver.resolveConstructors(ResolverEnumFixture.class));
+        assertTrue(error.getMessage().contains("enum instantiation is forbidden by JVM"));
+    }
+
+    /**
+     * EB-011：接口的构造器解析被拒绝，消息给出接口措辞，不复用抽象类措辞。
+     */
+    @Test
+    void eb011InterfaceConstructorIsRejected() {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> ByteBeanMemberResolver.resolveConstructors(ResolverTargetInterfaceFixture.class));
+        assertTrue(error.getMessage().contains("interface has no usable constructor"));
+        assertFalse(error.getMessage().contains("abstract class"));
+    }
+
+    /**
+     * EB-012：接口、抽象类、枚举三类的拒绝消息互不相同且与目标形态对应。
+     */
+    @Test
+    void eb012UnconstructableKindsHaveDistinctMessages() {
+        String interfaceMessage = assertThrows(IllegalArgumentException.class,
+                () -> ByteBeanMemberResolver.resolveConstructors(ResolverTargetInterfaceFixture.class)).getMessage();
+        String abstractMessage = assertThrows(IllegalArgumentException.class,
+                () -> ByteBeanMemberResolver.resolveConstructors(ResolverAbstractEntity.class)).getMessage();
+        String enumMessage = assertThrows(IllegalArgumentException.class,
+                () -> ByteBeanMemberResolver.resolveConstructors(ResolverEnumFixture.class)).getMessage();
+
+        assertEquals(3, java.util.Set.of(interfaceMessage, abstractMessage, enumMessage).size());
+        assertTrue(interfaceMessage.contains("interface"));
+        assertTrue(abstractMessage.contains("abstract class"));
+        assertTrue(enumMessage.contains("enum"));
     }
 
     /**
