@@ -873,64 +873,47 @@ class BeanCopierTest {
     }
 
     /**
-     * FT-042：写入超过 L1 上限后条目数不超上限，弱值回收后旧计划可重建。
+     * FT-042：单层弱值缓存中，计划被 GC 回收后可按同一键重建。
      */
     @Test
-    void ft042_planCacheCapacityEvictsAndRebuilds() throws Exception {
+    void ft042_planCacheWeakValueCollectedAndRebuilt() throws Exception {
         final AtomicInteger builds = new AtomicInteger();
         final PlanCache<Object> cache = new PlanCache<>(key -> {
             builds.incrementAndGet();
             return new Object();
         });
-        final IsolatedClassLoader loader = new IsolatedClassLoader();
-        final List<CopyKey> keys = new ArrayList<>();
+        final CopyKey key = new CopyKey(String.class, Integer.class);
 
-        for (int i = 0; i < PlanCache.L1_MAXIMUM_SIZE + 200; i++) {
-            final CopyKey key = new CopyKey(defineClass(loader, "gen.Bean" + i), Object.class);
-            keys.add(key);
-            assertNotNull(cache.get(key));
-        }
+        final WeakReference<Object> valueReference = new WeakReference<>(cache.get(key));
+        assertTrue(awaitCleared(cache, valueReference), "无强引用的计划应可回收");
 
-        assertTrue(cache.l1Size() <= PlanCache.L1_MAXIMUM_SIZE,
-                "L1 条目数不得超过上限，实际 " + cache.l1Size());
-
-        // L2 弱值被 GC 回收后，被 L1 淘汰的键需重新构建
-        drainWeakValues(cache);
-        builds.set(0);
-        for (CopyKey key : keys) {
-            assertNotNull(cache.get(key));
-        }
-        assertTrue(builds.get() > 0, "被淘汰的计划应可重建，实际重建 " + builds.get() + " 次");
+        assertNotNull(cache.get(key));
+        assertEquals(2, builds.get(), "计划被回收后应按同一键重建");
     }
 
     /**
-     * FT-043：L1 淘汰并 GC 后，键引用的 Class 与 ClassLoader 可卸载。
+     * FT-043：无强引用后，缓存键引用的 Class 与 ClassLoader 可卸载。
      */
     @Test
-    void ft043_planCacheEvictedClassIsUnloadable() throws Exception {
+    void ft043_planCacheDoesNotPinClasses() throws Exception {
         final PlanCache<Object> cache = new PlanCache<>(key -> new Object());
         IsolatedClassLoader loader = new IsolatedClassLoader();
         Class<?> source = defineClass(loader, "unload.Source");
         Class<?> target = defineClass(loader, "unload.Target");
         CopyKey isolatedKey = new CopyKey(source, target);
         cache.get(isolatedKey);
-        final WeakReference<Class<?>> classReference = new WeakReference<>(source);
+        final WeakReference<Class<?>> sourceReference = new WeakReference<>(source);
+        final WeakReference<Class<?>> targetReference = new WeakReference<>(target);
         final WeakReference<ClassLoader> loaderReference = new WeakReference<>(loader);
 
-        // 一次性键把隔离键挤出 L1；淘汰策略不保证具体键，插入量取上限的数倍
-        final IsolatedClassLoader filler = new IsolatedClassLoader();
-        for (int i = 0; i < PlanCache.L1_MAXIMUM_SIZE * 8; i++) {
-            cache.get(new CopyKey(defineClass(filler, "gen.Filler" + i), Object.class));
-        }
-        assertFalse(cache.l1Contains(isolatedKey), "隔离键应已被 L1 淘汰");
-
-        // 本地引用会钉住 Class，断言完成后置空，可卸载性只受缓存残留影响
+        // 本地引用会钉住 Class，断言前全部置空，可卸载性只受缓存残留影响
         loader = null;
         source = null;
         target = null;
         isolatedKey = null;
 
-        assertTrue(awaitCleared(cache, classReference), "L1 淘汰且 GC 后目标 Class 应可卸载");
+        assertTrue(awaitCleared(cache, sourceReference), "无强引用后来源 Class 应可卸载");
+        assertTrue(awaitCleared(cache, targetReference), "无强引用后目标 Class 应可卸载");
         assertTrue(awaitCleared(cache, loaderReference), "目标 ClassLoader 应可卸载");
     }
 
@@ -1047,15 +1030,6 @@ class BeanCopierTest {
         constructor.visitEnd();
         writer.visitEnd();
         return loader.define(name, writer.toByteArray());
-    }
-
-    /** 反复 GC + 维护，使 L2 弱值被回收。 */
-    private static void drainWeakValues(PlanCache<?> cache) throws InterruptedException {
-        for (int i = 0; i < 3; i++) {
-            System.gc();
-            Thread.sleep(50);
-            cache.cleanUp();
-        }
     }
 
     private static boolean awaitCleared(PlanCache<?> cache, WeakReference<?> reference) throws InterruptedException {

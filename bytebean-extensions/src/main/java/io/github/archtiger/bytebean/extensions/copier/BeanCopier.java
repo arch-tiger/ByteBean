@@ -27,12 +27,12 @@ import java.util.function.Supplier;
  * 统一语义契约：来源值 null <b>不覆盖</b>Bean 目标已有值；Record 重建场景缺失组件传 null；
  * 复制为<b>浅拷贝</b>：只搬运 getter 返回值引用，不克隆可变对象。
  * <p>
- * 设计说明：四个入口共用同一份按类型对缓存的 CopyFunction。配对结果与 registry 无关——
+ * 设计说明：四个入口共用同一份按类型对索引的弱引用计划缓存。配对结果与 registry 无关——
  * lambda 把 registry 作为运行期参数，执行时按当次配置查表，因此新增注册对下一次调用立即生效，
  * 不同 registry 也不会串场。
  * <p>
  * 实现说明：属性配对与计划执行收敛在 {@link CopyPlanBuilder}，
- * {@link CopyResolver} 负责模型判定与分派；本类负责入口校验、registry 规范化与缓存命中。
+ * {@link CopyResolver} 负责模型判定与分派；本类负责入口校验、registry 规范化与计划查询。
  *
  * @author ZIJIDELU
  */
@@ -41,16 +41,16 @@ public final class BeanCopier {
     /**
      * 就地写计划缓存，按来源/目标类型组合索引，两个就地写入口共用。
      * <p>
-     * 两层结构：L1 强 key + 强 value、容量 512，保证热类型对稳定命中；L2 保持弱值，
-     * L1 淘汰后计划仍可被 GC 回收，类型对不会永久驻留。缓存条目承载的 CopyFunction
-     * 是三参数形式（origin, target, registry），配对结果与 registry 无关：
+     * 单层弱键弱值：不持有类型对的强引用，计划随 GC 回收后按需重建。Caffeine 的 weakKeys
+     * 按引用相等比较，每次调用新建的 {@link CopyKey} 不会命中既有条目；只有同一键实例才复用。
+     * 缓存条目承载的 CopyFunction 是三参数形式（origin, target, registry），配对结果与 registry 无关：
      * registry 只在执行期参与逐属性查表，因此既不入键，也不影响计划内容。
      */
     private static final PlanCache<CopyFunction<?, ?>> BEAN_COPIER_CACHE =
             new PlanCache<>(CopyResolver::resolve);
 
     /**
-     * 创建入口计划缓存：在就地写 / 重建计划外再包一层目标实例工厂，按类型对复用。
+     * 创建入口计划缓存：在就地写 / 重建计划外再包一层目标实例工厂，按类型对索引。
      * <p>
      * 与 {@link #BEAN_COPIER_CACHE} 分开存放：{@code copyInto} 的合法目标可以没有无参构造器，
      * 工厂校验不能挂在共用计划上，否则就地写会被创建入口的前置条件误伤。
@@ -73,7 +73,7 @@ public final class BeanCopier {
      * 目标 Bean：调用无参构造器创建（可见性不限），然后 setter 填充；
      * 目标 Record：调用规范构造器重建新实例（jls 8.10，按组件类型序列精确匹配）。
      * <p>
-     * 同一类型对仅在首次调用时解析执行计划，后续调用命中缓存的复制函数。
+     * 每次调用按新建键查询弱引用缓存：同一键实例复用计划，否则重新解析，复制结果不变。
      *
      * @param origin      来源对象，非 null
      * @param targetClass 目标类型，非 null
@@ -98,7 +98,7 @@ public final class BeanCopier {
      * <p>
      * 与 {@link #copy(Object, Class)} 的差异：执行期传入 registry，
      * lambda 内部动态查表救回类型 mismatch、覆盖严格匹配。配对计划与 registry 无关，
-     * 因此与基础入口共用同一份缓存计划。
+     * 因此与基础入口共用同一份弱引用计划缓存。
      * <p>
      * Registry 为 null 或 entries 为空时，内部转为 {@code null} 传 lambda，
      * 直接走严格匹配快路径，零额外开销。
@@ -161,7 +161,7 @@ public final class BeanCopier {
      * 带 ConverterRegistry 的就地写入口：写入已有 Bean 实例，支持类型转换。
      * <p>
      * 与 {@link #copyInto(Object, Object)} 的差异：执行期传入 registry 动态查表。
-     * 配对计划与 registry 无关，与基础入口共用同一份缓存计划。
+     * 配对计划与 registry 无关，与基础入口共用同一份弱引用计划缓存。
      * <p>
      * Record 目标仍然抛 {@link IllegalArgumentException}——converter 不能让 Record 变成可就地写的类型，
      * 物理不可能（Record 是 final + 组件字段 final + 无 setter）。

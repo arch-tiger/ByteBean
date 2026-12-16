@@ -12,8 +12,8 @@ import java.util.function.Function;
  * <p>
  * 生成结果不用本类：生成类只由目标 Class 引用，改用 {@link ClassValue} 随 Class 卸载回收。
  * <p>
- * 单层弱键弱值：键、值与目标 Class 之间均无强引用，无外部强引用时条目随 GC 回收，
- * 目标 Class 与其 ClassLoader 可卸载；回收后下一次访问按同一加载函数重建，
+ * 单层弱键弱值：缓存只弱引用键与值，不构成指向目标 Class 的强引用路径；无外部强引用时
+ * 条目随 GC 回收，目标 Class 与其 ClassLoader 可卸载；回收后下一次访问按同一加载函数重建，
  * 索引、查询、调用与异常语义不变，不保证实例身份。
  * <p>
  * 加载函数在 Caffeine 的按 key 原子区间内执行，同一 Class 的并发首次访问只构建一次。
@@ -51,12 +51,5 @@ public final class ClassCache<V> {
      */
     public V get(Class<?> type) {
         return cache.get(type, loader);
-    }
-
-    /**
-     * 执行弱引用维护，供生命周期用例显式驱动；日常读写也会按需触发维护。
-     */
-    public void cleanUp() {
-        cache.cleanUp();
     }
 }
