@@ -73,9 +73,10 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 2. 按 `CopyKey(originClass, targetClass)` 查缓存，命中直接执行；键只含来源类与目标类，Registry 不入键、也不进入计划内容（实现约定）。
 3. `CopyResolver` 按模型分派 → 选来源视图 → `CopyPlanBuilder` 配对 → 产出不可变就地写 `CopyAction[]` 或 Record 重建计划（getter 索引数组 + 构造器索引）。
 4. 执行按计划调用 core 索引化 API；就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`，解析器不复制配对逻辑。
-5. 缓存值为弱引用：条目只在计划被回收后移除，键与计划对 Class 的引用随之释放，不长期钉住已卸载的类（实现约定）。
-6. 创建入口的目标实例创建与计划同生命周期：Bean 目标的 `ConstructorAccessors` 解析与无参构造器存在性校验在类型对首次调用时完成一次，后续每份对象只调用 `newInstance()`；Record 目标由重建计划自身创建实例。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
-7. 就地写计划在构建期按属性类型预选类型化入口：getter 返回类型与 setter 参数类型完全相同且为基本类型时，`CopyAction` 固化类型码，快路径（`registry` 为空）直接调用 `intInvoke` / `invokeInt1` 等定长入口，跳过装箱；引用类型、类型不匹配或 `registry` 非空的调用一律走 `invoke` / `invoke1` 的 Object 路径。类型码随计划缓存，执行期不额外查找、不新增分配（实现约定）。
+5. 两层缓存结构：L1 为强 key + 强 value，`maximumSize` = 512（`PlanCache.L1_MAXIMUM_SIZE`）；L2 用 `weakValues()`。读取顺序 L1 → L2 → 构建，构建后先写 L2 再写 L1；L1 的加载对相等键原子执行，同一类型对的并发首次调用只构建一次（实现约定）。
+6. L1 淘汰后计划仍可从 L2 取回并回填 L1；弱值被 GC 回收后条目随维护移除，键与计划对 Class 的引用随之释放，类型对可重建、类可卸载。构建抛异常时不写入任何一层，下次调用重新构建（实现约定）。
+7. 创建入口的目标实例创建与计划同生命周期：Bean 目标的 `ConstructorAccessors` 解析与无参构造器存在性校验在类型对首次调用时完成一次，后续每份对象只调用 `newInstance()`；Record 目标由重建计划自身创建实例。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
+8. 就地写计划在构建期按属性类型预选类型化入口：getter 返回类型与 setter 参数类型完全相同且为基本类型时，`CopyAction` 固化类型码，快路径（`registry` 为空）直接调用 `intInvoke` / `invokeInt1` 等定长入口，跳过装箱；引用类型、类型不匹配或 `registry` 非空的调用一律走 `invoke` / `invoke1` 的 Object 路径。类型码随计划缓存，执行期不额外查找、不新增分配（实现约定）。
 
 ### 3.5 null 与 Record 重建
 
@@ -86,7 +87,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 ### 3.6 依赖与包结构（实现约定）
 
 - core 出机制、extensions 出策略：只依赖 `bytebean-core` 公开访问器与 `support.model` 数据类，不依赖 `core.bytecode` / `core.invoker` 内部实现。
-- 公开 API 在 `copier/`，实现细节在 `copier/internal/{model,resolver,builder}` 与 `support/`；后续启用 JPMS 时从 `module-info` 移除 `internal` / `support` 导出。
+- 公开 API 在 `copier/`，实现细节在 `copier/internal/{model,resolver,builder,cache}` 与 `support/`；后续启用 JPMS 时从 `module-info` 移除 `internal` / `support` 导出。
 - 缓存依赖由 `bytebean-shaded` 提供，不向调用方传递。
 
 ## 4. 不变量
@@ -103,6 +104,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 | INV-08 | 路径差异与失败形态按 §5 区分 README 契约与实现约定 |
 | INV-09 | 创建入口的目标实例工厂按类型对缓存，每份对象只执行一次 `newInstance()`；`copyInto` 不做无参构造器校验 |
 | INV-10 | 就地写计划为类型匹配的基本类型属性预选类型化 getter / setter 入口；执行期不改变复制结果、null 语义与异常形态 |
+| INV-11 | 计划缓存为 L1（强 key + 强 value，上限 512）+ L2（弱值）两层；同一类型对只构建一次，构建失败不写入缓存，L1 淘汰不改变复制结果 |
 
 ## 5. 实现细化与契约差异
 
@@ -114,9 +116,9 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 | null 覆盖策略 | 就地写示例显示不覆盖；重建未声明 | 就地写跳过 null；重建传 null 或交 Converter | 实现约定 | 保留 |
 | Bean 目标缺少无参构造器 | 未声明 | 抛 `IllegalArgumentException`；存在性与访问器在类型对首次调用时解析一次，消息为 `no accessible constructor found` / `no no-arg constructor` | 实现约定 | 保留 |
 | 入参为 null | 未声明 | 抛 `NullPointerException` | 实现约定 | 保留 |
-| 缓存与 Registry | 未声明 | 计划按类型对缓存，与 Registry 无关；非空 Registry 只影响执行期逐属性查表 | 实现约定 | 保留 |
+| 缓存与 Registry | 未声明 | 计划按类型对缓存在 L1（强 key + 强 value，512）+ L2（`weakValues()`），与 Registry 无关；非空 Registry 只影响执行期逐属性查表 | 实现约定 | 保留 |
 | 重载冲突 | 未声明 | 同键保留子类优先的首个声明 | 实现约定 | 保留 |
 
 ## 6. 测试文档
 
-功能与边界用例见 `../测试用例/BeanCopier测试用例.md`；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源，不得用测试现状反向改写契约。
+功能与边界用例见 `../测试用例/BeanCopier测试用例.md`（FT-041 ~ FT-046 为计划缓存用例）；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源，不得用测试现状反向改写契约。

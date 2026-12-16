@@ -16,7 +16,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li><b>Builder 模式累积</b>：{@link #register} 原地 put 返回 {@code this} 支持链式调用，
  *       同一个 Registry 实例可累积多个 converter：{@code registry.register(c1).register(c2)}。</li>
  *   <li><b>与缓存隔离</b>：Registry 不入缓存键——同一类型对在不同业务场景（翻译、Excel 导入、数值截断）
- *       需要不同 converter 配置，缓存后会串场。带 Registry 的调用每次现解析配对计划。</li>
+ *       需要不同 converter 配置，缓存后会串场。带 Registry 的调用与无 Registry 共用同一份计划，
+ *       转换在执行期按当次配置逐属性查表。</li>
  *   <li><b>多场景隔离靠实例</b>：不同场景维护不同的 Registry 实例，
  *       不在一个 Registry 里塞多个同 key converter 用 fieldName 分流。</li>
  * </ul>

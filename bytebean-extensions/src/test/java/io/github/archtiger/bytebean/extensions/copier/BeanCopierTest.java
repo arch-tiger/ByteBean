@@ -1,5 +1,8 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
+import io.github.archtiger.bytebean.extensions.copier.internal.cache.PlanCache;
+import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.AbstractBeanTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.ComplexTypeSourceEntity;
@@ -25,12 +28,23 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.SyntheticGetterSo
 import io.github.archtiger.bytebean.extensions.fixtures.entity.SyntheticTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.TargetBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.WrapperIsGetterSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.loader.IsolatedClassLoader;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -38,10 +52,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-040）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-046）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -834,5 +849,222 @@ class BeanCopierTest {
         assertEquals(30, target.getAge());
         assertTrue(target.isEmpty());
         assertEquals(1, origin.size());
+    }
+
+    /**
+     * FT-041：同一类型对连续取计划只构建一次，实例稳定。
+     */
+    @Test
+    void ft041_planCacheSamePairBuildsOnce() {
+        final AtomicInteger builds = new AtomicInteger();
+        final PlanCache<Object> cache = new PlanCache<>(key -> {
+            builds.incrementAndGet();
+            return new Object();
+        });
+        final CopyKey key = new CopyKey(String.class, Integer.class);
+
+        final Object first = cache.get(key);
+        final Object second = cache.get(key);
+
+        assertSame(first, second);
+        assertEquals(1, builds.get());
+    }
+
+    /**
+     * FT-042：写入超过 L1 上限后条目数不超上限，弱值回收后旧计划可重建。
+     */
+    @Test
+    void ft042_planCacheCapacityEvictsAndRebuilds() throws Exception {
+        final AtomicInteger builds = new AtomicInteger();
+        final PlanCache<Object> cache = new PlanCache<>(key -> {
+            builds.incrementAndGet();
+            return new Object();
+        });
+        final IsolatedClassLoader loader = new IsolatedClassLoader();
+        final List<CopyKey> keys = new ArrayList<>();
+
+        for (int i = 0; i < PlanCache.L1_MAXIMUM_SIZE + 200; i++) {
+            final CopyKey key = new CopyKey(defineClass(loader, "gen.Bean" + i), Object.class);
+            keys.add(key);
+            assertNotNull(cache.get(key));
+        }
+
+        assertTrue(cache.l1Size() <= PlanCache.L1_MAXIMUM_SIZE,
+                "L1 条目数不得超过上限，实际 " + cache.l1Size());
+
+        // L2 弱值被 GC 回收后，被 L1 淘汰的键需重新构建
+        drainWeakValues(cache);
+        builds.set(0);
+        for (CopyKey key : keys) {
+            assertNotNull(cache.get(key));
+        }
+        assertTrue(builds.get() > 0, "被淘汰的计划应可重建，实际重建 " + builds.get() + " 次");
+    }
+
+    /**
+     * FT-043：L1 淘汰并 GC 后，键引用的 Class 与 ClassLoader 可卸载。
+     */
+    @Test
+    void ft043_planCacheEvictedClassIsUnloadable() throws Exception {
+        final PlanCache<Object> cache = new PlanCache<>(key -> new Object());
+        IsolatedClassLoader loader = new IsolatedClassLoader();
+        Class<?> source = defineClass(loader, "unload.Source");
+        Class<?> target = defineClass(loader, "unload.Target");
+        CopyKey isolatedKey = new CopyKey(source, target);
+        cache.get(isolatedKey);
+        final WeakReference<Class<?>> classReference = new WeakReference<>(source);
+        final WeakReference<ClassLoader> loaderReference = new WeakReference<>(loader);
+
+        // 一次性键把隔离键挤出 L1；淘汰策略不保证具体键，插入量取上限的数倍
+        final IsolatedClassLoader filler = new IsolatedClassLoader();
+        for (int i = 0; i < PlanCache.L1_MAXIMUM_SIZE * 8; i++) {
+            cache.get(new CopyKey(defineClass(filler, "gen.Filler" + i), Object.class));
+        }
+        assertFalse(cache.l1Contains(isolatedKey), "隔离键应已被 L1 淘汰");
+
+        // 本地引用会钉住 Class，断言完成后置空，可卸载性只受缓存残留影响
+        loader = null;
+        source = null;
+        target = null;
+        isolatedKey = null;
+
+        assertTrue(awaitCleared(cache, classReference), "L1 淘汰且 GC 后目标 Class 应可卸载");
+        assertTrue(awaitCleared(cache, loaderReference), "目标 ClassLoader 应可卸载");
+    }
+
+    /**
+     * FT-044：16 个执行单元并发首次取同一计划，只构建一次。
+     */
+    @Test
+    void ft044_planCacheConcurrentFirstBuildOnce() throws Exception {
+        final AtomicInteger builds = new AtomicInteger();
+        final PlanCache<Object> cache = new PlanCache<>(key -> {
+            builds.incrementAndGet();
+            return new Object();
+        });
+        final CopyKey key = new CopyKey(String.class, Long.class);
+
+        final int threadCount = 16;
+        final ExecutorService pool = Executors.newFixedThreadPool(threadCount);
+        final CyclicBarrier ready = new CyclicBarrier(threadCount);
+        final CountDownLatch done = new CountDownLatch(threadCount);
+        final Object[] results = new Object[threadCount];
+
+        try {
+            for (int i = 0; i < threadCount; i++) {
+                final int index = i;
+                pool.execute(() -> {
+                    try {
+                        ready.await();
+                        results[index] = cache.get(key);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            assertTrue(done.await(30, TimeUnit.SECONDS), "并发首次取计划超时");
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertEquals(1, builds.get(), "同一类型对只应构建一次");
+        for (Object result : results) {
+            assertSame(results[0], result);
+        }
+    }
+
+    /**
+     * FT-045：同一类型对交替使用有 / 无 registry，复用同一计划且动态注册立即生效。
+     */
+    @Test
+    void ft045_planCacheRegistryAlternatingReusesPlan() {
+        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
+        origin.setName("alice");
+        origin.setValue("42");
+
+        final MismatchValueTargetEntity strictTarget = new MismatchValueTargetEntity();
+        strictTarget.setValue(50);
+        BeanCopier.copyInto(origin, strictTarget);
+        assertEquals(50, strictTarget.getValue(), "无 registry 时类型不匹配应跳过");
+
+        final ConverterRegistry registry = new ConverterRegistry()
+                .register(Converter.of(String.class, Integer.class, Integer::parseInt));
+        final MismatchValueTargetEntity convertedTarget = new MismatchValueTargetEntity();
+        BeanCopier.copyInto(origin, convertedTarget, registry);
+        assertEquals(42, convertedTarget.getValue(), "有 registry 时应按计划查表转换");
+
+        final MismatchValueTargetEntity strictAgain = new MismatchValueTargetEntity();
+        strictAgain.setValue(50);
+        BeanCopier.copyInto(origin, strictAgain);
+        assertEquals(50, strictAgain.getValue(), "切回无 registry 后应复用同一计划走严格匹配");
+
+        registry.register(Converter.of(String.class, Integer.class, value -> Integer.parseInt(value) + 1));
+        final MismatchValueTargetEntity reconverted = new MismatchValueTargetEntity();
+        BeanCopier.copyInto(origin, reconverted, registry);
+        assertEquals(43, reconverted.getValue(), "动态注册应对下次调用立即生效");
+    }
+
+    /**
+     * FT-046：构建失败不写入缓存，重复调用重新构建并给出同类型同消息异常。
+     */
+    @Test
+    void ft046_planCacheFailureIsNotCached() {
+        final AtomicInteger builds = new AtomicInteger();
+        final PlanCache<Object> cache = new PlanCache<>(key -> {
+            builds.incrementAndGet();
+            throw new IllegalStateException("plan failure");
+        });
+        final CopyKey key = new CopyKey(String.class, Short.class);
+
+        final IllegalStateException first = assertThrows(IllegalStateException.class, () -> cache.get(key));
+        final IllegalStateException second = assertThrows(IllegalStateException.class, () -> cache.get(key));
+
+        assertEquals(first.getMessage(), second.getMessage());
+        assertEquals(2, builds.get(), "失败结果不得写入缓存");
+
+        final Object origin = new Object();
+        final IllegalArgumentException firstCopy = assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(origin, AbstractBeanTargetEntity.class));
+        final IllegalArgumentException secondCopy = assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(origin, AbstractBeanTargetEntity.class));
+        assertEquals(firstCopy.getMessage(), secondCopy.getMessage());
+    }
+
+    private static Class<?> defineClass(IsolatedClassLoader loader, String name) {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER,
+                name.replace('.', '/'), null, "java/lang/Object", null);
+        final MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(0, 0);
+        constructor.visitEnd();
+        writer.visitEnd();
+        return loader.define(name, writer.toByteArray());
+    }
+
+    /** 反复 GC + 维护，使 L2 弱值被回收。 */
+    private static void drainWeakValues(PlanCache<?> cache) throws InterruptedException {
+        for (int i = 0; i < 3; i++) {
+            System.gc();
+            Thread.sleep(50);
+            cache.cleanUp();
+        }
+    }
+
+    private static boolean awaitCleared(PlanCache<?> cache, WeakReference<?> reference) throws InterruptedException {
+        for (int i = 0; i < 60; i++) {
+            System.gc();
+            Thread.sleep(50);
+            cache.cleanUp();
+            if (reference.get() == null) {
+                return true;
+            }
+        }
+        return false;
     }
 }

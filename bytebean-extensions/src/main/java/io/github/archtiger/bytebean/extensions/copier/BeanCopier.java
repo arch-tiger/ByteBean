@@ -6,9 +6,8 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
 import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
 import io.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder;
+import io.github.archtiger.bytebean.extensions.copier.internal.cache.PlanCache;
 import io.github.archtiger.bytebean.extensions.copier.internal.resolver.CopyResolver;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -40,20 +39,15 @@ import java.util.function.Supplier;
 public final class BeanCopier {
 
     /**
-     * 复制函数缓存，按来源/目标类型组合索引，四个入口共用。
+     * 就地写计划缓存，按来源/目标类型组合索引，两个就地写入口共用。
      * <p>
-     * 键是每次调用新建的 Record，而 Caffeine 的 weakKeys() 使用引用相等，
-     * 会导致缓存永远无法命中，因此这里只使用 weakValues()。
-     * 复制函数被回收时对应条目会被移除，从而释放键中的 Class 引用。
-     * <p>
-     * 缓存条目承载的 CopyFunction 是三参数形式（origin, target, registry），
-     * 配对结果与 registry 无关：registry 只在执行期参与逐属性查表，因此既不入键，
-     * 也不影响计划内容。
+     * 两层结构：L1 强 key + 强 value、容量 512，保证热类型对稳定命中；L2 保持弱值，
+     * L1 淘汰后计划仍可被 GC 回收，类型对不会永久驻留。缓存条目承载的 CopyFunction
+     * 是三参数形式（origin, target, registry），配对结果与 registry 无关：
+     * registry 只在执行期参与逐属性查表，因此既不入键，也不影响计划内容。
      */
-    private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_COPIER_CACHE =
-            Caffeine.newBuilder()
-                    .weakValues()
-                    .build();
+    private static final PlanCache<CopyFunction<?, ?>> BEAN_COPIER_CACHE =
+            new PlanCache<>(CopyResolver::resolve);
 
     /**
      * 创建入口计划缓存：在就地写 / 重建计划外再包一层目标实例工厂，按类型对复用。
@@ -62,10 +56,8 @@ public final class BeanCopier {
      * 工厂校验不能挂在共用计划上，否则就地写会被创建入口的前置条件误伤。
      * 缓存值忽略 {@code target} 参数（实例由计划内部创建），调用方传 {@code null} 占位。
      */
-    private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_CREATOR_CACHE =
-            Caffeine.newBuilder()
-                    .weakValues()
-                    .build();
+    private static final PlanCache<CopyFunction<?, ?>> BEAN_CREATOR_CACHE =
+            new PlanCache<>(BeanCopier::createPlan);
 
     private BeanCopier() {
         // 工具类不允许实例化。
@@ -216,8 +208,7 @@ public final class BeanCopier {
      */
     @SuppressWarnings("unchecked")
     private static <O, T> CopyFunction<O, T> resolveCopier(Class<?> originClass, Class<?> targetClass) {
-        final CopyKey key = new CopyKey(originClass, targetClass);
-        return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+        return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(new CopyKey(originClass, targetClass));
     }
 
     /**
@@ -231,8 +222,7 @@ public final class BeanCopier {
      */
     @SuppressWarnings("unchecked")
     private static <O, T> CopyFunction<O, T> resolveCreator(Class<?> originClass, Class<T> targetClass) {
-        final CopyKey key = new CopyKey(originClass, targetClass);
-        return (CopyFunction<O, T>) BEAN_CREATOR_CACHE.get(key, BeanCopier::createPlan);
+        return (CopyFunction<O, T>) BEAN_CREATOR_CACHE.get(new CopyKey(originClass, targetClass));
     }
 
     /**
@@ -253,13 +243,13 @@ public final class BeanCopier {
     private static <O, T> CopyFunction<O, T> createPlan(CopyKey key) {
         final Class<T> targetClass = (Class<T>) key.targetClass();
         if (targetClass.isRecord()) {
-            return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+            return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key);
         }
 
         // 先校验目标可创建，再解析配对计划：不可实例化的类型（abstract / interface / enum）
         // 与缺无参构造器的类型在解析配对前就失败，不触发对目标继承链的方法视图构建。
         final Supplier<T> targetFactory = targetFactory(targetClass);
-        final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+        final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key);
         return (origin, ignored, registry) -> copier.copy(origin, targetFactory.get(), registry);
     }
 

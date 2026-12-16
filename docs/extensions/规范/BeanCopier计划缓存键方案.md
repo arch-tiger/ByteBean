@@ -1,6 +1,6 @@
 # BeanCopier 计划缓存键结构方案
 
-> **状态：方案待拍板，不构成规范依据。** 本文只做设计论证，不修改 `BeanCopier` / `CopyResolver` 生产代码；批准后再落入 `ai-BeanCopier设计规范.md` §3.4 与 §5。
+> **状态：已落地（2026-12-16）。** 实现见 `bytebean-extensions` 的 `internal/cache/PlanCache.java` 与 `BeanCopier` 两处缓存声明；用例见 `../测试用例/BeanCopier测试用例.md` FT-041 ~ FT-046 与 `../测试用例/BeanCopier业务测试分析文档.md` BT-024；实测见 `../性能基准/性能报告/BeanCopierPlanCacheJMH性能报告.md`。本文保留为决策记录，规范依据以 `ai-BeanCopier设计规范.md` §3.4 / §5 为准。
 >
 > 背景：当前缓存键 `CopyKey(originClass, targetClass)` 是每次调用新建的 record，缓存使用 `weakValues()`；`weakKeys()` 因引用相等不会命中，强 key 又会随条目一起引用类型对。本文比较可选键结构，给出推荐与可直接照抄的代码。
 
@@ -108,13 +108,33 @@ public final class PlanCache<V> {
     }
 
     /**
+     * 执行两层维护：清理 L1 的淘汰队列与 L2 中弱值已被回收的条目，使键对 Class 的引用及时释放。
+     * <p>
+     * 日常读写也会触发维护；本方法供卸载与重建用例显式驱动，不参与热路径。
+     */
+    public void cleanUp() {
+        l1.cleanUp();
+        l2.cleanUp();
+    }
+
+    /**
      * L1 当前条目数（先执行维护再取估算值），供容量与淘汰用例使用。
      *
      * @return L1 条目数估算
      */
     public long l1Size() {
-        l1.cleanUp();
+        cleanUp();
         return l1.estimatedSize();
+    }
+
+    /**
+     * L1 是否仍持有该键，供容量与淘汰用例诊断使用。
+     *
+     * @param key 复制键
+     * @return L1 命中返回 true
+     */
+    public boolean l1Contains(CopyKey key) {
+        return l1.getIfPresent(key) != null;
     }
 }
 ```
@@ -193,12 +213,12 @@ final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key
 | FT-043 | 大量一次性 ClassLoader 的类型对 | L1 淘汰 + GC 后目标 Class 与 ClassLoader 弱引用被清除 |
 | FT-044 | 16 线程并发首次 `copyInto` 同一类型对 | 只构建一次，所有线程结果一致，无异常 |
 | FT-045 | 同一类型对交替使用有 / 无 registry | 计划只构建一次；动态注册对后续有 registry 调用立即生效 |
-| FT-046 | `copy` 目标缺无参构造器 | 首次与淘汰后重建都抛同类型同消息异常，不写入缓存 |
+| FT-046 | 构建失败不缓存 | 计划构建失败时连续调用都重新构建并抛出同类型同消息异常；入口 `copy` 到不可创建的目标同理 |
 | BT-024 | 计划缓存分层与生命周期 | 汇总 FT-041 ~ FT-046，覆盖命中、上限、卸载、并发、registry 复用 |
 
 基准：沿用 `PF-014`（计划缓存命中 vs 每份重建），短跑参数建议 `-f 1 -wi 2 -i 3 -w 200ms -r 200ms -t 1`，夹具 `Field10Entity` / `Field100Entity`；对比改造前后 `CACHED` 路径，确认命中路径无回归；可选 `-prof gc` 观察计划重建的分配次数。数据写入 `性能报告/BeanCopierPlanCacheJMH性能报告.md`，本方案不预设数值。
 
-文档落地：新增 `docs/extensions/测试用例/BeanCopier计划缓存测试用例.md`（FT-041 ~ FT-046）；`ai-BeanCopier设计规范.md` §3.4 第 5 条与 §5 的缓存行改写为两层语义；`human-BeanCopier设计规范.md` 同步一句「热类型对驻留有界窗口，冷类型对可回收」；同步 `docs/文档索引.md` 与 `CHANGELOG.md`。
+文档落地：FT-041 ~ FT-046 追加到 `docs/extensions/测试用例/BeanCopier测试用例.md`（镜像 `BeanCopierTest`），BT-024 追加到 `BeanCopier业务测试分析文档.md`；`ai-BeanCopier设计规范.md` §3.4 与 §5 / INV-11 记录两层语义；`human-BeanCopier设计规范.md` 同步两句；同步 `docs/文档索引.md` 与 `CHANGELOG.md`。
 
 ## 十、落地顺序与风险
 

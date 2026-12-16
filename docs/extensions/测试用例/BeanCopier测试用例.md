@@ -35,6 +35,7 @@
 | BT-021 | FT-033 / EB-012 |
 | BT-022 | FT-038 / EB-047 |
 | BT-023 | FT-039 / FT-040 / EB-048 |
+| BT-024 | FT-041 / FT-042 / FT-043 / FT-044 / FT-045 / FT-046 |
 
 ### 0.2 规则口径
 
@@ -49,6 +50,7 @@
 9. 就地写：来源值为 null 时跳过转换与写入；转换结果为 null 时跳过写入；转换器异常原样传播，异常前已写入属性不回滚。
 10. Record 重建：缺失或类型不匹配的组件传 null；来源 null 仍可进入转换器；转换器异常原样传播；基本类型组件收到 null 时拆箱异常原样传播。
 11. 复制是浅拷贝：只搬运 getter 返回值引用，不克隆引用对象。
+12. 计划缓存两层：L1 有界强引用（512）+ L2 弱值；读取 L1 → L2 → 构建，构建后先写 L2 再写 L1；同一类型对并发首次调用只构建一次；构建失败不写入任何一层，下次调用重新构建。
 
 ### 0.3 夹具清单（包 `io.github.archtiger.bytebean.extensions.fixtures.entity`）
 
@@ -96,6 +98,12 @@
 | `NonPublicCanonicalRecordTargetEntity` | 包私有 record(String name)，规范构造器非 public；测试通过类型字面量 / 反射取得类型 | Record 规范构造器任意权限 |
 | `SubTypeValueTargetEntity` | bean：setValue(Number) | 精确类型对 vs 父子类不兼容 |
 
+### 0.4 测试支撑类（包 `io.github.archtiger.bytebean.extensions.fixtures.loader`）
+
+| 支撑类 | 形态 | 用途 |
+| :--- | :--- | :--- |
+| `IsolatedClassLoader` | 父加载器为 null 的 `ClassLoader`，提供 `define(String, byte[])` | FT-042 / FT-043 定义隔离类，验证容量淘汰与类卸载 |
+
 ---
 
 ## 一、完整功能测试（FT-xxx）
@@ -142,6 +150,12 @@
 | FT-038 | 就地写：基本类型属性经类型化入口复制，引用类型与转换器混合时结果不变 | `BeanCopier.copyInto(origin, target)` / `BeanCopier.copyInto(origin, target, registry)` | ① `IntValueSourceEntity{value=7}`、`PrimitiveSetterTargetEntity{value=0}`；② `SourceBeanEntity{name="alice", age=20, enabled=true}`、`TargetBeanEntity`；③ 同一 `(IntValueSourceEntity, PrimitiveSetterTargetEntity)` 配 registry 注册 `int.class → int.class` 加一 | 三组类型对分别调用 | ① value=7；② name="alice"、age=20、enabled=true；③ value=8 | ① 不修改来源；② 各组 target 只反映本轮规则 | BT-022 | ai-BeanCopier §3.4、INV-10；README 复制范围表 | P0 |
 | FT-039 | 源与目标均继承 JDK 公开类（`ArrayList`） | `BeanCopier.copy(origin, Class<T>)` | 源 `JdkChildArrayListSourceEntity{name="alice", age=20}`，自身集合含 1 个元素；目标同为 `ArrayList` 子类且无参构造可用 | origin、`JdkChildArrayListTargetEntity.class` | 返回新实例；name="alice"；age=20；目标继承的集合内容为空 | 不修改 origin | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
 | FT-040 | 源与目标均继承 JDK 公开类（`HashMap`），就地写 | `BeanCopier.copyInto(origin, target)` | 源 `JdkChildHashMapSourceEntity{name="bob", age=30}` 含 1 个条目；目标同为 `HashMap` 子类 | origin、target | 返回原 target；name="bob"；age=30；目标继承的映射内容为空 | target 被就地修改 | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
+| FT-041 | 同一类型对连续取计划只构建一次 | `PlanCache#get` | 空缓存；构建函数计数从 0 开始 | 同一 `(String, Integer)` 键连续取两次 | 两次返回同一实例；构建计数=1 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P0 |
+| FT-042 | 超过 L1 上限后条目数不超上限，弱值回收后旧计划可重建 | `PlanCache#get` / `l1Size` | 空缓存；写入 712 个不同键 | 逐键取计划后断言 L1 条目数；GC 并维护后再次取全部键 | L1 条目数 ≤ 512；再次取键时构建计数 > 0 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
+| FT-043 | L1 淘汰并 GC 后键引用的类与类加载器可卸载 | `PlanCache#get` / `l1Contains` | 隔离类加载器定义 `unload.Source` / `unload.Target`，取其计划后由一次性键挤出 L1 | 置空本地强引用后反复 GC 并维护 | 隔离键已不在 L1；目标 Class 与 ClassLoader 的弱引用均被清除 | 无外部状态变化 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
+| FT-044 | 并发首次取同一计划只构建一次 | `PlanCache#get` | 空缓存；构建函数计数从 0 开始 | 16 个执行单元经屏障同时取同一键 | 构建计数=1；16 个结果同一实例 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
+| FT-045 | 同一类型对交替使用有 / 无 registry 复用同一计划 | `BeanCopier.copyInto` 两个重载 | 同一 `(MismatchValueSourceEntity, MismatchValueTargetEntity)` 类型对；来源 value="42" | ① 无 registry，target value=50；② 注册 `String→Integer` 解析；③ 切回无 registry，target value=50；④ 同 registry 追加 +1 转换器 | ① value=50（不匹配跳过）；② value=42；③ value=50；④ value=43 | 各轮只修改各自 target | BT-024 | ai-BeanCopier §3.4、INV-07、INV-11 | P0 |
+| FT-046 | 计划构建失败不缓存，重复调用重新构建 | `PlanCache#get` / `BeanCopier.copy` | 构建函数每次抛 `IllegalStateException("plan failure")`；目标为 abstract 类 | 同一键连续取两次；`copy` 到 abstract 目标两次 | 两次取均抛同消息异常且构建计数=2；两次 `copy` 抛同消息 `IllegalArgumentException` | 缓存不保留失败条目 | BT-024 | ai-BeanCopier §3.4、INV-11 | P0 |
 
 ---
 
@@ -203,7 +217,7 @@
 
 | 文件 | 承载用例 |
 | :--- | :--- |
-| `BeanCopierTest.java` | FT-001 ~ FT-040 |
+| `BeanCopierTest.java` | FT-001 ~ FT-046 |
 | `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-048 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
@@ -211,3 +225,4 @@
 
 1. 本文件只覆盖 `BeanCopier` 镜像测试；并发场景见 `BeanCopier场景测试用例.md`。
 2. 转换器 API 的注册与工厂边界由本文件 EB-032 ~ EB-037 承载，不另设独立用例文档。
+3. FT-044 是计划缓存首次构建的并发验证，按计划缓存用例编号登记为 FT，不并入场景测试。
