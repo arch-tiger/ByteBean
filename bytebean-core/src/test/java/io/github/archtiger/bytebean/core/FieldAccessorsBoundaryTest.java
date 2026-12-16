@@ -10,7 +10,6 @@ import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
@@ -28,7 +27,6 @@ import java.util.Objects;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -295,45 +293,38 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-017：L1 强引用窗口被后续类挤出后，目标 Class 与其 ClassLoader 可被回收。
+     * EB-017：丢弃强引用后，目标 Class 与其 ClassLoader 可被回收；弱缓存不阻止卸载。
      */
     @Test
-    void eb017ClassAndLoaderAreCollectableAfterL1Eviction() throws Exception {
+    void eb017ClassAndLoaderAreCollectable() throws Exception {
         DetachedClassLoader loader = DetachedClassLoader.blockingResources();
         WeakReference<Class<?>> classReference = new WeakReference<>(touchAllDomains(loader));
         WeakReference<ClassLoader> loaderReference = new WeakReference<>(loader);
         loader = null;
 
-        // 三域各写入超过 L1 上限的条目，把目标类挤出强引用窗口；L2 弱引用不阻止卸载
-        for (int i = 0; i < ClassCache.L1_MAXIMUM_SIZE + 64; i++) {
-            DetachedClassLoader extra = DetachedClassLoader.blockingResources();
-            Class<?> type = extra.define(ResolverDeclarationOrderEntity.class);
-            FieldAccessors.of(type);
-            MethodAccessors.of(type);
-            ConstructorAccessors.of(type);
-        }
-
-        assertTrue(awaitCleared(classReference), "L1 淘汰后目标 Class 应可卸载");
+        assertTrue(awaitCleared(classReference), "目标 Class 应可回收");
         assertTrue(awaitCleared(loaderReference), "目标 ClassLoader 应可卸载");
     }
 
     /**
-     * EB-018：目标 Class 存活期间，GC 后再次 `of()` 命中 L1，三域均复用同一实例。
+     * EB-018：缓存值被 GC 回收后，目标 Class 存活时再次 `of()` 仍返回可用访问器，不承诺实例身份。
      */
     @Test
-    void eb018AccessorInstanceSurvivesGcWhileClassAlive() throws Exception {
-        FieldAccessors firstField = Objects.requireNonNull(
-                FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-        MethodAccessors firstMethod = Objects.requireNonNull(
-                MethodAccessors.of(AllTypesFieldTestEntity.class).value());
-        ConstructorAccessors firstConstructor = Objects.requireNonNull(
-                ConstructorAccessors.of(AllTypesFieldTestEntity.class).value());
+    void eb018AccessorRebuiltAfterGcWhileClassAlive() throws Exception {
         for (int i = 0; i < 3; i++) {
+            FieldAccessors fields = Objects.requireNonNull(
+                    FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+            MethodAccessors methods = Objects.requireNonNull(
+                    MethodAccessors.of(AllTypesFieldTestEntity.class).value());
+            ConstructorAccessors constructors = Objects.requireNonNull(
+                    ConstructorAccessors.of(AllTypesFieldTestEntity.class).value());
+
+            assertTrue(fields.getterIndexOfName("intField") >= 0, "重建后的字段访问器应可用");
+            assertTrue(methods.indexOfName("getIntField") >= 0, "重建后的方法访问器应可用");
+            assertTrue(constructors.indexOfParams() >= 0, "重建后的构造器访问器应可用");
+
             System.gc();
             Thread.sleep(30);
-            assertSame(firstField, FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-            assertSame(firstMethod, MethodAccessors.of(AllTypesFieldTestEntity.class).value());
-            assertSame(firstConstructor, ConstructorAccessors.of(AllTypesFieldTestEntity.class).value());
         }
     }
 

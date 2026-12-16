@@ -22,7 +22,7 @@ import java.util.List;
 public final class MethodHandleInvoker extends AbstractRawMethodInvoker {
 
     /**
-     * 私有视图缓存，按目标 Class 索引。两层缓存：L1 有界强引用，L2 弱键弱值随 Class 卸载回收。
+     * 私有视图缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收。
      */
     private static final ClassCache<MethodHandleInvoker> PRIVATE_INVOKER_CACHE =
             new ClassCache<>(type -> create(type, false));

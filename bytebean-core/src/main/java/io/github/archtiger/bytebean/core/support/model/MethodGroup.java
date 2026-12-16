@@ -78,14 +78,14 @@ public record MethodGroup(
     }
 
     /**
-     * 全局视图缓存：两层缓存，L1 有界强引用，L2 弱键弱值随 Class 卸载回收。
+     * 全局视图缓存：单层弱键弱值，条目随 Class 卸载回收。
      */
     private static final ClassCache<MethodGroup> GROUP_CACHE =
             new ClassCache<>(MethodGroup::doCreate);
 
     /**
      * 单声明类局部视图缓存；计算式与 {@link #localOf(Class)} 的声明保持一致。
-     * 值内的 Method 反向强引用声明类，L1 容量上限即常驻窗口，L2 弱键弱值允许卸载。
+     * 值内的 Method 反向引用声明类，弱键弱值不阻止声明类卸载。
      */
     private static final ClassCache<MethodGroup> LOCAL_GROUP_CACHE =
             new ClassCache<>(type -> of(type).filterDeclared(type));

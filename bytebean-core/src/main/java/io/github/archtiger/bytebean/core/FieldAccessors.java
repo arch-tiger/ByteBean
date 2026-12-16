@@ -25,14 +25,14 @@ import java.util.*;
  * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组；
  * 全部字段均由当前类声明时连前缀段判断也跳过，越界由基础 invoker 的 checkIndex 兜底。
  * <p>
- * 使用按类的两层缓存（{@link ClassCache}）：L1 有界强引用保证实例身份稳定，L2 弱引用允许 Class 卸载。
+ * 使用按类的单层弱引用缓存（{@link ClassCache}）：条目随目标 Class 卸载回收，回收后按需重建。
  *
  * @author archtiger
  */
 public final class FieldAccessors implements FieldInvoker {
 
     /**
-     * 全局缓存，按目标类索引。L1 强引用有界，L2 弱键弱值随 Class 卸载回收。
+     * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
     private static final ClassCache<Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
             new ClassCache<>(FieldAccessors::build);

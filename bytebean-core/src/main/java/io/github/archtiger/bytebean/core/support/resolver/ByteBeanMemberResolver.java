@@ -65,7 +65,7 @@ public final class ByteBeanMemberResolver {
 
     // ══════════════════════════════════════════════════════════════
     // 解析结果缓存（实现约定，见 ai-ByteBeanMemberResolver设计规范 §2 / §5）
-    // 两层：L1 有界强引用避免弱值回收后反复重解析，L2 弱键弱值允许 Class 卸载
+    // 单层弱键弱值：无强引用时条目随 GC 回收，不阻止 Class 卸载
     // ══════════════════════════════════════════════════════════════
 
     private static final ClassCache<List<FieldAccessMeta>> FIELDS_CACHE =
@@ -84,8 +84,8 @@ public final class ByteBeanMemberResolver {
                     .weakKeys()
                     .build();
 
-    // 值内的 Field / Method / Constructor 反向强引用目标 Class，L1 容量上限即常驻窗口；
-    // L2 弱键弱值保证条目随 Class 卸载清理，不永久钉住 Class
+    // 值内的 Field / Method / Constructor 反向引用目标 Class；弱键弱值保证条目随 Class 卸载清理，
+    // 不永久钉住 Class，回收后按同一收集逻辑重建
     private static <T> ClassCache<List<T>> newCache(Function<Class<?>, List<T>> loader) {
         return new ClassCache<>(type -> List.copyOf(loader.apply(type)));
     }

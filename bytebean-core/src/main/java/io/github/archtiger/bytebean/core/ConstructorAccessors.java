@@ -20,14 +20,14 @@ import java.util.*;
  * <p>
  * 构造器不涉及继承链路由，整个目标类共享一个底层 invoker；
  * 优先字节码生成策略，失败时自动回退 MethodHandle。
- * 使用按类的两层缓存（{@link ClassCache}）：L1 有界强引用保证实例身份稳定，L2 弱引用允许 Class 卸载。
+ * 使用按类的单层弱引用缓存（{@link ClassCache}）：条目随目标 Class 卸载回收，回收后按需重建。
  *
  * @author ZIJIDELU
  */
 public final class ConstructorAccessors implements ConstructorInvoker {
 
     /**
-     * 全局缓存，按目标类索引。L1 强引用有界，L2 弱键弱值随 Class 卸载回收。
+     * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
     private static final ClassCache<Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
             new ClassCache<>(ConstructorAccessors::build);
