@@ -8,7 +8,9 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * 按目标 Class 索引的两层缓存，用于持有 Field / Method / 生成类等重对象。
+ * 按目标 Class 索引的两层缓存，用于持有 Field / Method / 访问器实例等重对象。
+ * <p>
+ * 生成结果不用本类：生成类只由目标 Class 引用，改用 {@link ClassValue} 随 Class 卸载回收。
  * <p>
  * L1 为有界强引用缓存（强 key + 强 value），命中即返回同一实例，避免弱值被回收后反复重建；
  * 容量上限 {@link #L1_MAXIMUM_SIZE} 同时是这类重对象的常驻内存上限，超出后按 Caffeine 策略淘汰。
