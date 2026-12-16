@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
+import io.github.archtiger.bytebean.core.support.Internal;
 import io.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.Holder;
@@ -18,6 +19,7 @@ import java.util.Objects;
  * N=1 由直接路径索引比较），越界、写 final 与特化类型不符均抛 {@code Invalid field index}。
  * 生成失败时 {@link #of(Class)} 返回 null，上层回退 VarHandle 路径。
  */
+@Internal
 public final class FieldByteCodeInvoker {
 
     /**

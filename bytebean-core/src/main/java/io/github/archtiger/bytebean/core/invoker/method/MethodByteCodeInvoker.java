@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
+import io.github.archtiger.bytebean.core.support.Internal;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.Holder;
@@ -21,6 +22,7 @@ import java.util.Objects;
  * 生成类 checkcast / unbox 抛出的 ClassCastException 原样透出，不在本层转换。
  * 生成失败时 {@link #of(Class)} 返回 null，上层回退 MethodHandle 路径。
  */
+@Internal
 public final class MethodByteCodeInvoker {
 
     /**
