@@ -10,6 +10,7 @@ import io.github.archtiger.bytebean.extensions.copier.internal.resolver.CopyReso
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
+import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -48,7 +49,7 @@ public final class BeanCopier {
      * registry 只在执行期参与逐属性查表，因此既不入键，也不影响计划内容。
      */
     private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_COPIER_CACHE =
-            Caffeine.newBuilder().weakValues().build();
+            newPlanCache();
 
     /**
      * 创建入口计划缓存：在就地写 / 重建计划外再包一层目标实例工厂，按类型对索引。
@@ -58,7 +59,21 @@ public final class BeanCopier {
      * 缓存值忽略 {@code target} 参数（实例由计划内部创建），调用方传 {@code null} 占位。
      */
     private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_CREATOR_CACHE =
-            Caffeine.newBuilder().weakValues().build();
+            newPlanCache();
+
+    /**
+     * 计划缓存共用配置：弱值 + 条数上限 + 访问过期。
+     * <p>
+     * 计划只是优化，淘汰后按需重建；上限防止动态代理等极端场景无界增长，
+     * 访问过期让不活跃条目自行移除，连带释放强键持有的 Class 引用。
+     */
+    private static <K, V> Cache<K, V> newPlanCache() {
+        return Caffeine.newBuilder()
+                .weakValues()
+                .maximumSize(2048)
+                .expireAfterAccess(Duration.ofMinutes(10))
+                .build();
+    }
 
     private BeanCopier() {
         // 工具类不允许实例化。

@@ -155,6 +155,7 @@
 | FT-053 | 克隆 Record 按规范构造器重建 | `BeanCopier.clone(T)` | `RecordTargetEntity("alice", 20, "city")` | origin | 返回新实例且与来源 `equals`；name/age/city 一致 | 不修改 origin | BT-003 | README 复制入口表；ai-BeanCopier §2、§3.5 | P0 |
 | FT-054 | 克隆是浅拷贝，引用属性共享 | `BeanCopier.clone(T)` | `ComplexTypeSourceEntity{tags=List.of("a","b"), metadata=Map.of("k","v")}` | origin | 返回新实例；`getTags()` 与 `getMetadata()` 均与来源同一引用 | 不修改 origin | BT-017 | ai-BeanCopier INV-02 | P1 |
 | FT-055 | 克隆 null 与不可实例化类型按既有语义失败 | `BeanCopier.clone(T)` | 无 | `null`；`Thread.State.NEW`（枚举实例） | `null` 抛 `NullPointerException`；枚举抛 `IllegalArgumentException` | 无 | BT-002 | README 复制入口表；ai-BeanCopier §2 | P1 |
+| FT-056 | 计划缓存设有条数上限与访问过期 | `BeanCopier` 计划缓存（反射读取） | 生产缓存配置 | `BEAN_COPIER_CACHE` 的 `policy()` | `eviction().getMaximum() == 2048`；`expireAfterAccess()` 为 10 分钟 | 无 | BT-024 | ai-BeanCopier §3.4 | P1 |
 
 ---
 
