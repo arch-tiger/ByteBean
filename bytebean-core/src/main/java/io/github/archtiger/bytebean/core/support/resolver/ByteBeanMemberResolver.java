@@ -6,7 +6,6 @@ import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.support.utils.ReflectUtil;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
@@ -24,7 +23,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.*;
-import java.util.function.Function;
 
 /**
  * ByteBean 成员解析器。
@@ -65,17 +63,18 @@ public final class ByteBeanMemberResolver {
 
     // ══════════════════════════════════════════════════════════════
     // 解析结果缓存（实现约定，见 ai-ByteBeanMemberResolver设计规范 §2 / §5）
-    // 单层弱键弱值：无强引用时条目随 GC 回收，不阻止 Class 卸载
+    // 单层弱键弱值：无强引用时条目随 GC 回收，不阻止 Class 卸载；
+    // 值内的 Field / Method / Constructor 反向引用目标 Class，但值本身只被弱引用
     // ══════════════════════════════════════════════════════════════
 
-    private static final ClassCache<List<FieldAccessMeta>> FIELDS_CACHE =
-            newCache(ByteBeanMemberResolver::doResolveFields);
+    private static final Cache<Class<?>, List<FieldAccessMeta>> FIELDS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
-    private static final ClassCache<List<MethodAccessMeta>> METHODS_CACHE =
-            newCache(ByteBeanMemberResolver::doResolveMethods);
+    private static final Cache<Class<?>, List<MethodAccessMeta>> METHODS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
-    private static final ClassCache<List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE =
-            newCache(ByteBeanMemberResolver::doResolveConstructors);
+    private static final Cache<Class<?>, List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     // 不可构造的分类结果按 Class 弱键缓存：只缓存原因字符串，不缓存异常实例，
     // 因此重复调用不再重新分类；每次仍抛出新建的异常，类型、消息与抛出时机不变
@@ -83,12 +82,6 @@ public final class ByteBeanMemberResolver {
             Caffeine.newBuilder()
                     .weakKeys()
                     .build();
-
-    // 值内的 Field / Method / Constructor 反向引用目标 Class；弱键弱值保证条目随 Class 卸载清理，
-    // 不永久钉住 Class，回收后按同一收集逻辑重建
-    private static <T> ClassCache<List<T>> newCache(Function<Class<?>, List<T>> loader) {
-        return new ClassCache<>(type -> List.copyOf(loader.apply(type)));
-    }
 
     // ══════════════════════════════════════════════════════════════
     // 字段解析
@@ -116,7 +109,7 @@ public final class ByteBeanMemberResolver {
      */
     public static List<FieldAccessMeta> resolveFields(Class<?> targetClass) {
         validateCommon(targetClass);
-        return FIELDS_CACHE.get(targetClass);
+        return FIELDS_CACHE.get(targetClass, type -> List.copyOf(doResolveFields(type)));
     }
 
     private static List<FieldAccessMeta> doResolveFields(Class<?> targetClass) {
@@ -306,7 +299,7 @@ public final class ByteBeanMemberResolver {
      */
     public static List<MethodAccessMeta> resolveMethods(Class<?> targetClass) {
         validateCommon(targetClass);
-        return METHODS_CACHE.get(targetClass);
+        return METHODS_CACHE.get(targetClass, type -> List.copyOf(doResolveMethods(type)));
     }
 
     private static List<MethodAccessMeta> doResolveMethods(Class<?> targetClass) {
@@ -358,7 +351,7 @@ public final class ByteBeanMemberResolver {
      */
     public static List<ConstructorAccessMeta> resolveConstructors(Class<?> targetClass) {
         validateCommon(targetClass);
-        return CONSTRUCTORS_CACHE.get(targetClass);
+        return CONSTRUCTORS_CACHE.get(targetClass, type -> List.copyOf(doResolveConstructors(type)));
     }
 
     private static List<ConstructorAccessMeta> doResolveConstructors(Class<?> targetClass) {

@@ -2,7 +2,8 @@ package io.github.archtiger.bytebean.core.support.model;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -80,15 +81,15 @@ public record MethodGroup(
     /**
      * 全局视图缓存：单层弱键弱值，条目随 Class 卸载回收。
      */
-    private static final ClassCache<MethodGroup> GROUP_CACHE =
-            new ClassCache<>(MethodGroup::doCreate);
+    private static final Cache<Class<?>, MethodGroup> GROUP_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 单声明类局部视图缓存；计算式与 {@link #localOf(Class)} 的声明保持一致。
      * 值内的 Method 反向引用声明类，弱键弱值不阻止声明类卸载。
      */
-    private static final ClassCache<MethodGroup> LOCAL_GROUP_CACHE =
-            new ClassCache<>(type -> of(type).filterDeclared(type));
+    private static final Cache<Class<?>, MethodGroup> LOCAL_GROUP_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 从当前分组中过滤出指定声明类自身声明的方法，并重新分配局部索引。
@@ -254,7 +255,7 @@ public record MethodGroup(
      * @return 目标类的方法分组；无可访问方法时返回 {@code ok=false} 的结果
      */
     public static MethodGroup of(Class<?> targetClass) {
-        return GROUP_CACHE.get(targetClass);
+        return GROUP_CACHE.get(targetClass, MethodGroup::doCreate);
     }
 
     /**
@@ -267,6 +268,6 @@ public record MethodGroup(
      * @return 局部方法分组；该类无可访问方法时返回 {@code ok=false} 的结果
      */
     public static MethodGroup localOf(Class<?> declaringClass) {
-        return LOCAL_GROUP_CACHE.get(declaringClass);
+        return LOCAL_GROUP_CACHE.get(declaringClass, type -> of(type).filterDeclared(type));
     }
 }

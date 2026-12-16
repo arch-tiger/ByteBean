@@ -4,7 +4,8 @@ import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.invoke.MethodHandles;
@@ -21,14 +22,14 @@ public final class FieldVarHandleInvoker implements RawFieldInvoker {
     /**
      * 私有视图缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收。
      */
-    private static final ClassCache<FieldVarHandleInvoker> PRIVATE_INVOKER_CACHE =
-            new ClassCache<>(type -> create(type, false));
+    private static final Cache<Class<?>, FieldVarHandleInvoker> PRIVATE_INVOKER_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 公开视图缓存，与私有视图分开缓存，避免同一 Class 的两种视图互相顶替。
      */
-    private static final ClassCache<FieldVarHandleInvoker> PUBLIC_INVOKER_CACHE =
-            new ClassCache<>(type -> create(type, true));
+    private static final Cache<Class<?>, FieldVarHandleInvoker> PUBLIC_INVOKER_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
@@ -60,7 +61,7 @@ public final class FieldVarHandleInvoker implements RawFieldInvoker {
      * @return FieldVarHandleInvoker 实例
      */
     public static FieldVarHandleInvoker of(Class<?> targetClass) {
-        return PRIVATE_INVOKER_CACHE.get(targetClass);
+        return PRIVATE_INVOKER_CACHE.get(targetClass, type -> create(type, false));
     }
 
     /**
@@ -83,10 +84,10 @@ public final class FieldVarHandleInvoker implements RawFieldInvoker {
      */
     @Nullable
     public static FieldVarHandleInvoker tryOf(Class<?> targetClass, boolean publicOnly) {
-        final ClassCache<FieldVarHandleInvoker> cache =
+        final Cache<Class<?>, FieldVarHandleInvoker> cache =
                 publicOnly ? PUBLIC_INVOKER_CACHE : PRIVATE_INVOKER_CACHE;
         try {
-            return cache.get(targetClass);
+            return cache.get(targetClass, type -> create(type, publicOnly));
         } catch (RuntimeException | LinkageError e) {
             return null;
         }

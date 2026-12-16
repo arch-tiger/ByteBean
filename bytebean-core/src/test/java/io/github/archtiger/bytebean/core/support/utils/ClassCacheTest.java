@@ -2,17 +2,20 @@ package io.github.archtiger.bytebean.core.support.utils;
 
 import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.junit.jupiter.api.Test;
 
 import java.lang.ref.WeakReference;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ClassCache} 单层弱引用缓存行为测试。
+ * 各使用点直接持有的 Caffeine 弱引用类缓存行为测试（Class key，弱键弱值）。
  */
 class ClassCacheTest {
 
@@ -22,16 +25,17 @@ class ClassCacheTest {
     @Test
     void keepsIdentityWhileValueStronglyReachable() throws InterruptedException {
         AtomicInteger loads = new AtomicInteger();
-        ClassCache<Object> cache = new ClassCache<>(type -> {
+        Function<Class<?>, Object> loader = type -> {
             loads.incrementAndGet();
             return new Object();
-        });
+        };
+        Cache<Class<?>, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
 
-        Object first = cache.get(String.class);
+        Object first = cache.get(String.class, loader);
         for (int i = 0; i < 3; i++) {
             System.gc();
             Thread.sleep(20);
-            assertSame(first, cache.get(String.class));
+            assertSame(first, cache.get(String.class, loader));
         }
         assertEquals(1, loads.get());
     }
@@ -41,7 +45,7 @@ class ClassCacheTest {
      */
     @Test
     void releasesClassKeyAndLoaderWithoutStrongReferences() throws Exception {
-        ClassCache<Object> cache = new ClassCache<>(type -> type);
+        Cache<Class<?>, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
 
         DetachedClassLoader loader = DetachedClassLoader.blockingResources();
         WeakReference<Class<?>> classReference = new WeakReference<>(load(cache, loader));
@@ -52,9 +56,9 @@ class ClassCacheTest {
         assertTrue(awaitCleared(loaderReference), "目标 ClassLoader 应可卸载");
     }
 
-    private static Class<?> load(ClassCache<Object> cache, DetachedClassLoader loader) {
+    private static Class<?> load(Cache<Class<?>, Object> cache, DetachedClassLoader loader) {
         Class<?> type = loader.define(ResolverDeclarationOrderEntity.class);
-        cache.get(type);
+        cache.get(type, value -> value);
         return type;
     }
 

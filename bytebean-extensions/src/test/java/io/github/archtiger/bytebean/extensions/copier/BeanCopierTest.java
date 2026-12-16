@@ -1,7 +1,6 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.extensions.fixtures.entity.AllPrimitiveTypesEntity;
-import io.github.archtiger.bytebean.extensions.copier.internal.cache.PlanCache;
 import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.AbstractBeanTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanSourceEntity;
@@ -30,6 +29,8 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.SyntheticTargetEn
 import io.github.archtiger.bytebean.extensions.fixtures.entity.TargetBeanEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.WrapperIsGetterSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.loader.IsolatedClassLoader;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -46,6 +47,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -859,14 +861,15 @@ class BeanCopierTest {
     @Test
     void ft041_planCacheSamePairBuildsOnce() {
         final AtomicInteger builds = new AtomicInteger();
-        final PlanCache<Object> cache = new PlanCache<>(key -> {
+        final Function<CopyKey, Object> loader = key -> {
             builds.incrementAndGet();
             return new Object();
-        });
+        };
+        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
         final CopyKey key = new CopyKey(String.class, Integer.class);
 
-        final Object first = cache.get(key);
-        final Object second = cache.get(key);
+        final Object first = cache.get(key, loader);
+        final Object second = cache.get(key, loader);
 
         assertSame(first, second);
         assertEquals(1, builds.get());
@@ -878,43 +881,46 @@ class BeanCopierTest {
     @Test
     void ft042_planCacheWeakValueCollectedAndRebuilt() throws Exception {
         final AtomicInteger builds = new AtomicInteger();
-        final PlanCache<Object> cache = new PlanCache<>(key -> {
+        final Function<CopyKey, Object> loader = key -> {
             builds.incrementAndGet();
             return new Object();
-        });
+        };
+        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
         final CopyKey key = new CopyKey(String.class, Integer.class);
 
-        final WeakReference<Object> valueReference = new WeakReference<>(cache.get(key));
+        final WeakReference<Object> valueReference = new WeakReference<>(cache.get(key, loader));
         assertTrue(awaitCleared(cache, valueReference), "无强引用的计划应可回收");
 
-        assertNotNull(cache.get(key));
+        assertNotNull(cache.get(key, loader));
         assertEquals(2, builds.get(), "计划被回收后应按同一键重建");
     }
 
     /**
-     * FT-043：无强引用后，缓存键引用的 Class 与 ClassLoader 可卸载。
+     * FT-043：经生产入口解析计划后，无强引用时缓存键引用的 Class 与 ClassLoader 可卸载。
      */
     @Test
-    void ft043_planCacheDoesNotPinClasses() throws Exception {
-        final PlanCache<Object> cache = new PlanCache<>(key -> new Object());
+    void ft043_beanCopierCacheDoesNotPinClasses() throws Exception {
         IsolatedClassLoader loader = new IsolatedClassLoader();
-        Class<?> source = defineClass(loader, "unload.Source");
-        Class<?> target = defineClass(loader, "unload.Target");
-        CopyKey isolatedKey = new CopyKey(source, target);
-        cache.get(isolatedKey);
-        final WeakReference<Class<?>> sourceReference = new WeakReference<>(source);
-        final WeakReference<Class<?>> targetReference = new WeakReference<>(target);
+        Class<?> sourceClass = defineClass(loader, "unload.Source");
+        Class<?> targetClass = defineClass(loader, "unload.Target");
+        Object source = sourceClass.getDeclaredConstructor().newInstance();
+        Object target = targetClass.getDeclaredConstructor().newInstance();
+        assertSame(target, BeanCopier.copyInto(source, target));
+
+        final WeakReference<Class<?>> sourceReference = new WeakReference<>(sourceClass);
+        final WeakReference<Class<?>> targetReference = new WeakReference<>(targetClass);
         final WeakReference<ClassLoader> loaderReference = new WeakReference<>(loader);
 
-        // 本地引用会钉住 Class，断言前全部置空，可卸载性只受缓存残留影响
+        // 本地引用会钉住 Class，断言前全部置空，可卸载性只受生产缓存残留影响
         loader = null;
         source = null;
         target = null;
-        isolatedKey = null;
+        sourceClass = null;
+        targetClass = null;
 
-        assertTrue(awaitCleared(cache, sourceReference), "无强引用后来源 Class 应可卸载");
-        assertTrue(awaitCleared(cache, targetReference), "无强引用后目标 Class 应可卸载");
-        assertTrue(awaitCleared(cache, loaderReference), "目标 ClassLoader 应可卸载");
+        assertTrue(awaitCleared(sourceReference), "无强引用后来源 Class 应可卸载");
+        assertTrue(awaitCleared(targetReference), "无强引用后目标 Class 应可卸载");
+        assertTrue(awaitCleared(loaderReference), "目标 ClassLoader 应可卸载");
     }
 
     /**
@@ -923,10 +929,11 @@ class BeanCopierTest {
     @Test
     void ft044_planCacheConcurrentFirstBuildOnce() throws Exception {
         final AtomicInteger builds = new AtomicInteger();
-        final PlanCache<Object> cache = new PlanCache<>(key -> {
+        final Function<CopyKey, Object> loader = key -> {
             builds.incrementAndGet();
             return new Object();
-        });
+        };
+        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
         final CopyKey key = new CopyKey(String.class, Long.class);
 
         final int threadCount = 16;
@@ -941,7 +948,7 @@ class BeanCopierTest {
                 pool.execute(() -> {
                     try {
                         ready.await();
-                        results[index] = cache.get(key);
+                        results[index] = cache.get(key, loader);
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     } finally {
@@ -997,14 +1004,17 @@ class BeanCopierTest {
     @Test
     void ft046_planCacheFailureIsNotCached() {
         final AtomicInteger builds = new AtomicInteger();
-        final PlanCache<Object> cache = new PlanCache<>(key -> {
+        final Function<CopyKey, Object> loader = key -> {
             builds.incrementAndGet();
             throw new IllegalStateException("plan failure");
-        });
+        };
+        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
         final CopyKey key = new CopyKey(String.class, Short.class);
 
-        final IllegalStateException first = assertThrows(IllegalStateException.class, () -> cache.get(key));
-        final IllegalStateException second = assertThrows(IllegalStateException.class, () -> cache.get(key));
+        final IllegalStateException first = assertThrows(IllegalStateException.class,
+                () -> cache.get(key, loader));
+        final IllegalStateException second = assertThrows(IllegalStateException.class,
+                () -> cache.get(key, loader));
 
         assertEquals(first.getMessage(), second.getMessage());
         assertEquals(2, builds.get(), "失败结果不得写入缓存");
@@ -1028,11 +1038,38 @@ class BeanCopierTest {
         constructor.visitInsn(Opcodes.RETURN);
         constructor.visitMaxs(0, 0);
         constructor.visitEnd();
+
+        // 提供一对同名属性，使解析出的计划持有来源 getter 与目标 setter（Class 的强引用）
+        final MethodVisitor getter = writer.visitMethod(Opcodes.ACC_PUBLIC,
+                "getValue", "()Ljava/lang/String;", null, null);
+        getter.visitCode();
+        getter.visitInsn(Opcodes.ACONST_NULL);
+        getter.visitInsn(Opcodes.ARETURN);
+        getter.visitMaxs(0, 0);
+        getter.visitEnd();
+        final MethodVisitor setter = writer.visitMethod(Opcodes.ACC_PUBLIC,
+                "setValue", "(Ljava/lang/String;)V", null, null);
+        setter.visitCode();
+        setter.visitInsn(Opcodes.RETURN);
+        setter.visitMaxs(0, 0);
+        setter.visitEnd();
+
         writer.visitEnd();
         return loader.define(name, writer.toByteArray());
     }
 
-    private static boolean awaitCleared(PlanCache<?> cache, WeakReference<?> reference) throws InterruptedException {
+    private static boolean awaitCleared(WeakReference<?> reference) throws InterruptedException {
+        for (int i = 0; i < 60; i++) {
+            System.gc();
+            Thread.sleep(50);
+            if (reference.get() == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean awaitCleared(Cache<?, ?> cache, WeakReference<?> reference) throws InterruptedException {
         for (int i = 0; i < 60; i++) {
             System.gc();
             Thread.sleep(50);

@@ -5,7 +5,8 @@ import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -24,8 +25,8 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
     /**
      * 访问器实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Holder 缓存。
      */
-    private static final ClassCache<Holder<ConstructorByteCodeInvoker>> INVOKER_CACHE =
-            new ClassCache<>(ConstructorByteCodeInvoker::create);
+    private static final Cache<Class<?>, Holder<ConstructorByteCodeInvoker>> INVOKER_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private final RawConstructorInvoker constructorInvoker;
 
@@ -47,7 +48,7 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
      */
     @Nullable
     public static ConstructorByteCodeInvoker of(Class<?> targetClass) {
-        return INVOKER_CACHE.get(targetClass).value();
+        return INVOKER_CACHE.get(targetClass, ConstructorByteCodeInvoker::create).value();
     }
 
     /**

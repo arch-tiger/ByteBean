@@ -2,7 +2,8 @@ package io.github.archtiger.bytebean.core.invoker.field;
 
 import io.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.support.model.Holder;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -20,8 +21,8 @@ public final class FieldByteCodeInvoker {
     /**
      * 生成类实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Holder 缓存。
      */
-    private static final ClassCache<Holder<RawFieldInvoker>> INVOKER_CACHE =
-            new ClassCache<>(FieldByteCodeInvoker::create);
+    private static final Cache<Class<?>, Holder<RawFieldInvoker>> INVOKER_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private FieldByteCodeInvoker() {
     }
@@ -34,7 +35,7 @@ public final class FieldByteCodeInvoker {
      */
     @Nullable
     public static RawFieldInvoker of(Class<?> targetClass) {
-        return INVOKER_CACHE.get(targetClass).value();
+        return INVOKER_CACHE.get(targetClass, FieldByteCodeInvoker::create).value();
     }
 
     /**
