@@ -114,18 +114,13 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 ### 3.8 与 core 的依赖边界
 
-extensions 只允许依赖 core 的公开面：
+extensions 只允许依赖 core 的公开面（定义见 `docs/core/规范/ai-访问器设计规范.md` §2.6）：三域访问器、三个调用接口、三个基础 invoker、`Holder`、`ReflectUtil`、`ExceptionCode`，以及用于标注非契约类型的 `@Internal`。
 
-| 允许依赖 | 用途 |
-| :--- | :--- |
-| `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` | 索引查询与调用 |
-| `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` | 只读接口引用 |
-| `Holder` | 访问器持有与空值语义 |
-| `ReflectUtil` | 候选成员枚举 |
-| `ExceptionCode` | `INVALID_INDEX` 等公共错误码 |
-| `@Internal` | 标注本模块 public 但非契约的类型 |
+禁止直接引用 core 的 `bytecode` 包（类生成器、分片骨架、生成产物）与 `support` 下的实现类型，包括 `ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`*ByteCodeInvokerGenerator`。需要新的成员能力时先在 core 提供公开入口，不得为省事直接引用内部实现。
 
-禁止直接引用 core 的 `invoker` / `bytecode` / `support` 下的实现类型（上表除外），包括 `ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、各生成器与基础 invoker 实现。需要新的成员能力时先在 core 提供公开入口，不得为省事直接引用内部实现。
+成员可用性统一以 `indexOf*` / `indexOfMethod` 返回 `-1` 判定，extensions 不复刻 core 的准入规则；枚举顺序按统一索引排序，保证子类声明在前。
+
+`bytebean-benchmarks` 是不发布的内部工程，不受本条限制。
 
 成员可用性统一以 `indexOf*` / `indexOfMethod` 返回 `-1` 判定，extensions 不复刻 core 的准入规则；枚举顺序按统一索引排序，保证子类声明在前。
 

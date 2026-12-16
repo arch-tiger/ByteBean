@@ -84,6 +84,19 @@
 
 **登记**：新增入口或新增实现必须标注其场景归属（红线 / 核心 / 非核心），未登记的差异视为缺陷。方法域实参个数属非核心场景，当前聚合层校验与本节冲突，待移除。
 
+### 2.6 公开面边界
+
+对外承诺的类型只有：
+
+- 三域聚合访问器 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors`
+- 调用接口 `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker`
+- 基础 invoker `RawFieldInvoker` / `RawMethodInvoker` / `RawConstructorInvoker`
+- 值持有 `Holder`、反射工具 `ReflectUtil`、错误码 `ExceptionCode`
+
+不属于公开面：`bytecode` 包（类生成器、分片骨架、生成产物）与 `support` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
+
+新成员能力优先通过访问器索引查询表达（`indexOf*` 返回 `-1` 即不可用），不把内部类型升格为公开面。
+
 ## 3. 领域规则
 
 ### 3.1 字段域
