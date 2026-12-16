@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-16 | 新增 ai- 访问器规范 §2.5「两条实现路径的语义一致性判定」：求交集 → 差集三选一（翻译 / 选边 + 适配 / 明确不承诺）→ 判据（需在正常路径加比较即属契约未选边）→ 位置（语义校验与翻译只能在拥有机制的实现内）→ 登记（新增入口须标注归属）；M-INV-09 与 §5 方法域实参个数行改为如实标注校验位置待复核；human- 规范 §3 同步 | 仅规范与文档：明确聚合层只保留保护路由数组的上界检查、不承担对外语义校验；AUD-04 的校验位置列为待复核项；生产代码与对外契约不变 |
 | 2026-12-16 | AUD-04 收敛：`MethodAccessors` 构建期固化每个统一索引对应的参数个数，38 个调用入口在分派前校验实参数量（`null` 数组按 0 计，索引校验先于计数校验），数量不符统一抛 `IllegalArgumentException`（消息 `wrong number of arguments: <实际> expected: <期望>`）。README 方法异常表改为单行统一口径并删除 0.6.1 计划说明；同步 ai-/human- 访问器规范 §3.2 / §5 / M-INV-09、`MethodInvoker测试用例.md`（新增 EB-063、修订 EB-056 口径）与 `MethodAccessors测试用例.md` | 聚合层不再表现出字节码路径静默忽略多传、少传 `ArrayIndexOutOfBoundsException` 的差异；基础 invoker 直连行为不变，差异不外泄；索引、查询、正常调用与生成字节码不变 |
 | 2026-12-16 | 公共 API 硬化：`Holder` 的 `value` 组件标注 `@Nullable`，新增 `valueOrThrow()`（空 Holder 抛 `IllegalStateException`）；README 快速上手示例改用 `valueOrThrow()`，公共 API 表补充 `Holder` 空 / 非空语义与 Converter 入口说明 | 取值语义不变，新增显式失败入口；空 Holder 仍可经 `value()` 取 `null` |
 | 2026-12-16 | 打包：`bytebean-core` / `bytebean-extensions` / `bytebean-shaded` 的 jar 清单新增 `Automatic-Module-Name`（`io.github.archtiger.bytebean.{core,extensions,shaded}`），仍不提供 `module-info`；README 依赖章节说明模块名 | 模块路径下的模块名固定，不再随 jar 文件名推导；模块路径调用方的 `requires` 名称按新模块名书写，类路径使用不受影响 |
