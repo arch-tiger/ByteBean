@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
@@ -9,15 +10,14 @@ import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 
 import java.lang.reflect.Field;
 import java.util.*;
 
 /**
  * 字段访问器集合，聚合目标类及其父类的所有可访问字段，
- * 维护统一索引空间并委托给对应声明类的 {@link FieldInvoker} 执行读写。
+ * 维护统一索引空间并委托给对应声明类的 {@link RawFieldInvoker} 执行读写。
  * <p>
  * 内部将统一索引映射到具体声明类的基础 invoker（优先字节码、失败回退 VarHandle），
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
@@ -25,25 +25,22 @@ import java.util.*;
  * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组；
  * 全部字段均由当前类声明时连前缀段判断也跳过，越界由基础 invoker 的 checkIndex 兜底。
  * <p>
- * 使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除。
+ * 使用按类的两层缓存（{@link ClassCache}）：L1 有界强引用保证实例身份稳定，L2 弱引用允许 Class 卸载。
  *
  * @author archtiger
  */
 public final class FieldAccessors implements FieldInvoker {
 
     /**
-     * 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。
+     * 全局缓存，按目标类索引。L1 强引用有界，L2 弱键弱值随 Class 卸载回收。
      */
-    private static final Cache<Class<?>, Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build();
+    private static final ClassCache<Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
+            new ClassCache<>(FieldAccessors::build);
 
     /**
      * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
      */
-    private final FieldInvoker[] fieldInvokers;
+    private final RawFieldInvoker[] fieldInvokers;
 
     /**
      * 声明类总数，等于 fieldInvokers.length，缓存以避免每次 arraylength。
@@ -53,7 +50,7 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 当前类（primary 段）专用 invoker，等于 fieldInvokers[0]，用固定偏移的 getfield 替代 aaload。
      */
-    private final FieldInvoker primaryInvoker;
+    private final RawFieldInvoker primaryInvoker;
 
     /**
      * primary 前缀段的统一索引上界，构造期由 primaryCount 折叠三态而来：
@@ -105,7 +102,7 @@ public final class FieldAccessors implements FieldInvoker {
      * @param fieldIndexes  反射字段对象到统一索引的映射
      * @param fieldNames    统一索引对应的字段名数组
      */
-    private FieldAccessors(FieldInvoker[] fieldInvokers,
+    private FieldAccessors(RawFieldInvoker[] fieldInvokers,
                            int primaryCount,
                            boolean[] writable,
                            int[] localIndexes,
@@ -127,27 +124,51 @@ public final class FieldAccessors implements FieldInvoker {
      * 为目标类创建 FieldAccessors 实例（有缓存）。
      * <p>
      * 解析目标类及其父类的全部可访问字段，分配统一索引空间；
-     * 按字段的声明类路由到对应的基础 FieldInvoker，记录每个统一索引在该声明类内的局部索引。
+     * 按字段的声明类路由到对应的基础 {@link RawFieldInvoker}，记录每个统一索引在该声明类内的局部索引。
      * 某个声明类建立不了基础 invoker 时跳过该声明类的字段，其余成员仍可用且索引保持连续。
      *
      * @param targetClass 目标类，不能为 null
      * @return FieldAccessors 实例；目标类无可访问字段时返回空 Holder（Holder.empty()）
      */
     public static Holder<FieldAccessors> of(Class<?> targetClass) {
-        return FIELD_ACCESSORS_CACHE.get(targetClass, k -> {
-            final List<FieldAccessMeta> resolvedFields = ByteBeanMemberResolver.resolveFields(targetClass);
-            if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
-                return Holder.empty();
-            }
+        return FIELD_ACCESSORS_CACHE.get(targetClass);
+    }
 
-            // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的成员全部保留
-            final List<FieldAccessMeta> resolved = resolvedFields.stream()
-                    .filter(meta -> AccessCapability.isUsable(meta.field()))
-                    .toList();
-            if (resolved.isEmpty()) {
-                return Holder.empty();
-            }
+    private static Holder<FieldAccessors> build(Class<?> targetClass) {
+        final List<FieldAccessMeta> resolvedFields = ByteBeanMemberResolver.resolveFields(targetClass);
+        if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
+            return Holder.empty();
+        }
 
+        // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的成员全部保留
+        final List<FieldAccessMeta> resolved = resolvedFields.stream()
+                .filter(meta -> AccessCapability.isUsable(meta.field()))
+                .toList();
+        if (resolved.isEmpty()) {
+            return Holder.empty();
+        }
+
+        // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
+        final Map<Class<?>, RawFieldInvoker> invokersByClass = new LinkedHashMap<>();
+        final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
+        final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
+        for (FieldAccessMeta meta : resolved) {
+            final Class<?> declaringClass = meta.field().getDeclaringClass();
+            if (!invokersByClass.containsKey(declaringClass)) {
+                invokersByClass.put(declaringClass, invokerFor(declaringClass));
+            }
+            if (invokersByClass.get(declaringClass) == null) {
+                continue;
+            }
+            if (!localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
+                    .containsKey(meta.field().getName())) {
+                continue;
+            }
+            fieldAccessMetaList.add(meta);
+        }
+        if (fieldAccessMetaList.isEmpty()) {
+            return Holder.empty();
+        }
             // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
             final Map<Class<?>, FieldInvoker> invokersByClass = new LinkedHashMap<>();
             final Map<Class<?>, Map<Field, Integer>> localIndexMaps = new LinkedHashMap<>();
@@ -170,24 +191,30 @@ public final class FieldAccessors implements FieldInvoker {
                 return Holder.empty();
             }
 
-            final int fieldCount = fieldAccessMetaList.size();
-            final boolean[] writable = new boolean[fieldCount];
-            final FieldInvoker[] fieldInvokers = new FieldInvoker[fieldCount];
-            final int[] localIndexes = new int[fieldCount];
-            final String[] fieldNames = new String[fieldCount];
-            final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
+        final int fieldCount = fieldAccessMetaList.size();
+        final boolean[] writable = new boolean[fieldCount];
+        final RawFieldInvoker[] fieldInvokers = new RawFieldInvoker[fieldCount];
+        final int[] localIndexes = new int[fieldCount];
+        final String[] fieldNames = new String[fieldCount];
+        final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
 
-            int primaryCount = 0;
-            while (primaryCount < fieldCount
-                    && fieldAccessMetaList.get(primaryCount).field().getDeclaringClass() == targetClass) {
-                primaryCount++;
-            }
+        int primaryCount = 0;
+        while (primaryCount < fieldCount
+                && fieldAccessMetaList.get(primaryCount).field().getDeclaringClass() == targetClass) {
+            primaryCount++;
+        }
 
-            for (int i = 0; i < fieldCount; i++) {
-                final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
-                final Field field = fieldAccessMeta.field();
-                final Class<?> declaringClass = field.getDeclaringClass();
+        for (int i = 0; i < fieldCount; i++) {
+            final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
+            final Field field = fieldAccessMeta.field();
+            final Class<?> declaringClass = field.getDeclaringClass();
 
+            writable[i] = fieldAccessMeta.writable();
+            fieldInvokers[i] = invokersByClass.get(declaringClass);
+            localIndexes[i] = localIndexMaps.get(declaringClass).get(field.getName());
+            fieldNames[i] = field.getName();
+            fieldIndexes.put(field, i);
+        }
                 writable[i] = fieldAccessMeta.writable();
                 fieldInvokers[i] = invokersByClass.get(declaringClass);
                 localIndexes[i] = localIndexMaps.get(declaringClass).get(field);
@@ -195,9 +222,8 @@ public final class FieldAccessors implements FieldInvoker {
                 fieldIndexes.put(field, i);
             }
 
-            return Holder.of(new FieldAccessors(fieldInvokers, primaryCount,
-                    writable, localIndexes, Collections.unmodifiableMap(fieldIndexes), fieldNames));
-        });
+        return Holder.of(new FieldAccessors(fieldInvokers, primaryCount,
+                writable, localIndexes, Collections.unmodifiableMap(fieldIndexes), fieldNames));
     }
 
     // 以 Field 为键区分同名不同描述符字段；过滤与排序口径必须与基础 invoker 一致
@@ -217,11 +243,11 @@ public final class FieldAccessors implements FieldInvoker {
 
     // 优先 ByteCode，生成失败回退 VarHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码。
     // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的成员，不让单个 JDK 声明类拖垮整体构建
-    private static FieldInvoker invokerFor(Class<?> declaringClass) {
+    private static RawFieldInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
             return FieldVarHandleInvoker.tryOf(declaringClass, true);
         }
-        final FieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
+        final RawFieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));
     }
 

@@ -2,8 +2,7 @@ package io.github.archtiger.bytebean.core.support.model;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -79,21 +78,17 @@ public record MethodGroup(
     }
 
     /**
-     * 全局视图缓存：弱键弱值，条目随目标 Class 生命周期回收，值被 GC 后下次访问按同源规则重建。
+     * 全局视图缓存：两层缓存，L1 有界强引用，L2 弱键弱值随 Class 卸载回收。
      */
-    private static final LoadingCache<Class<?>, MethodGroup> GROUP_CACHE = Caffeine.newBuilder()
-            .weakKeys()
-            .weakValues()
-            .build(MethodGroup::doCreate);
+    private static final ClassCache<MethodGroup> GROUP_CACHE =
+            new ClassCache<>(MethodGroup::doCreate);
 
     /**
      * 单声明类局部视图缓存；计算式与 {@link #localOf(Class)} 的声明保持一致。
-     * 值内的 Method 反向强引用声明类，故与全局视图同样使用弱键弱值，避免条目钉住 Class。
+     * 值内的 Method 反向强引用声明类，L1 容量上限即常驻窗口，L2 弱键弱值允许卸载。
      */
-    private static final LoadingCache<Class<?>, MethodGroup> LOCAL_GROUP_CACHE = Caffeine.newBuilder()
-            .weakKeys()
-            .weakValues()
-            .build(type -> of(type).filterDeclared(type));
+    private static final ClassCache<MethodGroup> LOCAL_GROUP_CACHE =
+            new ClassCache<>(type -> of(type).filterDeclared(type));
 
     /**
      * 从当前分组中过滤出指定声明类自身声明的方法，并重新分配局部索引。

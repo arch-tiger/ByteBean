@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 abstract class AbstractConstructorInvokerTest {
 
-    private ConstructorInvoker invoker;
+    private RawConstructorInvoker invoker;
 
     @BeforeEach
     void setUp() {
@@ -48,17 +48,23 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /** 由镜像文件提供本路径的基础 invoker 构建方式。 */
-    protected abstract ConstructorInvoker invokerFor(Class<?> targetClass);
+    protected abstract RawConstructorInvoker invokerFor(Class<?> targetClass);
+
+    /** 基础 invoker 与聚合回退的共同调用入口：两者分属机制层与公开层，不共享接口。 */
+    @FunctionalInterface
+    private interface ConstructorCall {
+        Object newInstance(int index, Object... args);
+    }
 
     /** 本路径 invoker 创建失败时改走聚合层的回退路径，用于验证对外语义不变。 */
-    private ConstructorInvoker invokerOrAggregate(Class<?> targetClass) {
-        ConstructorInvoker pathInvoker = invokerFor(targetClass);
+    private ConstructorCall invokerOrAggregate(Class<?> targetClass) {
+        RawConstructorInvoker pathInvoker = invokerFor(targetClass);
         if (pathInvoker != null) {
-            return pathInvoker;
+            return pathInvoker::newInstance;
         }
         Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
         assertFalse(holder.isEmpty(), "字节码路径失败后聚合层应回退且返回非空 Holder");
-        return Objects.requireNonNull(holder.value());
+        return Objects.requireNonNull(holder.value())::newInstance;
     }
 
     private static int indexOf(Class<?> targetClass, Class<?>... paramTypes) {
@@ -212,7 +218,7 @@ abstract class AbstractConstructorInvokerTest {
     @Test
     void ft011_varargsAcceptsArrayInstance() {
         int index = indexOf(ConstructorVarargsEntity.class, String[].class);
-        ConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
+        RawConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
         ConstructorVarargsEntity entity = (ConstructorVarargsEntity)
                 varargsInvoker.newInstance(index, new Object[]{new String[]{"a", "b"}});
         assertEquals(2, entity.getValues().length);
@@ -230,7 +236,7 @@ abstract class AbstractConstructorInvokerTest {
         assertTrue(index >= 0, "内部类构造器按外部实例类型 + 声明参数类型应可索引");
 
         Object outer = new ConstructorOuterEntity(1);
-        ConstructorInvoker innerInvoker = invokerFor(innerClass);
+        RawConstructorInvoker innerInvoker = invokerFor(innerClass);
         assertNotNull(innerInvoker);
         Object instance = innerInvoker.newInstance(index, outer, 7);
         assertTrue(instance instanceof ConstructorOuterEntity.ConstructorInnerEntity);
@@ -259,7 +265,7 @@ abstract class AbstractConstructorInvokerTest {
      */
     @Test
     void ft015_noArgEntryFailsWhenNoArgConstructorAbsent() {
-        ConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
+        RawConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
         assertNotNull(varargsInvoker);
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, varargsInvoker::newInstance);
         assertEquals("No no-arg constructor: " + ConstructorVarargsEntity.class.getName(), exception.getMessage());
@@ -374,7 +380,7 @@ abstract class AbstractConstructorInvokerTest {
 
         int index = indexOf(Constructor100Entity.class, paramTypes);
         assertTrue(index >= 0);
-        ConstructorInvoker hundredInvoker = invokerOrAggregate(Constructor100Entity.class);
+        ConstructorCall hundredInvoker = invokerOrAggregate(Constructor100Entity.class);
         Constructor100Entity entity = (Constructor100Entity) hundredInvoker.newInstance(index, args);
         assertEquals(100, entity.parameterCount);
         assertEquals(5050, entity.sum);
@@ -393,7 +399,7 @@ abstract class AbstractConstructorInvokerTest {
         assertTrue(intIndex >= 0 && longIndex >= 0 && stringIndex >= 0
                 && booleanIndex >= 0 && listIndex >= 0);
 
-        ConstructorInvoker overThresholdInvoker = invokerOrAggregate(ConstructorOverThresholdEntity.class);
+        ConstructorCall overThresholdInvoker = invokerOrAggregate(ConstructorOverThresholdEntity.class);
         assertEquals(0, ((ConstructorOverThresholdEntity) overThresholdInvoker.newInstance(intIndex, 42)).getTypeOrdinal());
         assertEquals(1, ((ConstructorOverThresholdEntity) overThresholdInvoker.newInstance(longIndex, 43L)).getTypeOrdinal());
         assertEquals(8, ((ConstructorOverThresholdEntity) overThresholdInvoker.newInstance(stringIndex, "x")).getTypeOrdinal());
@@ -475,7 +481,7 @@ abstract class AbstractConstructorInvokerTest {
      */
     @Test
     void ft031_noArgEntryBindsNoArgConstructorRegardlessOfPosition() {
-        ConstructorInvoker noArgNotFirstInvoker = invokerFor(ConstructorNoArgNotFirstEntity.class);
+        RawConstructorInvoker noArgNotFirstInvoker = invokerFor(ConstructorNoArgNotFirstEntity.class);
         assertNotNull(noArgNotFirstInvoker);
         assertEquals(1, indexOf(ConstructorNoArgNotFirstEntity.class));
         ConstructorNoArgNotFirstEntity instance =

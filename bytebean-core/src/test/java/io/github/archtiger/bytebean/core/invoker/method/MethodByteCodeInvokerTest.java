@@ -10,7 +10,7 @@ import java.util.Objects;
 class MethodByteCodeInvokerTest extends MethodInvokerMirrorTests {
 
     @Override
-    protected MethodInvoker invoker(Class<?> declaringClass) {
+    protected RawMethodInvoker invoker(Class<?> declaringClass) {
         return Objects.requireNonNull(MethodByteCodeInvoker.of(declaringClass));
     }
 }

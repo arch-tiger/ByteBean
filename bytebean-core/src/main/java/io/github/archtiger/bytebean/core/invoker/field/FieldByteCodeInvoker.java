@@ -3,8 +3,7 @@ package io.github.archtiger.bytebean.core.invoker.field;
 import io.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.Holder;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -21,13 +20,10 @@ import java.util.Objects;
 public final class FieldByteCodeInvoker {
 
     /**
-     * 生成类实例缓存，按目标 Class 索引。Caffeine 弱键弱值，失败以空 Holder 缓存。
+     * 生成类实例缓存，按目标 Class 索引。两层缓存：L1 有界强引用，L2 弱键弱值；失败以空 Holder 缓存。
      */
-    private static final Cache<Class<?>, Holder<FieldInvoker>> INVOKER_CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build();
+    private static final ClassCache<Holder<RawFieldInvoker>> INVOKER_CACHE =
+            new ClassCache<>(FieldByteCodeInvoker::create);
 
     private FieldByteCodeInvoker() {
     }
@@ -39,8 +35,8 @@ public final class FieldByteCodeInvoker {
      * @return 生成类实例；生成失败时为 null
      */
     @Nullable
-    public static FieldInvoker of(Class<?> targetClass) {
-        return INVOKER_CACHE.get(targetClass, FieldByteCodeInvoker::create).value();
+    public static RawFieldInvoker of(Class<?> targetClass) {
+        return INVOKER_CACHE.get(targetClass).value();
     }
 
     /**
@@ -49,13 +45,13 @@ public final class FieldByteCodeInvoker {
      * @param targetClass 目标类
      * @return 生成类实例的 Holder；生成失败时为空 Holder
      */
-    private static Holder<FieldInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends FieldInvoker>> generateResult =
+    private static Holder<RawFieldInvoker> create(Class<?> targetClass) {
+        final ByteCodeGenerateResult<Class<? extends RawFieldInvoker>> generateResult =
                 FieldByteCodeInvokerGenerator.generateClass(targetClass);
         if (!generateResult.ok()) {
             return Holder.empty();
         }
-        final Class<? extends FieldInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
+        final Class<? extends RawFieldInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
         try {
             return Holder.of(invokerClass.getDeclaredConstructor().newInstance());
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |

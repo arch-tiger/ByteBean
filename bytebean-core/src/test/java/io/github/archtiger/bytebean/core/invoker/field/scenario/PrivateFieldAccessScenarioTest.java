@@ -4,7 +4,7 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
@@ -122,7 +122,7 @@ class PrivateFieldAccessScenarioTest {
         assertFalse(declaredFields.stream().anyMatch(access -> access.field().getName().equals("protectedField")),
                 "protectedField 不属于子类声明层");
 
-        final FieldInvoker byteCodeChildInvoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        final RawFieldInvoker byteCodeChildInvoker = FieldByteCodeInvoker.of(ChildEntity.class);
         final FieldVarHandleInvoker varHandleChildInvoker = FieldVarHandleInvoker.of(ChildEntity.class);
         assertNotNull(byteCodeChildInvoker, "夹具 C 应能生成字节码访问器");
         assertNotNull(varHandleChildInvoker, "夹具 C 应能创建 Handle 访问器");

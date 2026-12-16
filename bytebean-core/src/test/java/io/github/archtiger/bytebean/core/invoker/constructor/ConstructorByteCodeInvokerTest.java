@@ -13,7 +13,7 @@ class ConstructorByteCodeInvokerTest extends AbstractConstructorInvokerTest {
      * @return 字节码路径 invoker；生成失败时返回 null
      */
     @Override
-    protected ConstructorInvoker invokerFor(Class<?> targetClass) {
+    protected RawConstructorInvoker invokerFor(Class<?> targetClass) {
         return ConstructorByteCodeInvoker.of(targetClass);
     }
 }

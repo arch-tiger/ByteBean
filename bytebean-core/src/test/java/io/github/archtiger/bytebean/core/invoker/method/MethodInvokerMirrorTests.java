@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-059）。
+ * 两条基础 RawMethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-059）。
  * <p>
  * 具体测试类只提供对应实现路径的 invoker 工厂；用例与预期以
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 abstract class MethodInvokerMirrorTests {
 
     /** 返回指定声明类对应的基础 invoker。 */
-    protected abstract MethodInvoker invoker(Class<?> declaringClass);
+    protected abstract RawMethodInvoker invoker(Class<?> declaringClass);
 
     /** 获取目标类的非空聚合访问器。 */
     protected static MethodAccessors accessors(Class<?> targetClass) {
@@ -323,7 +323,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft024IntInvoke() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeInt1(localIndex(MethodEntity.class, "setInt", int.class), entity, 100);
         assertEquals(100, invoker.intInvoke(localIndex(MethodEntity.class, "getInt"), entity));
         assertEquals(150, invoker.intInvoke(localIndex(MethodEntity.class, "addInt", int.class), entity, 50));
@@ -335,7 +335,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft025LongInvoke() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeLong1(localIndex(MethodEntity.class, "setLong", long.class), entity, 1000L);
         assertEquals(1000L, invoker.longInvoke(localIndex(MethodEntity.class, "getLong"), entity));
         assertEquals(1500L, invoker.longInvoke(localIndex(MethodEntity.class, "addLong", long.class), entity, 500L));
@@ -347,7 +347,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft026FloatDoubleInvoke() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeFloat1(localIndex(MethodEntity.class, "setFloat", float.class), entity, 3.14f);
         invoker.invokeDouble1(localIndex(MethodEntity.class, "setDouble", double.class), entity, 2.71828);
         assertEquals(3.14f, invoker.floatInvoke(localIndex(MethodEntity.class, "getFloat"), entity), 0.0001f);
@@ -360,7 +360,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft027BooleanInvoke() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeBoolean1(localIndex(MethodEntity.class, "setBoolean", boolean.class), entity, true);
         assertTrue(invoker.booleanInvoke(localIndex(MethodEntity.class, "getBoolean"), entity));
         assertTrue(invoker.booleanInvoke(localIndex(MethodEntity.class, "isEven", int.class), entity, 4));
@@ -373,7 +373,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft028ByteShortCharInvoke() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeByte1(localIndex(MethodEntity.class, "setByte", byte.class), entity, (byte) 42);
         invoker.invokeShort1(localIndex(MethodEntity.class, "setShort", short.class), entity, (short) 51);
         invoker.invokeChar1(localIndex(MethodEntity.class, "setChar", char.class), entity, 'B');
@@ -388,7 +388,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft029IntInvokeMatchesInvoke() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invoke1(localIndex(MethodEntity.class, "setInt", int.class), entity, 42);
         int index = localIndex(MethodEntity.class, "getInt");
         assertEquals(invoker.invoke(index, entity), invoker.intInvoke(index, entity));
@@ -409,7 +409,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft031ReferenceInvoke() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invoke1(localIndex(MethodEntity.class, "setString", String.class), entity, "test");
         invoker.invoke1(localIndex(MethodEntity.class, "setInteger", Integer.class), entity, 7);
         assertEquals("test", invoker.invoke(localIndex(MethodEntity.class, "getString"), entity));
@@ -422,7 +422,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft032PrimitiveArgInvokes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         assertNull(invoker.invokeInt1(localIndex(MethodEntity.class, "setInt", int.class), entity, 100));
         assertNull(invoker.invokeLong1(localIndex(MethodEntity.class, "setLong", long.class), entity, 1000L));
         assertNull(invoker.invokeFloat1(localIndex(MethodEntity.class, "setFloat", float.class), entity, 3.14f));
@@ -436,7 +436,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft033MorePrimitiveArgInvokes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         assertNull(invoker.invokeBoolean1(localIndex(MethodEntity.class, "setBoolean", boolean.class), entity, true));
         assertNull(invoker.invokeByte1(localIndex(MethodEntity.class, "setByte", byte.class), entity, (byte) 42));
         assertNull(invoker.invokeShort1(localIndex(MethodEntity.class, "setShort", short.class), entity, (short) 123));
@@ -450,7 +450,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft034IntArgInvokeMatchesInvoke1() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         int index = localIndex(MethodEntity.class, "addInt", int.class);
         assertEquals(invoker.invoke1(index, entity, 50), invoker.invokeInt1(index, entity, 50));
     }
@@ -461,7 +461,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft035SpecializedInvokes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         assertNull(invoker.invoke(localIndex(MethodEntity.class, "voidMethod"), entity));
         assertEquals(3, invoker.invoke1(localIndex(MethodEntity.class, "addInt", int.class), entity, 3));
         assertEquals(30, invoker.invoke2(localIndex(MethodEntity.class, "addTwoInts", int.class, int.class), entity, 10, 20));
@@ -479,7 +479,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft036MoreThanFiveArguments() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         Class<?>[] types = {byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class};
         assertNull(invoker.invoke(localIndex(MethodEntity.class, "setAllPrimitives", types), entity,
                 (byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A'));
@@ -499,7 +499,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft037ZeroArgInvokeSignatures() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invoke1(localIndex(MethodEntity.class, "setInt", int.class), entity, 42);
         int index = localIndex(MethodEntity.class, "getInt");
         assertEquals(invoker.invoke(index, entity), invoker.invoke(index, entity, new Object[]{}));
@@ -618,7 +618,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft047SingleMemberParameterBucketsDispatchByIndex() {
         SingleArityMethodsEntity entity = new SingleArityMethodsEntity();
-        MethodInvoker invoker = invoker(SingleArityMethodsEntity.class);
+        RawMethodInvoker invoker = invoker(SingleArityMethodsEntity.class);
 
         assertEquals("zero", invoker.invoke(
                 localIndex(SingleArityMethodsEntity.class, "zeroArg"), entity));
@@ -646,7 +646,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft048IntInvokeZeroArg() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeInt1(localIndex(MethodEntity.class, "setInt", int.class), entity, 48);
         assertEquals(48, invoker.intInvoke(localIndex(MethodEntity.class, "getInt"), entity));
     }
@@ -657,7 +657,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft049LongInvokeZeroArg() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeLong1(localIndex(MethodEntity.class, "setLong", long.class), entity, 49L);
         assertEquals(49L, invoker.longInvoke(localIndex(MethodEntity.class, "getLong"), entity));
     }
@@ -668,7 +668,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft050FloatInvokeZeroArg() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeFloat1(localIndex(MethodEntity.class, "setFloat", float.class), entity, 50.5f);
         assertEquals(50.5f, invoker.floatInvoke(localIndex(MethodEntity.class, "getFloat"), entity), 0.0001f);
     }
@@ -679,7 +679,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft051DoubleInvokeZeroArg() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeDouble1(localIndex(MethodEntity.class, "setDouble", double.class), entity, 51.25);
         assertEquals(51.25, invoker.doubleInvoke(localIndex(MethodEntity.class, "getDouble"), entity), 0.000001);
     }
@@ -690,7 +690,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft052BooleanInvokeZeroArg() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeBoolean1(localIndex(MethodEntity.class, "setBoolean", boolean.class), entity, true);
         assertTrue(invoker.booleanInvoke(localIndex(MethodEntity.class, "getBoolean"), entity));
     }
@@ -701,7 +701,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft053ByteInvokeZeroArg() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeByte1(localIndex(MethodEntity.class, "setByte", byte.class), entity, (byte) 53);
         assertEquals((byte) 53, invoker.byteInvoke(localIndex(MethodEntity.class, "getByte"), entity));
     }
@@ -712,7 +712,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft054ShortInvokeZeroArg() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeShort1(localIndex(MethodEntity.class, "setShort", short.class), entity, (short) 54);
         assertEquals((short) 54, invoker.shortInvoke(localIndex(MethodEntity.class, "getShort"), entity));
     }
@@ -723,7 +723,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft055CharInvokeZeroArg() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeChar1(localIndex(MethodEntity.class, "setChar", char.class), entity, 'Z');
         assertEquals('Z', invoker.charInvoke(localIndex(MethodEntity.class, "getChar"), entity));
     }
@@ -734,7 +734,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft056ZeroArgEntriesMatchEmptyArray() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = invoker(MethodEntity.class);
+        RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invokeChar1(localIndex(MethodEntity.class, "setChar", char.class), entity, 'Y');
         Object[] empty = new Object[0];
 

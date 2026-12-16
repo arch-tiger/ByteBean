@@ -12,12 +12,21 @@ import io.github.archtiger.bytebean.core.fixtures.method.HashMapChildMethodEntit
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ThreadChildMethodEntity;
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import org.junit.jupiter.api.Test;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -357,5 +366,58 @@ class MethodAccessorsBoundaryTest {
     private static void assertIllegalIndex(Runnable action) {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, action::run);
         assertTrue(error.getMessage() != null && error.getMessage().contains("-1"));
+    }
+
+    /**
+     * EB-018：零参定长入口只进入基础层一次，不再经过聚合层变长入口。
+     */
+    @Test
+    void eb018ZeroArgEntryDelegatesToBaseOnce() throws Throwable {
+        AtomicInteger zeroArgCalls = new AtomicInteger();
+        AtomicInteger varargsCalls = new AtomicInteger();
+        RawMethodInvoker base = (RawMethodInvoker) Proxy.newProxyInstance(
+                RawMethodInvoker.class.getClassLoader(),
+                new Class<?>[]{RawMethodInvoker.class},
+                (proxy, method, args) -> {
+                    if ("intInvoke".equals(method.getName()) && args.length == 2) {
+                        zeroArgCalls.incrementAndGet();
+                        return 7;
+                    }
+                    if ("intInvoke".equals(method.getName()) && args.length == 3) {
+                        varargsCalls.incrementAndGet();
+                        return 9;
+                    }
+                    throw new UnsupportedOperationException(method.toString());
+                });
+        MethodAccessors accessors = newAccessors(base);
+
+        assertEquals(7, accessors.intInvoke(0, new Object()));
+        assertEquals(1, zeroArgCalls.get(), "基础层零参入口应只进入一次");
+        assertEquals(0, varargsCalls.get(), "不得回落到聚合层变长入口");
+    }
+
+    /**
+     * EB-019：公开接口与机制接口不互相继承，基础实现不可赋给公开接口。
+     */
+    @Test
+    void eb019PublicAndRawInterfacesAreSeparated() {
+        assertTrue(MethodInvoker.class.isAssignableFrom(MethodAccessors.class));
+        assertFalse(MethodInvoker.class.isAssignableFrom(RawMethodInvoker.class));
+        assertFalse(MethodInvoker.class.isAssignableFrom(MethodHandleInvoker.class));
+        assertTrue(RawMethodInvoker.class.isAssignableFrom(MethodHandleInvoker.class));
+
+        RawMethodInvoker generated = MethodByteCodeInvoker.of(MethodEntity.class);
+        assertNotNull(generated);
+        assertFalse(generated instanceof MethodInvoker, "生成类只实现机制接口");
+    }
+
+    // 注入计数用基础 invoker，直接验证聚合层的路由路径
+    private static MethodAccessors newAccessors(RawMethodInvoker base) throws Throwable {
+        MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(MethodAccessors.class, MethodHandles.lookup());
+        MethodHandle constructor = lookup.findConstructor(MethodAccessors.class,
+                MethodType.methodType(void.class, RawMethodInvoker[].class, int.class,
+                        int[].class, Map.class, String[].class));
+        return (MethodAccessors) constructor.invokeWithArguments(
+                new RawMethodInvoker[]{base}, 1, new int[]{0}, Map.of(), new String[]{"m"});
     }
 }

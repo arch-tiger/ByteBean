@@ -19,7 +19,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 - 为字段读写与方法调用提供基础类型专用方法，减少装箱。
 - 构造器无参创建入口 `newInstance()` 路径最短、性能最高：不经过索引分派与参数数组组装，直接调用无参构造器；目标类不存在无参构造器时抛 `IllegalArgumentException`。
 - 字节码路径不可用时自动切换到等价实现：`FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；调用方 API 不变。
-- 访问器按目标类弱引用缓存；内部依赖已封装，不向调用方传递第三方缓存依赖。
+- 访问器按目标类缓存：热点类在强引用窗口内复用同一实例，窗口外的条目可被回收并按同源规则重建；全部条目随目标类卸载清理。内部依赖已封装，不向调用方传递第三方缓存依赖。
 
 适用场景：
 
@@ -178,7 +178,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 - 反射对象入口的维度词取域名词：`Field` / `Method` / `Constructor`。
 - 维度叠加不超过两个；超过时不再入名，改用反射对象入口或结构化查询参数。
 - 反查入口为方法域 `memberNameOf(int)`、字段域 `fieldNameOf(int)`：由索引取名称，与本域按名查询互逆；反查越界抛 `IllegalArgumentException`。
-- `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 由 ByteBean 自身实现，不是扩展点（不是 SPI）；接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。
+- `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 是面向调用方的公开接口，只由聚合层实现，不是扩展点（不是 SPI）；机制层实现使用独立的内部接口（`@Internal`），两组接口不互相继承。接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。
 
 复制入口：
 
@@ -200,7 +200,8 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 - 非 `static` 内部类构造器调用时要多传一个外部类实例。
 - 子类自行覆写的 `Object` / `Record` 同名方法按普通实例方法处理。
 - 构造器不继承，父类构造器不进入索引。
-- 索引按类结构排序：子类声明在前，父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组（`byte`、`short`、`int`、`long`、`float`、`double`、`boolean`、`char`、引用类型），组内按声明顺序。
+- 索引按类结构排序：子类声明在前，父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组（`byte`、`short`、`int`、`long`、`float`、`double`、`boolean`、`char`、引用类型），组内按声明顺序。声明顺序取自 class 文件；读不到 class 文件（隐藏类、自定义 `ClassLoader` 阻断资源）或资源超过读取上限时，按成员名称与描述符的字典序回退。
+- 解析规模有上限：继承链深度超过 128 层或单域成员数超过 10000 时拒绝解析（`IllegalArgumentException`），避免不受信类型放大内存与解析开销；正常 Bean 不会触达。单个 class 资源读取上限为 1 MiB，超出部分不读取，声明顺序按上一条回退。
 - 调用模型见「模块与能力」。
 
 ### 字段访问范围
@@ -244,7 +245,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | └ | synthetic（编译器合成）方法 | ✅ | ✅ |
 | └ | 桥接（bridge）方法 | ✅ | ✅ |
 
-`Object` / `Record` 声明的方法因 `java.base` 未开放包、拿不到 `privateLookupIn` 访问权而不入索引。
+`Object` / `Record` 声明的方法按规则不进入索引：它们随类型继承重复出现在每个 Bean 上、无业务语义，排除属于契约选择，与模块开放度或 `--add-opens` 等运行参数无关。
 
 ### 构造器访问范围
 
@@ -321,6 +322,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 索引查询 | 反向取名称（`memberNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 参数类型不符 | 抛 `ClassCastException` | JVM 生成，消息不保证固定；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
+| 调用 | 实参个数与目标方法参数个数不符 | 两条实现路径暂不一致：字节码路径多传实参被忽略、少传抛 `ArrayIndexOutOfBoundsException`；MethodHandle 路径抛 `IllegalArgumentException`（句柄适配失败） | JVM 生成，消息不保证固定 |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
 | 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 目标实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
@@ -337,7 +339,10 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 调用 | 构造器自身抛出 `RuntimeException` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 调用 | 构造器自身抛出 `Error` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 构建 `of()`（构造器域） | 目标类为接口、abstract 类或 enum 类 | 抛 `IllegalArgumentException` | `ByteBean constructor resolver does not support target class: <全限定名>` 后接类型说明：接口为 `interface has no usable constructor`、abstract 类为 `abstract class has no usable constructor`、enum 类为 `enum instantiation is forbidden by JVM` |
+| 构建 `of()` | 继承链深度或单域成员数超过解析上限 | 抛 `IllegalArgumentException` | `ByteBean resolver limit exceeded: <全限定名> (hierarchy depth exceeds 128)` 或 `(member count <实际个数> exceeds 10000)` |
 | 构建 `of()` | 目标类无可访问成员（隐藏类、整体不可访问，或仅有的成员为非 public），或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
+
+实参个数校验尚未统一（AUD-04），计划在 0.6.1 收敛为统一的 `IllegalArgumentException`；在此之前按上表所述差异处理，调用方应保证实参个数与目标方法一致。
 
 ## 依赖
 

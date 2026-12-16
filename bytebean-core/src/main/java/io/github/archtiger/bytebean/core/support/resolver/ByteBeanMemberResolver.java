@@ -1,12 +1,15 @@
 package io.github.archtiger.bytebean.core.support.resolver;
 
 import io.github.archtiger.bytebean.core.support.Internal;
+import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
+import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.support.utils.ReflectUtil;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
@@ -62,25 +65,29 @@ public final class ByteBeanMemberResolver {
 
     // ══════════════════════════════════════════════════════════════
     // 解析结果缓存（实现约定，见 ai-ByteBeanMemberResolver设计规范 §2 / §5）
-    // 与 ReflectUtil 一致：弱键弱值，条目随目标 Class 生命周期回收，值被 GC 后下次访问按同源规则重建
+    // 两层：L1 有界强引用避免弱值回收后反复重解析，L2 弱键弱值允许 Class 卸载
     // ══════════════════════════════════════════════════════════════
 
-    private static final LoadingCache<Class<?>, List<FieldAccessMeta>> FIELDS_CACHE =
+    private static final ClassCache<List<FieldAccessMeta>> FIELDS_CACHE =
             newCache(ByteBeanMemberResolver::doResolveFields);
 
-    private static final LoadingCache<Class<?>, List<MethodAccessMeta>> METHODS_CACHE =
+    private static final ClassCache<List<MethodAccessMeta>> METHODS_CACHE =
             newCache(ByteBeanMemberResolver::doResolveMethods);
 
-    private static final LoadingCache<Class<?>, List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE =
+    private static final ClassCache<List<ConstructorAccessMeta>> CONSTRUCTORS_CACHE =
             newCache(ByteBeanMemberResolver::doResolveConstructors);
 
-    // 解析结果不常驻：弱键弱值让值被 GC 后下次访问重算，条目随 Class 卸载清理。
-    // 值内的 Field / Method / Constructor 反向强引用目标 Class，只弱键不强弱值会让条目把 Class 长期钉住
-    private static <T> LoadingCache<Class<?>, List<T>> newCache(Function<Class<?>, List<T>> loader) {
-        return Caffeine.newBuilder()
-                .weakKeys()
-                .weakValues()
-                .build(type -> List.copyOf(loader.apply(type)));
+    // 不可构造的分类结果按 Class 弱键缓存：只缓存原因字符串，不缓存异常实例，
+    // 因此重复调用不再重新分类；每次仍抛出新建的异常，类型、消息与抛出时机不变
+    private static final Cache<Class<?>, String> UNCONSTRUCTABLE_REASONS =
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .build();
+
+    // 值内的 Field / Method / Constructor 反向强引用目标 Class，L1 容量上限即常驻窗口；
+    // L2 弱键弱值保证条目随 Class 卸载清理，不永久钉住 Class
+    private static <T> ClassCache<List<T>> newCache(Function<Class<?>, List<T>> loader) {
+        return new ClassCache<>(type -> List.copyOf(loader.apply(type)));
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -114,6 +121,7 @@ public final class ByteBeanMemberResolver {
 
     private static List<FieldAccessMeta> doResolveFields(Class<?> targetClass) {
         final List<Field> rawFields = ReflectUtil.getFields(targetClass);
+        checkMemberLimit(targetClass, rawFields.size());
         if (rawFields.isEmpty()) {
             return Collections.emptyList();
         }
@@ -179,14 +187,15 @@ public final class ByteBeanMemberResolver {
     };
 
     // 反射不保证成员返回顺序；class 文件的成员顺序才是源码声明顺序的稳定依据。
+    // 读不到（隐藏类 / 自定义 ClassLoader）或超出体积上限时，回退到按名称 + 描述符排序的确定性顺序
     private static DeclarationOrder readDeclarationOrder(Class<?> type) {
+        final byte[] bytecode = readClassBytes(type);
+        if (bytecode == null) {
+            return reflectiveDeclarationOrder(type);
+        }
         final DeclarationOrder order = new DeclarationOrder();
-        final String path = "/" + type.getName().replace('.', '/') + ".class";
-        try (InputStream in = type.getResourceAsStream(path)) {
-            if (in == null) {
-                return order;
-            }
-            new ClassReader(in).accept(new ClassVisitor(Opcodes.ASM9) {
+        try {
+            new ClassReader(bytecode).accept(new ClassVisitor(Opcodes.ASM9) {
                 @Override
                 public FieldVisitor visitField(int access, String name, String descriptor,
                                                String signature, Object value) {
@@ -201,8 +210,53 @@ public final class ByteBeanMemberResolver {
                     return null;
                 }
             }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        } catch (IOException | RuntimeException ignored) {
-            // 隐藏类 / 动态类读不到 class 字节时，回退反射视图顺序
+        } catch (RuntimeException ignored) {
+            // class 字节不可解析时同样回退确定性顺序，不把解析失败暴露给调用方
+            return reflectiveDeclarationOrder(type);
+        }
+        return order;
+    }
+
+    // 读取 class 资源并施加体积上限：超限视为不可用，避免不受信 ClassLoader 借资源流放大内存
+    private static byte[] readClassBytes(Class<?> type) {
+        final String path = "/" + type.getName().replace('.', '/') + ".class";
+        try (InputStream in = type.getResourceAsStream(path)) {
+            if (in == null) {
+                return null;
+            }
+            final byte[] bytes = in.readNBytes(ByteBeanConstant.MAX_CLASS_RESOURCE_BYTES + 1);
+            return bytes.length > ByteBeanConstant.MAX_CLASS_RESOURCE_BYTES ? null : bytes;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    // 资源不可用时的确定性回退：同一声明类内按名称 + 描述符排序，跨 JVM / ClassLoader 结果一致
+    private static DeclarationOrder reflectiveDeclarationOrder(Class<?> type) {
+        final DeclarationOrder order = new DeclarationOrder();
+        try {
+            final List<String> fields = new ArrayList<>();
+            for (Field field : type.getDeclaredFields()) {
+                fields.add(field.getName() + ":" + Type.getDescriptor(field.getType()));
+            }
+            Collections.sort(fields);
+            for (String key : fields) {
+                order.fields.put(key, order.fields.size());
+            }
+
+            final List<String> methods = new ArrayList<>();
+            for (Method method : type.getDeclaredMethods()) {
+                methods.add(method.getName() + Type.getMethodDescriptor(method));
+            }
+            for (Constructor<?> constructor : type.getDeclaredConstructors()) {
+                methods.add("<init>" + Type.getConstructorDescriptor(constructor));
+            }
+            Collections.sort(methods);
+            for (String key : methods) {
+                order.methods.put(key, order.methods.size());
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // 反射视图也不可用时退回空顺序，由下游按稳定排序保留同级成员的相对次序
         }
         return order;
     }
@@ -257,6 +311,7 @@ public final class ByteBeanMemberResolver {
 
     private static List<MethodAccessMeta> doResolveMethods(Class<?> targetClass) {
         final List<Method> rawMethods = ReflectUtil.getMethods(targetClass);
+        checkMemberLimit(targetClass, rawMethods.size());
         if (rawMethods.isEmpty()) {
             return Collections.emptyList();
         }
@@ -310,6 +365,7 @@ public final class ByteBeanMemberResolver {
         validateConstructable(targetClass);
 
         final List<Constructor<?>> rawConstructors = ReflectUtil.getDeclaredConstructors(targetClass);
+        checkMemberLimit(targetClass, rawConstructors.size());
         final List<ConstructorAccessMeta> result = new ArrayList<>();
 
         for (Constructor<?> ctor : rawConstructors) {
@@ -347,6 +403,28 @@ public final class ByteBeanMemberResolver {
                     "ByteBean does not support target class: " + targetClass.getName()
                             + " (primitive, void or array type has no instance members)");
         }
+        validateHierarchyDepth(targetClass);
+    }
+
+    // 继承链深度先于反射视图收集校验，避免不受信 Class 以极深继承链放大解析开销
+    private static void validateHierarchyDepth(Class<?> targetClass) {
+        int depth = 0;
+        for (Class<?> current = targetClass; current != null; current = current.getSuperclass()) {
+            if (++depth > ByteBeanConstant.MAX_HIERARCHY_DEPTH) {
+                throw new IllegalArgumentException(MessagePrefixes.RESOLVER_LIMIT_PREFIX
+                        + targetClass.getName() + " (hierarchy depth exceeds "
+                        + ByteBeanConstant.MAX_HIERARCHY_DEPTH + ")");
+            }
+        }
+    }
+
+    // 成员数在建立元数据、读取 class 声明顺序之前校验，超限直接拒绝而不是继续放大解析成本
+    private static void checkMemberLimit(Class<?> targetClass, int memberCount) {
+        if (memberCount > ByteBeanConstant.MAX_RESOLVED_MEMBERS) {
+            throw new IllegalArgumentException(MessagePrefixes.RESOLVER_LIMIT_PREFIX
+                    + targetClass.getName() + " (member count " + memberCount + " exceeds "
+                    + ByteBeanConstant.MAX_RESOLVED_MEMBERS + ")");
+        }
     }
 
     /**
@@ -361,12 +439,22 @@ public final class ByteBeanMemberResolver {
      * @throws IllegalArgumentException targetClass 为接口、abstract 类或 enum 类时抛出
      */
     private static void validateConstructable(Class<?> targetClass) {
+        final String cachedReason = UNCONSTRUCTABLE_REASONS.getIfPresent(targetClass);
+        if (cachedReason != null) {
+            throw unconstructable(targetClass, cachedReason);
+        }
         final String reason = unconstructableReason(targetClass);
         if (reason != null) {
-            throw new IllegalArgumentException(
-                    "ByteBean constructor resolver does not support target class: "
-                            + targetClass.getName() + " (" + reason + ")");
+            UNCONSTRUCTABLE_REASONS.put(targetClass, reason);
+            throw unconstructable(targetClass, reason);
         }
+    }
+
+    // 异常实例每次新建：复用旧实例会保留首次调用栈，调用方读到的栈与当次调用不符
+    private static IllegalArgumentException unconstructable(Class<?> targetClass, String reason) {
+        return new IllegalArgumentException(
+                "ByteBean constructor resolver does not support target class: "
+                        + targetClass.getName() + " (" + reason + ")");
     }
 
     // 按 enum → 接口 → abstract 类的顺序分类：枚举与接口都可能带 abstract 修饰符，不能据此判为抽象类

@@ -3,11 +3,12 @@ package io.github.archtiger.bytebean.core.bytecode.constructor;
 import io.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
-import io.github.archtiger.bytebean.core.support.model.SimpleClassValue;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
@@ -43,8 +44,8 @@ public final class ConstructorByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，同一 Class 只计算一次
      */
-    private static final SimpleClassValue<ByteCodeGenerateResult<?>> CACHE =
-            new SimpleClassValue<>(ConstructorByteCodeInvokerGenerator::doGenerate);
+    private static final ClassCache<ByteCodeGenerateResult<?>> CACHE =
+            new ClassCache<>(ConstructorByteCodeInvokerGenerator::doGenerate);
 
     private ConstructorByteCodeInvokerGenerator() {
     }
@@ -56,8 +57,8 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
      */
     @SuppressWarnings("unchecked")
-    public static ByteCodeGenerateResult<Class<? extends ConstructorInvoker>> generateClass(Class<?> targetClass) {
-        return (ByteCodeGenerateResult<Class<? extends ConstructorInvoker>>) CACHE.get(targetClass);
+    public static ByteCodeGenerateResult<Class<? extends RawConstructorInvoker>> generateClass(Class<?> targetClass) {
+        return (ByteCodeGenerateResult<Class<? extends RawConstructorInvoker>>) CACHE.get(targetClass);
     }
 
     /**
@@ -100,7 +101,7 @@ public final class ConstructorByteCodeInvokerGenerator {
                                                          List<ConstructorAccessMeta> constructors) {
         byte[] bytecode;
         try {
-            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, ConstructorInvoker.class);
+            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, RawConstructorInvoker.class);
 
             skeleton.defineDefaultConstructor();
 
@@ -139,7 +140,7 @@ public final class ConstructorByteCodeInvokerGenerator {
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
-                            .asSubclass(ConstructorInvoker.class));
+                            .asSubclass(RawConstructorInvoker.class));
         } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate ConstructorInvoker for " + targetClass.getName()

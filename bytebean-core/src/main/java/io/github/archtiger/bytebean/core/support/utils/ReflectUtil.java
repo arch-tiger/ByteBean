@@ -1,8 +1,7 @@
 package io.github.archtiger.bytebean.core.support.utils;
 
 import io.github.archtiger.bytebean.core.support.Internal;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.LoadingCache;
+
 
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Constructor;
@@ -21,7 +20,7 @@ import java.util.function.Function;
  *   <li>收集到的反射成员统一尝试开启访问；模块未开放时保留原对象，由下游访问检查决定是否可用；</li>
  *   <li>对外方法从原始视图按自身行为语义过滤返回，过滤结果不缓存；</li>
  *   <li>所有返回的列表都是不可变列表；</li>
- *   <li>缓存使用 Caffeine 弱键弱值：条目随目标 Class 生命周期回收，值为弱引用、GC 后按需重建，不长时间占用反射元数据。</li>
+ *   <li>缓存使用两层：L1 有界强引用避免高频重解析，L2 弱键弱值随 Class 卸载回收，条目不长期钉住 Class。</li>
  * </ul>
  *
  * @author archtiger
@@ -32,20 +31,20 @@ public final class ReflectUtil {
     /**
      * 字段原始视图缓存：目标类及父类链全部字段，子类在前、父类在后，包含 private/static/transient/synthetic。
      */
-    private static final LoadingCache<Class<?>, List<Field>> FIELDS_CACHE =
+    private static final ClassCache<List<Field>> FIELDS_CACHE =
             newCache(ReflectUtil::collectFields);
 
     /**
      * 方法原始视图缓存：目标类及父类链声明的方法、接口默认方法；父子同签名方法全部保留，子类在前，
      * 同一方法对象沿父类链与多层接口重复出现时只保留首次出现。
      */
-    private static final LoadingCache<Class<?>, List<Method>> METHODS_CACHE =
+    private static final ClassCache<List<Method>> METHODS_CACHE =
             newCache(ReflectUtil::collectMethods);
 
     /**
      * 构造器原始视图缓存：目标类自身声明的全部构造器，包含 private。构造器不继承，不涉及父类链。
      */
-    private static final LoadingCache<Class<?>, List<Constructor<?>>> CONSTRUCTORS_CACHE =
+    private static final ClassCache<List<Constructor<?>>> CONSTRUCTORS_CACHE =
             newCache(ReflectUtil::collectConstructors);
 
     private ReflectUtil() {
@@ -248,11 +247,8 @@ public final class ReflectUtil {
     }
 
     // 反射列表不常驻：弱键弱值让值被 GC 后下次访问重算，条目随 Class 卸载清理
-    private static <T> LoadingCache<Class<?>, List<T>> newCache(Function<Class<?>, List<T>> loader) {
-        return Caffeine.newBuilder()
-                .weakKeys()
-                .weakValues()
-                .build(loader::apply);
+    private static <T> ClassCache<List<T>> newCache(Function<Class<?>, List<T>> loader) {
+        return new ClassCache<>(loader::apply);
     }
 
     private static <T> List<T> toList(T[] values) {

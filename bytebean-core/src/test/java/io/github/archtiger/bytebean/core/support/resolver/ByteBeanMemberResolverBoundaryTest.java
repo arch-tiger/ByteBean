@@ -1,27 +1,35 @@
 package io.github.archtiger.bytebean.core.support.resolver;
 
+import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
+import io.github.archtiger.bytebean.core.fixtures.loader.GeneratingClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverChildEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverRecordEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
+import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
 import java.util.List;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ByteBeanMemberResolver} 极端边界测试（EB-001 ~ EB-012）。
+ * {@link ByteBeanMemberResolver} 极端边界测试（EB-001 ~ EB-016）。
  * <p>
  * 依据 docs/core/测试用例/ByteBeanMemberResolver测试用例.md，验证 null、非法类型、
- * abstract/enum 硬约束与无实例成员类型的拦截行为。
+ * abstract/enum 硬约束、无实例成员类型、class 资源不可用与解析规模上限的拦截行为。
  */
 class ByteBeanMemberResolverBoundaryTest {
 
@@ -144,14 +152,16 @@ class ByteBeanMemberResolverBoundaryTest {
     }
 
     /**
-     * EB-008：abstract 类的构造器解析连续失败，失败结果不入缓存，同类的字段 / 方法解析正常。
+     * EB-008：abstract 类的构造器解析连续失败，每次抛新异常，同类的字段 / 方法解析正常。
      */
     @Test
-    void eb008AbstractConstructorFailureIsNotCached() {
-        for (int round = 0; round < 2; round++) {
-            assertThrows(IllegalArgumentException.class,
-                    () -> ByteBeanMemberResolver.resolveConstructors(ResolverAbstractEntity.class));
-        }
+    void eb008AbstractConstructorFailureRepeatsConsistently() {
+        IllegalArgumentException first = assertThrows(IllegalArgumentException.class,
+                () -> ByteBeanMemberResolver.resolveConstructors(ResolverAbstractEntity.class));
+        IllegalArgumentException second = assertThrows(IllegalArgumentException.class,
+                () -> ByteBeanMemberResolver.resolveConstructors(ResolverAbstractEntity.class));
+        assertNotSame(first, second);
+        assertEquals(first.getMessage(), second.getMessage());
         assertNotNull(ByteBeanMemberResolver.resolveFields(ResolverAbstractEntity.class));
         assertNotNull(ByteBeanMemberResolver.resolveMethods(ResolverAbstractEntity.class));
         assertFalse(ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class).isEmpty());
@@ -161,7 +171,7 @@ class ByteBeanMemberResolverBoundaryTest {
      * EB-009：enum 类的构造器解析连续失败，且不影响其他目标类的构造器清单。
      */
     @Test
-    void eb009EnumConstructorFailureIsNotCached() {
+    void eb009EnumConstructorFailureRepeatsConsistently() {
         int otherBefore = ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class).size();
         for (int round = 0; round < 2; round++) {
             assertThrows(IllegalArgumentException.class,
@@ -186,6 +196,89 @@ class ByteBeanMemberResolverBoundaryTest {
                 () -> ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class).clear());
         assertThrows(UnsupportedOperationException.class,
                 () -> ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class).clear());
+    }
+
+    /**
+     * EB-013：读不到 class 资源时，声明顺序按名称 + 描述符确定性回退，与源码声明顺序不同。
+     */
+    @Test
+    void eb013UnreadableClassResourceFallsBackToNameOrder() {
+        assertEquals(List.of("zeta", "alpha"), fieldNames(ResolverDeclarationOrderEntity.class));
+
+        final Class<?> detached = DetachedClassLoader.blockingResources()
+                .define(ResolverDeclarationOrderEntity.class);
+        assertEquals(List.of("alpha", "zeta"), fieldNames(detached),
+                "class 资源不可用时按名称排序，不依赖反射视图顺序");
+    }
+
+    /**
+     * EB-014：class 资源体积超过上限时同样按名称确定性回退，不读取超大资源。
+     */
+    @Test
+    void eb014OversizedClassResourceFallsBackToNameOrder() {
+        final Class<?> detached = DetachedClassLoader
+                .fakeClassResource(ByteBeanConstant.MAX_CLASS_RESOURCE_BYTES + 1)
+                .define(ResolverDeclarationOrderEntity.class);
+        assertEquals(List.of("alpha", "zeta"), fieldNames(detached),
+                "超出资源体积上限时按名称排序");
+    }
+
+    /**
+     * EB-015：继承链深度超过上限时拒绝解析，消息指出超限项。
+     */
+    @Test
+    void eb015HierarchyDepthLimitIsEnforced() {
+        final Class<?> deepest = defineHierarchy(ByteBeanConstant.MAX_HIERARCHY_DEPTH + 1);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> ByteBeanMemberResolver.resolveFields(deepest));
+        assertTrue(error.getMessage().contains("hierarchy depth exceeds"));
+    }
+
+    /**
+     * EB-016：成员数超过上限时拒绝解析，消息指出实际成员数与上限。
+     */
+    @Test
+    void eb016MemberCountLimitIsEnforced() {
+        final Class<?> heavy = defineFieldHeavy(ByteBeanConstant.MAX_RESOLVED_MEMBERS + 1);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> ByteBeanMemberResolver.resolveFields(heavy));
+        assertTrue(error.getMessage().contains("member count"));
+    }
+
+    private static List<String> fieldNames(Class<?> targetClass) {
+        return ByteBeanMemberResolver.resolveFields(targetClass).stream()
+                .map(access -> access.field().getName())
+                .toList();
+    }
+
+    // 生成 depth + 1 层继承链，每层一个 public int 字段
+    private static Class<?> defineHierarchy(int depth) {
+        final GeneratingClassLoader loader = new GeneratingClassLoader();
+        String superName = "java/lang/Object";
+        Class<?> defined = null;
+        for (int i = 0; i <= depth; i++) {
+            final String name = "generated/Depth" + i;
+            final ClassWriter writer = new ClassWriter(0);
+            writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, superName, null);
+            writer.visitField(Opcodes.ACC_PUBLIC, "value", "I", null, null).visitEnd();
+            writer.visitEnd();
+            defined = loader.define(name.replace('/', '.'), writer.toByteArray());
+            superName = name;
+        }
+        return Objects.requireNonNull(defined);
+    }
+
+    // 生成含 fieldCount 个 public int 字段的单个类
+    private static Class<?> defineFieldHeavy(int fieldCount) {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "generated/FieldHeavy", null, "java/lang/Object", null);
+        for (int i = 0; i < fieldCount; i++) {
+            writer.visitField(Opcodes.ACC_PUBLIC, "f" + i, "I", null, null).visitEnd();
+        }
+        writer.visitEnd();
+        return new GeneratingClassLoader().define("generated.FieldHeavy", writer.toByteArray());
     }
 
     /** 字段清单的稳定比较键，仅用于前后一致性核对。 */

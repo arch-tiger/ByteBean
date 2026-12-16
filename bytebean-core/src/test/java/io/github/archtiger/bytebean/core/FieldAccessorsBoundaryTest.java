@@ -9,21 +9,31 @@ import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
+import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
+import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-016）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-018）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，覆盖非法索引、
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
@@ -282,5 +292,84 @@ class FieldAccessorsBoundaryTest {
         assertEquals("Invalid field index: " + fieldCount, overflow.getMessage());
         assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(negative));
         assertTrue(accessors.fieldNameOf(0) != null);
+    }
+
+    /**
+     * EB-017：L1 强引用窗口被后续类挤出后，目标 Class 与其 ClassLoader 可被回收。
+     */
+    @Test
+    void eb017ClassAndLoaderAreCollectableAfterL1Eviction() throws Exception {
+        DetachedClassLoader loader = DetachedClassLoader.blockingResources();
+        WeakReference<Class<?>> classReference = new WeakReference<>(touchAllDomains(loader));
+        WeakReference<ClassLoader> loaderReference = new WeakReference<>(loader);
+        loader = null;
+
+        // 三域各写入超过 L1 上限的条目，把目标类挤出强引用窗口；L2 弱引用不阻止卸载
+        for (int i = 0; i < ClassCache.L1_MAXIMUM_SIZE + 64; i++) {
+            DetachedClassLoader extra = DetachedClassLoader.blockingResources();
+            Class<?> type = extra.define(ResolverDeclarationOrderEntity.class);
+            FieldAccessors.of(type);
+            MethodAccessors.of(type);
+            ConstructorAccessors.of(type);
+        }
+
+        assertTrue(awaitCleared(classReference), "L1 淘汰后目标 Class 应可卸载");
+        assertTrue(awaitCleared(loaderReference), "目标 ClassLoader 应可卸载");
+    }
+
+    /**
+     * EB-018：目标 Class 存活期间，GC 后再次 `of()` 命中 L1，三域均复用同一实例。
+     */
+    @Test
+    void eb018AccessorInstanceSurvivesGcWhileClassAlive() throws Exception {
+        FieldAccessors firstField = Objects.requireNonNull(
+                FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        MethodAccessors firstMethod = Objects.requireNonNull(
+                MethodAccessors.of(AllTypesFieldTestEntity.class).value());
+        ConstructorAccessors firstConstructor = Objects.requireNonNull(
+                ConstructorAccessors.of(AllTypesFieldTestEntity.class).value());
+        for (int i = 0; i < 3; i++) {
+            System.gc();
+            Thread.sleep(30);
+            assertSame(firstField, FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+            assertSame(firstMethod, MethodAccessors.of(AllTypesFieldTestEntity.class).value());
+            assertSame(firstConstructor, ConstructorAccessors.of(AllTypesFieldTestEntity.class).value());
+        }
+    }
+
+    // 建立三域访问器并写入一次字段，覆盖生成类、解析结果与聚合缓存
+    private static Class<?> touchAllDomains(DetachedClassLoader loader) throws Exception {
+        Class<?> loaded = loader.define(ResolverDeclarationOrderEntity.class);
+        FieldAccessors fields = Objects.requireNonNull(FieldAccessors.of(loaded).value());
+        fields.setInt(fields.getterIndexOfName("alpha"), loaded.getConstructor().newInstance(), 3);
+        MethodAccessors.of(loaded);
+        ConstructorAccessors.of(loaded);
+        return loaded;
+    }
+
+    private static boolean awaitCleared(WeakReference<?> reference) throws InterruptedException {
+        for (int i = 0; i < 60; i++) {
+            System.gc();
+            Thread.sleep(50);
+            if (reference.get() == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * EB-019：字段域公开接口与机制接口不互相继承，基础实现不可赋给公开接口。
+     */
+    @Test
+    void eb019PublicAndRawInterfacesAreSeparated() {
+        assertTrue(FieldInvoker.class.isAssignableFrom(FieldAccessors.class));
+        assertFalse(FieldInvoker.class.isAssignableFrom(RawFieldInvoker.class));
+        assertFalse(FieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
+        assertTrue(RawFieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
+
+        RawFieldInvoker generated = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
+        assertNotNull(generated);
+        assertFalse(generated instanceof FieldInvoker, "生成类只实现机制接口");
     }
 }

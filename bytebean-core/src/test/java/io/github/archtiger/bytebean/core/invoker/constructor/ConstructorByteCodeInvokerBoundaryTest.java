@@ -19,7 +19,7 @@ class ConstructorByteCodeInvokerBoundaryTest extends AbstractConstructorInvokerB
      * @return 字节码路径 invoker
      */
     @Override
-    protected ConstructorInvoker invokerFor(Class<?> targetClass) {
+    protected RawConstructorInvoker invokerFor(Class<?> targetClass) {
         return ConstructorByteCodeInvoker.of(targetClass);
     }
 

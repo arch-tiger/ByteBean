@@ -3,42 +3,39 @@ package io.github.archtiger.bytebean.core;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 
 import java.lang.reflect.Constructor;
 import java.util.*;
 
 /**
  * 构造器访问器集合，聚合目标类的全部可访问构造器，
- * 维护构造器对象 → 索引的映射并委托给底层 {@link ConstructorInvoker} 执行实例化。
+ * 维护构造器对象 → 索引的映射并委托给底层 {@link RawConstructorInvoker} 执行实例化。
  * <p>
  * 构造器不涉及继承链路由，整个目标类共享一个底层 invoker；
  * 优先字节码生成策略，失败时自动回退 MethodHandle。
- * 使用 Caffeine 弱引用缓存，目标 Class 被卸载时自动清除。
+ * 使用按类的两层缓存（{@link ClassCache}）：L1 有界强引用保证实例身份稳定，L2 弱引用允许 Class 卸载。
  *
  * @author ZIJIDELU
  */
 public final class ConstructorAccessors implements ConstructorInvoker {
 
     /**
-     * 全局缓存，按目标 Class 索引。Caffeine 弱引用，目标 Class 卸载时自动清除。
+     * 全局缓存，按目标类索引。L1 强引用有界，L2 弱键弱值随 Class 卸载回收。
      */
-    private static final Cache<Class<?>, Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build();
+    private static final ClassCache<Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
+            new ClassCache<>(ConstructorAccessors::build);
 
     /**
      * 底层构造器调用器，优先字节码实现，失败回退 MethodHandle。
      */
-    private final ConstructorInvoker constructorInvoker;
+    private final RawConstructorInvoker constructorInvoker;
 
     /**
      * 反射构造器对象到索引的精确映射，键为 Constructor.equals 语义。
@@ -57,7 +54,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @param constructorInvoker 底层构造器调用器
      * @param constructorIndexes 反射构造器对象到索引的映射
      */
-    private ConstructorAccessors(ConstructorInvoker constructorInvoker,
+    private ConstructorAccessors(RawConstructorInvoker constructorInvoker,
                                  Map<Constructor<?>, Integer> constructorIndexes) {
         this.constructorInvoker = constructorInvoker;
         this.constructorIndexes = constructorIndexes;
@@ -71,47 +68,49 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @return ConstructorAccessors 实例；目标类无可访问构造器时返回空 Holder（Holder.empty()）
      */
     public static Holder<ConstructorAccessors> of(Class<?> targetClass) {
-        return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass, k -> {
-            final List<ConstructorAccessMeta> resolvedConstructors =
-                    ByteBeanMemberResolver.resolveConstructors(targetClass);
-            final AccessCapability.Level level = AccessCapability.levelOf(targetClass);
-            if (level == AccessCapability.Level.NONE) {
-                return Holder.empty();
-            }
+        return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass);
+    }
 
-            // 先按访问能力裁剪构造器再分配索引，索引保持连续；PRIVATE 声明类的构造器全部保留
-            final List<ConstructorAccessMeta> constructors = resolvedConstructors.stream()
-                    .filter(meta -> AccessCapability.isUsable(meta.constructor()))
-                    .toList();
-            if (constructors.isEmpty()) {
-                return Holder.empty();
-            }
+    private static Holder<ConstructorAccessors> build(Class<?> targetClass) {
+        final List<ConstructorAccessMeta> resolvedConstructors =
+                ByteBeanMemberResolver.resolveConstructors(targetClass);
+        final AccessCapability.Level level = AccessCapability.levelOf(targetClass);
+        if (level == AccessCapability.Level.NONE) {
+            return Holder.empty();
+        }
 
-            final Map<Constructor<?>, Integer> constructorIndexes = new LinkedHashMap<>(constructors.size());
-            for (int i = 0; i < constructors.size(); i++) {
-                constructorIndexes.put(constructors.get(i).constructor(), i);
-            }
-            final Map<Constructor<?>, Integer> indexes = Collections.unmodifiableMap(constructorIndexes);
+        // 先按访问能力裁剪构造器再分配索引，索引保持连续；PRIVATE 声明类的构造器全部保留
+        final List<ConstructorAccessMeta> constructors = resolvedConstructors.stream()
+                .filter(meta -> AccessCapability.isUsable(meta.constructor()))
+                .toList();
+        if (constructors.isEmpty()) {
+            return Holder.empty();
+        }
 
-            // 无私有访问权时直接用 publicLookup 句柄，不生成字节码
-            if (level == AccessCapability.Level.PUBLIC_ONLY) {
-                final ConstructorHandleInvoker publicInvoker = ConstructorHandleInvoker.tryOf(targetClass, true);
-                return publicInvoker == null
-                        ? Holder.empty()
-                        : Holder.of(new ConstructorAccessors(publicInvoker, indexes));
-            }
+        final Map<Constructor<?>, Integer> constructorIndexes = new LinkedHashMap<>(constructors.size());
+        for (int i = 0; i < constructors.size(); i++) {
+            constructorIndexes.put(constructors.get(i).constructor(), i);
+        }
+        final Map<Constructor<?>, Integer> indexes = Collections.unmodifiableMap(constructorIndexes);
 
-            final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
-            if (constructorByteCodeInvoker != null) {
-                return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
-            }
-
-            // 句柄路径最终无法取得访问权时按 README 返回空 Holder，不泄漏访问异常。
-            final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.tryOf(targetClass);
-            return constructorHandleInvoker == null
+        // 无私有访问权时直接用 publicLookup 句柄，不生成字节码
+        if (level == AccessCapability.Level.PUBLIC_ONLY) {
+            final ConstructorHandleInvoker publicInvoker = ConstructorHandleInvoker.tryOf(targetClass, true);
+            return publicInvoker == null
                     ? Holder.empty()
-                    : Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
-        });
+                    : Holder.of(new ConstructorAccessors(publicInvoker, indexes));
+        }
+
+        final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
+        if (constructorByteCodeInvoker != null) {
+            return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
+        }
+
+        // 句柄路径最终无法取得访问权时按 README 返回空 Holder，不泄漏访问异常。
+        final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.tryOf(targetClass);
+        return constructorHandleInvoker == null
+                ? Holder.empty()
+                : Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
     }
 
     /**

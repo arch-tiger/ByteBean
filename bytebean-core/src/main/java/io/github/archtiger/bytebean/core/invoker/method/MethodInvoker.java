@@ -6,9 +6,9 @@ package io.github.archtiger.bytebean.core.invoker.method;
  * 以及基本类型返回值特化方法避免装箱拆箱。
  * 基本类型返回值的零参定长入口为转发型 default 方法，语义等同传零长数组的变长入口。
  * <p>
- * 定位：本接口由 ByteBean 自身实现（字节码生成类 / {@code MethodHandleInvoker}），不是扩展点，
- * 不保证外部实现兼容；新增入口可能以 {@code default} 方法提供。调用方应经聚合层
- * {@code MethodAccessors} 使用。
+ * 定位：公开调用入口，只由聚合层 {@link io.github.archtiger.bytebean.core.MethodAccessors} 实现，
+ * 索引语义为覆盖继承链的统一索引。基础实现只实现机制接口 {@link RawMethodInvoker}，使用声明类局部索引，
+ * 两个接口不互相继承。本接口不是扩展点，不保证外部实现兼容；调用方应经聚合层使用。
  */
 public interface MethodInvoker {
     /**

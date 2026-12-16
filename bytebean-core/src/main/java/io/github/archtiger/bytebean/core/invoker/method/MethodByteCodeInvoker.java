@@ -3,8 +3,7 @@ package io.github.archtiger.bytebean.core.invoker.method;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.Holder;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
-import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
+import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -24,13 +23,10 @@ import java.util.Objects;
 public final class MethodByteCodeInvoker {
 
     /**
-     * 生成类实例缓存，按目标 Class 索引。Caffeine 弱键弱值，失败以空 Holder 缓存。
+     * 生成类实例缓存，按目标 Class 索引。两层缓存：L1 有界强引用，L2 弱键弱值；失败以空 Holder 缓存。
      */
-    private static final Cache<Class<?>, Holder<MethodInvoker>> INVOKER_CACHE =
-            Caffeine.newBuilder()
-                    .weakKeys()
-                    .weakValues()
-                    .build();
+    private static final ClassCache<Holder<RawMethodInvoker>> INVOKER_CACHE =
+            new ClassCache<>(MethodByteCodeInvoker::create);
 
     private MethodByteCodeInvoker() {
     }
@@ -42,8 +38,8 @@ public final class MethodByteCodeInvoker {
      * @return 生成类实例；生成失败时为 null
      */
     @Nullable
-    public static MethodInvoker of(Class<?> targetClass) {
-        return INVOKER_CACHE.get(targetClass, MethodByteCodeInvoker::create).value();
+    public static RawMethodInvoker of(Class<?> targetClass) {
+        return INVOKER_CACHE.get(targetClass).value();
     }
 
     /**
@@ -52,13 +48,13 @@ public final class MethodByteCodeInvoker {
      * @param targetClass 声明类
      * @return 生成类实例的 Holder；生成失败时为空 Holder
      */
-    private static Holder<MethodInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends MethodInvoker>> generateResult =
+    private static Holder<RawMethodInvoker> create(Class<?> targetClass) {
+        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> generateResult =
                 MethodByteCodeInvokerGenerator.generateClass(targetClass);
         if (!generateResult.ok()) {
             return Holder.empty();
         }
-        final Class<? extends MethodInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
+        final Class<? extends RawMethodInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
         try {
             return Holder.of(invokerClass.getDeclaredConstructor().newInstance());
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |

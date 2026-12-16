@@ -4,7 +4,7 @@ import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
-import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ConstructorInvokerScenarioTest {
 
     private ConstructorAccessors accessors;
-    private ConstructorInvoker byteCodeInvoker;
-    private ConstructorInvoker handleInvoker;
+    private RawConstructorInvoker byteCodeInvoker;
+    private RawConstructorInvoker handleInvoker;
 
     @BeforeEach
     void setUp() {
@@ -41,6 +41,12 @@ class ConstructorInvokerScenarioTest {
         assertNotNull(byteCodeInvoker, "夹具 A 的字节码入口应构建成功");
         handleInvoker = ConstructorHandleInvoker.of(ConstructorAllTypesEntity.class);
         assertNotNull(handleInvoker, "夹具 A 的句柄入口应构建成功");
+    }
+
+    /** 聚合入口与基础入口不共享接口，测试内用统一函数签名做交叉验证。 */
+    @FunctionalInterface
+    private interface ConstructorCall {
+        Object newInstance(int index, Object... args);
     }
 
     private List<ConstructorAllTypesEntity> createViaAllEntries(int index, Object... args) {
@@ -165,8 +171,9 @@ class ConstructorInvokerScenarioTest {
      */
     @Test
     void df007_invalidIndexesRejectedConsistentlyAcrossEntries() {
-        List<ConstructorInvoker> entries = List.of(accessors, byteCodeInvoker, handleInvoker);
-        for (ConstructorInvoker entry : entries) {
+        List<ConstructorCall> entries = List.of(
+                accessors::newInstance, byteCodeInvoker::newInstance, handleInvoker::newInstance);
+        for (ConstructorCall entry : entries) {
             for (int invalidIndex : new int[]{-1, 1000}) {
                 IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                         () -> entry.newInstance(invalidIndex));
@@ -197,7 +204,8 @@ class ConstructorInvokerScenarioTest {
      */
     @Test
     void df009_repeatedCreationAcrossEntriesKeepsInstancesIndependent() {
-        List<ConstructorInvoker> entries = List.of(accessors, byteCodeInvoker, handleInvoker);
+        List<ConstructorCall> entries = List.of(
+                accessors::newInstance, byteCodeInvoker::newInstance, handleInvoker::newInstance);
         int intIndex = accessors.indexOfParams(int.class);
         int twoArgIndex = accessors.indexOfParams(int.class, long.class);
         assertTrue(intIndex >= 0 && twoArgIndex >= 0);
@@ -211,7 +219,7 @@ class ConstructorInvokerScenarioTest {
         assertThrows(IllegalArgumentException.class, () -> accessors.newInstance(twoArgIndex, 1));
 
         List<ConstructorAllTypesEntity> secondRound = new ArrayList<>();
-        for (ConstructorInvoker entry : entries) {
+        for (ConstructorCall entry : entries) {
             secondRound.add((ConstructorAllTypesEntity) entry.newInstance(intIndex, 9));
         }
         List<ConstructorAllTypesEntity> all = new ArrayList<>(firstRound);

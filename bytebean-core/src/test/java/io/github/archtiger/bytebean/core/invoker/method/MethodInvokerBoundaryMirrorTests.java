@@ -26,14 +26,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 MethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-062）。
+ * 两条基础 RawMethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-062）。
  * <p>
  * 用例与预期以 {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
 abstract class MethodInvokerBoundaryMirrorTests {
 
     /** 返回指定声明类对应的基础 invoker。 */
-    protected abstract MethodInvoker invoker(Class<?> declaringClass);
+    protected abstract RawMethodInvoker invoker(Class<?> declaringClass);
 
     /** 获取目标类的非空聚合访问器。 */
     private static MethodAccessors accessors(Class<?> targetClass) {
@@ -68,7 +68,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertFalse(IndexOutOfBoundsException.class.isInstance(error));
     }
 
-    private MethodInvoker a() {
+    private RawMethodInvoker a() {
         return invoker(MethodEntity.class);
     }
 
@@ -80,7 +80,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb001NegativeIndex() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         assertIllegalIndex(() -> invoker.invoke(-1, entity));
         assertIllegalIndex(() -> invoker.invoke(-1, entity, new Object[]{}));
         assertIllegalIndex(() -> invoker.intInvoke(-1, entity));
@@ -268,7 +268,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb027IntParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (int value : new int[]{Integer.MIN_VALUE, Integer.MAX_VALUE, 0, -1, 1}) {
             invoker.invokeInt1(idx("setInt", int.class), entity, value);
             assertEquals(value, invoker.intInvoke(idx("getInt"), entity));
@@ -279,7 +279,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb028LongParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (long value : new long[]{Long.MIN_VALUE, Long.MAX_VALUE, 0L, -1L}) {
             invoker.invokeLong1(idx("setLong", long.class), entity, value);
             assertEquals(value, invoker.longInvoke(idx("getLong"), entity));
@@ -290,7 +290,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb029FloatParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (float value : new float[]{Float.MIN_VALUE, Float.MAX_VALUE, Float.POSITIVE_INFINITY,
                 Float.NEGATIVE_INFINITY, Float.NaN, 0.0f, -0.0f}) {
             invoker.invokeFloat1(idx("setFloat", float.class), entity, value);
@@ -302,7 +302,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb030DoubleParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (double value : new double[]{Double.MIN_VALUE, Double.MAX_VALUE, Double.POSITIVE_INFINITY,
                 Double.NEGATIVE_INFINITY, Double.NaN, 0.0, -0.0}) {
             invoker.invokeDouble1(idx("setDouble", double.class), entity, value);
@@ -314,7 +314,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb031BooleanParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (boolean value : new boolean[]{true, false}) {
             invoker.invokeBoolean1(idx("setBoolean", boolean.class), entity, value);
             assertEquals(value, invoker.booleanInvoke(idx("getBoolean"), entity));
@@ -325,7 +325,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb032ByteParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (byte value : new byte[]{Byte.MIN_VALUE, Byte.MAX_VALUE, (byte) 0, (byte) -1}) {
             invoker.invokeByte1(idx("setByte", byte.class), entity, value);
             assertEquals(value, invoker.byteInvoke(idx("getByte"), entity));
@@ -336,7 +336,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb033ShortParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (short value : new short[]{Short.MIN_VALUE, Short.MAX_VALUE}) {
             invoker.invokeShort1(idx("setShort", short.class), entity, value);
             assertEquals(value, invoker.shortInvoke(idx("getShort"), entity));
@@ -347,7 +347,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb034CharParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (char value : new char[]{Character.MIN_VALUE, Character.MAX_VALUE, '\u0000', '中', '\uFFFF'}) {
             invoker.invokeChar1(idx("setChar", char.class), entity, value);
             assertEquals(value, invoker.charInvoke(idx("getChar"), entity));
@@ -358,7 +358,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb035StringParameterExtremes() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (String value : new String[]{"", " ", "\n", "\t", "\\", "\"", "中", "null"}) {
             invoker.invoke1(idx("setString", String.class), entity, value);
             assertEquals(value, invoker.invoke(idx("getString"), entity));
@@ -386,7 +386,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-038：浮点特殊值返回。 */
     @Test
     void eb038FloatingReturnExtremes() {
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         MethodEntity entity = new MethodEntity();
         assertEquals(0, Float.compare(Float.NaN, invoker.floatInvoke(idx("getFloatNaN"), entity)));
         assertEquals(0, Float.compare(Float.POSITIVE_INFINITY, invoker.floatInvoke(idx("getFloatInfinity"), entity)));
@@ -404,7 +404,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-040：byte / short / char 极值返回。 */
     @Test
     void eb040OtherPrimitiveReturnExtremes() {
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         MethodEntity entity = new MethodEntity();
         assertEquals(Byte.MAX_VALUE, invoker.byteInvoke(idx("getByteMaxValue"), entity));
         assertEquals(Short.MAX_VALUE, invoker.shortInvoke(idx("getShortMaxValue"), entity));
@@ -415,7 +415,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb041HighFrequencySameMethod() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (int i = 0; i < 1000; i++) {
             invoker.invokeInt1(idx("setInt", int.class), entity, i);
             assertEquals(i, invoker.intInvoke(idx("getInt"), entity));
@@ -426,7 +426,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb042VeryHighFrequencySameMethod() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (int i = 0; i < 10000; i++) {
             invoker.invokeInt1(idx("setInt", int.class), entity, i);
             assertEquals(i, invoker.intInvoke(idx("getInt"), entity));
@@ -437,7 +437,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb043AlternatingMethods() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         for (int i = 0; i < 100; i++) {
             invoker.invokeInt1(idx("setInt", int.class), entity, i);
             invoker.invokeLong1(idx("setLong", long.class), entity, i);
@@ -463,7 +463,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     void eb044MultipleInstances() {
         MethodEntity first = new MethodEntity();
         MethodEntity second = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         invoker.invokeInt1(idx("setInt", int.class), first, 42);
         invoker.invokeInt1(idx("setInt", int.class), second, 99);
         assertEquals(42, invoker.intInvoke(idx("getInt"), first));
@@ -480,7 +480,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb046ArrayArguments() {
         MethodEntity entity = new MethodEntity();
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         assertEquals(6, invoker.intInvoke(idx("sumArray", int[].class), entity, (Object) new int[]{1, 2, 3}));
         invoker.invokeInt1(idx("setInt", int.class), entity, 10);
         assertArrayEquals(new int[]{10, 11, 12}, (int[]) invoker.invoke(idx("getIntArray"), entity));
@@ -492,7 +492,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
         MethodEntity entity = new MethodEntity();
         Class<?>[] types = {byte.class, short.class, int.class, long.class, float.class, double.class, boolean.class, char.class};
         a().invoke(idx("setAllPrimitives", types), entity, (byte) 1, (short) 2, 3, 4L, 5.0f, 6.0, true, 'A');
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         assertEquals((byte) 1, invoker.byteInvoke(idx("getByte"), entity));
         assertEquals((short) 2, invoker.shortInvoke(idx("getShort"), entity));
         assertEquals(3, invoker.intInvoke(idx("getInt"), entity));
@@ -530,7 +530,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-054：同返回类型方法跨多个桶与参数类型子段时，特化入口按原局部索引逐段命中。 */
     @Test
     void eb054PrimitiveReturnAcrossSegments() {
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         MethodEntity entity = new MethodEntity();
 
         // 0 参桶、int 参数子段、int[] 引用参数子段、2 参桶、3 参桶的 int 返回方法
@@ -555,7 +555,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb055SingleMemberDispatchRejectsOtherIndices() {
         SingleArityMethodsEntity entity = new SingleArityMethodsEntity();
-        MethodInvoker invoker = invoker(SingleArityMethodsEntity.class);
+        RawMethodInvoker invoker = invoker(SingleArityMethodsEntity.class);
         assertEquals(6, localCount(SingleArityMethodsEntity.class));
 
         int zeroArg = localIndex(SingleArityMethodsEntity.class, "zeroArg");
@@ -578,7 +578,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertIllegalIndex(() -> invoker.invoke5(zeroArg, entity, "a", "b", "c", "d", "e"));
 
         ExplodingMethodEntity explodingEntity = new ExplodingMethodEntity();
-        MethodInvoker explodingInvoker = invoker(ExplodingMethodEntity.class);
+        RawMethodInvoker explodingInvoker = invoker(ExplodingMethodEntity.class);
         assertEquals(1, localCount(ExplodingMethodEntity.class));
         int soleIndex = localIndex(ExplodingMethodEntity.class, "boom");
         int invalidIndex = soleIndex + 1;
@@ -590,7 +590,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-056：零参定长入口对参数个数不符方法的表现与本路径传零长数组的变长入口一致。 */
     @Test
     void eb056ZeroArgEntryMatchesEmptyArrayOnArgumentCountMismatch() {
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         int index = idx("addInt", int.class);
         RuntimeException zeroArgEntry = assertThrows(RuntimeException.class,
                 () -> invoker.intInvoke(index, new MethodEntity()));
@@ -603,7 +603,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-057：零参定长入口返回类型不符抛 IllegalArgumentException。 */
     @Test
     void eb057ZeroArgEntryReturnTypeMismatch() {
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         assertThrows(IllegalArgumentException.class, () -> invoker.intInvoke(idx("getLong"), new MethodEntity()));
         assertThrows(IllegalArgumentException.class, () -> invoker.longInvoke(idx("getInt"), new MethodEntity()));
         assertThrows(IllegalArgumentException.class, () -> invoker.charInvoke(idx("getInt"), new MethodEntity()));
@@ -613,11 +613,11 @@ abstract class MethodInvokerBoundaryMirrorTests {
     @Test
     void eb058ZeroArgEntryNoMatchingReturnType() {
         ExplodingMethodEntity entity = new ExplodingMethodEntity();
-        MethodInvoker explodingInvoker = invoker(ExplodingMethodEntity.class);
+        RawMethodInvoker explodingInvoker = invoker(ExplodingMethodEntity.class);
         int soleIndex = localIndex(ExplodingMethodEntity.class, "boom");
         assertThrows(IllegalArgumentException.class, () -> explodingInvoker.intInvoke(soleIndex, entity));
 
-        MethodInvoker singleArityInvoker = invoker(SingleArityMethodsEntity.class);
+        RawMethodInvoker singleArityInvoker = invoker(SingleArityMethodsEntity.class);
         assertThrows(IllegalArgumentException.class, () -> singleArityInvoker.booleanInvoke(
                 localIndex(SingleArityMethodsEntity.class, "zeroArg"), new SingleArityMethodsEntity()));
     }
@@ -625,7 +625,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-059：零参定长入口实例为 null 抛 NullPointerException。 */
     @Test
     void eb059ZeroArgEntryNullInstance() {
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         assertThrows(NullPointerException.class, () -> invoker.intInvoke(idx("getInt"), null));
         assertThrows(NullPointerException.class, () -> invoker.charInvoke(idx("getChar"), null));
     }
@@ -633,7 +633,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-060：零参定长入口负索引与越界索引抛 IllegalArgumentException，消息含原索引。 */
     @Test
     void eb060ZeroArgEntryIllegalIndex() {
-        MethodInvoker invoker = a();
+        RawMethodInvoker invoker = a();
         int outOfRange = localCount(MethodEntity.class);
         for (int invalidIndex : new int[]{-1, outOfRange}) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,

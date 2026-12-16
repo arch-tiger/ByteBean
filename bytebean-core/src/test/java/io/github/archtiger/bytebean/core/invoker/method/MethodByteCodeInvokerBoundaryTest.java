@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class MethodByteCodeInvokerBoundaryTest extends MethodInvokerBoundaryMirrorTests {
 
     @Override
-    protected MethodInvoker invoker(Class<?> declaringClass) {
+    protected RawMethodInvoker invoker(Class<?> declaringClass) {
         return Objects.requireNonNull(MethodByteCodeInvoker.of(declaringClass));
     }
 

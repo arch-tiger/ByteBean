@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.raw;
 
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.TypedMethodEntity;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
@@ -45,7 +45,7 @@ public class MethodZeroArgEntryBaselineBenchmark {
     private static final Object[] EMPTY = new Object[0];
 
     private TypedMethodEntity entity;
-    private MethodInvoker rawMethodInvoker;
+    private RawMethodInvoker rawMethodInvoker;
     private int getterIndex;
 
     /**
@@ -58,7 +58,7 @@ public class MethodZeroArgEntryBaselineBenchmark {
         entity = new TypedMethodEntity();
         entity.setIntValue(WRITE_VALUE);
 
-        final ByteCodeGenerateResult<Class<? extends MethodInvoker>> result =
+        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> result =
                 MethodByteCodeInvokerGenerator.generateClass(TypedMethodEntity.class);
         if (!result.ok()) {
             throw new IllegalStateException("Cannot generate raw MethodInvoker for " + TypedMethodEntity.class.getName());
