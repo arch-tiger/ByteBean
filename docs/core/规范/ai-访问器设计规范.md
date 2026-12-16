@@ -20,19 +20,19 @@
 ### 2.2 入口与缓存
 
 - 三个聚合工厂入口：`FieldAccessors.of(Class<?>)`、`MethodAccessors.of(Class<?>)`、`ConstructorAccessors.of(Class<?>)`，均返回 `Holder<访问器>`；调用方以 `holder.value()` 取访问器。
-- 三个聚合工厂按目标类使用两层缓存 `ClassCache`（实现约定）：L1 强 key + 强 value、`maximumSize` = 512，保证 Class 存活期间命中同一实例；L2 弱键弱值，允许 GC 提前回收并随 Class 卸载清理；类卸载用例见 `../测试用例/FieldAccessors测试用例.md` EB-017（先挤出 L1 窗口再断言可卸载）。
-- 缓存分层（实现约定）：持有 `Field` / `Method` 的重对象缓存统一用 `ClassCache`——读取顺序 L1 → L2 → 构建，构建成功后先写 L2 再写 L1；同一 Class 的首次构建在 L1 的按 key 原子区间内完成。L1 容量上限即这类对象的常驻内存与 Class 驻留上限，L2 仍可提前回收。`ClassValue` 用于两类：`DECLARATION_ORDER`、`AccessCapability` 等只含 `String` / `int` / `enum` 的小元数据；三个生成器的生成结果——值为生成类（或其失败标记），只被目标 Class 自身引用，随 Class 卸载回收，不再有 L1 / L2 层级；`ClassValue` 不保证并发首次只计算一次，重复构建的生成类被丢弃，对外「同一 Class 只定义一个生成类」仍由基础 invoker 工厂 `ClassCache` 的首次构建原子性保证。
-- 基础层六个 invoker 工厂均按目标类使用同一两层缓存（实现约定），L1 命中复用同一实例，弱值被回收后按需重建；返回类型为机制层接口 `Raw*`：
+- 三个聚合工厂按目标类直接持 Caffeine `Cache<Class<?>, Holder<访问器>>`（实现约定）：`weakKeys().weakValues()`，`get(key, loader)` 对同一 Class 的首次构建原子执行；条目无强引用时随 GC 回收，不阻止 Class 卸载；类卸载用例见 `../测试用例/FieldAccessors测试用例.md` EB-017。
+- 缓存实现（实现约定）：持有 `Field` / `Method` 的重对象缓存由各使用点直接持 shaded Caffeine `Cache<Class<?>, …>`，统一 `weakKeys().weakValues()`；同一 Class 的首次构建由 `cache.get(key, loader)` 原子执行，条目无强引用时随 GC 回收。`ClassValue` 用于两类：`DECLARATION_ORDER`、`AccessCapability` 等只含 `String` / `int` / `enum` 的小元数据；三个生成器的生成结果——值为生成类（或其失败标记），只被目标 Class 自身引用，随 Class 卸载回收。`ClassValue` 不保证并发首次只计算一次，重复构建的生成类被丢弃，对外「同一 Class 只定义一个生成类」仍由基础 invoker 工厂缓存的首次构建原子性保证。
+- 基础层六个 invoker 工厂均按目标类直接持弱键弱值 Caffeine 缓存（实现约定），条目存活期间复用同一实例，弱值被回收后按需重建；返回类型为机制层接口 `Raw*`：
   - 三个字节码工厂 `FieldByteCodeInvoker.of` / `MethodByteCodeInvoker.of` / `ConstructorByteCodeInvoker.of`：返回访问器实例，生成失败返回 null，不返回 Holder；以空 Holder 缓存失败结果。字段域与方法域返回生成类实例本身（工厂非访问器、无委托层），构造器域保留委托壳。
   - 三个回退工厂 `FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`：`of(Class)` 返回访问器实例、构建失败抛异常；`tryOf(Class)` 与 `tryOf(Class, boolean publicOnly)` 构建失败返回 null，供聚合层按失败处理；均直接缓存实例、无空 Holder。public / private 两种视图各用一份独立缓存，避免同一 Class 的两种视图互相顶替。
-- README：索引可由调用方缓存复用；访问器按目标类缓存、条目随类卸载回收，内部依赖已封装，不向调用方传递第三方缓存依赖。实现采用 shaded Caffeine 的两层缓存，生成结果缓存为按目标 Class 的 `ClassValue`，小元数据同样用 `ClassValue`；不承诺跨实现或跨版本重复 `of` 返回同一实例，不向调用方提供手动失效、容量调整或过期入口。
+- README：索引可由调用方缓存复用；访问器按目标类缓存、条目随类卸载回收，内部依赖已封装，不向调用方传递第三方缓存依赖。实现采用 shaded Caffeine 的单层弱键弱值缓存，生成结果缓存为按目标 Class 的 `ClassValue`，小元数据同样用 `ClassValue`；不承诺跨实现或跨版本重复 `of` 返回同一实例，不向调用方提供手动失效、容量调整或过期入口。
 - 空 `Holder` 仅表示访问器最终创建失败，或按访问器规则目标类无可访问成员（README）；解析列表为空、基础路径失败且无可用回退均归入此语义。
 - README：字节码 invoker 创建失败，或降级评分超过阈值导致创建失败时，回退到等价 JDK handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。字段回退由聚合层按基础 invoker 返回值触发；方法 / 构造器同理。
 - 访问能力分档（实现约定，`support/utils/AccessCapability`）：`PRIVATE` = 取得私有访问权，全部实例成员可访问；`PUBLIC_ONLY` = 无私有访问权但声明类可公开访问，只访问 public 成员；`NONE` = primitive、数组、隐藏类与不可公开访问的非 public 类。探测结果只含 enum，用 `ClassValue` 缓存。
 - 成员过滤与路由（实现约定）：三个聚合工厂在分配统一索引前按成员声明类的档位裁剪——`PRIVATE` 声明类全部保留，`PUBLIC_ONLY` 声明类只保留 `isUsable` 成员（字段：public 且类型可公开访问；方法 / 构造器：public、签名类型可公开访问且 `publicLookup` 能取到句柄），`NONE` 声明类全部排除；目标类整体为 `NONE` 时直接返回空 Holder。裁剪后统一索引从 0 重新连续分配，成员相对顺序不变；局部索引映射必须用同一过滤谓词重建。`PRIVATE` 声明类仍走「字节码 → `tryOf`」，`PUBLIC_ONLY` 声明类直接 `tryOf(..., true)`，不进入生成器，因此生成器不会收到未开放模块中的类。
 - 单声明类失败不中止构建（实现约定）：某声明类的基础 invoker 或其声明类内局部索引缺失时，跳过该声明类的成员并继续处理其余成员，不得抛出 `IllegalStateException`；全部成员被跳过时才返回空 Holder。这样 DTO 继承 / 实现 JDK 类型时，子类自有成员不会因某个 JDK 声明类不可用而一起丢失。
 - 聚合层与基础层不暴露可变状态；索引表、成员名表、参数类型表、invoker 数组在构建期确定，其后只读。三个聚合访问器还在构建期把「名称 → 成员槽位」建为只读哈希视图，槽位内固化类型 / 返回类型 / 统一索引（构造器域按参数个数分桶），供 §2.3 的查询入口零反射回调地完成匹配（实现约定）。
-- `MethodGroup` 的全局视图与单声明类局部视图均按类缓存，使用两层 `ClassCache`（L1 有界强引用 + L2 弱键弱值；值内的 `Method` 反向强引用声明类，L1 容量上限即驻留窗口，L2 不阻止卸载）；索引空间在缓存有效期内不变，条目回收后按同源规则重建，不承诺实例身份；缓存实现下沉在 `MethodGroup` 自身，聚合层与基础层只消费返回结果（实现约定）。
+- `MethodGroup` 的全局视图与单声明类局部视图均按类直接持弱键弱值 Caffeine 缓存（值内的 `Method` 反向强引用声明类，弱值不阻止卸载）；索引空间在条目存活期内不变，条目回收后按同源规则重建，不承诺实例身份；缓存实现下沉在 `MethodGroup` 自身，聚合层与基础层只消费返回结果（实现约定）。
 
 ### 2.3 查询与执行模型
 
@@ -146,7 +146,7 @@
 | M-INV-08 | 所有入口以声明类局部索引为分派键，tableswitch 下界取自同源方法列表的桶首 / 段首 / 返回类型段首索引；返回类型特化按连续段串表分派，入口层无换算；分片 router 只做高位选择，叶子使用片段真实首索引；default 消息必须含原局部索引 |
 | M-INV-09 | 零参定长入口必须一次直达基础层：公开接口的 `default` 只保留接口自洽转发；聚合层显式覆盖 8 个零参入口并委派基础层零参入口，不得回落聚合层变长入口；基础层零参入口只把共享零长数组交给同类型变长入口，不承载校验逻辑，不改变参数个数不符的既有异常口径（字节码路径多传忽略、少传 `ArrayIndexOutOfBoundsException`；句柄路径 `IllegalArgumentException`）。该差异已登记于 README 方法异常表，0.6.1 计划统一为 `IllegalArgumentException`（AUD-04，实现暂不改） |
 | M-INV-10 | 公开接口与机制接口不互相继承：公开 `*Invoker` 只由聚合 `*Accessors` 实现，`Raw*Invoker` 只由基础 invoker 与生成类实现；统一索引 → 局部索引只在聚合层映射一次，基础层只接受局部索引，不做二次换算、不复制 `Object[]`、不装箱、不引入 adapter 包装 |
-| M-INV-11 | 持有 `Field` / `Method` 的重对象缓存只用两层 `ClassCache`：L1 强 key + 强 value、`maximumSize` = 512（`L1_MAXIMUM_SIZE`），L2 弱键弱值；读取 L1 → L2 → 构建，构建后写 L2 再写 L1，同一 Class 首次构建原子执行。L1 上限即常驻内存与 Class 驻留上限，L2 允许提前回收。生成结果缓存不用 `ClassCache`，改用以目标 Class 为键的 `ClassValue`：同一 Class 复用同一生成结果，条目随 Class 卸载回收；小元数据（`String` / `int` / `enum`）同样只允许 `ClassValue`；带视图或组合键的缓存拆成按 Class 的独立实例，不得以每次新建的 record 作弱键 |
+| M-INV-11 | 持有 `Field` / `Method` 的重对象缓存由各使用点直接持 Caffeine `Cache<Class<?>, …>`，统一弱键弱值：`get(key, loader)` 对同一 Class 的首次构建原子执行；条目无强引用时随 GC 回收，回收后按同源规则重建，不承诺实例身份。生成结果缓存不用该结构，改用以目标 Class 为键的 `ClassValue`：同一 Class 复用同一生成结果，条目随 Class 卸载回收；小元数据（`String` / `int` / `enum`）同样只允许 `ClassValue`；带视图或组合键的缓存拆成按 Class 的独立实例，不得以每次新建的 record 作弱键 |
 | M-INV-12 | `indexOfName` 命中统一索引中首个同名方法；`memberNameOf` 与其互逆；反查越界抛 `IllegalArgumentException` 并取统一消息前缀；两者只读构建期固定的名称视图，不回调反射 |
 
 ### 3.3 构造器域
