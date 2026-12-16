@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import java.awt.Point;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -307,25 +309,78 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-018：缓存值被 GC 回收后，目标 Class 存活时再次 `of()` 仍返回可用访问器，不承诺实例身份。
+     * EB-018：缓存值被 GC 回收后重建，目标 Class 存活时再次 `of()` 取到的成员集合、索引与读写结果一致；
+     * 不承诺对象身份。
      */
     @Test
     void eb018AccessorRebuiltAfterGcWhileClassAlive() throws Exception {
+        DetachedClassLoader loader = DetachedClassLoader.blockingResources();
+        Class<?> type = loader.define(AllTypesFieldTestEntity.class);
+        final AccessorSnapshot before = snapshot(type);
+
         for (int i = 0; i < 3; i++) {
-            FieldAccessors fields = Objects.requireNonNull(
-                    FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-            MethodAccessors methods = Objects.requireNonNull(
-                    MethodAccessors.of(AllTypesFieldTestEntity.class).value());
-            ConstructorAccessors constructors = Objects.requireNonNull(
-                    ConstructorAccessors.of(AllTypesFieldTestEntity.class).value());
-
-            assertTrue(fields.getterIndexOfName("intField") >= 0, "重建后的字段访问器应可用");
-            assertTrue(methods.indexOfName("getIntField") >= 0, "重建后的方法访问器应可用");
-            assertTrue(constructors.indexOfParams() >= 0, "重建后的构造器访问器应可用");
-
             System.gc();
             Thread.sleep(30);
         }
+
+        final AccessorSnapshot after = snapshot(type);
+        assertEquals(before, after, "缓存值重建后成员集合、索引与读写结果应一致");
+    }
+
+    /**
+     * 采集三域访问器的可观察数据：成员名序列、关键索引与一次字段读写结果。
+     */
+    private static AccessorSnapshot snapshot(Class<?> type) throws Exception {
+        final FieldAccessors fields = Objects.requireNonNull(FieldAccessors.of(type).value());
+        final MethodAccessors methods = Objects.requireNonNull(MethodAccessors.of(type).value());
+        final ConstructorAccessors constructors = Objects.requireNonNull(ConstructorAccessors.of(type).value());
+
+        final Object instance = type.getConstructor().newInstance();
+        final int intIndex = fields.getterIndexOfName("intField");
+        fields.setInt(intIndex, instance, 42);
+
+        return new AccessorSnapshot(
+                fieldNames(fields),
+                methodNames(methods),
+                intIndex,
+                fields.getterIndexOfName("intField"),
+                fields.setterIndexOfName("intField"),
+                methods.indexOfName("getIntField"),
+                constructors.indexOfParams(),
+                fields.getInt(intIndex, instance));
+    }
+
+    private static List<String> fieldNames(FieldAccessors fields) {
+        final List<String> names = new ArrayList<>();
+        for (int i = 0; ; i++) {
+            try {
+                names.add(fields.fieldNameOf(i));
+            } catch (IllegalArgumentException end) {
+                return List.copyOf(names);
+            }
+        }
+    }
+
+    private static List<String> methodNames(MethodAccessors methods) {
+        final List<String> names = new ArrayList<>();
+        for (int i = 0; ; i++) {
+            try {
+                names.add(methods.memberNameOf(i));
+            } catch (IllegalArgumentException end) {
+                return List.copyOf(names);
+            }
+        }
+    }
+
+    private record AccessorSnapshot(
+            List<String> fieldNames,
+            List<String> methodNames,
+            int intIndex,
+            int getterIndex,
+            int setterIndex,
+            int methodIndex,
+            int constructorIndex,
+            int readValue) {
     }
 
     // 建立三域访问器并写入一次字段，覆盖生成类、解析结果与聚合缓存

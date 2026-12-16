@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-16 | EB-018 扩展为重建前后对比：采集三域成员名序列、关键索引与一次字段读写结果，GC 后重建再逐项比较；ai-/human- 访问器规范补充「重建一致性」约定，CL-005 / BT-020 同步 | 弱值回收重建后的成员集合、顺序、索引、查询与行为与旧值一致，仅对象身份不保证；新增回归覆盖不改变生产代码 |
 | 2026-12-16 | 删除 `support/utils/ClassCache`，三域聚合访问器、`MethodGroup`、解析器与六个基础 invoker 工厂的 17 个使用点改为直接持 Caffeine `Cache<Class<?>, …>`（`weakKeys().weakValues()`）；`ReflectUtil` 去掉 `newWeakCache` 包装。同步 ai-/human- 访问器规范、ai-ByteBeanMemberResolver 规范、CL-001 / CL-002、EB-017 / EB-018、BT-020、`RELEASE` 与索引 | 缓存不再有 L1 / L2 与容量窗口：条目无强引用时随 GC 回收，回收后按需重建；Class 卸载不被强引用窗口钉住；索引、查询、调用与异常语义不变，不承诺实例身份 |
 | 2026-12-16 | 生成结果缓存改用 `ClassValue`：`FieldByteCodeInvokerGenerator` / `MethodByteCodeInvokerGenerator` / `ConstructorByteCodeInvokerGenerator` 的生成结果缓存由两层 `ClassCache`（L1 有界强引用 + L2 弱键弱值）改为以目标 Class 为键的 `java.lang.ClassValue`；访问器、解析器、`MethodGroup` 与六个基础 invoker 工厂的 `ClassCache` 保持不动。同步 ai- 访问器规范 §2.2 / M-INV-11 与缓存分层用例判定口径 | 同一 Class 仍复用同一生成结果，且不再被 L1 容量窗口钉住：生成类只由目标 Class 引用，随目标 Class 卸载回收；索引、查询、调用与异常语义不变 |
 | 2026-12-16 | 新增 PF-019 回退阈值回归基准 `FieldShardThresholdBenchmark` / `MethodShardThresholdBenchmark` / `ConstructorShardThresholdBenchmark` / `ShardBuildCostBenchmark`（三域阈值两侧的字节码与回退路径对照，字段域并列定长与 Object 两套入口口径，用 `-Dbytebean.shard.threshold=100000` 对照分片前后，含 `-prof gc`）；同步用例文档、[`性能报告/ShardThresholdJMH性能报告.md`](./core/性能基准/性能报告/ShardThresholdJMH性能报告.md)、`性能对照设计.md` §1 与索引 | 仅基准与文档，未改任何阈值常量：三域在可测范围内均无拐点，边界两侧字节码路径仍明显更快（倍数见报告）；分片前后字段与方法无可测差异、构造器分片略快，阈值判定在生成前完成，故分片不移动阈值；阈值以上字节码路径不可生成（451 / 693 / 126 起降级），不可观测且不推测 |
