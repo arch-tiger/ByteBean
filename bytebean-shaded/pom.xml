@@ -36,6 +36,13 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Automatic-Module-Name>io.github.archtiger.bytebean.shaded</Automatic-Module-Name>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
                 <executions>
                     <!-- 禁用 package 阶段的默认 jar，避免覆盖 compile 阶段已生成的 shaded jar -->
                     <execution>

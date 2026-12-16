@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
+import io.github.archtiger.bytebean.core.support.Internal;
+
 import java.util.*;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -103,10 +105,13 @@ public final class ConverterRegistry {
      * <p>
      * ConverterKey 由调用方构造（一般是 new ConverterKey(getterReturnType, setterParamType)），
      * Registry 只负责从内部 Map 取值，不做额外包装。
+     * <p>
+     * 仅供复制计划构建期使用，属于内部 API：签名与行为可随版本演进，不承诺外部兼容。
      *
      * @param key 转换键，非 null
      * @return 匹配的 converter，找不到返回 null
      */
+    @Internal
     public Converter<?, ?> lookup(ConverterKey key) {
         return registry.get(key);
     }

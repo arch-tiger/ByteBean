@@ -64,6 +64,22 @@ public final class BeanCopier {
         // 工具类不允许实例化。
     }
 
+    /**
+     * 清空计划缓存，供容器卸载或热部署时主动释放对来源/目标 Class 的强引用。
+     * <p>
+     * 两个缓存都以强键保存类型对、弱值保存计划；计划被回收后，死条目仍会由强键持有
+     * Class 引用，直到下一次缓存维护。应用服务器共享 ClassLoader 场景下，容器卸载前调用
+     * 本方法可避免旧应用的 DTO Class 被 ByteBean 缓存拖住。
+     * <p>
+     * 清理后下一次复制按需重建计划，复制结果不变。
+     */
+    public static void clearCaches() {
+        BEAN_COPIER_CACHE.invalidateAll();
+        BEAN_CREATOR_CACHE.invalidateAll();
+        BEAN_COPIER_CACHE.cleanUp();
+        BEAN_CREATOR_CACHE.cleanUp();
+    }
+
     // ------------------------------------------------------------------------
     // 创建入口
     // ------------------------------------------------------------------------

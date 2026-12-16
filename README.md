@@ -66,7 +66,7 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 
 Holder<FieldAccessors> holder = FieldAccessors.of(User.class);
-FieldAccessors fields = holder.value();
+FieldAccessors fields = holder.valueOrThrow();
 
 int ageIndex = fields.getterIndexOfName("age");
 int nameIndex = fields.setterIndexOfName("name");
@@ -88,7 +88,7 @@ import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 
 Holder<MethodAccessors> holder = MethodAccessors.of(UserService.class);
-MethodAccessors methods = holder.value();
+MethodAccessors methods = holder.valueOrThrow();
 
 int addIndex = methods.indexOfNameAndParams("add", int.class);
 int getIndex = methods.indexOfNameAndParams("getCount");
@@ -105,7 +105,7 @@ import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 
 Holder<ConstructorAccessors> holder = ConstructorAccessors.of(Point.class);
-ConstructorAccessors constructors = holder.value();
+ConstructorAccessors constructors = holder.valueOrThrow();
 
 int ctorIndex = constructors.indexOfParams(int.class, int.class);
 Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
@@ -163,6 +163,10 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)`；反向取名称 `memberNameOf(int)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
 | 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfParams()` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
+三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，`valueOrThrow()` 抛 `IllegalStateException`。
+
+`Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.lookup` 仅供 ByteBean 内部计划构建使用，不承诺外部兼容。
+
 ### 索引查询方法命名规则
 
 索引查询方法名统一为 `<方向>indexOf<维度>`，域由所在类承担，不入方法名：
@@ -188,6 +192,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | `BeanCopier.copyInto(O, T)` | 就地写入已有 Bean 实例并返回该实例 |
 | `BeanCopier.copy(O, Class<T>, ConverterRegistry)` | 创建实例，按注册表执行类型转换 |
 | `BeanCopier.copyInto(O, T, ConverterRegistry)` | 就地写入，按注册表执行类型转换 |
+| `BeanCopier.clearCaches()` | 清空计划缓存；供容器卸载或热部署时释放对 DTO Class 的强引用 |
 
 ## ByteBean 成员访问范围说明
 
@@ -322,7 +327,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 索引查询 | 反向取名称（`memberNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 参数类型不符 | 抛 `ClassCastException` | JVM 生成，消息不保证固定；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
-| 调用 | 实参个数与目标方法参数个数不符 | 两条实现路径暂不一致：字节码路径多传实参被忽略、少传抛 `ArrayIndexOutOfBoundsException`；MethodHandle 路径抛 `IllegalArgumentException`（句柄适配失败） | JVM 生成，消息不保证固定 |
+| 调用 | 实参个数与目标方法参数个数不符 | 抛 `IllegalArgumentException` | `wrong number of arguments: <实际个数> expected: <期望个数>` |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
 | 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 目标实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
@@ -341,8 +346,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 构建 `of()`（构造器域） | 目标类为接口、abstract 类或 enum 类 | 抛 `IllegalArgumentException` | `ByteBean constructor resolver does not support target class: <全限定名>` 后接类型说明：接口为 `interface has no usable constructor`、abstract 类为 `abstract class has no usable constructor`、enum 类为 `enum instantiation is forbidden by JVM` |
 | 构建 `of()` | 继承链深度或单域成员数超过解析上限 | 抛 `IllegalArgumentException` | `ByteBean resolver limit exceeded: <全限定名> (hierarchy depth exceeds 128)` 或 `(member count <实际个数> exceeds 10000)` |
 | 构建 `of()` | 目标类无可访问成员（隐藏类、整体不可访问，或仅有的成员为非 public），或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
-
-实参个数校验尚未统一（AUD-04），计划在 0.6.1 收敛为统一的 `IllegalArgumentException`；在此之前按上表所述差异处理，调用方应保证实参个数与目标方法一致。
+| 构建 `of()`（三域通用） | 目标类为 `null`、基本类型、`void` 或数组 | `null` 抛 `NullPointerException`；基本类型、`void` 与数组抛 `IllegalArgumentException` | `targetClass must not be null`；`ByteBean does not support target class: <目标类型名> (primitive, void or array type has no instance members)` |
 
 ## 依赖
 
@@ -367,6 +371,8 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
     <version>0.6.0</version>
 </dependency>
 ```
+
+两个 jar 尚未提供 `module-info`，模块名由 `Automatic-Module-Name` 固定为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`（内部依赖 `io.github.archtiger.bytebean.shaded`）。
 
 ## License
 

@@ -35,7 +35,7 @@
 | BT-021 | FT-033 / EB-012 |
 | BT-022 | FT-038 / FT-041 / EB-047 |
 | BT-023 | FT-039 / FT-040 / EB-048 |
-| BT-024 | FT-041 / FT-042 / FT-043 / FT-044 / FT-045 / FT-046 |
+| BT-024 | FT-041 / FT-042 / FT-043 / FT-044 / FT-045 / FT-046 / EB-049 |
 
 ### 0.2 规则口径
 
@@ -201,6 +201,7 @@
 | EB-047 | 同一类型对在无 registry / 有 registry 之间切换，类型化入口与 Object 路径结果一致 | BT-022 | 状态 / 缓存热切换 | 类型化入口与 registry 转换共用同一份缓存计划 | `BeanCopier.copyInto` / `BeanCopier.copyInto(..., registry)` | `IntValueSourceEntity{value=7}`；三个 `PrimitiveSetterTargetEntity`；第二轮 registry 注册 `int.class → int.class` 加一 | 同一类型对三轮：无 registry / 有 registry / 无 registry | ① value=7；② value=8；③ value=7 | 计划缓存不因 registry 变化改变结果口径；类型化快路径只在无 registry 时生效 | 三个 target 各自只反映本轮规则 | ai-BeanCopier §3.4、INV-07、INV-10 | P1 |
 
 | EB-048 | 目标为 JDK 公开类本身（`ArrayList`） | BT-023 | 空与缺失 | 目标类无任何可配对属性，仅继承 JDK 成员 | `BeanCopier.copy(origin, Class<T>)` | `JdkChildArrayListSourceEntity{name="alice"}`、`ArrayList.class` | 返回非空实例，内容为空 | 目标侧无 setter，配对为空；继承成员不参与配对 | 不修改 origin | core 成员访问范围（`publicLookup` 回退） | P1 |
+| EB-049 | 主动清空计划缓存后复制能力不变 | BT-024 | 状态 / 缓存生命周期 | 同一类型对已建立计划，调用 `clearCaches()` 清空并重复清理 | `BeanCopier.clearCaches()` → `BeanCopier.copy` / `copyInto` | `SourceBeanEntity{name="alice"}`、`TargetBeanEntity.class`、`TargetBeanEntity` 实例 | ① 清空前复制 name="alice"；② 连续两次清空不报错；③ 清空后复制 name="alice"；④ 清空后 `copyInto` 同样生效 | 清空只丢弃计划，下次调用按需重建 | 缓存条目被移除，复制结果不变 | ai-BeanCopier §3.4、README 复制入口表 | P1 |
 
 ---
 
@@ -210,7 +211,7 @@
 | :--- | :--- |
 | `BeanCopierTest.java` | FT-001 ~ FT-046 |
 | `BeanCopierTest.java` | FT-001 ~ FT-041 |
-| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-048 |
+| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-049 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
 例外登记：

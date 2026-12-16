@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-048、EB-050、EB-051）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-048、EB-050、EB-051、EB-063）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md} 与
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 的聚合层边界章节。
@@ -186,6 +186,33 @@ class MethodAccessorsBoundaryTest {
                 () -> accessors.invoke(methodCount, new MethodEntity()));
         assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(error));
         assertTrue(error.getMessage() != null && error.getMessage().contains(Integer.toString(methodCount)));
+    }
+
+    /**
+     * EB-063：实参个数不符在聚合层统一为 IllegalArgumentException，不随基础路径变化。
+     */
+    @Test
+    void eb063ArgumentCountMismatchUnified() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        MethodEntity entity = new MethodEntity();
+        int addIndex = accessors.indexOfNameAndParams("add", int.class, int.class);
+
+        IllegalArgumentException tooFew = assertThrows(IllegalArgumentException.class,
+                () -> accessors.invoke(addIndex, entity, 1));
+        assertEquals("wrong number of arguments: 1 expected: 2", tooFew.getMessage());
+
+        IllegalArgumentException tooMany = assertThrows(IllegalArgumentException.class,
+                () -> accessors.invoke(addIndex, entity, 1, 2, 3));
+        assertEquals("wrong number of arguments: 3 expected: 2", tooMany.getMessage());
+
+        IllegalArgumentException nullArray = assertThrows(IllegalArgumentException.class,
+                () -> accessors.invoke(addIndex, entity, (Object[]) null));
+        assertEquals("wrong number of arguments: 0 expected: 2", nullArray.getMessage());
+
+        int voidIndex = accessors.indexOfNameAndParams("voidMethod");
+        IllegalArgumentException fixedEntry = assertThrows(IllegalArgumentException.class,
+                () -> accessors.invoke1(voidIndex, entity, 1));
+        assertEquals("wrong number of arguments: 1 expected: 0", fixedEntry.getMessage());
     }
 
     /**
@@ -416,8 +443,8 @@ class MethodAccessorsBoundaryTest {
         MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(MethodAccessors.class, MethodHandles.lookup());
         MethodHandle constructor = lookup.findConstructor(MethodAccessors.class,
                 MethodType.methodType(void.class, RawMethodInvoker[].class, int.class,
-                        int[].class, Map.class, String[].class));
+                        int[].class, Map.class, String[].class, int[].class));
         return (MethodAccessors) constructor.invokeWithArguments(
-                new RawMethodInvoker[]{base}, 1, new int[]{0}, Map.of(), new String[]{"m"});
+                new RawMethodInvoker[]{base}, 1, new int[]{0}, Map.of(), new String[]{"m"}, new int[]{0});
     }
 }
