@@ -41,7 +41,7 @@
 - 分数超过各自域的阈值后，分派方法体大到无法被 JIT 编译，调用退化成解释执行，耗时比回退路径高一个数量级以上；1.0 兜底和性能阈值是两件独立的事。
 - 字段域写路径的实测拐点与另两域降级线基本一致，按木桶理论取写路径，字段数量阈值已相应下调；字段读路径在 500 个字段以内没有拐点。
 
-原始数据见 `../性能基准/性能报告/` 下的 MethodInvoker / ConstructorInvoker / FieldInvoker 三份 `DegradeScoreJMH性能报告.md`。以上是阈值校准结论，不改变第 2 节的判定契约。
+原始数据见 [`MethodInvokerDegradeScoreJMH性能报告.md`](../性能基准/性能报告/MethodInvokerDegradeScoreJMH性能报告.md)、[`ConstructorInvokerDegradeScoreJMH性能报告.md`](../性能基准/性能报告/ConstructorInvokerDegradeScoreJMH性能报告.md) 与 [`FieldInvokerDegradeScoreJMH性能报告.md`](../性能基准/性能报告/FieldInvokerDegradeScoreJMH性能报告.md)。以上是阈值校准结论，不改变第 2 节的判定契约。
 
 ## 6. 对应用例文档
 

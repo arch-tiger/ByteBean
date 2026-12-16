@@ -15,15 +15,11 @@
 | `【ai-规范】` | `ai-ByteBeanMemberResolver设计规范.md` 的准入、校验与排序口径 |
 | `【实现约定】` | README 未声明、规范标为实现细化的条目（类级入参校验、同一反射对象去重、按类缓存与不可变列表） |
 
+**口径来源**：成员准入、排序、缓存与规模防护见 [`../规范/ai-ByteBeanMemberResolver设计规范.md`](../规范/ai-ByteBeanMemberResolver设计规范.md) §3.1 与 [`../../../README.md`](../../../README.md#bytebean-成员访问范围说明)；本文档不复述契约，只登记测试层可判定口径。
+
 公开入口：`resolveFields(Class<?>)` → `List<FieldAccessMeta>`；`resolveMethods(Class<?>)` → `List<MethodAccessMeta>`；`resolveConstructors(Class<?>)` → `List<ConstructorAccessMeta>`。解析器无状态，空列表是合法结果。
 
-**核心口径（纠正旧版）**：
-- 字段：当前类 / 父类全部权限实例字段可读；`final` 只读、`writable=false`；`static` 排除；synthetic（编译器合成）字段放开且 `writable=true`，若同时 `final` 则 `writable=false`；`transient` 不做特殊处理。
-- 方法：当前类 / 父类全部权限实例方法可索引、`invokable=true`；`static`、`Object` / `Record` 声明的方法排除；synthetic 与桥接（bridge）方法放开、可调用；子类自行覆写的 `Object` / `Record` 方法按普通方法处理。
-- 构造器：仅目标类自身声明的全部权限构造器进入索引；synthetic 构造器与非 `static` 内部类构造器放开（调用时多传外部类实例）；父类构造器、`abstract` / `enum` 类构造器排除，`abstract` / `enum` 在解析阶段抛 `IllegalArgumentException`。
-- 排序：子类声明在前、父类声明在后；字段在同一声明类内按「可写性 → 字段类型段位 → 声明顺序」排列，方法与构造器在同一声明类内按声明顺序（**不再按类型描述符 / 方法名 / 参数数量重排**）；声明顺序取自 class 文件，资源不可用或超过体积上限时按「名称 + 描述符」字典序回退；同一反射成员对象只出现一次，父子同名 / 同签名不按名去重。
-- 缓存（`【实现约定】`）：三个入口按目标类缓存**不可变列表**并共享给下游；缓存命中不改变顺序与内容，条目被回收后按同源规则重建、结果一致；调用方只读，不依赖列表实例身份（不得以实例身份断言缓存命中）。类级校验先于缓存命中，`null` / primitive / void / 数组每次重新判定；`resolveConstructors` 的接口 / abstract / enum 分类结果可缓存，但异常实例每次新建，类型、消息与抛出时机一致。弱引用条目被 GC 回收的时机不可控，**回收探针不纳入用例**，只在人工观察时使用。
-- 规模防护（`【实现约定】`）：继承链深度超过 128 层或单域成员数超过 10000 时拒绝解析；单个 class 资源读取上限 1 MiB，超出即按名称回退声明顺序。
+**断言口径**：不断言列表实例身份（不得以实例身份断言缓存命中）；弱引用条目的 GC 回收探针不纳入用例。
 
 优先级：`FT` 准入与规则主路径为 P0，排序与重复性为 P1；`EB` 校验与拒绝为 P1。每个用例均写明被测对象、前置条件、输入、预期输出、预期副作用、优先级与依据。
 

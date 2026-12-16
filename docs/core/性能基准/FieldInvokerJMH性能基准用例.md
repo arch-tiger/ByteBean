@@ -43,21 +43,14 @@
 | Zipf 热点集中 | `FieldInvokerZipf{N}`（2026-12-14 新增） | 真实业务场景（AOP/工厂）下的性能 |
 
 Zipf 场景排除 DIRECT，其余对照维度（REFLECT / VARHANDLE / REFLECTASM / BYTEBEAN）全部参与。Zipf 参数：形状 `s=1.0`、pattern 长度 `10000`、固定种子。
+编写依据、规模与标签、场景模式、编写与公平性约束、运行命令、判定口径统一见 [`性能对照设计.md`](./性能对照设计.md) §10，本文不复述。
 
-### 0.5 基准编写约束
+**本基准例外登记**：
 
-- 输入数据通过 `@State` 承载；基准方法直接返回结果值由 JMH 消费，避免 JIT 常量折叠与死代码消除，无需 `Blackhole`。`【工程规范】`
-- 一次只变一个变量：同一基准点内，五种方式的输入字段、规模、JMH 配置完全相同。`【工程规范】`
-- 基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造；准备与清理放入 `@Setup` / `@TearDown`。`【工程规范】`
-- 读基准返回字段值本身；写基准写入后用**与写入完全相同的访问方式**回读字段值并作为返回值，禁止跨族（如 DIRECT 写用 VarHandle 回读）、禁止引入与被测访问路径无关的开销。
-
-### 0.5 公平性口径
-
-- **DIRECT 为理论下界**：直接 getter / setter 是编译期静态绑定的理想值，业务运行期拿不到；只作参考标尺，不作对等实现。其方法体可展开、可被内联与常量传播，属此类比对的固有特征。`【性能对照设计 4】`
-- **目标字段初始化**：被测字段在 `@Setup` 中赋非 `null` / 非零初始值；读基准消费真实字段状态，避免全 `null` / 全零被常量折叠。所有路径读同一份状态。`【性能对照设计 4】`
-- **同族回读口径**（2026-12-13 修正）：写基准写入后，**每条路径只用自己这一族的访问方式回读**并返回结果（DIRECT 写 → DIRECT getter 回读，REFLECT 写 → REFLECT Field.get 回读，VARHANDLE 写 → VARHANDLE 回读，REFLECTASM 写 → 同一 FieldAccess.get 回读，BYTEBEAN 写 → 同一 FieldAccessors.get 回读）。旧版用同一 `readBackHandle`（非 final 实例 VarHandle）跨族统一回读，把约 3ns 的 VarHandle 读成本注入到全部 set，导致 directSet 虚高、set 组挤在同一区间，已删除。
-- **索引预解析**：ReflectASM 的字段索引、ByteBean 的统一索引均在 `@Setup` 中解析一次，索引无效时初始化阶段快速失败；基准方法内只按索引读写。`【性能对照设计 4】`
-- **VarHandle 走 static final**（2026-12-13 修正）：VARHANDLE 路径的句柄不再是 `@State` 非 final 实例字段（JIT 无法视为编译期常量，只能走签名多态慢路径），改由 `VarHandleHolder` 内部 `static final VarHandle` 承载，类首次加载时初始化，拿回快路径。
+- 被测字段可见性：ReflectASM `FieldAccess` 按名取索引依赖字段可见，被测字段 `field5`（Integer）与 `primitiveField5`（int）在夹具中声明为 public，四类外部实现与直接调用读写同一字段。`【性能对照设计 3】`
+- 场景到基准类：单字段固定读 / 写 `FieldInvoker{N}`、批量遍历全部字段 `FieldInvokerAll{N}`、Zipf 热点集中 `FieldInvokerZipf{N}`；Zipf 排除 `DIRECT`。
+- 规模只取代表点 `10 / 30 / 50 / 100`（10 小区、30 中区、50 临界区、100 上限）；阈值附近的密集扫描由 `PF-006`（`FieldInvokerDegradeScoreBenchmark`）单独覆盖。`【工程规范 3.4.3】`
+- `VARHANDLE` 句柄由 `VarHandleHolder` 内部 `static final VarHandle` 承载（`privateLookupIn` + `findVarHandle`）。
 
 ---
 

@@ -7,23 +7,15 @@
 
 ## 〇、公共约定
 
-### 0.1 对比方式
+编写依据、规模与标签、场景模式、编写与公平性约束、运行命令、判定口径统一见 [`性能对照设计.md`](./性能对照设计.md) §10，本文不复述。
 
-| 代号 | 访问方式 | 初始化时机 |
-| :--- | :--- | :--- |
-| `DIRECT` | 直接调用 getter / setter（编译期静态绑定，理论下界） | 方法体内直接调用 |
-| `REFLECT` | 传统反射 `Method.invoke` | `@Setup` 一次性解析方法并预分配参数数组 |
-| `METHODHANDLE` | `MethodHandle.invokeExact` | `@Setup` 用 `unreflect` + `asType` 创建句柄 |
-| `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | `@Setup` 创建并取桶内索引 |
-| `BYTEBEAN_RAW` | ByteBean 裸生成类 `MethodInvoker` | `@Setup` 用生成器取得裸类实例并按声明类局部口径解析索引 |
+**本基准例外登记**：
 
-### 0.2 公平性口径
-
-- **同构单次调用**：一次基准只调用一次 getter / setter，与 `PF-002` 的批量遍历形态不同；机制层只回答「一次分派调用的裸开销」，不叠加循环规模。
-- **裸类构造**：`BYTEBEAN_RAW` 经 `MethodByteCodeInvokerGenerator.generateClass` 取得裸 `MethodInvoker`，其方法体只含实例 `checkcast` + `tableswitch` 分派，不经过 `MethodAccessors` 的统一索引路由、入口归属校验与 `ClassCastException` 包装。索引在 `@Setup` 按声明类局部口径解析，不在热路径换算。`【性能对照设计 8】`
-- **参数数组预分配**：`REFLECT` 与 `REFLECTASM` 复用 `@Setup` 预分配的 `Object[]`，避免 varargs 分配计入机制差异。`【性能对照设计 4】`
-- **统一回读口径**：所有 setter 路径写后用同一批预解析 `VarHandle` 回读字段交给 `Blackhole`，各路径读回开销一致。`【性能对照设计 4】`
-- **被测字段可见性**：夹具字段为 public，ReflectASM 可访问；机制层不测私有字段能力（该能力属于 API 层功能，非机制开销）。`【性能对照设计 3】`
+- 同构单次调用：一次基准只调用一次 getter / setter，与 `PF-002` 的批量遍历形态不同；机制层只回答「一次分派调用的裸开销」，不叠加循环规模。
+- 裸类构造：`BYTEBEAN_RAW` 经 `MethodByteCodeInvokerGenerator.generateClass` 取得裸 `MethodInvoker`，不经过 `MethodAccessors` 的统一索引路由、入口归属校验与 `ClassCastException` 包装；索引在 `@Setup` 按声明类局部口径解析，不在热路径换算。`【性能对照设计 8】`
+- 参数数组预分配：`REFLECT` 与 `REFLECTASM` 复用 `@Setup` 预分配的 `Object[]`，避免 varargs 分配计入机制差异。`【性能对照设计 4】`
+- 统一回读口径：所有 setter 路径写后用同一批预解析 `VarHandle` 回读字段交给 `Blackhole`，各路径读回开销一致。`【性能对照设计 4】`
+- 被测字段可见性：夹具字段为 public，ReflectASM 可访问；机制层不测私有字段能力（该能力属于 API 层功能，非机制开销）。`【性能对照设计 3】`
 
 ## 一、基准定义（`PF-009`）
 

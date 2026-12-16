@@ -14,13 +14,9 @@
 | `【公开 API】` | `FieldAccessors` / `FieldInvoker` 公开签名与 Javadoc |
 | `【本文档约定】` | README 与设计规范未约束的测试层可判定口径 |
 
-**核心口径（纠正旧版）**：
-1. 聚合层解析目标类 + 全部父类字段，按「子类声明在前、父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组，组内按声明顺序」分配统一索引；基础 `FieldInvoker` 只接受声明类局部索引，两层不得混用。
-2. 当前类 / 父类全部权限实例字段可读可写；`final` 只读、`static` 排除；synthetic 字段放开且可写，若同时 `final` 则按 `final` 只读；`transient` 按普通字段处理。
-3. 查询：名称 / 类型 / 反射字段对象为 `null` 抛 `NullPointerException`；未命中、名称匹配但类型不符、`final` 字段走 setter 维度返回 `-1`；getter 维度对 `final` 仍返回有效索引。
-4. 调用：统一索引越界抛 `IllegalArgumentException`，消息 `Invalid field index: <index>`，不用 `IndexOutOfBoundsException` / `ArrayIndexOutOfBoundsException`。
-5. 回退：字节码 invoker 创建失败或评分超阈值导致创建失败时回退 VarHandle，调用方 API 不变；只有访问器最终创建失败或目标类无可访问字段时 `of()` 返回空 `Holder`。
-6. 每个用例写明被测对象、前置条件、输入、预期输出、预期副作用、优先级与依据；新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
+**口径来源**：成员准入、统一索引布局与路由、异常映射、回退与空 `Holder` 语义见 [`../规范/ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §3.1 与 [`../../../README.md`](../../../README.md#字段访问范围)；本文档不复述契约，只登记测试层可判定口径。
+
+1. 每个用例写明被测对象、前置条件、输入、预期输出、预期副作用、优先级与依据；新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
 
 ---
 

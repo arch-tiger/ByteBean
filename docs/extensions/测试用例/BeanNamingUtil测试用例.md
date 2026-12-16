@@ -5,15 +5,16 @@
 
 ## 〇、公共约定
 
-1. 视图收录前提：`public`、非 `static`、声明类非 `Object` 且非 `java.lang.Record`，且非 synthetic、非桥接（bridge）方法。成员准入取自 core 的 `ByteBeanMemberResolver.resolveMethods`（与 core 索引同源），本类只再收窄权限与 synthetic / 桥接两项，不自建反射扫描。
-2. getter：无参且 `getXxx`（长度>3）或 `isXxx`（长度>2 且返回 `boolean` 原始类型或包装类型 `Boolean`；`AtomicBoolean` 不计）。
-3. setter：单参且 `setXxx`（长度>3）。
-4. `noArgAccessorMap`：仅要求 `public` 非 `static` 无参，不校验命名前缀；Record 分量同名访问器归入此视图。
-5. 同名冲突保留 core 视图中的首个声明（子类在前；桥接与 synthetic 入口已先排除，不参与冲突）。
-6. 类参数为 null → 透传 core 的 `NullPointerException`（消息 "beanClass must not be null"）。
-7. 夹具：复用 `fixtures/entity` 既有夹具，沿用 `NamingBoundaryEntity`、`EmptyEntity`，新增 `SyntheticBridgeNamingEntity`（synthetic / 桥接入口）、`NonPublicNamingEntity`（非公开入口）。
-8. 每条用例写明被测对象、前置条件、输入、预期输出、预期副作用与优先级；所有入口均为纯查询 / 纯函数，不修改入参类、实例或全局状态，副作用固定为无。
-9. `FT` 主流程与规则验证为 P0/P1，`EB` 边界与异常输入为 P0/P1/P2。
+**口径来源**：视图成员准入、名称归一与同名冲突取舍见 [`../规范/ai-BeanCopier设计规范.md`](../规范/ai-BeanCopier设计规范.md) §3.1、§3.2 与 [`../../../README.md`](../../../README.md#beancopier-复制范围说明)；本文档不复述契约，只登记测试层可判定口径。
+
+1. getter：无参且 `getXxx`（长度>3）或 `isXxx`（长度>2 且返回 `boolean` 原始类型或包装类型 `Boolean`；`AtomicBoolean` 不计）。
+2. setter：单参且 `setXxx`（长度>3）。
+3. `noArgAccessorMap`：仅要求 `public` 非 `static` 无参，不校验命名前缀；Record 分量同名访问器归入此视图。
+4. 同名冲突保留 core 视图中的首个声明（子类在前；桥接与 synthetic 入口已先排除，不参与冲突）。
+5. 类参数为 null → 透传 core 的 `NullPointerException`（消息 "beanClass must not be null"）。
+6. 夹具：复用 `fixtures/entity` 既有夹具，沿用 `NamingBoundaryEntity`、`EmptyEntity`，新增 `SyntheticBridgeNamingEntity`（synthetic / 桥接入口）、`NonPublicNamingEntity`（非公开入口）。
+7. 每条用例写明被测对象、前置条件、输入、预期输出、预期副作用与优先级；所有入口均为纯查询 / 纯函数，不修改入参类、实例或全局状态，副作用固定为无。
+8. `FT` 主流程与规则验证为 P0/P1，`EB` 边界与异常输入为 P0/P1/P2。
 
 ## 一、完整功能测试（FT-xxx）
 

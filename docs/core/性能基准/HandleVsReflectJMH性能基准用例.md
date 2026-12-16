@@ -62,21 +62,13 @@
 
 ## 5. 判定标准
 
-- 量级判定：同一次运行内按四类分别比较，比值 < 1.2 且落在误差区间内记「无可测差异」；短跑误差可达 ±0.1 ns，绝对差值 ≤ 0.1 ns 一律记噪声。
-- 分配判定：`gc.alloc.rate.norm` ≈ 0 B/op 视为无分配；出现稳定正值时按 B/op 反向核对装箱与 `Object[]` 装配。
-- 不跨批次、不跨机器比较绝对数值；结论只使用同一次运行内的相对关系。
+- 同一次运行内按四类分别比较，比值 < 1.2 且落在误差区间内记「无可测差异」；短跑误差可达 ±0.1 ns，绝对差值 ≤ 0.1 ns 一律记噪声。
+- `gc.alloc.rate.norm` ≈ 0 B/op 视为无分配；出现稳定正值时按 B/op 反向核对装箱与 `Object[]` 装配。
 - 直接访问路径只作标尺，不参与「句柄 vs 反射」的胜负判定。
 
 ## 6. 运行方式
 
-```bash
-# 构建基准模块（仅 -Pbenchmark 时纳入构建）
-mvn -Pbenchmark -pl bytebean-benchmarks -am -DskipTests -Dgpg.skip=true package
-
-# 短跑：1 fork、2 次预热 + 3 次测量、每次 1s、附 GC 分配剖析
-java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main \
-  "HandleVsReflectBenchmark" -f 1 -wi 2 -i 3 -w 1s -r 1s -prof gc -rf text
-```
+构建与运行命令、短跑配置与判定口径见 [`性能对照设计.md`](./性能对照设计.md) §10；本基准的 JMH 类为 `HandleVsReflectBenchmark`。
 
 环境：Temurin JDK 17.0.21.1、JMH 1.37、单机单线程、`AverageTime`（ns/op）。实测记录见 [`性能报告/HandleVsReflectJMH性能报告.md`](./性能报告/HandleVsReflectJMH性能报告.md)。
 

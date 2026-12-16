@@ -7,62 +7,16 @@
 
 ## 〇、公共约定
 
-### 0.1 编写依据
+编写依据、规模与标签、场景模式、编写与公平性约束、运行命令、判定口径统一见 [`性能对照设计.md`](./性能对照设计.md) §10，本文不复述。
 
-| 标注 | 含义 |
-| :--- | :--- |
-| `【用户约定】` | 本次明确要求纳入对比的访问方式 |
-| `【工程规范】` | `../../工程规范.md` 3.4 节对 jmh 基准的约束 |
-| `【设计规范】` | `core/规范/` 下的策略阈值与缓存机制说明；README 仅作架构背景、不作为规则依据 |
+**本基准例外登记**：
 
-### 0.2 对比方式
-
-| 代号 | 访问方式 | 初始化时机 |
-| :--- | :--- | :--- |
-| `DIRECT` | 直接 `new` 构造器（编译期静态绑定） | `@Setup` 无需准备，方法体内直接调用 |
-| `REFLECT` | 传统反射 `Constructor.newInstance` | `@Setup(Level.Trial)` 一次性 `setAccessible(true)` |
-| `METHODHANDLE` | JDK 9+ `MethodHandle.findConstructor` | `@Setup` 用 `lookup.findConstructor` 创建句柄 |
-| `REFLECTASM` | ReflectASM `ConstructorAccess` | `@Setup` 用 `ConstructorAccess.get(Class)` 创建，仅无参构造点适用 |
-| `BYTEBEAN` | ByteBean `ConstructorAccessors` | `@Setup` 由 `of(Class)` 创建并按参数类型定位索引 |
-
-> **不设 `VARHANDLE` 行**：`VarHandle` 只能读写字段，不能创建实例。本基准只测量「创建对象」的速度，不纳入字段访问方式。
-
-> **REFLECTASM 适用范围**：ReflectASM 的 `ConstructorAccess` 只支持无参构造，故 `REFLECTASM` 仅在无参构造补充点接入；N 参数基准（10 / 30 / 50 / 100）延续四类对照，不纳入该方式。`【性能对照设计 3】`
-
-### 0.3 输入规模
-
-构造器域存在**两个独立规模维度**不得混为一谈（定义见 `性能对照设计.md §2`）：
-
-| 维度 | 规模表达 | 基准类 | fixture 形态 | 回答的问题 |
-| :--- | :--- | :--- | :--- | :--- |
-| 构造器参数数 | N 个参数 | `ConstructorInvoker{N}` | 单构造器、N 个 int 参数 | 一个大参数构造器的调用开销（record 场景） |
-| **重载构造器数**（2026-12-14 新增） | N 个重载构造器 | `ConstructorOverloadInvoker{N}` / `Zipf` | 多构造器重载、参数类型/个数各异 | tableswitch 调度开销与分片效果 |
-
-两组 fixture 共用同一规模点 **`10 / 30 / 50 / 100`**（30 为中间补全点），与字段域、方法域的规模 N 共用。参数数组在 `@Setup` 中准备一次并复用。
-
-### 0.4 场景模式
-
-| 场景 | 构造器参数维度 | 重载构造器维度 |
-| :--- | :--- | :--- |
-| 单构造器固定调用 | `ConstructorInvoker{N}`（原有） | — |
-| 顺序遍历全部构造器 | — | `ConstructorOverloadInvoker{N}`（2026-12-14 新增） |
-| Zipf 热点集中 | — | `ConstructorOverloadInvokerZipf{N}`（2026-12-14 新增） |
-
-Zipf 场景排除 DIRECT（编译期静态绑定不支持运行时索引切换）与 REFLECTASM（ConstructorAccess 仅支持无参构造），剩余 REFLECT / METHODHANDLE / BYTEBEAN 三类参与。Zipf 参数：形状 `s=1.0`、pattern 长度 `10000`、固定种子。
-
-> **分片覆盖说明**：Overload/Zipf 基准经 `ConstructorAccessors` 走当前生产生成策略；是否分片及具体阈值以访问器设计规范和构造器字节码算法为准，本基准不固定某一分片实现。
-
-### 0.5 公平性约定与基准编写约束
-
-- **统一输入源**：四种方式共用同一个 `Object[] arguments`（N 个装箱 Integer，N = 10 / 30 / 50 / 100）；直接调用路径也逐项强转拆箱，保证「一次只变一个变量」——变的只有调用机制本身。`【工程规范】`
-- **消费对象状态**：所有路径都消费实例的 `sum` 字段，而不是只消费对象引用，强制 JIT 完成构造与字段计算，避免直接调用被标量替换优化成近乎零成本。`【工程规范】`
-- **MethodHandle 正常用法**：用预生成的 `asSpreader(Object[].class, N)` + `invokeExact`，不用 `invokeWithArguments` 这种最慢的调用形式。`【工程规范】`
-- 输入数据通过 `@State` 承载；准备与清理放入 `@Setup` / `@TearDown`，基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造。`【工程规范】`
-
-### 0.5 公平性口径
-
-- **DIRECT 为理论下界**：`new` 构造器是编译期静态绑定的理想值，参数从共享 `Object[]` 逐项拆箱与其他路径同口径，但调用点静态已知、可内联；只作参考标尺，不作对等实现。`【性能对照设计 4】`
-- **统一状态消费**：所有路径构造完成后用同一个 `sum` 字段句柄回读交给 `Blackhole`，强制 JIT 完成构造与字段计算，避免 DIRECT 路径被标量替换成近乎零成本。`【性能对照设计 4】`
+- 不设 `VARHANDLE` 行：`VarHandle` 只能读写字段，不能创建实例。
+- `REFLECTASM` 适用范围：`ConstructorAccess` 只支持无参构造，故仅在无参构造补充点接入；N 参数基准（10 / 30 / 50 / 100）延续四类对照。`【性能对照设计 3】`
+- 两个规模维度不混用：`ConstructorInvoker{N}` 为 N 参数单构造器（record 场景），`ConstructorOverloadInvoker{N}` / `ConstructorOverloadInvokerZipf{N}` 为 N 个重载构造器（tableswitch 调度与分片）；两组共用规模点 `10 / 30 / 50 / 100`。
+- Overload / Zipf 基准经 `ConstructorAccessors` 走当前生产生成策略，不固定某一分片实现。
+- 四条路径共用同一个 `Object[] arguments`（N 个装箱 `Integer`），`DIRECT` 也逐项强转拆箱；所有路径消费实例的 `sum` 字段，避免直接调用被标量替换成近乎零成本。
+- `METHODHANDLE` 用预生成的 `asSpreader(Object[].class, N)` + `invokeExact`，不用 `invokeWithArguments`。
 
 ---
 

@@ -66,25 +66,15 @@
 
 - **拐点**：字节码 `ns/op` 首次超过 handle `ns/op`，且超出两者的误差区间。
 - 误差区间重叠，或差值 ≤ 0.1 ns，记「无可测差异」。
-- 绝对值不跨环境使用，结论只用同一次运行内的相对关系。
 - 阈值以上没有字节码数据，不得以 handle 自身的耗时变化推断拐点。
 
 ## 8. 运行方式
 
-```bash
-mvn -Pbenchmark -pl bytebean-benchmarks -am -DskipTests -Dgpg.skip=true package
+构建与运行命令、短跑配置与判定口径见 [`性能对照设计.md`](./性能对照设计.md) §10；本基准的 JMH 类与短跑参数为 `.*ShardThresholdBenchmark.*`，`-wi 3 -i 5 -w 500ms -r 500ms -prof gc`。
 
-# 分片后（动态决策）
-java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main \
-  ".*ShardThresholdBenchmark.*" -wi 3 -i 5 -w 500ms -r 500ms -prof gc -rf text
+分片前（强制不分片）对照需另起一次 JVM，并追加 `-jvmArgsAppend "-Dbytebean.shard.threshold=100000"`；构建成本用同一 jar 的 `ShardBuildCostBenchmark`（`SingleShotTime`，3 预热 + 5 测量）。
 
-# 分片前（强制不分片）
-java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main \
-  ".*ShardThresholdBenchmark.*" -wi 3 -i 5 -w 500ms -r 500ms -prof gc -rf text \
-  -jvmArgsAppend "-Dbytebean.shard.threshold=100000"
-```
-
-环境：Temurin JDK 17.0.21.1、JMH 1.37、单机单线程、`AverageTime`（ns/op）。构建成本用同一 jar 的 `ShardBuildCostBenchmark`（`SingleShotTime`，3 预热 + 5 测量）。实测记录见 [`性能报告/ShardThresholdJMH性能报告.md`](./性能报告/ShardThresholdJMH性能报告.md)。
+环境：Temurin JDK 17.0.21.1、JMH 1.37、单机单线程、`AverageTime`（ns/op）。实测记录见 [`性能报告/ShardThresholdJMH性能报告.md`](./性能报告/ShardThresholdJMH性能报告.md)。
 
 ## 9. 关联文档
 
