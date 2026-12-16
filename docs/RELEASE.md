@@ -10,7 +10,7 @@
 
 **构造器域异常收敛**：句柄路径不再把 `RuntimeException` 与 `Error` 一律包装，改为原样透出，仅受检异常包装为 `RuntimeException`；引用类型不兼容、基本类型参数为 `null`、带参构造器传 `null` 实参数组、构造器自身异常四类场景两路径给出同一异常类型。设计方案见 [`core/算法/构造器异常收敛方案.md`](./core/算法/构造器异常收敛方案.md)。
 
-**方法域异常口径对齐**：方法调用句柄路径的 `RuntimeException`、`Error` 与受检异常均原样透出，不再包装；与字节码路径完全一致。实参个数与目标方法参数个数不符时，聚合层在分派前统一抛 `IllegalArgumentException`，两条路径不再有差异。
+**方法域异常口径对齐**：方法调用句柄路径的 `RuntimeException`、`Error` 与受检异常均原样透出，不再包装；与字节码路径完全一致。实参个数不属于核心校验，两条路径均快速失败但异常类型不保证统一：字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传被忽略，句柄路径抛 `IllegalArgumentException`。
 
 **查询与反查入口**：方法域新增 `indexOfName(String)` 与 `memberNameOf(int)`，字段域新增 `fieldNameOf(int)`，构造器域新增零参重载 `indexOfParams()`，调用方可自建「名称 → 索引」表。
 

@@ -45,6 +45,11 @@ public final class MethodAccessors implements MethodInvoker {
     private final RawMethodInvoker[] methodInvokers;
 
     /**
+     * 声明方法总数，等于 methodInvokers.length，缓存以避免每次 arraylength。
+     */
+    private final int totalCount;
+
+    /**
      * 当前类（primary 段）专用 invoker，用固定偏移的 getfield 替代 methodInvokers[0] 的 aaload。
      */
     private final RawMethodInvoker primaryInvoker;
@@ -83,11 +88,6 @@ public final class MethodAccessors implements MethodInvoker {
     private final String[] memberNames;
 
     /**
-     * 统一索引对应的方法参数个数，供调用入口在执行前校验实参数量。
-     */
-    private final int[] parameterCounts;
-
-    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
      * @param methodInvokers  按声明类路由的基础访问器数组
@@ -95,22 +95,20 @@ public final class MethodAccessors implements MethodInvoker {
      * @param localIndexes    声明类内局部索引数组
      * @param methodIndexes   反射方法对象到统一索引的映射
      * @param memberNames     统一索引对应的方法名数组
-     * @param parameterCounts 统一索引对应的方法参数个数
      */
     private MethodAccessors(RawMethodInvoker[] methodInvokers,
                             int primaryCount,
                             int[] localIndexes,
                             Map<Method, Integer> methodIndexes,
-                            String[] memberNames,
-                            int[] parameterCounts) {
+                            String[] memberNames) {
         this.methodInvokers = methodInvokers;
+        this.totalCount = methodInvokers.length;
         this.primaryInvoker = methodInvokers[0];
         this.primaryLimit = primaryCount;
-        this.directPrimary = primaryCount == methodInvokers.length;
+        this.directPrimary = primaryCount == this.totalCount;
         this.localIndexes = localIndexes;
         this.methodIndexes = methodIndexes;
         this.memberNames = memberNames;
-        this.parameterCounts = parameterCounts;
         this.slotsByName = buildSlotsByName(methodIndexes);
     }
 
@@ -178,7 +176,6 @@ public final class MethodAccessors implements MethodInvoker {
         final RawMethodInvoker[] methodInvokers = new RawMethodInvoker[methodCount];
         final int[] localIndexes = new int[methodCount];
         final String[] memberNames = new String[methodCount];
-        final int[] parameterCounts = new int[methodCount];
         final Map<Method, Integer> methodIndexes = new LinkedHashMap<>(methodCount);
 
         for (int i = 0; i < methodCount; i++) {
@@ -189,12 +186,11 @@ public final class MethodAccessors implements MethodInvoker {
             methodInvokers[i] = invokersByClass.get(declaringClass);
             localIndexes[i] = localIndexMaps.get(declaringClass).get(method);
             memberNames[i] = method.getName();
-            parameterCounts[i] = method.getParameterCount();
             methodIndexes.put(method, i);
         }
 
         return Holder.of(new MethodAccessors(methodInvokers, primaryCount,
-                localIndexes, Collections.unmodifiableMap(methodIndexes), memberNames, parameterCounts));
+                localIndexes, Collections.unmodifiableMap(methodIndexes), memberNames));
     }
 
     // 按 Method 对象为键建立声明类的局部索引映射；与基础 invoker 同源过滤，并按过滤后的位置重新编号
@@ -222,36 +218,18 @@ public final class MethodAccessors implements MethodInvoker {
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 
-    // 仅供 directPrimary 为 false 的入口在 checkArgumentCount 之后调用：索引上界已由它拦截，
-    // 这里只判断落在 primary 段还是其余段，负数索引恒落在 primary 段
+    // 仅 directPrimary 为 false 时进入：上界检查保护自身路由数组访问，totalCount 缓存避免每次 arraylength；
+    // 三态折叠为与 primaryLimit 的单次比较，负数索引恒落在 primary 分支，由基础 invoker 的索引校验兜底
     private boolean isPrimaryIndex(int index) {
+        if (index >= totalCount) {
+            throw invalidMethodIndex(index);
+        }
         return index < primaryLimit;
     }
 
-    // 异常构造走冷路径，保持 checkArgumentCount 体积稳定可内联
+    // 异常构造走冷路径，保持 isPrimaryIndex 体积稳定可内联
     private static IllegalArgumentException invalidMethodIndex(int index) {
         return new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
-    }
-
-    /**
-     * 调用前校验统一索引与实参个数，使两条基础实现路径对外给出同一异常。
-     * <p>
-     * 索引上界的唯一校验点：路由与基础 invoker 不再重复判断越界。
-     * 索引校验先于实参计数，越界索引统一为 {@code Invalid method index}，
-     * 数量不符统一为 {@code wrong number of arguments: <实际> expected: <期望>}。
-     *
-     * @param index       统一索引
-     * @param actualCount 实际实参个数，{@code null} 参数数组按 0 计
-     */
-    private void checkArgumentCount(int index, int actualCount) {
-        if (index < 0 || index >= parameterCounts.length) {
-            throw invalidMethodIndex(index);
-        }
-        final int expectedCount = parameterCounts[index];
-        if (actualCount != expectedCount) {
-            throw new IllegalArgumentException(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX
-                    + actualCount + MessagePrefixes.ARG_COUNT_EXPECTED_INFIX + expectedCount);
-        }
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -383,7 +361,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invoke(index, instance, args);
         }
@@ -392,7 +369,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invoke(index, instance);
         }
@@ -401,7 +377,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invoke1(int index, Object instance, Object arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invoke1(index, instance, arg0);
         }
@@ -412,7 +387,6 @@ public final class MethodAccessors implements MethodInvoker {
     // 基础层由 AbstractRawMethodInvoker 共享零长数组，调用点不分配参数数组
     @Override
     public int intInvoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.intInvoke(index, instance);
         }
@@ -421,7 +395,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public long longInvoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.longInvoke(index, instance);
         }
@@ -430,7 +403,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public float floatInvoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.floatInvoke(index, instance);
         }
@@ -439,7 +411,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public double doubleInvoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.doubleInvoke(index, instance);
         }
@@ -448,7 +419,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public boolean booleanInvoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.booleanInvoke(index, instance);
         }
@@ -457,7 +427,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public byte byteInvoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.byteInvoke(index, instance);
         }
@@ -466,7 +435,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public short shortInvoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.shortInvoke(index, instance);
         }
@@ -475,7 +443,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public char charInvoke(int index, Object instance) {
-        checkArgumentCount(index, 0);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.charInvoke(index, instance);
         }
@@ -484,7 +451,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public int intInvoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.intInvoke(index, instance, args);
         }
@@ -493,7 +459,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public long longInvoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.longInvoke(index, instance, args);
         }
@@ -502,7 +467,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public float floatInvoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.floatInvoke(index, instance, args);
         }
@@ -511,7 +475,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public double doubleInvoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.doubleInvoke(index, instance, args);
         }
@@ -520,7 +483,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public boolean booleanInvoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.booleanInvoke(index, instance, args);
         }
@@ -529,7 +491,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public byte byteInvoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.byteInvoke(index, instance, args);
         }
@@ -538,7 +499,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public short shortInvoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.shortInvoke(index, instance, args);
         }
@@ -547,7 +507,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public char charInvoke(int index, Object instance, Object... args) {
-        checkArgumentCount(index, args == null ? 0 : args.length);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.charInvoke(index, instance, args);
         }
@@ -556,7 +515,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invokeInt1(int index, Object instance, int arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invokeInt1(index, instance, arg0);
         }
@@ -565,7 +523,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invokeLong1(int index, Object instance, long arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invokeLong1(index, instance, arg0);
         }
@@ -574,7 +531,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invokeFloat1(int index, Object instance, float arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invokeFloat1(index, instance, arg0);
         }
@@ -583,7 +539,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invokeDouble1(int index, Object instance, double arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invokeDouble1(index, instance, arg0);
         }
@@ -592,7 +547,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invokeBoolean1(int index, Object instance, boolean arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invokeBoolean1(index, instance, arg0);
         }
@@ -601,7 +555,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invokeByte1(int index, Object instance, byte arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invokeByte1(index, instance, arg0);
         }
@@ -610,7 +563,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invokeShort1(int index, Object instance, short arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invokeShort1(index, instance, arg0);
         }
@@ -619,7 +571,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invokeChar1(int index, Object instance, char arg0) {
-        checkArgumentCount(index, 1);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invokeChar1(index, instance, arg0);
         }
@@ -628,7 +579,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invoke2(int index, Object instance, Object arg0, Object arg1) {
-        checkArgumentCount(index, 2);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invoke2(index, instance, arg0, arg1);
         }
@@ -637,7 +587,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invoke3(int index, Object instance, Object arg0, Object arg1, Object arg2) {
-        checkArgumentCount(index, 3);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invoke3(index, instance, arg0, arg1, arg2);
         }
@@ -646,7 +595,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invoke4(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3) {
-        checkArgumentCount(index, 4);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invoke4(index, instance, arg0, arg1, arg2, arg3);
         }
@@ -655,7 +603,6 @@ public final class MethodAccessors implements MethodInvoker {
 
     @Override
     public Object invoke5(int index, Object instance, Object arg0, Object arg1, Object arg2, Object arg3, Object arg4) {
-        checkArgumentCount(index, 5);
         if (directPrimary || isPrimaryIndex(index)) {
             return primaryInvoker.invoke5(index, instance, arg0, arg1, arg2, arg3, arg4);
         }

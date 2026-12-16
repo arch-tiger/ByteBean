@@ -16,7 +16,7 @@
 
 **口径来源**：成员准入、统一索引与排序、异常映射（含路径差异）、回退与空 `Holder` 语义见 [`../规范/ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §3.2 与 [`../../../README.md`](../../../README.md#方法访问范围)；本文档不复述契约，只登记测试层可判定口径。
 
-1. 两条实现路径镜像用例编号相同；方法域参数个数不符在基础层按路径不同（EB-056：字节码 `ArrayIndexOutOfBoundsException`、句柄 `IllegalArgumentException`），聚合层已统一为 `IllegalArgumentException`（EB-063）；差异用例在预期列按路径分别标注。
+1. 两条实现路径镜像用例编号相同；方法域参数个数不符属非核心场景（`ai-访问器规范` §2.5）：两条路径均快速失败但异常类型不保证统一，字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException`（EB-056 为基础层差异用例，EB-063 为聚合层不介入校验的回归）。
 2. 优先级按类别固定：`FT` 主流程与规则 P0，`EB` 边界与极值 P1，`DF` 见各例；预期副作用按行为类别固定：查询与只读调用无副作用，写状态调用只改目标实例，缓存 / 回退只改变对外可观察状态。新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
 
 ---
@@ -265,11 +265,11 @@
 | EB-048 | `indexOfNameAndParams` | 夹具 A | 分别传 `null` 名称与空串 | `null` 抛 `NullPointerException`；空串返回 `-1` | 无 | P1 | `README`异常访问表 |
 | EB-050 | `indexOfNameAndParams` | 夹具 A | 参数类型数组为 `null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-051 | `MethodAccessors` 调用入口 | 夹具 A | 以 `-1` 与方法总数调用 `invoke` | 均抛 `IllegalArgumentException`，消息含索引；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`M-INV-01 |
-| EB-063 | `MethodAccessors` 调用入口 | 夹具 A 的 `add(int,int)` 与零参 `voidMethod` | 对 2 参方法传 1 个 / 3 个 / `null` 参数数组；对零参方法调用 `invoke1` | 四次均抛 `IllegalArgumentException`，消息为 `wrong number of arguments: <实际> expected: <期望>`；`null` 数组按 0 计；不出现 `ArrayIndexOutOfBoundsException` 或静默忽略多传 | 目标方法不执行，实例不变 | P1 | `README`异常访问表；`【ai-访问器规范】`§3.2 异常映射、M-INV-09 |
+| EB-063 | `MethodAccessors` 调用入口 | 夹具 A 的 `add(int,int)` 与零参 `voidMethod` | 对 2 参方法传 1 个 / 3 个 / `null` 参数数组；对零参方法调用 `invoke1` | 聚合层不介入数量校验：少传与 `null` 数组必须快速失败；多传与零参多传的具体形态不承诺（允许失败或被实现忽略）；任何情况下异常消息不得为聚合层的 `wrong number of arguments: …` | 仅正常返回的调用执行目标方法 | P1 | `README`异常访问表；`【ai-访问器规范】`§2.5 非核心场景 |
 
 ### 3.8 零参定长入口边界（EB-056 ~ EB-061）
 
-> EB-056 为路径差异用例：字节码路径与句柄路径的异常类型不同，分别在路径特有测试类中断言；镜像用例只断言「与同路径传零长数组的变长入口一致」。该差异属基础层内部行为，聚合层统一为 `IllegalArgumentException`（见 EB-063）。
+> EB-056 为路径差异用例：字节码路径与句柄路径的异常类型不同，分别在路径特有测试类中断言；镜像用例只断言「与同路径传零长数组的变长入口一致」。该差异属非核心场景（`ai-访问器规范` §2.5），聚合层不介入，见 EB-063。
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

@@ -327,7 +327,7 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 索引查询 | 反向取名称（`memberNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 参数类型不符 | 抛 `ClassCastException` | JVM 生成，消息不保证固定；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
-| 调用 | 实参个数与目标方法参数个数不符 | 抛 `IllegalArgumentException` | `wrong number of arguments: <实际个数> expected: <期望个数>` |
+| 调用 | 实参个数与目标方法参数个数不符 | 不保证统一：两条路径均快速失败（字节码路径少传抛 `ArrayIndexOutOfBoundsException`，句柄路径抛 `IllegalArgumentException`），多传可能被忽略 | 由实现机制生成，消息不保证固定 |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
 | 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
 | 调用 | 目标实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
