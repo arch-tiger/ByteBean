@@ -8,7 +8,7 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 ### `bytebean-core`
 
-以下示例共用这些类型：
+示例共用三个类型：
 
 ```java
 class User {
@@ -35,14 +35,14 @@ class Point {
 }
 ```
 
-#### 字段访问
+三个域的用法是同一个套路：`of()` 取访问器，查询索引，再按索引访问。访问器按类缓存，索引可以由调用方缓存复用。
+
+#### 字段读写
 
 ```java
 import io.github.archtiger.bytebean.core.FieldAccessors;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 
-Holder<FieldAccessors> holder = FieldAccessors.of(User.class);
-FieldAccessors fields = holder.valueOrThrow();
+FieldAccessors fields = FieldAccessors.of(User.class).valueOrThrow();
 
 int ageIndex = fields.getterIndexOfName("age");
 int nameIndex = fields.setterIndexOfName("name");
@@ -55,52 +55,49 @@ fields.set(emailIndex, user, "a@b.com");
 
 int age = fields.getInt(ageIndex, user);
 String name = (String) fields.get(nameIndex, user);
+// age = 18，name = "Alice"
 ```
 
 #### 方法调用
 
 ```java
 import io.github.archtiger.bytebean.core.MethodAccessors;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 
-Holder<MethodAccessors> holder = MethodAccessors.of(UserService.class);
-MethodAccessors methods = holder.valueOrThrow();
+MethodAccessors methods = MethodAccessors.of(UserService.class).valueOrThrow();
 
 int addIndex = methods.indexOfNameAndParams("add", int.class);
-int getIndex = methods.indexOfNameAndParams("getCount");
+int countIndex = methods.indexOfNameAndParams("getCount");
 
 UserService service = new UserService();
 methods.invokeInt1(addIndex, service, 5);
-int count = methods.intInvoke(getIndex, service);
+int count = methods.intInvoke(countIndex, service);
+// count = 5
 ```
 
 #### 构造器调用
 
 ```java
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 
-Holder<ConstructorAccessors> holder = ConstructorAccessors.of(Point.class);
-ConstructorAccessors constructors = holder.valueOrThrow();
+ConstructorAccessors constructors = ConstructorAccessors.of(Point.class).valueOrThrow();
 
 int ctorIndex = constructors.indexOfParams(int.class, int.class);
 Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
+// point.x = 1，point.y = 2
 ```
 
 ### `bytebean-extensions`
 
 #### Bean / Record 复制
 
+源类型、需要类型转换的源类型、Bean 目标与 Record 目标：
+
 ```java
-import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
-import io.github.archtiger.bytebean.extensions.copier.Converter;
-import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
+record UserSource(String name, Integer age) {}    // 源
+record RawSource(String name, String age) {}      // 待转换的源
+record UserView(String name, Integer age) {}      // Record 目标
 
-record UserSource(String name, Integer age) {}
-record RawSource(String name, String age) {}
-record UserView(String name, Integer age) {}
-
-class UserForm {
+class UserForm {                                  // Bean 目标，age 有默认值
     private String name;
     private Integer age = 18;
 
@@ -109,26 +106,33 @@ class UserForm {
     public Integer getAge() { return age; }
     public void setAge(Integer age) { this.age = age; }
 }
+```
 
-// 创建实例并复制属性
+```java
+import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
+import io.github.archtiger.bytebean.extensions.copier.Converter;
+import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
+
+// 新建目标实例并复制属性
 UserForm created = BeanCopier.copy(new UserSource("alice", 20), UserForm.class);
 
-// 就地写入已有实例，返回同一引用
+// 就地写入已有实例，返回同一引用；源属性为 null 时保留目标原值
 UserForm target = new UserForm();
-target.setName("old");
 UserForm same = BeanCopier.copyInto(new UserSource("alice", null), target);
-// same == target；name = "alice"，age 保持 18
+// same == target，target.name = "alice"，target.age 保持默认值 18
 
 // Record 目标按规范构造器重建
 UserView view = BeanCopier.copy(new UserSource("alice", 20), UserView.class);
 
-// 按注册表执行类型转换
+// 注册类型转换后复制：String → Integer
 ConverterRegistry registry = new ConverterRegistry()
         .register(Converter.of(String.class, Integer.class, Integer::parseInt));
 UserForm converted = BeanCopier.copy(new RawSource("alice", "20"), UserForm.class, registry);
-UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
-```
+// converted.age = 20
 
+// 同一注册表也可用于就地写入
+BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
+```
 ## 依赖
 
 要求 JDK 17 或更高版本。
