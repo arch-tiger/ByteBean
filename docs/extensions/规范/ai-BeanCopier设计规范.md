@@ -91,6 +91,25 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 - 公开 API 在 `copier/`，实现细节在 `copier/internal/{model,resolver,builder}` 与 `support/`；后续启用 JPMS 时从 `module-info` 移除 `internal` / `support` 导出。
 - 缓存依赖由 `bytebean-shaded` 提供，不向调用方传递。
 
+### 3.7 能力缺口评估
+
+与同类库对照后确认的未支持能力。均为候选，未实现，不影响当前契约。
+
+| 能力 | 对照 | 业务价值 | 实现代价 | 结论 |
+| :--- | :--- | :--- | :--- | :--- |
+| 属性忽略 `ignoreProperties` | Spring `BeanUtils.copyProperties(source, target, String... ignoreProperties)` | 中：排除敏感字段、审计字段、只读派生字段 | 高，见下 | 候选，不在 0.6.x 实现 |
+| 可编辑类型限制 `editable` | Spring `copyProperties(source, target, Class<?> editable)` | 低：仅多态复制场景 | 中 | 不采纳 |
+| 源 `null` 覆盖目标 | Spring 默认覆盖 | — | 无，属语义选择 | 不采纳，保持 §3.3 的「源为 `null` 不覆盖」 |
+
+属性忽略的实现代价：
+
+1. **计划形状随忽略集变化**：配对在计划构建期完成（§3.2），忽略必须在这一步过滤，忽略集不同的计划不能共用。`ConverterRegistry` 不参与计划键，是因为它只影响执行期取值（§3.4），忽略集不具备这一性质。
+2. **计划键需扩展**：`CopyKey` 增加忽略集维度，按不可变集合的值相等比较；同一类型对的计划条数按忽略组合放大，需调用方复用同一集合实例或常量集合。
+3. **入口数量翻倍**：现有四个入口各需增加忽略重载，共 8 个。若实现，优先以参数对象（`CopyOptions`）收敛，不再按重载扩张。
+4. **与 `copyInto` 的交互**：忽略属性在就地写入时不写入，目标保留原值，与「源为 `null` 不覆盖」（§3.3）正交，需分别覆盖测试。
+
+替代方案：目标侧不提供 setter，或复制后手工置空；不如显式忽略清晰，但零 API 成本。
+
 ## 4. 不变量
 
 | 编号 | 约束 |

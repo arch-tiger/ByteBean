@@ -67,6 +67,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-16 | 新增 ai-BeanCopier 规范 §3.7「能力缺口评估」：对照 Spring `BeanUtils` 评估属性忽略 `ignoreProperties`、可编辑类型限制 `editable`、源 `null` 覆盖目标三项；记录属性忽略需扩展计划键、入口增至 8 个、计划条数随忽略组合放大，结论为候选、不在 0.6.x 实现 | 仅文档：生产代码、对外契约与既有语义不变 |
 | 2026-12-16 | 新增 `BeanCopier.clearCaches()`：清空就地写与创建两份计划缓存（`invalidateAll` 后 `cleanUp`），供容器卸载或热部署前释放强键对 DTO Class 的引用；`ConverterRegistry.lookup` 标注 `@Internal` 并注明仅供计划构建期使用。README 复制入口表补充该入口与 `lookup` 的非契约说明；同步 ai-/human-BeanCopier 规范 §3.4 / §6；新增 EB-049、BT-024 映射与用例文档 | 清理后下一次复制按需重建，复制结果、null 语义、异常与转换行为不变；`lookup` 不再被视为对外契约 |
 | 2026-12-16 | 删除 `internal/cache/PlanCache`，`BeanCopier` 两个计划缓存改为直接持 `Cache<CopyKey, CopyFunction<?, ?>>`，单层强键 + `weakValues()`：`CopyKey` 按类值相等比较，新建的相等键跨调用命中；弱值回收后按相等键重建。同步 ai-/human-BeanCopier 规范 §3.4 / §5 / INV-11、`BeanCopier计划缓存键方案.md`、FT-041 ~ FT-046、BT-024、PF-014 用例与索引 | 恢复同一类型对跨调用只解析一次；非热计划可被回收，条目清理后键与 Class 引用释放；复制结果、null 语义、异常与转换行为不变 |
 | 2026-12-16 | 复制计划两层缓存：新增 `internal/cache/PlanCache`（L1 强 key + 强 value、`L1_MAXIMUM_SIZE` = 512，L2 保持 `weakValues()`），`BeanCopier` 的就地写计划与创建计划两个缓存均改用它；读取 L1 → L2 → 构建，构建后先写 L2 再写 L1。`CopyKey` 保留，registry 仍不入键，动态注册下一次调用即生效。新增 FT-041 ~ FT-046、BT-024，同步 ai- / human-BeanCopier 规范 §3.4、§5、INV-11、用例文档、`BeanCopier计划缓存键方案.md` 状态与索引。PF-014 短跑（`-f 1 -wi 2 -i 3 -w 200ms -r 200ms -t 1 -prof gc`）命中路径与既有记录同量级、无回归（数值见 [`性能报告/BeanCopierPlanCacheJMH性能报告.md`](./extensions/性能基准/性能报告/BeanCopierPlanCacheJMH性能报告.md)） | 热类型对在 L1 稳定命中，不再因弱值回收抖动重建；L1 淘汰后仍可由 L2 回退，弱值回收后类型对可重建、Class/ClassLoader 可卸载；两个缓存各自 ≤512 条，合计 ≤1024 份计划；复制结果、null 语义、异常与转换行为不变 |
