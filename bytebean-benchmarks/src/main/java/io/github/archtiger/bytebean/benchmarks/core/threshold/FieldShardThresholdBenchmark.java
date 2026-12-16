@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.benchmarks.core.threshold;
 
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.FieldManifestation;
@@ -68,7 +68,7 @@ public class FieldShardThresholdBenchmark {
     public int fieldCount;
 
     /** 字节码路径访问器；N > 450 时为 null，属生产降级行为。 */
-    private FieldInvoker byteCodeInvoker;
+    private RawFieldInvoker byteCodeInvoker;
 
     /** VarHandle 回退路径访问器，所有规模点都可建立。 */
     private FieldVarHandleInvoker handleInvoker;
@@ -152,12 +152,12 @@ public class FieldShardThresholdBenchmark {
     }
 
     /** 统计生成类的全部方法数（公开入口 + 私有分片叶子 + 兜底异常工厂）。 */
-    private static int countAccessorMethods(FieldInvoker invoker) {
+    private static int countAccessorMethods(RawFieldInvoker invoker) {
         return invoker.getClass().getDeclaredMethods().length;
     }
 
     /** 统计指定前缀的私有分片叶子方法数。 */
-    private static int countLeaves(FieldInvoker invoker, String prefix) {
+    private static int countLeaves(RawFieldInvoker invoker, String prefix) {
         int count = 0;
         for (Method method : invoker.getClass().getDeclaredMethods()) {
             if (method.getName().startsWith(prefix)) {

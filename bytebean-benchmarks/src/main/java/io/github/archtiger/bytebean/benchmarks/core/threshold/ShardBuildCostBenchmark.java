@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.benchmarks.core.threshold;
 
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.FieldManifestation;
@@ -66,7 +66,7 @@ public class ShardBuildCostBenchmark {
     @Setup
     public void setup() {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final FieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
+        final RawFieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
         int leaves = 0;
         if (invoker != null) {
             for (Method method : invoker.getClass().getDeclaredMethods()) {
@@ -87,7 +87,7 @@ public class ShardBuildCostBenchmark {
 
     /** 目标类 + 字节码访问器（命中阈值以上时访问器为 null）。 */
     @Benchmark
-    public FieldInvoker bytecodeInvoker() {
+    public RawFieldInvoker bytecodeInvoker() {
         return FieldByteCodeInvoker.of(generateFieldClass(fieldCount));
     }
 
@@ -101,7 +101,7 @@ public class ShardBuildCostBenchmark {
     @Benchmark
     public int bytecodeFirstCall() {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final FieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
+        final RawFieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
         return invoker == null ? -1 : invoker.getInt(fieldCount - 1, newInstance(entityClass));
     }
 
@@ -109,7 +109,7 @@ public class ShardBuildCostBenchmark {
     @Benchmark
     public int handleFirstCall() {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final FieldInvoker invoker = FieldVarHandleInvoker.of(entityClass);
+        final RawFieldInvoker invoker = FieldVarHandleInvoker.of(entityClass);
         return invoker.getInt(fieldCount - 1, newInstance(entityClass));
     }
 

@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.benchmarks.core.threshold;
 
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.Visibility;
@@ -59,7 +59,7 @@ public class MethodShardThresholdBenchmark {
     public int methodCount;
 
     /** 字节码路径访问器；score > 0.13 时为 null，属生产降级行为。 */
-    private MethodInvoker byteCodeInvoker;
+    private RawMethodInvoker byteCodeInvoker;
 
     /** MethodHandle 回退路径访问器，所有规模点都可建立。 */
     private MethodHandleInvoker handleInvoker;
