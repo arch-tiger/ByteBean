@@ -326,46 +326,41 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 ## 异常访问
 
-索引查询与成员访问入口的异常行为统一如下。消息中的 `<...>` 为运行时拼接值；由 JVM 抛出的异常不保证消息内容。
+索引查询与成员访问入口的异常行为统一如下。消息中的 `<...>` 为运行时拼接值；消息列为 `—` 表示该异常由 JVM 抛出，不保证消息内容。
 
 | 访问入口 | 触发条件 | 结果 | 消息 |
 | :------- | :------- | :--- | :--- |
 | **字段** |  |  |  |
 | 索引查询 | 字段名、字段类型或反射字段对象为 `null` | 抛 `NullPointerException` | `fieldName must not be null`／`fieldType must not be null`／`field must not be null` |
-| 索引查询 | 未匹配 | 返回 `-1` | — |
-| 索引查询 | 字段名匹配但字段类型不符（`NameAndType` 入口） | 返回 `-1` | — |
-| 索引查询 | 字段存在但不可写（`final`），且用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 | — |
+| 索引查询 | 未匹配，或 `NameAndType` 入口字段类型不符 | 返回 `-1` | — |
+| 索引查询 | `final` 字段用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 | — |
 | 索引查询 | 反向取名称（`fieldNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
 | 调用 | 索引越界、写入不可写字段（`final`）、基本类型特化入口类型不符 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
-| 调用 | 实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` | JVM 生成，消息不保证固定 |
-| 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
+| 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` | — |
+| 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` | — |
 | **方法** |  |  |  |
 | 索引查询 | 入参为 `null`（方法名、参数类型数组、返回类型或反射方法对象） | 抛 `NullPointerException` | `methodName must not be null`／`paramTypes must not be null`／`returnType must not be null`／`method must not be null` |
-| 索引查询 | 未命中 | 返回 `-1` | — |
-| 索引查询 | 方法名与参数类型匹配但返回类型不符（`NameAndReturnType` 入口） | 返回 `-1` | — |
+| 索引查询 | 未命中，或 `NameAndReturnType` 入口返回类型不符 | 返回 `-1` | — |
 | 索引查询 | 反向取名称（`memberNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
-| 调用 | 参数类型不符 | 抛 `ClassCastException` | JVM 生成，消息不保证固定；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
-| 调用 | 实参个数与目标方法参数个数不符 | 不保证统一：两条路径均快速失败（字节码路径少传抛 `ArrayIndexOutOfBoundsException`，句柄路径抛 `IllegalArgumentException`），多传可能被忽略 | 由实现机制生成，消息不保证固定 |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
-| 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 目标实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 目标方法自身抛出异常 | 两条实现路径均原样透出（含受检异常）；ByteBean 不做包装或转换 | 原异常消息 |
+| 调用 | 参数类型不符 | 抛 `ClassCastException` | —；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
+| 调用 | 实参个数与目标方法参数个数不符 | 不保证统一：两条路径均快速失败（字节码路径少传抛 `ArrayIndexOutOfBoundsException`，句柄路径抛 `IllegalArgumentException`），多传可能被忽略 | — |
 | **构造器** |  |  |  |
 | 索引查询 | 入参为 `null`（参数类型数组或反射构造器） | 抛 `NullPointerException` | `paramTypes must not be null`／`constructor must not be null` |
 | 索引查询 | 未命中 | 返回 `-1` | — |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid constructor index: <index>` |
 | 调用（`newInstance()`） | 目标类不存在无参构造器 | 抛 `IllegalArgumentException` | `No no-arg constructor: <目标类全限定名>` |
 | 调用 | 参数数量不符 | 抛 `IllegalArgumentException`；无参构造器不校验数量，多传参数被忽略 | `wrong number of arguments: <实际个数> expected: <期望个数>` |
-| 调用 | 参数数组为 `null` 且构造器有参 | 两条实现路径均抛 `NullPointerException`；无参构造器不读取参数数组，传 `null` 仍成功 | JVM 生成，消息不保证固定 |
-| 调用 | 引用类型不兼容 | 两条实现路径均抛 `ClassCastException` | JVM 生成，消息不保证固定 |
-| 调用 | 基本类型参数为 `null` | 两条实现路径均抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 构造器自身抛出 `RuntimeException` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
-| 调用 | 构造器自身抛出 `Error` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
+| 调用 | 参数数组为 `null` 且构造器有参 | 抛 `NullPointerException`；无参构造器不读取参数数组，传 `null` 仍成功 | — |
+| 调用 | 引用类型不兼容 | 抛 `ClassCastException` | — |
+| **通用** |  |  |  |
+| 调用 | 实例为 `null` | 抛 `NullPointerException` | — |
+| 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | — |
+| 调用 | 目标方法 / 构造器自身抛出异常（运行时异常、`Error`、受检异常） | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 构建 `of()`（构造器域） | 目标类为接口、abstract 类或 enum 类 | 抛 `IllegalArgumentException` | `ByteBean constructor resolver does not support target class: <全限定名>` 后接类型说明：接口为 `interface has no usable constructor`、abstract 类为 `abstract class has no usable constructor`、enum 类为 `enum instantiation is forbidden by JVM` |
 | 构建 `of()` | 继承链深度或单域成员数超过解析上限 | 抛 `IllegalArgumentException` | `ByteBean resolver limit exceeded: <全限定名> (hierarchy depth exceeds 128)` 或 `(member count <实际个数> exceeds 10000)` |
-| 构建 `of()` | 目标类无可访问成员（隐藏类、整体不可访问，或仅有的成员为非 public），或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
+| 构建 `of()` | 目标类无可访问成员，或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
 | 构建 `of()`（三域通用） | 目标类为 `null`、基本类型、`void` 或数组 | `null` 抛 `NullPointerException`；基本类型、`void` 与数组抛 `IllegalArgumentException` | `targetClass must not be null`；`ByteBean does not support target class: <目标类型名> (primitive, void or array type has no instance members)` |
 
 **一致性的边界**：两条实现路径的机制不同，错误形态无法完全一致，因此只承诺两类：
