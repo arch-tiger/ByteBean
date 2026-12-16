@@ -10,7 +10,8 @@ import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Field;
 import java.util.*;
@@ -25,7 +26,7 @@ import java.util.*;
  * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组；
  * 全部字段均由当前类声明时连前缀段判断也跳过，越界由基础 invoker 的 checkIndex 兜底。
  * <p>
- * 使用按类的单层弱引用缓存（{@link ClassCache}）：条目随目标 Class 卸载回收，回收后按需重建。
+ * 使用按类的单层弱引用 Caffeine 缓存：条目随目标 Class 卸载回收，回收后按需重建。
  *
  * @author archtiger
  */
@@ -34,8 +35,8 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
-    private static final ClassCache<Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
-            new ClassCache<>(FieldAccessors::build);
+    private static final Cache<Class<?>, Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
@@ -131,7 +132,7 @@ public final class FieldAccessors implements FieldInvoker {
      * @return FieldAccessors 实例；目标类无可访问字段时返回空 Holder（Holder.empty()）
      */
     public static Holder<FieldAccessors> of(Class<?> targetClass) {
-        return FIELD_ACCESSORS_CACHE.get(targetClass);
+        return FIELD_ACCESSORS_CACHE.get(targetClass, FieldAccessors::build);
     }
 
     private static Holder<FieldAccessors> build(Class<?> targetClass) {

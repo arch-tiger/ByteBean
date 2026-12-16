@@ -11,7 +11,8 @@ import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -26,7 +27,7 @@ import java.util.*;
  * 可直接转发当前类 invoker；其余索引经 {@link Method} 键映射的局部索引转发。
  * <p>
  * 不可变：全部字段为 final，可安全跨线程共享。
- * 使用按类的单层弱引用缓存（{@link ClassCache}）：条目随目标 Class 卸载回收，回收后按需重建。
+ * 使用按类的单层弱引用 Caffeine 缓存：条目随目标 Class 卸载回收，回收后按需重建。
  *
  * @author archtiger
  */
@@ -35,8 +36,8 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
-    private static final ClassCache<Holder<MethodAccessors>> METHOD_ACCESSORS_CACHE =
-            new ClassCache<>(MethodAccessors::build);
+    private static final Cache<Class<?>, Holder<MethodAccessors>> METHOD_ACCESSORS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 按声明类路由的基础访问器数组，同一声明类的方法共享同一个 invoker 实例。
@@ -121,7 +122,7 @@ public final class MethodAccessors implements MethodInvoker {
      * @return MethodAccessors 实例；无可用方法时返回空 Holder（Holder.empty()）
      */
     public static Holder<MethodAccessors> of(Class<?> targetClass) {
-        return METHOD_ACCESSORS_CACHE.get(targetClass);
+        return METHOD_ACCESSORS_CACHE.get(targetClass, MethodAccessors::build);
     }
 
     private static Holder<MethodAccessors> build(Class<?> targetClass) {

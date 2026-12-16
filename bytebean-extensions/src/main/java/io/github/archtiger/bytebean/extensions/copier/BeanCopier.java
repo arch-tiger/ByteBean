@@ -6,8 +6,9 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
 import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
 import io.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder;
-import io.github.archtiger.bytebean.extensions.copier.internal.cache.PlanCache;
 import io.github.archtiger.bytebean.extensions.copier.internal.resolver.CopyResolver;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -46,8 +47,8 @@ public final class BeanCopier {
      * 缓存条目承载的 CopyFunction 是三参数形式（origin, target, registry），配对结果与 registry 无关：
      * registry 只在执行期参与逐属性查表，因此既不入键，也不影响计划内容。
      */
-    private static final PlanCache<CopyFunction<?, ?>> BEAN_COPIER_CACHE =
-            new PlanCache<>(CopyResolver::resolve);
+    private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_COPIER_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 创建入口计划缓存：在就地写 / 重建计划外再包一层目标实例工厂，按类型对索引。
@@ -56,8 +57,8 @@ public final class BeanCopier {
      * 工厂校验不能挂在共用计划上，否则就地写会被创建入口的前置条件误伤。
      * 缓存值忽略 {@code target} 参数（实例由计划内部创建），调用方传 {@code null} 占位。
      */
-    private static final PlanCache<CopyFunction<?, ?>> BEAN_CREATOR_CACHE =
-            new PlanCache<>(BeanCopier::createPlan);
+    private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_CREATOR_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private BeanCopier() {
         // 工具类不允许实例化。
@@ -208,7 +209,7 @@ public final class BeanCopier {
      */
     @SuppressWarnings("unchecked")
     private static <O, T> CopyFunction<O, T> resolveCopier(Class<?> originClass, Class<?> targetClass) {
-        return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(new CopyKey(originClass, targetClass));
+        return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(new CopyKey(originClass, targetClass), CopyResolver::resolve);
     }
 
     /**
@@ -222,7 +223,7 @@ public final class BeanCopier {
      */
     @SuppressWarnings("unchecked")
     private static <O, T> CopyFunction<O, T> resolveCreator(Class<?> originClass, Class<T> targetClass) {
-        return (CopyFunction<O, T>) BEAN_CREATOR_CACHE.get(new CopyKey(originClass, targetClass));
+        return (CopyFunction<O, T>) BEAN_CREATOR_CACHE.get(new CopyKey(originClass, targetClass), BeanCopier::createPlan);
     }
 
     /**
@@ -243,13 +244,13 @@ public final class BeanCopier {
     private static <O, T> CopyFunction<O, T> createPlan(CopyKey key) {
         final Class<T> targetClass = (Class<T>) key.targetClass();
         if (targetClass.isRecord()) {
-            return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key);
+            return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
         }
 
         // 先校验目标可创建，再解析配对计划：不可实例化的类型（abstract / interface / enum）
         // 与缺无参构造器的类型在解析配对前就失败，不触发对目标继承链的方法视图构建。
         final Supplier<T> targetFactory = targetFactory(targetClass);
-        final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key);
+        final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
         return (origin, ignored, registry) -> copier.copy(origin, targetFactory.get(), registry);
     }
 

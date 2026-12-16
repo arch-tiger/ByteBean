@@ -9,7 +9,8 @@ import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
+import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Constructor;
 import java.util.*;
@@ -20,7 +21,7 @@ import java.util.*;
  * <p>
  * 构造器不涉及继承链路由，整个目标类共享一个底层 invoker；
  * 优先字节码生成策略，失败时自动回退 MethodHandle。
- * 使用按类的单层弱引用缓存（{@link ClassCache}）：条目随目标 Class 卸载回收，回收后按需重建。
+ * 使用按类的单层弱引用 Caffeine 缓存：条目随目标 Class 卸载回收，回收后按需重建。
  *
  * @author ZIJIDELU
  */
@@ -29,8 +30,8 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
-    private static final ClassCache<Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
-            new ClassCache<>(ConstructorAccessors::build);
+    private static final Cache<Class<?>, Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 底层构造器调用器，优先字节码实现，失败回退 MethodHandle。
@@ -68,7 +69,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @return ConstructorAccessors 实例；目标类无可访问构造器时返回空 Holder（Holder.empty()）
      */
     public static Holder<ConstructorAccessors> of(Class<?> targetClass) {
-        return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass);
+        return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass, ConstructorAccessors::build);
     }
 
     private static Holder<ConstructorAccessors> build(Class<?> targetClass) {
