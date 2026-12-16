@@ -8,7 +8,6 @@ import io.github.archtiger.bytebean.core.fixtures.field.LargeFieldsEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ModifierFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
-import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
