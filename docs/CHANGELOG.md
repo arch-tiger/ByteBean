@@ -67,6 +67,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-16 | 新增 ai-Converter 规范 §10「内置转换器集合方案（待实现）」与 §7 演进阶段四：`ConverterRegistry.defaults()` 单一入口、覆盖清单（字符串数值 / 布尔 / 字符、ISO 日期时间、`UUID`、枚举、数值转字符串与无损拓宽）、统一 `IllegalArgumentException` 带 cause、`null` 返回 `null`、实现骨架与用例规划 | 仅文档：未实现，生产代码与对外契约不变 |
 | 2026-12-16 | 新增 ai-BeanCopier 规范 §3.7「能力缺口评估」：对照 Spring `BeanUtils` 评估属性忽略 `ignoreProperties`、可编辑类型限制 `editable`、源 `null` 覆盖目标三项；记录属性忽略需扩展计划键、入口增至 8 个、计划条数随忽略组合放大，结论为候选、不在 0.6.x 实现 | 仅文档：生产代码、对外契约与既有语义不变 |
 | 2026-12-16 | 新增 `BeanCopier.clearCaches()`：清空就地写与创建两份计划缓存（`invalidateAll` 后 `cleanUp`），供容器卸载或热部署前释放强键对 DTO Class 的引用；`ConverterRegistry.lookup` 标注 `@Internal` 并注明仅供计划构建期使用。README 复制入口表补充该入口与 `lookup` 的非契约说明；同步 ai-/human-BeanCopier 规范 §3.4 / §6；新增 EB-049、BT-024 映射与用例文档 | 清理后下一次复制按需重建，复制结果、null 语义、异常与转换行为不变；`lookup` 不再被视为对外契约 |
 | 2026-12-16 | 删除 `internal/cache/PlanCache`，`BeanCopier` 两个计划缓存改为直接持 `Cache<CopyKey, CopyFunction<?, ?>>`，单层强键 + `weakValues()`：`CopyKey` 按类值相等比较，新建的相等键跨调用命中；弱值回收后按相等键重建。同步 ai-/human-BeanCopier 规范 §3.4 / §5 / INV-11、`BeanCopier计划缓存键方案.md`、FT-041 ~ FT-046、BT-024、PF-014 用例与索引 | 恢复同一类型对跨调用只解析一次；非热计划可被回收，条目清理后键与 Class 引用释放；复制结果、null 语义、异常与转换行为不变 |
