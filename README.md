@@ -4,30 +4,6 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 仓库：[https://github.com/arch-tiger/ByteBean](https://github.com/arch-tiger/ByteBean)
 
-## 模块与能力
-
-| 模块 | 公开能力 |
-| :--- | :--- |
-| `bytebean-core` | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors`：索引查询、字段读写、方法调用、实例化 |
-| `bytebean-extensions` | `BeanCopier`、`Converter`、`ConverterRegistry`：Bean / Record 属性复制与类型转换；依赖 `bytebean-core` |
-
-核心访问器遵循统一调用模型：`of(目标类)` 取得按类缓存的 `Holder<访问器>` → `holder.value()` 取访问器 → 查询索引 → 按索引访问。索引可由调用方缓存复用；`Holder` 为空表示访问器创建失败，或按访问器规则目标类无可访问成员。继承链成员的索引与路由由聚合 `Accessors` 负责；基础 invoker 只处理其构建时的当前类（声明类）成员，父类成员、接口默认方法与覆写方法的路由分派均由聚合 `Accessors` 完成。
-
-设计要点：
-
-- 重载按参数类型精确匹配。
-- 为字段读写与方法调用提供基础类型专用方法，减少装箱。
-- 构造器无参创建入口 `newInstance()` 路径最短、性能最高：不经过索引分派与参数数组组装，直接调用无参构造器；目标类不存在无参构造器时抛 `IllegalArgumentException`。
-- 字节码路径不可用时自动切换到等价实现：`FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；调用方 API 不变。
-- 访问器按目标类弱引用缓存：缓存条目不强持有访问器或目标类，无强引用后可被回收，并按同源规则重建；重建后的成员集合、顺序、索引与调用行为一致，仅对象身份不保证。热点 DTO 建议由上层按应用生命周期做有界强引用缓存，复用 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 实例；底层弱缓存不保证跨调用长期命中。内部依赖已封装，不向调用方传递第三方缓存依赖。
-
-适用场景：
-
-- ORM / 序列化框架：结果集与对象之间的字段填充。
-- 对象转换：DTO / VO / Entity 之间的属性复制。
-- 规则引擎 / 报表导出：按名称解析成员后缓存索引，避免重复查找。
-- 通用框架层：属性校验、字段审计、缓存键生成等需要统一访问对象成员的场景。
-
 ## 快速上手
 
 ### `bytebean-core`
@@ -152,6 +128,50 @@ ConverterRegistry registry = new ConverterRegistry()
 UserForm converted = BeanCopier.copy(new RawSource("alice", "20"), UserForm.class, registry);
 UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 ```
+
+## 依赖
+
+要求 JDK 17 或更高版本。
+
+仅使用索引化访问：
+
+```xml
+<dependency>
+    <groupId>io.github.arch-tiger</groupId>
+    <artifactId>bytebean-core</artifactId>
+    <version>0.6.0</version>
+</dependency>
+```
+
+使用 Bean / Record 复制（已传递引入 `bytebean-core`）：
+
+```xml
+<dependency>
+    <groupId>io.github.arch-tiger</groupId>
+    <artifactId>bytebean-extensions</artifactId>
+    <version>0.6.0</version>
+</dependency>
+```
+
+两个 jar 尚未提供 `module-info`，模块名由 `Automatic-Module-Name` 固定为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`（内部依赖 `io.github.archtiger.bytebean.shaded`）。
+
+## 模块与能力
+
+| 模块 | 能力 |
+| :--- | :--- |
+| `bytebean-core` | 字段读写、方法调用、构造器实例化；索引查询与按索引访问 |
+| `bytebean-extensions` | Bean / Record 复制（`BeanCopier`）；类型转换（`Converter` / `ConverterRegistry`） |
+
+**调用模型**：`of(目标类)` 取得按类缓存的 `Holder<访问器>`，查询索引后按索引访问。索引可由调用方缓存复用；`Holder` 为空表示创建失败或目标类无可访问成员。继承链成员的路由由聚合访问器负责，基础 invoker 只处理声明类自身成员。
+
+**性能与回退**：
+- 字段读写与方法调用提供基础类型专用入口，减少装箱；重载按参数类型精确匹配。
+- 无参创建 `newInstance()` 不经索引分派与参数数组组装，直接调用无参构造器；不存在无参构造器时抛 `IllegalArgumentException`。
+- 字节码路径不可用时自动回退到等价 handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。
+
+**缓存**：访问器按目标类弱引用缓存，条目无强引用后可回收，重建后成员集合、顺序、索引与行为一致，仅对象身份不保证。热点 DTO 建议由上层按应用生命周期做有界强引用缓存；底层不保证跨调用长期命中，也不向调用方传递第三方缓存依赖。
+
+**适用场景**：ORM / 序列化的字段填充、DTO 与 VO 转换、规则引擎与报表按名取成员、框架层属性校验与审计。
 
 ## 公共 API
 
@@ -348,31 +368,12 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 构建 `of()` | 目标类无可访问成员（隐藏类、整体不可访问，或仅有的成员为非 public），或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
 | 构建 `of()`（三域通用） | 目标类为 `null`、基本类型、`void` 或数组 | `null` 抛 `NullPointerException`；基本类型、`void` 与数组抛 `IllegalArgumentException` | `targetClass must not be null`；`ByteBean does not support target class: <目标类型名> (primitive, void or array type has no instance members)` |
 
-## 依赖
+**一致性的边界**：两条实现路径的机制不同，错误形态无法完全一致，因此只承诺两类：
 
-要求 JDK 17 或更高版本。
+- **数据安全**：索引只路由到目标成员，越界必被拒绝，不出现“成功返回但结果错误”的静默失败；
+- **核心校验**：索引越界、实例为 `null`、参数类型不符、同一索引指向同一成员，两条路径结果一致。
 
-仅使用索引化访问：
-
-```xml
-<dependency>
-    <groupId>io.github.arch-tiger</groupId>
-    <artifactId>bytebean-core</artifactId>
-    <version>0.6.0</version>
-</dependency>
-```
-
-使用 Bean / Record 复制（已传递引入 `bytebean-core`）：
-
-```xml
-<dependency>
-    <groupId>io.github.arch-tiger</groupId>
-    <artifactId>bytebean-extensions</artifactId>
-    <version>0.6.0</version>
-</dependency>
-```
-
-两个 jar 尚未提供 `module-info`，模块名由 `Automatic-Module-Name` 固定为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`（内部依赖 `io.github.archtiger.bytebean.shaded`）。
+其余场景（实参个数不符、参数数组为 `null`、机制自身链接失败）由各实现自处，只保证快速失败、无副作用、不泄漏实现细节，不为此给正常调用路径增加判断。
 
 ## License
 
