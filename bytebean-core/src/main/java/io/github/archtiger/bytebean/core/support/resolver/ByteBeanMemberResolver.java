@@ -48,7 +48,7 @@ import java.util.*;
  *                      (primitive/void/数组)      ├─ static 方法
  *                                                 └─ Object / Record 类声明的方法
  *
- *  resolveConstructors  validateCommon            shouldSkipConstructor: 无
+ *  resolveConstructors  validateCommon            （无成员级过滤）
  *                      + validateConstructable
  *                      (abstract/enum)
  * </pre>
@@ -338,7 +338,7 @@ public final class ByteBeanMemberResolver {
      * <ul>
      *   <li>校验 1：{@link #validateCommon(Class)} 拦截 primitive/void/数组；</li>
      *   <li>校验 2：{@link #validateConstructable(Class)} 拦截 abstract 类和 enum 类；</li>
-     *   <li>过滤：{@link #shouldSkipConstructor(Constructor)} 当前不排除任何构造器；</li>
+     *   <li>过滤层：无，不排除任何构造器；</li>
      *   <li>所有权限（public/protected/包私有/private）、synthetic、非静态成员内部类与外部实例首参构造器、varargs 构造器全部收录；</li>
      *   <li>private/protected 构造器能否成功创建取决于运行时模块开放与反射授权，失败由调用方处理。</li>
      * </ul>
@@ -362,9 +362,6 @@ public final class ByteBeanMemberResolver {
         final List<ConstructorAccessMeta> result = new ArrayList<>();
 
         for (Constructor<?> ctor : rawConstructors) {
-            if (shouldSkipConstructor(ctor)) {
-                continue;
-            }
             result.add(new ConstructorAccessMeta(ctor, true));
         }
 
@@ -492,16 +489,5 @@ public final class ByteBeanMemberResolver {
         }
         final Class<?> declaringClass = method.getDeclaringClass();
         return declaringClass == Object.class || declaringClass == Record.class;
-    }
-
-    /**
-     * 构造器成员过滤：当前不排除任何构造器。
-     * synthetic、非静态成员内部类与外部实例首参构造器均按普通构造器收录。
-     *
-     * @param ctor 当前遍历到的构造器
-     * @return 始终为 {@code false}
-     */
-    private static boolean shouldSkipConstructor(Constructor<?> ctor) {
-        return false;
     }
 }
