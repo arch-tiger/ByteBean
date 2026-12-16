@@ -15,8 +15,10 @@ import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
+import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -36,9 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-048、EB-050、EB-051）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-048、EB-050、EB-051、EB-063）。
  * <p>
  * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md} 与
  * {@code docs/core/测试用例/MethodInvoker测试用例.md} 的聚合层边界章节。
@@ -186,6 +189,53 @@ class MethodAccessorsBoundaryTest {
                 () -> accessors.invoke(methodCount, new MethodEntity()));
         assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(error));
         assertTrue(error.getMessage() != null && error.getMessage().contains(Integer.toString(methodCount)));
+    }
+
+    /**
+     * EB-063：实参个数属非核心场景，聚合层不介入校验，数量不符由各实现自身快速失败。
+     */
+    @Test
+    void eb063ArgumentCountNotValidatedByAggregate() {
+        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
+        MethodEntity entity = new MethodEntity();
+        int addIndex = accessors.indexOfNameAndParams("add", int.class, int.class);
+        int voidIndex = accessors.indexOfNameAndParams("voidMethod");
+
+        // 少传与 null 数组必须失败，且不得由聚合层给出数量校验消息
+        assertFailsWithoutAggregateCheck(() -> accessors.invoke(addIndex, entity, 1));
+        assertFailsWithoutAggregateCheck(() -> accessors.invoke(addIndex, entity, (Object[]) null));
+        // 多传与零参方法多传的具体形态不承诺：可能失败，也可能被实现忽略
+        assertNotInterceptedByAggregate(() -> accessors.invoke(addIndex, entity, 1, 2, 3));
+        assertNotInterceptedByAggregate(() -> accessors.invoke1(voidIndex, entity, 1));
+    }
+
+    // 必须快速失败，且异常不得来自聚合层的实参个数校验
+    private static void assertFailsWithoutAggregateCheck(Executable action) {
+        try {
+            action.execute();
+            fail("误用必须快速失败，不得静默成功");
+        } catch (RuntimeException error) {
+            assertNoAggregateArityMessage(error);
+        } catch (Throwable other) {
+            fail("误用不得抛出受检异常: " + other);
+        }
+    }
+
+    // 允许成功或失败，只要不是聚合层拦截即可
+    private static void assertNotInterceptedByAggregate(Executable action) {
+        try {
+            action.execute();
+        } catch (RuntimeException error) {
+            assertNoAggregateArityMessage(error);
+        } catch (Throwable other) {
+            fail("误用不得抛出受检异常: " + other);
+        }
+    }
+
+    private static void assertNoAggregateArityMessage(RuntimeException error) {
+        assertFalse(error.getMessage() != null
+                        && error.getMessage().startsWith(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX),
+                "聚合层不得介入实参个数校验: " + error);
     }
 
     /**

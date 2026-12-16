@@ -10,9 +10,11 @@
 
 **构造器域异常收敛**：句柄路径不再把 `RuntimeException` 与 `Error` 一律包装，改为原样透出，仅受检异常包装为 `RuntimeException`；引用类型不兼容、基本类型参数为 `null`、带参构造器传 `null` 实参数组、构造器自身异常四类场景两路径给出同一异常类型。设计方案见 [`core/算法/构造器异常收敛方案.md`](./core/算法/构造器异常收敛方案.md)。
 
-**方法域异常口径对齐**：方法调用句柄路径的 `RuntimeException`、`Error` 与受检异常均原样透出，不再包装；与字节码路径完全一致。
+**方法域异常口径对齐**：方法调用句柄路径的 `RuntimeException`、`Error` 与受检异常均原样透出，不再包装；与字节码路径完全一致。实参个数不属于核心校验，两条路径均快速失败但异常类型不保证统一：字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传被忽略，句柄路径抛 `IllegalArgumentException`。
 
 **查询与反查入口**：方法域新增 `indexOfName(String)` 与 `memberNameOf(int)`，字段域新增 `fieldNameOf(int)`，构造器域新增零参重载 `indexOfParams()`，调用方可自建「名称 → 索引」表。
+
+**空结果取值**：`Holder.value()` 在空 Holder 上返回 `null`；新增 `valueOrThrow()`，空 Holder 上抛 `IllegalStateException`，供需要显式失败的位置使用。
 
 **未开放模块的成员访问**：JDK 未开放模块中的公开类不再整类不可用——能取得私有访问权时行为不变（字节码优先，失败回退句柄）；拿不到时只索引 public 成员，改用 `publicLookup` 句柄访问，非 public 成员排除；隐藏类等整体不可访问的目标返回空 `Holder`。可访问范围因此随 `--add-opens` 等运行参数变化。
 
@@ -24,9 +26,11 @@
 
 **接口定位声明**：`FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 明确由 ByteBean 自身实现，不是扩展点；新增入口可能以 `default` 方法提供。
 
+**模块名固定**：三个 jar 仍不提供 `module-info`，改由清单的 `Automatic-Module-Name` 固定为 `io.github.archtiger.bytebean.core`、`io.github.archtiger.bytebean.extensions`、`io.github.archtiger.bytebean.shaded`。
+
 ### extensions
 
-**复制计划缓存与类型化入口**：`BeanCopier` 的复制计划改为按类对缓存（registry 不入键，只在执行期查表），基本类型属性走定长入口、跳过装箱；`copy` 的目标构造器解析与计划同生命周期。详见 [`extensions/规范/ai-BeanCopier设计规范.md`](./extensions/规范/ai-BeanCopier设计规范.md)。
+**复制计划缓存与类型化入口**：`BeanCopier` 的复制计划改为按类对缓存（registry 不入键，只在执行期查表），基本类型属性走定长入口、跳过装箱；`copy` 的目标构造器解析与计划同生命周期。新增 `BeanCopier.clearCaches()`，供容器卸载或热部署前释放强键对 DTO Class 的引用。详见 [`extensions/规范/ai-BeanCopier设计规范.md`](./extensions/规范/ai-BeanCopier设计规范.md)。
 
 ### 不在范围
 

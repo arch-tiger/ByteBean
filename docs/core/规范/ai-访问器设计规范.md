@@ -57,6 +57,33 @@
 - 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；聚合层（FieldAccessors / MethodAccessors）仅做上界检查保护自身路由数组访问。字段域与方法域的字节码入口由生成方法分派校验承担合法性：N>1 由 tableswitch default 拒绝非法索引，N=1 直接路径在实例强转后比较唯一合法局部索引、不等则经异常工厂抛出；基础 invoker 为纯工厂不校验、不换算；句柄路径与构造器域保留基础 invoker 前置校验，构造器域 N>1 的 tableswitch default 同样经私有静态异常工厂抛出（N=1 DirectBody 无分派兜底）。
 - 参数适配中引用类型目标为 `Object` 时跳过 `checkcast`（`Object[]` 元素静态类型已是 `Object`），其余引用类型与基本类型拆箱逻辑不变。
 
+### 2.5 语义一致性的边界：数据安全 + 核心校验
+
+两套机制各自的最优行为在同一接口下必然冲突：字节码按索引取前 N 个实参，多传天然忽略；句柄在链接期做严格签名匹配，多传天然拒绝。二者都是各自机制里成本最低的做法，因此不追求全场景一致，只守两条线。
+
+**数据安全红线**（任何路径都必须满足，与异常形态无关）：
+
+1. 索引必须路由到目标成员：不得写错字段、调错方法、用错构造器；
+2. 越界索引必须被拒绝，不得落到相邻成员；
+3. 不得出现「成功返回但结果错误」的静默失败。
+
+**核心校验**（两条路径必须一致，只允许用零成本或仅异常路径成本达成）：
+
+| 场景 | 统一结果 |
+| :--- | :--- |
+| 索引越界 | `IllegalArgumentException`，消息取统一前缀 |
+| 实例为 `null` | `NullPointerException` |
+| 参数类型不符 | `ClassCastException`；基本类型特化入口返回类型不符为 `IllegalArgumentException` |
+| 同一统一索引指向的成员 | 两条路径指向同一成员，由索引空间同源在构建期保证 |
+
+**非核心场景**（允许不一致，各自实现自处）：实参个数不符的异常类型与形态、参数数组为 `null` 的形态、机制自身失败（`LinkageError`、access mode 不支持、句柄链接失败）。要求仅三条：快速失败、不产生副作用、不泄漏实现细节。
+
+**判定顺序**：场景属于红线或核心校验 → 必须一致，优先用异常路径翻译达成；否则不进入契约承诺，也不得为它给正常路径增加判断。若某个非核心场景的一致必须在正常路径加比较，直接放弃一致。
+
+**位置**：对外语义校验与翻译只允许出现在拥有该机制的实现内——生成类的 `default` 分支与异常工厂、句柄实现的 `catch` 与前置分支。聚合层只做保护自身路由数组访问的上界检查（§2.4），不承担对外语义校验与翻译。
+
+**登记**：新增入口或新增实现必须标注其场景归属（红线 / 核心 / 非核心），未登记的差异视为缺陷。方法域实参个数属非核心场景，当前聚合层校验与本节冲突，待移除。
+
 ## 3. 领域规则
 
 ### 3.1 字段域
@@ -119,7 +146,7 @@
 5. 父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时子类与父类声明各有索引，分别路由到声明类基础 invoker。
 6. 所有入口直接把声明类局部索引交给生成方法，生成方法以桶首 / 段首 / 返回类型段首局部索引为 tableswitch 下界；返回类型特化入口由写入器扫描全量列表按段发多张表，`MethodByteCodeInvoker` 不做校验、换算或映射表查找。**分片决策**：N ≤ 1 不分片，ByteCode 类 N=1 时跳过 tableswitch，在实例强转后比较唯一合法局部索引（该入口唯一方法的局部索引 `sole.index()`）、不等则抛 `Invalid method index`，相等再写单 case 逻辑；单片体 ≤ `FreqInlineSize`(325) 不分片；超阈值时按域内算法动态选片宽，叶子体上限放宽到 2×325 = 650（字段域同），构造器域严格卡 325（§3.3）。分片应用于 0 参桶、1 参桶与通用 invoke 入口，其余入口（invoke2~5、基本类型返回 / 参数特化）覆盖方法子集、单片天然可内联，不分片；router 与叶子均使用原局部索引生成 default 消息。决策细节见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)，本文件不重复。
 
-**调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。
+**调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。实参个数属非核心场景（§2.5），不做统一校验；数量不符由各实现自身快速失败。
 
 **异常映射**（README）：
 
@@ -129,6 +156,7 @@
 | 查询：未命中、名与参数匹配但返回类型不符 | `-1` |
 | 查询：反查索引越界（`memberNameOf`） | `IllegalArgumentException`，统一消息 `Invalid method index: <index>` |
 | 调用：索引越界、基本类型返回值特化入口返回类型不符 | `IllegalArgumentException` |
+| 调用：实参个数与目标方法参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺——字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略；句柄路径抛 `IllegalArgumentException` |
 | 调用：参数类型不符 | `ClassCastException` |
 | 调用：基本类型参数为 `null`、目标实例为 `null` | `NullPointerException` |
 | 调用：目标方法自身抛出异常 | 两条路径均原样透出（含受检异常）；ByteBean 不做包装或转换 |
@@ -145,7 +173,7 @@
 | M-INV-06 | 目标方法抛出的异常（含受检异常）不被包装、不被转换；MethodHandle 路径的受检异常经 sneaky-throw 助手原样抛出，不产生包装层；适配失败与业务异常按 README 分列 |
 | M-INV-07 | 字节码失败或评分超阈值时回退 MethodHandle，调用方 API 不变 |
 | M-INV-08 | 所有入口以声明类局部索引为分派键，tableswitch 下界取自同源方法列表的桶首 / 段首 / 返回类型段首索引；返回类型特化按连续段串表分派，入口层无换算；分片 router 只做高位选择，叶子使用片段真实首索引；default 消息必须含原局部索引 |
-| M-INV-09 | 零参定长入口必须一次直达基础层：公开接口的 `default` 只保留接口自洽转发；聚合层显式覆盖 8 个零参入口并委派基础层零参入口，不得回落聚合层变长入口；基础层零参入口只把共享零长数组交给同类型变长入口，不承载校验逻辑，不改变参数个数不符的既有异常口径（字节码路径多传忽略、少传 `ArrayIndexOutOfBoundsException`；句柄路径 `IllegalArgumentException`）。该差异已登记于 README 方法异常表，0.6.1 计划统一为 `IllegalArgumentException`（AUD-04，实现暂不改） |
+| M-INV-09 | 零参定长入口必须一次直达基础层：公开接口的 `default` 只保留接口自洽转发；聚合层显式覆盖 8 个零参入口并委派基础层零参入口，不得回落聚合层变长入口；基础层零参入口只把共享零长数组交给同类型变长入口，不承载校验逻辑。实参个数属非核心场景（§2.5）：不做聚合层校验，两条路径各自快速失败——字节码路径多传忽略 / 少传 `ArrayIndexOutOfBoundsException`，句柄路径 `IllegalArgumentException` |
 | M-INV-10 | 公开接口与机制接口不互相继承：公开 `*Invoker` 只由聚合 `*Accessors` 实现，`Raw*Invoker` 只由基础 invoker 与生成类实现；统一索引 → 局部索引只在聚合层映射一次，基础层只接受局部索引，不做二次换算、不复制 `Object[]`、不装箱、不引入 adapter 包装 |
 | M-INV-11 | 持有 `Field` / `Method` 的重对象缓存由各使用点直接持 Caffeine `Cache<Class<?>, …>`，统一弱键弱值：`get(key, loader)` 对同一 Class 的首次构建原子执行；条目无强引用时随 GC 回收，回收后按同源规则重建，不承诺实例身份。生成结果缓存不用该结构，改用以目标 Class 为键的 `ClassValue`：同一 Class 复用同一生成结果，条目随 Class 卸载回收；小元数据（`String` / `int` / `enum`）同样只允许 `ClassValue`；带视图或组合键的缓存拆成按 Class 的独立实例，不得以每次新建的 record 作弱键 |
 | M-INV-12 | `indexOfName` 命中统一索引中首个同名方法；`memberNameOf` 与其互逆；反查越界抛 `IllegalArgumentException` 并取统一消息前缀；两者只读构建期固定的名称视图，不回调反射 |
@@ -232,7 +260,7 @@
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 | 方法域零参定长入口 | 未声明零参重载 | 公开接口保留接口 `default` 转发同类型变长入口（共享 `MethodInvokerArgs.EMPTY`）；聚合层显式覆盖 8 个零参入口并直接委派基础层零参入口，基础层由 `AbstractRawMethodInvoker` 统一实现；生成方法集、分派表与 `ByteCodeBudgetScore` 不变；约定见 M-INV-09 | 实现约定 | 保留；`default` 仅为接口自洽，实际调用路径不经它 |
 | 公开接口与机制接口分层 | 未声明 | `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 与 `Raw*Invoker` 不互相继承，`@Internal` 标注机制接口；基础工厂返回 `Raw*`，聚合层字段与数组元素为 `Raw*` 且保持 `final`；约定见 M-INV-10 | 实现约定 | 保留；基础工厂返回类型因此由公开接口改为机制接口，属机制层源码兼容性变化 |
-| 方法域参数个数不符 | 未声明 | 零参定长入口与传零长数组的变长入口一致：字节码路径抛 `ArrayIndexOutOfBoundsException`（读取空参数数组），句柄路径由 `WrongMethodTypeException` 转 `IllegalArgumentException` | 实现约定 | 保留；属既有行为，本次不改 |
+| 方法域参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException` | 契约收缩 | 已落地：聚合层零校验，各自快速失败 |
 | 方法域按名维度 `indexOfName` / 反查 `memberNameOf` | 命名规则已含 `Name` 维度；公共 API 表与反查入口待补 | 按名命中统一索引中首个同名方法；反查与按名查询互逆，越界抛 `IllegalArgumentException` | 实现约定 | 保留；README 补充与 A-5 契约修订一并评审（缓存与异常收敛的决策记录见 `../算法/构造器异常收敛方案.md`） |
 | 字段域反查 `fieldNameOf` | 未列入口 | 与 `getterIndexOfName` 互逆；父子同名字段各返回自身名称 | 实现约定 | 保留；README 补充同上 |
 | 构造器域 `indexOfParams()` 零参重载 | 仅列 `indexOfParams(Class<?>...)` | 等价传零长数组，未命中返回 `-1`；`BeanCopier` 无参构造器解析改走该入口 | 实现约定 | 保留；README 补充同上 |

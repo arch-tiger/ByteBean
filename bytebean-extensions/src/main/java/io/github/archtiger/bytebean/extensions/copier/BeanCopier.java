@@ -64,6 +64,22 @@ public final class BeanCopier {
         // 工具类不允许实例化。
     }
 
+    /**
+     * 清空计划缓存，供容器卸载或热部署时主动释放对来源/目标 Class 的强引用。
+     * <p>
+     * 两个缓存都以强键保存类型对、弱值保存计划；计划被回收后，死条目仍会由强键持有
+     * Class 引用，直到下一次缓存维护。应用服务器共享 ClassLoader 场景下，容器卸载前调用
+     * 本方法可避免旧应用的 DTO Class 被 ByteBean 缓存拖住。
+     * <p>
+     * 清理后下一次复制按需重建计划，复制结果不变。
+     */
+    public static void clearCaches() {
+        BEAN_COPIER_CACHE.invalidateAll();
+        BEAN_CREATOR_CACHE.invalidateAll();
+        BEAN_COPIER_CACHE.cleanUp();
+        BEAN_CREATOR_CACHE.cleanUp();
+    }
+
     // ------------------------------------------------------------------------
     // 创建入口
     // ------------------------------------------------------------------------
@@ -92,6 +108,24 @@ public final class BeanCopier {
         // 每份对象都不再查询构造器索引。
         final CopyFunction<O, T> plan = resolveCreator(origin.getClass(), targetClass);
         return plan.copy(origin, null, null);
+    }
+
+    /**
+     * 克隆：按来源对象的运行时类型创建新实例并复制属性。
+     * <p>
+     * 等价于 {@code copy(origin, (Class<T>) origin.getClass())}：Bean 走无参构造器，
+     * Record 走规范构造器重建；复制深度与其它入口一致，只搬运引用，不做深拷贝。
+     *
+     * @param origin 来源对象，非 null
+     * @param <T>    来源与目标类型
+     * @return 克隆出的新实例
+     * @throws NullPointerException     origin 为 null
+     * @throws IllegalArgumentException 运行时类型不可实例化（abstract / 接口 / 枚举）或缺少无参构造器
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> T clone(T origin) {
+        Objects.requireNonNull(origin, "origin must not be null");
+        return copy(origin, (Class<T>) origin.getClass());
     }
 
     /**

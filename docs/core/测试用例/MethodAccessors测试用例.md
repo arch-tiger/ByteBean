@@ -78,7 +78,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-020 |
-| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-019 |
+| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-019；EB-048、EB-050、EB-051、EB-063 见 [`MethodInvoker测试用例.md`](./MethodInvoker测试用例.md) §3.7 |
 
 夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。名称维度与反查用例（FT-019、FT-020、EB-008、EB-009）复用上述 `OverloadEntity` 与 `ResolverDeepChildEntity`，不新增夹具。
 
@@ -108,7 +108,7 @@
 | BT-007 基础类型专用入口调用 | FT-009 | 特化 API 经统一索引 |
 | BT-008 大规模方法集等价调用 | FT-010 | 规模边界两侧调用正确 |
 | BT-009 同一目标类型访问器复用 | FT-002 | 缓存语义 |
-| BT-010 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006 | 索引负数 / 越界、`null` 入参、空名称 |
+| BT-010 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006；实参个数不符见 `MethodInvoker测试用例.md` EB-063 | 索引负数 / 越界、`null` 入参、空名称；实参个数不符属非核心场景，聚合层不介入，由各实现快速失败 |
 | BT-011 空实例与空取值处理 | EB-007、EB-010、EB-011 | 空实例拒绝、空取值按方法语义处理；目标方法自身的运行时异常、`Error` 与受检异常均原样透出 |
 | BT-012 不支持的目标类型 | EB-005 | `null` / 基础类型 / 数组 |
 | BT-013 按方法对象本身精确查询位置 | FT-013、EB-006 | 反射对象精确匹配；被子类覆写的父类方法对象同样查到独立索引 |

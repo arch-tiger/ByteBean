@@ -1,8 +1,18 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
+import io.github.archtiger.bytebean.core.support.Internal;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.*;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * Converter 管理容器：按类型对累积注册 converter，内部就是一张 Map。
@@ -29,6 +39,46 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ConverterRegistry {
 
     private static final ConverterRegistry EMPTY = new ConverterRegistry(Collections.emptyMap());
+
+    /**
+     * 内置转换器集合：字符串解析、数值转字符串、数值无损拓宽。
+     * <p>
+     * 类初始化时构建一次；{@link #defaults()} 每次向新注册表逐个注册，实例之间互不影响。
+     * 枚举不纳入：{@link ConverterKey} 是精确类型对，启动期无法预知调用方的枚举类。
+     */
+    private static final List<Converter<?, ?>> DEFAULT_CONVERTERS = List.of(
+            Converter.of(String.class, Integer.class, from -> parse(from, "Integer", Integer::parseInt)),
+            Converter.of(String.class, Long.class, from -> parse(from, "Long", Long::parseLong)),
+            Converter.of(String.class, Short.class, from -> parse(from, "Short", Short::parseShort)),
+            Converter.of(String.class, Byte.class, from -> parse(from, "Byte", Byte::parseByte)),
+            Converter.of(String.class, Double.class, from -> parse(from, "Double", Double::parseDouble)),
+            Converter.of(String.class, Float.class, from -> parse(from, "Float", Float::parseFloat)),
+            Converter.of(String.class, BigDecimal.class, from -> parse(from, "BigDecimal", BigDecimal::new)),
+            Converter.of(String.class, BigInteger.class, from -> parse(from, "BigInteger", BigInteger::new)),
+            Converter.of(String.class, Boolean.class, ConverterRegistry::toBoolean),
+            Converter.of(String.class, Character.class, ConverterRegistry::toCharacter),
+            Converter.of(String.class, LocalDate.class, from -> parse(from, "LocalDate", LocalDate::parse)),
+            Converter.of(String.class, LocalDateTime.class, from -> parse(from, "LocalDateTime", LocalDateTime::parse)),
+            Converter.of(String.class, LocalTime.class, from -> parse(from, "LocalTime", LocalTime::parse)),
+            Converter.of(String.class, Instant.class, from -> parse(from, "Instant", Instant::parse)),
+            Converter.of(String.class, Duration.class, from -> parse(from, "Duration", Duration::parse)),
+            Converter.of(String.class, UUID.class, from -> parse(from, "UUID", UUID::fromString)),
+            Converter.of(Integer.class, String.class, from -> from == null ? null : from.toString()),
+            Converter.of(Long.class, String.class, from -> from == null ? null : from.toString()),
+            Converter.of(Short.class, String.class, from -> from == null ? null : from.toString()),
+            Converter.of(Byte.class, String.class, from -> from == null ? null : from.toString()),
+            Converter.of(BigDecimal.class, String.class, from -> from == null ? null : from.toString()),
+            Converter.of(Integer.class, Long.class, from -> from == null ? null : Long.valueOf(from.longValue())),
+            Converter.of(Integer.class, Double.class, from -> from == null ? null : Double.valueOf(from.doubleValue())),
+            Converter.of(Integer.class, BigDecimal.class, from -> from == null ? null : BigDecimal.valueOf(from.longValue())),
+            Converter.of(Short.class, Long.class, from -> from == null ? null : Long.valueOf(from.longValue())),
+            Converter.of(Short.class, Double.class, from -> from == null ? null : Double.valueOf(from.doubleValue())),
+            Converter.of(Short.class, BigDecimal.class, from -> from == null ? null : BigDecimal.valueOf(from.longValue())),
+            Converter.of(Byte.class, Long.class, from -> from == null ? null : Long.valueOf(from.longValue())),
+            Converter.of(Byte.class, Double.class, from -> from == null ? null : Double.valueOf(from.doubleValue())),
+            Converter.of(Byte.class, BigDecimal.class, from -> from == null ? null : BigDecimal.valueOf(from.longValue())),
+            Converter.of(Long.class, BigDecimal.class, from -> from == null ? null : BigDecimal.valueOf(from))
+    );
 
     /**
      * 单 Map：key = fromType + toType 类型对，value = Converter。同 key 后者覆盖前者；支持并发注册与查找。
@@ -58,6 +108,18 @@ public final class ConverterRegistry {
      */
     public static ConverterRegistry empty() {
         return EMPTY;
+    }
+
+    /**
+     * 创建已注册全部内置转换器的注册表，可继续链式注册覆盖。
+     * <p>
+     * 覆盖范围见 {@code docs/extensions/规范/ai-Converter设计规范.md} §10.2。
+     * 每次调用返回新实例，不与其它注册表共享；内置转换器对 {@code null} 输入返回 {@code null}。
+     *
+     * @return 新的注册表实例
+     */
+    public static ConverterRegistry defaults() {
+        return new ConverterRegistry().registerAll(DEFAULT_CONVERTERS);
     }
 
     /**
@@ -103,10 +165,13 @@ public final class ConverterRegistry {
      * <p>
      * ConverterKey 由调用方构造（一般是 new ConverterKey(getterReturnType, setterParamType)），
      * Registry 只负责从内部 Map 取值，不做额外包装。
+     * <p>
+     * 仅供复制计划构建期使用，属于内部 API：签名与行为可随版本演进，不承诺外部兼容。
      *
      * @param key 转换键，非 null
      * @return 匹配的 converter，找不到返回 null
      */
+    @Internal
     public Converter<?, ?> lookup(ConverterKey key) {
         return registry.get(key);
     }
@@ -119,5 +184,44 @@ public final class ConverterRegistry {
      */
     public boolean isEmpty() {
         return registry.isEmpty();
+    }
+
+    // 字符串按目标类型解析：失败统一包装为 IllegalArgumentException 并保留 cause
+    private static <T> T parse(String from, String targetType, Function<String, T> parser) {
+        if (from == null) {
+            return null;
+        }
+        try {
+            return parser.apply(from.trim());
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("Cannot convert '" + from + "' to " + targetType, e);
+        }
+    }
+
+    // 只接受 true / false，忽略大小写与首尾空白；其他值按解析失败处理
+    private static Boolean toBoolean(String from) {
+        if (from == null) {
+            return null;
+        }
+        final String value = from.trim();
+        if ("true".equalsIgnoreCase(value)) {
+            return Boolean.TRUE;
+        }
+        if ("false".equalsIgnoreCase(value)) {
+            return Boolean.FALSE;
+        }
+        throw new IllegalArgumentException("Cannot convert '" + from + "' to Boolean");
+    }
+
+    // 字符转换要求去空白后长度为 1
+    private static Character toCharacter(String from) {
+        if (from == null) {
+            return null;
+        }
+        final String value = from.trim();
+        if (value.length() != 1) {
+            throw new IllegalArgumentException("Cannot convert '" + from + "' to Character");
+        }
+        return value.charAt(0);
     }
 }

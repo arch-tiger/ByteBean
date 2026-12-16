@@ -56,14 +56,13 @@ public final class MethodAccessors implements MethodInvoker {
 
     /**
      * primary 前缀段的统一索引上界，构造期由 primaryCount 折叠三态而来：
-     * 全 primary 时等于 totalCount，全继承时为 0，混合时为当前类方法数。
+     * 全 primary 时等于方法总数，全继承时为 0，混合时为当前类方法数。
      * 热路径只需与它做一次比较，不依赖 JIT 对布尔标记的常量传播。
      */
     private final int primaryLimit;
 
     /**
-     * 全部方法均由当前类声明（primaryLimit == totalCount），热路径跳过 isPrimaryIndex 直接转发。
-     * 越界索引由基础 invoker 以同一消息前缀抛出，异常行为不变。
+     * 全部方法均由当前类声明（primaryLimit == 方法总数），热路径跳过段归属判断直接转发。
      */
     private final boolean directPrimary;
 
@@ -91,11 +90,11 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
-     * @param methodInvokers 按声明类路由的基础访问器数组
-     * @param primaryCount   当前类声明的方法数，折叠为 primary 前缀段上界
-     * @param localIndexes   声明类内局部索引数组
-     * @param methodIndexes  反射方法对象到统一索引的映射
-     * @param memberNames    统一索引对应的方法名数组
+     * @param methodInvokers  按声明类路由的基础访问器数组
+     * @param primaryCount    当前类声明的方法数，折叠为 primary 前缀段上界
+     * @param localIndexes    声明类内局部索引数组
+     * @param methodIndexes   反射方法对象到统一索引的映射
+     * @param memberNames     统一索引对应的方法名数组
      */
     private MethodAccessors(RawMethodInvoker[] methodInvokers,
                             int primaryCount,

@@ -4,35 +4,11 @@ ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法
 
 仓库：[https://github.com/arch-tiger/ByteBean](https://github.com/arch-tiger/ByteBean)
 
-## 模块与能力
-
-| 模块 | 公开能力 |
-| :--- | :--- |
-| `bytebean-core` | `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors`：索引查询、字段读写、方法调用、实例化 |
-| `bytebean-extensions` | `BeanCopier`、`Converter`、`ConverterRegistry`：Bean / Record 属性复制与类型转换；依赖 `bytebean-core` |
-
-核心访问器遵循统一调用模型：`of(目标类)` 取得按类缓存的 `Holder<访问器>` → `holder.value()` 取访问器 → 查询索引 → 按索引访问。索引可由调用方缓存复用；`Holder` 为空表示访问器创建失败，或按访问器规则目标类无可访问成员。继承链成员的索引与路由由聚合 `Accessors` 负责；基础 invoker 只处理其构建时的当前类（声明类）成员，父类成员、接口默认方法与覆写方法的路由分派均由聚合 `Accessors` 完成。
-
-设计要点：
-
-- 重载按参数类型精确匹配。
-- 为字段读写与方法调用提供基础类型专用方法，减少装箱。
-- 构造器无参创建入口 `newInstance()` 路径最短、性能最高：不经过索引分派与参数数组组装，直接调用无参构造器；目标类不存在无参构造器时抛 `IllegalArgumentException`。
-- 字节码路径不可用时自动切换到等价实现：`FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 的字节码 invoker 创建失败，或降级评分超过阈值导致其创建失败时，回退到相应的 JDK handle 实现（字段为 VarHandle，方法/构造器为 MethodHandle）；调用方 API 不变。
-- 访问器按目标类弱引用缓存：缓存条目不强持有访问器或目标类，无强引用后可被回收，并按同源规则重建；重建后的成员集合、顺序、索引与调用行为一致，仅对象身份不保证。热点 DTO 建议由上层按应用生命周期做有界强引用缓存，复用 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 实例；底层弱缓存不保证跨调用长期命中。内部依赖已封装，不向调用方传递第三方缓存依赖。
-
-适用场景：
-
-- ORM / 序列化框架：结果集与对象之间的字段填充。
-- 对象转换：DTO / VO / Entity 之间的属性复制。
-- 规则引擎 / 报表导出：按名称解析成员后缓存索引，避免重复查找。
-- 通用框架层：属性校验、字段审计、缓存键生成等需要统一访问对象成员的场景。
-
 ## 快速上手
 
 ### `bytebean-core`
 
-以下示例共用这些类型：
+示例共用三个类型：
 
 ```java
 class User {
@@ -59,14 +35,14 @@ class Point {
 }
 ```
 
-#### 字段访问
+三个域的用法是同一个套路：`of()` 取访问器，查询索引，再按索引访问。访问器按类缓存，索引可以由调用方缓存复用。
+
+#### 字段读写
 
 ```java
 import io.github.archtiger.bytebean.core.FieldAccessors;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 
-Holder<FieldAccessors> holder = FieldAccessors.of(User.class);
-FieldAccessors fields = holder.value();
+FieldAccessors fields = FieldAccessors.of(User.class).valueOrThrow();
 
 int ageIndex = fields.getterIndexOfName("age");
 int nameIndex = fields.setterIndexOfName("name");
@@ -79,52 +55,49 @@ fields.set(emailIndex, user, "a@b.com");
 
 int age = fields.getInt(ageIndex, user);
 String name = (String) fields.get(nameIndex, user);
+// age = 18，name = "Alice"
 ```
 
 #### 方法调用
 
 ```java
 import io.github.archtiger.bytebean.core.MethodAccessors;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 
-Holder<MethodAccessors> holder = MethodAccessors.of(UserService.class);
-MethodAccessors methods = holder.value();
+MethodAccessors methods = MethodAccessors.of(UserService.class).valueOrThrow();
 
 int addIndex = methods.indexOfNameAndParams("add", int.class);
-int getIndex = methods.indexOfNameAndParams("getCount");
+int countIndex = methods.indexOfNameAndParams("getCount");
 
 UserService service = new UserService();
 methods.invokeInt1(addIndex, service, 5);
-int count = methods.intInvoke(getIndex, service);
+int count = methods.intInvoke(countIndex, service);
+// count = 5
 ```
 
 #### 构造器调用
 
 ```java
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 
-Holder<ConstructorAccessors> holder = ConstructorAccessors.of(Point.class);
-ConstructorAccessors constructors = holder.value();
+ConstructorAccessors constructors = ConstructorAccessors.of(Point.class).valueOrThrow();
 
 int ctorIndex = constructors.indexOfParams(int.class, int.class);
 Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
+// point.x = 1，point.y = 2
 ```
 
 ### `bytebean-extensions`
 
 #### Bean / Record 复制
 
+源类型、需要类型转换的源类型、Bean 目标与 Record 目标：
+
 ```java
-import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
-import io.github.archtiger.bytebean.extensions.copier.Converter;
-import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
+record UserSource(String name, Integer age) {}    // 源
+record RawSource(String name, String age) {}      // 待转换的源
+record UserView(String name, Integer age) {}      // Record 目标
 
-record UserSource(String name, Integer age) {}
-record RawSource(String name, String age) {}
-record UserView(String name, Integer age) {}
-
-class UserForm {
+class UserForm {                                  // Bean 目标，age 有默认值
     private String name;
     private Integer age = 18;
 
@@ -133,25 +106,79 @@ class UserForm {
     public Integer getAge() { return age; }
     public void setAge(Integer age) { this.age = age; }
 }
+```
 
-// 创建实例并复制属性
+```java
+import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
+import io.github.archtiger.bytebean.extensions.copier.Converter;
+import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
+
+// 新建目标实例并复制属性
 UserForm created = BeanCopier.copy(new UserSource("alice", 20), UserForm.class);
 
-// 就地写入已有实例，返回同一引用
+// 就地写入已有实例，返回同一引用；源属性为 null 时保留目标原值
 UserForm target = new UserForm();
-target.setName("old");
 UserForm same = BeanCopier.copyInto(new UserSource("alice", null), target);
-// same == target；name = "alice"，age 保持 18
+// same == target，target.name = "alice"，target.age 保持默认值 18
 
 // Record 目标按规范构造器重建
 UserView view = BeanCopier.copy(new UserSource("alice", 20), UserView.class);
 
-// 按注册表执行类型转换
+// 内置转换器覆盖常用类型，先拿默认集合，再按需覆盖
+UserForm autoConverted = BeanCopier.copy(new RawSource("alice", "20"), UserForm.class, ConverterRegistry.defaults());
+
+// 注册类型转换后复制：String → Integer
 ConverterRegistry registry = new ConverterRegistry()
         .register(Converter.of(String.class, Integer.class, Integer::parseInt));
 UserForm converted = BeanCopier.copy(new RawSource("alice", "20"), UserForm.class, registry);
-UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
+// converted.age = 20
+
+// 同一注册表也可用于就地写入
+BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 ```
+## 依赖
+
+要求 JDK 17 或更高版本。
+
+仅使用索引化访问：
+
+```xml
+<dependency>
+    <groupId>io.github.arch-tiger</groupId>
+    <artifactId>bytebean-core</artifactId>
+    <version>0.6.0</version>
+</dependency>
+```
+
+使用 Bean / Record 复制（已传递引入 `bytebean-core`）：
+
+```xml
+<dependency>
+    <groupId>io.github.arch-tiger</groupId>
+    <artifactId>bytebean-extensions</artifactId>
+    <version>0.6.0</version>
+</dependency>
+```
+
+两个 jar 尚未提供 `module-info`，模块名由 `Automatic-Module-Name` 固定为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`（内部依赖 `io.github.archtiger.bytebean.shaded`）。
+
+## 模块与能力
+
+| 模块 | 能力 |
+| :--- | :--- |
+| `bytebean-core` | 字段读写、方法调用、构造器实例化；索引查询与按索引访问 |
+| `bytebean-extensions` | Bean / Record 复制（`BeanCopier`）；类型转换（`Converter` / `ConverterRegistry`） |
+
+**调用模型**：`of(目标类)` 取得按类缓存的 `Holder<访问器>`，查询索引后按索引访问。索引可由调用方缓存复用；`Holder` 为空表示创建失败或目标类无可访问成员。继承链成员的路由由聚合访问器负责，基础 invoker 只处理声明类自身成员。
+
+**性能与回退**：
+- 字段读写与方法调用提供基础类型专用入口，减少装箱；重载按参数类型精确匹配。
+- 无参创建 `newInstance()` 不经索引分派与参数数组组装，直接调用无参构造器；不存在无参构造器时抛 `IllegalArgumentException`。
+- 字节码路径不可用时自动回退到等价 handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。
+
+**缓存**：访问器按目标类弱引用缓存，条目无强引用后可回收，重建后成员集合、顺序、索引与行为一致，仅对象身份不保证。热点 DTO 建议由上层按应用生命周期做有界强引用缓存；底层不保证跨调用长期命中，也不向调用方传递第三方缓存依赖。
+
+**适用场景**：ORM / 序列化的字段填充、DTO 与 VO 转换、规则引擎与报表按名取成员、框架层属性校验与审计。
 
 ## 公共 API
 
@@ -162,6 +189,10 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 字段 | `FieldAccessors.of(Class<?>)` | `getterIndexOfName(String)` / `setterIndexOfName(String)` / `getterIndexOfNameAndType(String, Class<?>)` / `setterIndexOfNameAndType(String, Class<?>)` / `getterIndexOfField(Field)` / `setterIndexOfField(Field)`；反向取名称 `fieldNameOf(int)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
 | 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)`；反向取名称 `memberNameOf(int)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
 | 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfParams()` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
+
+三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，`valueOrThrow()` 抛 `IllegalStateException`。
+
+`Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表（字符串与数值、布尔、字符、ISO 日期时间、`UUID` 的转换，以及数值转字符串与无损拓宽），可继续注册覆盖；`ConverterRegistry.lookup` 仅供 ByteBean 内部计划构建使用，不承诺外部兼容。
 
 ### 索引查询方法命名规则
 
@@ -185,9 +216,11 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 | 入口 | 用途 |
 | :--- | :--- |
 | `BeanCopier.copy(O, Class<T>)` | 创建目标实例并复制属性；Bean 目标调无参构造器，Record 目标调规范构造器 |
+| `BeanCopier.clone(T)` | 按运行时类型克隆新实例；浅拷贝，Bean 走无参构造器，Record 走规范构造器 |
 | `BeanCopier.copyInto(O, T)` | 就地写入已有 Bean 实例并返回该实例 |
 | `BeanCopier.copy(O, Class<T>, ConverterRegistry)` | 创建实例，按注册表执行类型转换 |
 | `BeanCopier.copyInto(O, T, ConverterRegistry)` | 就地写入，按注册表执行类型转换 |
+| `BeanCopier.clearCaches()` | 清空计划缓存；供容器卸载或热部署时释放对 DTO Class 的强引用 |
 
 ## ByteBean 成员访问范围说明
 
@@ -301,72 +334,49 @@ UserForm sameConverted = BeanCopier.copyInto(new RawSource("alice", "20"), targe
 
 ## 异常访问
 
-索引查询与成员访问入口的异常行为统一如下。消息中的 `<...>` 为运行时拼接值；由 JVM 抛出的异常不保证消息内容。
+索引查询与成员访问入口的异常行为统一如下。消息中的 `<...>` 为运行时拼接值；消息列为 `—` 表示该异常由 JVM 抛出，不保证消息内容。
 
 | 访问入口 | 触发条件 | 结果 | 消息 |
 | :------- | :------- | :--- | :--- |
 | **字段** |  |  |  |
 | 索引查询 | 字段名、字段类型或反射字段对象为 `null` | 抛 `NullPointerException` | `fieldName must not be null`／`fieldType must not be null`／`field must not be null` |
-| 索引查询 | 未匹配 | 返回 `-1` | — |
-| 索引查询 | 字段名匹配但字段类型不符（`NameAndType` 入口） | 返回 `-1` | — |
-| 索引查询 | 字段存在但不可写（`final`），且用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 | — |
+| 索引查询 | 未匹配，或 `NameAndType` 入口字段类型不符 | 返回 `-1` | — |
+| 索引查询 | `final` 字段用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 | — |
 | 索引查询 | 反向取名称（`fieldNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
 | 调用 | 索引越界、写入不可写字段（`final`）、基本类型特化入口类型不符 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
-| 调用 | 实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` | JVM 生成，消息不保证固定 |
-| 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
+| 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` | — |
+| 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` | — |
 | **方法** |  |  |  |
 | 索引查询 | 入参为 `null`（方法名、参数类型数组、返回类型或反射方法对象） | 抛 `NullPointerException` | `methodName must not be null`／`paramTypes must not be null`／`returnType must not be null`／`method must not be null` |
-| 索引查询 | 未命中 | 返回 `-1` | — |
-| 索引查询 | 方法名与参数类型匹配但返回类型不符（`NameAndReturnType` 入口） | 返回 `-1` | — |
+| 索引查询 | 未命中，或 `NameAndReturnType` 入口返回类型不符 | 返回 `-1` | — |
 | 索引查询 | 反向取名称（`memberNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
-| 调用 | 参数类型不符 | 抛 `ClassCastException` | JVM 生成，消息不保证固定；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
-| 调用 | 实参个数与目标方法参数个数不符 | 两条实现路径暂不一致：字节码路径多传实参被忽略、少传抛 `ArrayIndexOutOfBoundsException`；MethodHandle 路径抛 `IllegalArgumentException`（句柄适配失败） | JVM 生成，消息不保证固定 |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
-| 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 目标实例为 `null` | 抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 目标方法自身抛出异常 | 两条实现路径均原样透出（含受检异常）；ByteBean 不做包装或转换 | 原异常消息 |
+| 调用 | 参数类型不符 | 抛 `ClassCastException` | —；基本类型首参特化入口字节码为 `Invalid method index: <index>` |
+| 调用 | 实参个数与目标方法参数个数不符 | 不保证统一：两条路径均快速失败（字节码路径少传抛 `ArrayIndexOutOfBoundsException`，句柄路径抛 `IllegalArgumentException`），多传可能被忽略 | — |
 | **构造器** |  |  |  |
 | 索引查询 | 入参为 `null`（参数类型数组或反射构造器） | 抛 `NullPointerException` | `paramTypes must not be null`／`constructor must not be null` |
 | 索引查询 | 未命中 | 返回 `-1` | — |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid constructor index: <index>` |
 | 调用（`newInstance()`） | 目标类不存在无参构造器 | 抛 `IllegalArgumentException` | `No no-arg constructor: <目标类全限定名>` |
 | 调用 | 参数数量不符 | 抛 `IllegalArgumentException`；无参构造器不校验数量，多传参数被忽略 | `wrong number of arguments: <实际个数> expected: <期望个数>` |
-| 调用 | 参数数组为 `null` 且构造器有参 | 两条实现路径均抛 `NullPointerException`；无参构造器不读取参数数组，传 `null` 仍成功 | JVM 生成，消息不保证固定 |
-| 调用 | 引用类型不兼容 | 两条实现路径均抛 `ClassCastException` | JVM 生成，消息不保证固定 |
-| 调用 | 基本类型参数为 `null` | 两条实现路径均抛 `NullPointerException` | JVM 生成，消息不保证固定 |
-| 调用 | 构造器自身抛出 `RuntimeException` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
-| 调用 | 构造器自身抛出 `Error` | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
+| 调用 | 参数数组为 `null` 且构造器有参 | 抛 `NullPointerException`；无参构造器不读取参数数组，传 `null` 仍成功 | — |
+| 调用 | 引用类型不兼容 | 抛 `ClassCastException` | — |
+| **通用** |  |  |  |
+| 调用 | 实例为 `null` | 抛 `NullPointerException` | — |
+| 调用 | 基本类型参数为 `null` | 抛 `NullPointerException` | — |
+| 调用 | 目标方法 / 构造器自身抛出异常（运行时异常、`Error`、受检异常） | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 构建 `of()`（构造器域） | 目标类为接口、abstract 类或 enum 类 | 抛 `IllegalArgumentException` | `ByteBean constructor resolver does not support target class: <全限定名>` 后接类型说明：接口为 `interface has no usable constructor`、abstract 类为 `abstract class has no usable constructor`、enum 类为 `enum instantiation is forbidden by JVM` |
 | 构建 `of()` | 继承链深度或单域成员数超过解析上限 | 抛 `IllegalArgumentException` | `ByteBean resolver limit exceeded: <全限定名> (hierarchy depth exceeds 128)` 或 `(member count <实际个数> exceeds 10000)` |
-| 构建 `of()` | 目标类无可访问成员（隐藏类、整体不可访问，或仅有的成员为非 public），或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
+| 构建 `of()` | 目标类无可访问成员，或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
+| 构建 `of()`（三域通用） | 目标类为 `null`、基本类型、`void` 或数组 | `null` 抛 `NullPointerException`；基本类型、`void` 与数组抛 `IllegalArgumentException` | `targetClass must not be null`；`ByteBean does not support target class: <目标类型名> (primitive, void or array type has no instance members)` |
 
-实参个数校验尚未统一（AUD-04），计划在 0.6.1 收敛为统一的 `IllegalArgumentException`；在此之前按上表所述差异处理，调用方应保证实参个数与目标方法一致。
+**一致性的边界**：两条实现路径的机制不同，错误形态无法完全一致，因此只承诺两类：
 
-## 依赖
+- **数据安全**：索引只路由到目标成员，越界必被拒绝，不出现“成功返回但结果错误”的静默失败；
+- **核心校验**：索引越界、实例为 `null`、参数类型不符、同一索引指向同一成员，两条路径结果一致。
 
-要求 JDK 17 或更高版本。
-
-仅使用索引化访问：
-
-```xml
-<dependency>
-    <groupId>io.github.arch-tiger</groupId>
-    <artifactId>bytebean-core</artifactId>
-    <version>0.6.0</version>
-</dependency>
-```
-
-使用 Bean / Record 复制（已传递引入 `bytebean-core`）：
-
-```xml
-<dependency>
-    <groupId>io.github.arch-tiger</groupId>
-    <artifactId>bytebean-extensions</artifactId>
-    <version>0.6.0</version>
-</dependency>
-```
+其余场景（实参个数不符、参数数组为 `null`、机制自身链接失败）由各实现自处，只保证快速失败、无副作用、不泄漏实现细节，不为此给正常调用路径增加判断。
 
 ## License
 

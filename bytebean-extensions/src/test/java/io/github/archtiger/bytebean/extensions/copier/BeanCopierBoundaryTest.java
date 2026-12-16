@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-048）。
+ * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-049）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md；废弃编号 EB-009、EB-017 不保留。
  */
@@ -774,5 +774,27 @@ class BeanCopierBoundaryTest {
         assertNotNull(target);
         assertTrue(target.isEmpty());
         assertEquals("alice", origin.getName());
+    }
+
+    /**
+     * EB-049：清空计划缓存后复制能力不变，空缓存上重复清理也不报错。
+     */
+    @Test
+    void eb049ClearCachesKeepsCopyUsable() {
+        final SourceBeanEntity origin = new SourceBeanEntity();
+        origin.setName("alice");
+
+        final TargetBeanEntity first = BeanCopier.copy(origin, TargetBeanEntity.class);
+        assertEquals("alice", first.getName());
+
+        BeanCopier.clearCaches();
+        BeanCopier.clearCaches();
+
+        final TargetBeanEntity second = BeanCopier.copy(origin, TargetBeanEntity.class);
+        assertEquals("alice", second.getName());
+
+        final TargetBeanEntity third = new TargetBeanEntity();
+        BeanCopier.copyInto(origin, third);
+        assertEquals("alice", third.getName());
     }
 }

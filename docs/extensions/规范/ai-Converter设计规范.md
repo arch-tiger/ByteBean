@@ -71,6 +71,7 @@ public interface Converter<F, T> {
 | 一 | `Converter` / `ConverterKey` / `ConverterRegistry` 与四个带 Registry 的复制入口 | 已完成 |
 | 二 | 注册覆盖、空表单例、缓存隔离 | 已完成 |
 | 三 | 链式转换、条件转换、按字段名规则 | 候选，需重新评估是否越出“显式类型对”边界 |
+| 四 | 内置转换器集合 `ConverterRegistry.defaults()`，见 §10 | 已完成 |
 
 ## 8. 实现约定与 README 差异
 
@@ -88,3 +89,95 @@ README 若补充对应条款，以 README 为准并同步本表。
 ## 9. 用例
 
 Converter 没有独立用例文档，转换行为由 `../测试用例/BeanCopier测试用例.md` 间接覆盖；用例以 README 与本文件为预期来源。
+
+## 10. 内置转换器集合
+
+`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表，可继续链式 `register` 覆盖；未注册的类型对仍按 §3 严格匹配处理。
+
+### 10.1 入口
+
+只增加一个公开入口，不新增公开类型：
+
+```java
+public static ConverterRegistry defaults()
+```
+
+返回新实例，已注册 §10.2 全部转换器，可继续链式 `register` 覆盖（沿用同 key 后者覆盖的既有语义）。不返回共享单例：Registry 可变，共享会让一个场景的覆盖污染其他场景。
+
+### 10.2 覆盖清单
+
+只收无歧义、无格式参数的标准转换。
+
+| 来源 → 目标 | 规则 |
+| :--- | :--- |
+| `String` → `Integer` / `Long` / `Short` / `Byte` / `Double` / `Float` / `BigDecimal` / `BigInteger` | `trim` 后按 JDK 解析规则；失败抛 `IllegalArgumentException` |
+| `String` → `Boolean` | 忽略大小写与首尾空白匹配 `true` / `false`；其他值抛异常 |
+| `String` → `Character` | 长度必须为 1，否则抛异常 |
+| `String` → `LocalDate` / `LocalDateTime` / `LocalTime` / `Instant` / `Duration` | ISO-8601 解析；失败抛异常 |
+| `String` → `UUID` | `UUID.fromString`；失败抛异常 |
+| `Integer` / `Long` / `Short` / `Byte` / `BigDecimal` → `String` | `toString` |
+| `Integer` / `Short` / `Byte` → `Long` / `Double` / `BigDecimal` | 无损拓宽 |
+
+异常统一为 `IllegalArgumentException`，消息 `Cannot convert '<值>' to <目标类型>`，原始异常作为 cause。
+
+不纳入：自定义日期格式（用 `Converter.of` 自带 `DateTimeFormatter`）、空串转 `null`、`Number` ↔ `Boolean`、窄化转换、`isAssignableFrom` 兼容。
+
+不纳入枚举：`ConverterKey` 是精确类型对，默认集合在启动期无法预知调用方的枚举类；由调用方注册 `Converter.of(String.class, MyEnum.class, MyEnum::valueOf)`。
+
+### 10.3 null 语义
+
+`null` 输入直接返回 `null`：就地写路径本来就会跳过 converter，重建路径调用时也保持“不替换 `null`”的既有边界（§6）。空串不视为 `null`，按解析失败处理。
+
+### 10.4 实现骨架
+
+```java
+private static final List<Converter<?, ?>> DEFAULT_CONVERTERS = List.of(
+        Converter.of(String.class, Integer.class, ConverterRegistry::toInteger),
+        Converter.of(String.class, Long.class, ConverterRegistry::toLong),
+        Converter.of(String.class, Boolean.class, ConverterRegistry::toBoolean)
+        // ……
+);
+
+/**
+ * 创建已注册全部内置转换器的新注册表，可继续链式注册覆盖。
+ *
+ * @return 新的注册表实例
+ */
+public static ConverterRegistry defaults() {
+    return new ConverterRegistry().registerAll(DEFAULT_CONVERTERS);
+}
+
+private static Integer toInteger(String from) {
+    if (from == null) {
+        return null;
+    }
+    try {
+        return Integer.parseInt(from.trim());
+    } catch (NumberFormatException e) {
+        throw new IllegalArgumentException("Cannot convert '" + from + "' to Integer", e);
+    }
+}
+```
+
+### 10.5 使用示例
+
+```java
+ConverterRegistry registry = ConverterRegistry.defaults();
+UserForm form = BeanCopier.copy(new RawSource("alice", "20"), UserForm.class, registry);
+
+// 只替换需要定制的那一对，其余沿用默认
+ConverterRegistry custom = ConverterRegistry.defaults()
+        .register(Converter.of(String.class, Integer.class, s -> Integer.parseInt(s.replace(",", ""))));
+```
+
+### 10.6 用例规划
+
+在 `../测试用例/BeanCopier测试用例.md` 的 Converter 段末尾顺延编号，至少覆盖：
+
+- 数值类型解析成功与失败各一条，失败断言异常类型、消息前缀与 cause
+- `Boolean` 的 `"TRUE"` / `" true "` 成功，`"yes"` 失败
+- 枚举不在默认集合：默认跳过，注册 `Converter.of(String.class, MyEnum.class, MyEnum::valueOf)` 后生效
+- 日期 / 时间 / `UUID` 成功与失败
+- 重建路径 `null` 输入返回 `null`
+- 覆盖某一类型对后其余默认规则不受影响
+- 两个 `defaults()` 实例互不影响

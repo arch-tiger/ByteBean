@@ -35,7 +35,7 @@
 | BT-021 | FT-033 / EB-012 |
 | BT-022 | FT-038 / FT-041 / EB-047 |
 | BT-023 | FT-039 / FT-040 / EB-048 |
-| BT-024 | FT-041 / FT-042 / FT-043 / FT-044 / FT-045 / FT-046 |
+| BT-024 | FT-042 / FT-043 / FT-044 / FT-045 / FT-046 / FT-051 / EB-049 |
 
 ### 0.2 规则口径
 
@@ -140,13 +140,21 @@
 | FT-038 | 就地写：基本类型属性经类型化入口复制，引用类型与转换器混合时结果不变 | `BeanCopier.copyInto(origin, target)` / `BeanCopier.copyInto(origin, target, registry)` | ① `IntValueSourceEntity{value=7}`、`PrimitiveSetterTargetEntity{value=0}`；② `SourceBeanEntity{name="alice", age=20, enabled=true}`、`TargetBeanEntity`；③ 同一 `(IntValueSourceEntity, PrimitiveSetterTargetEntity)` 配 registry 注册 `int.class → int.class` 加一 | 三组类型对分别调用 | ① value=7；② name="alice"、age=20、enabled=true；③ value=8 | ① 不修改来源；② 各组 target 只反映本轮规则 | BT-022 | ai-BeanCopier §3.4、INV-10；README 复制范围表 | P0 |
 | FT-039 | 源与目标均继承 JDK 公开类（`ArrayList`） | `BeanCopier.copy(origin, Class<T>)` | 源 `JdkChildArrayListSourceEntity{name="alice", age=20}`，自身集合含 1 个元素；目标同为 `ArrayList` 子类且无参构造可用 | origin、`JdkChildArrayListTargetEntity.class` | 返回新实例；name="alice"；age=20；目标继承的集合内容为空 | 不修改 origin | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
 | FT-040 | 源与目标均继承 JDK 公开类（`HashMap`），就地写 | `BeanCopier.copyInto(origin, target)` | 源 `JdkChildHashMapSourceEntity{name="bob", age=30}` 含 1 个条目；目标同为 `HashMap` 子类 | origin、target | 返回原 target；name="bob"；age=30；目标继承的映射内容为空 | target 被就地修改 | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
-| FT-041 | 同一类型对新键命中同一计划，只构建一次 | 使用点直接持有的 `Cache<CopyKey, Object>` | 空缓存；构建函数计数从 0 开始 | 同一 `(String, Integer)` 类型对的两个新建相等键 | 两次取计划返回同一实例；构建计数=1 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P0 |
+| FT-051 | 同一类型对新键命中同一计划，只构建一次 | 使用点直接持有的 `Cache<CopyKey, Object>` | 空缓存；构建函数计数从 0 开始 | 同一 `(String, Integer)` 类型对的两个新建相等键 | 两次取计划返回同一实例；构建计数=1 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P0 |
 | FT-042 | 弱值回收后按相等键重建 | 使用点直接持有的 `Cache<CopyKey, Object>` / `cleanUp` | 空缓存；构建函数计数从 0 开始 | 保留键强引用、只保留值的弱引用；GC 并 `cleanUp` 后以新建相等键再取 | 值弱引用被清除；再次取键时构建计数=2 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
 | FT-043 | 经生产入口解析后，无强引用时键引用的类与类加载器可卸载 | `BeanCopier.copyInto` / 生产计划缓存 | 隔离类加载器定义 `unload.Source` / `unload.Target`（含 getter / setter），先调用一次 `copyInto` | 丢弃来源、目标、Class 与 Loader 的强引用后反复 GC，并对生产缓存 `cleanUp` | 目标 Class 与 ClassLoader 的弱引用均被清除 | 无外部状态变化 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
 | FT-044 | 并发首次取同一计划只构建一次 | 使用点直接持有的 `Cache<CopyKey, Object>` | 空缓存；构建函数计数从 0 开始 | 16 个执行单元经屏障同时以各自新建的相等键取计划 | 构建计数=1；16 个结果同一实例 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
 | FT-045 | 同一类型对交替使用有 / 无 registry 复用同一计划 | `BeanCopier.copyInto` 两个重载 | 同一 `(MismatchValueSourceEntity, MismatchValueTargetEntity)` 类型对；来源 value="42" | ① 无 registry，target value=50；② 注册 `String→Integer` 解析；③ 切回无 registry，target value=50；④ 同 registry 追加 +1 转换器 | ① value=50（不匹配跳过）；② value=42；③ value=50；④ value=43 | 各轮只修改各自 target | BT-024 | ai-BeanCopier §3.4、INV-07、INV-11 | P0 |
 | FT-046 | 计划构建失败不缓存，重复调用重新构建 | 使用点直接持有的 `Cache<CopyKey, Object>` / `BeanCopier.copy` | 构建函数每次抛 `IllegalStateException("plan failure")`；目标为 abstract 类 | 同一类型对的两个新建相等键连续取两次；`copy` 到 abstract 目标两次 | 两次取均抛同消息异常且构建计数=2；两次 `copy` 抛同消息 `IllegalArgumentException` | 缓存不保留失败条目 | BT-024 | ai-BeanCopier §3.4、INV-11 | P0 |
 | FT-041 | 8 种基本类型属性经类型化入口复制 | `BeanCopier.copyInto(origin, target)` | 同一 `AllPrimitiveTypesEntity` 类型对；来源 int/long/float/double/boolean/byte/short/char 分别为 -1234567、9876543210L、1.25F、-64.125D、true、-8、-1024、'Z'，目标均为默认值 | origin、target | 返回原 target；8 个属性逐一等于来源值；long 不被窄化，float/double 精确值保持，char 不与其他数值串位 | 只修改 target；origin 不变 | BT-022 | ai-BeanCopier §3.4、INV-10 | P1 |
+| FT-047 | `defaults()` 覆盖字符串到基础类型、时间类型与 UUID | `ConverterRegistry.defaults()` + `BeanCopier.copyInto` | `MismatchValueSourceEntity{name="alice", value=" 42 "}`；`MismatchValueTargetEntity{name="old", value=50}`；默认注册表 | origin、target；另取 `defaults()` 查 `String→Boolean/Character/BigDecimal/LocalDate/UUID` | 返回原 target；value=42；`" TRUE "`→true；`" A "`→'A'；`"12.50"`→12.50；`"2024-01-02"`→LocalDate；UUID 解析成功 | target 被就地修改 | BT-009 | ai-Converter §10.2 | P0 |
+| FT-048 | 非法输入抛 `IllegalArgumentException` 并保留 cause | `ConverterRegistry.defaults()` | 默认注册表 | `String→Integer` 传 `"abc"`；`String→Boolean` 传 `"yes"`；`String→Character` 传 `"ab"` | 三条均抛 `IllegalArgumentException`，消息分别为 `Cannot convert 'abc' to Integer`、`Cannot convert 'yes' to Boolean`、`Cannot convert 'ab' to Character`；数值用例 cause 为 `NumberFormatException` | 无 | BT-009 | ai-Converter §10.2、§10.3 | P0 |
+| FT-049 | `null` 返回 `null`，数值输出与无损拓宽 | `ConverterRegistry.defaults()` | 默认注册表 | `String→Integer` 传 `null`；`Integer→String` 传 `null` 与 42；`Integer→Long` 传 42；`Integer→BigDecimal` 传 42 | `null` 输入返回 `null`；`"42"`；42L；`BigDecimal("42")` | 无 | BT-009 | ai-Converter §10.2、§10.3 | P1 |
+| FT-050 | 两个 `defaults()` 实例隔离，覆盖互不影响 | `ConverterRegistry.defaults()` | 两个独立实例 | 实例 A 覆盖 `String→Integer` 为常量 0；实例 B 保持默认 | A 返回 0，B 返回 42；两实例非同一引用 | 无 | BT-009 | ai-Converter §10.1 | P1 |
+| FT-052 | 克隆 Bean 返回同类新实例且互不影响 | `BeanCopier.clone(T)` | `TargetBeanEntity{name="alice", age=20, enabled=true}` | origin | 返回非同一引用；name/age/enabled 与来源一致；修改克隆的 name 后来源仍为 "alice" | 不修改 origin | BT-002 | README 复制入口表；ai-BeanCopier §2 | P0 |
+| FT-053 | 克隆 Record 按规范构造器重建 | `BeanCopier.clone(T)` | `RecordTargetEntity("alice", 20, "city")` | origin | 返回新实例且与来源 `equals`；name/age/city 一致 | 不修改 origin | BT-003 | README 复制入口表；ai-BeanCopier §2、§3.5 | P0 |
+| FT-054 | 克隆是浅拷贝，引用属性共享 | `BeanCopier.clone(T)` | `ComplexTypeSourceEntity{tags=List.of("a","b"), metadata=Map.of("k","v")}` | origin | 返回新实例；`getTags()` 与 `getMetadata()` 均与来源同一引用 | 不修改 origin | BT-017 | ai-BeanCopier INV-02 | P1 |
+| FT-055 | 克隆 null 与不可实例化类型按既有语义失败 | `BeanCopier.clone(T)` | 无 | `null`；`Thread.State.NEW`（枚举实例） | `null` 抛 `NullPointerException`；枚举抛 `IllegalArgumentException` | 无 | BT-002 | README 复制入口表；ai-BeanCopier §2 | P1 |
 
 ---
 
@@ -201,6 +209,7 @@
 | EB-047 | 同一类型对在无 registry / 有 registry 之间切换，类型化入口与 Object 路径结果一致 | BT-022 | 状态 / 缓存热切换 | 类型化入口与 registry 转换共用同一份缓存计划 | `BeanCopier.copyInto` / `BeanCopier.copyInto(..., registry)` | `IntValueSourceEntity{value=7}`；三个 `PrimitiveSetterTargetEntity`；第二轮 registry 注册 `int.class → int.class` 加一 | 同一类型对三轮：无 registry / 有 registry / 无 registry | ① value=7；② value=8；③ value=7 | 计划缓存不因 registry 变化改变结果口径；类型化快路径只在无 registry 时生效 | 三个 target 各自只反映本轮规则 | ai-BeanCopier §3.4、INV-07、INV-10 | P1 |
 
 | EB-048 | 目标为 JDK 公开类本身（`ArrayList`） | BT-023 | 空与缺失 | 目标类无任何可配对属性，仅继承 JDK 成员 | `BeanCopier.copy(origin, Class<T>)` | `JdkChildArrayListSourceEntity{name="alice"}`、`ArrayList.class` | 返回非空实例，内容为空 | 目标侧无 setter，配对为空；继承成员不参与配对 | 不修改 origin | core 成员访问范围（`publicLookup` 回退） | P1 |
+| EB-049 | 主动清空计划缓存后复制能力不变 | BT-024 | 状态 / 缓存生命周期 | 同一类型对已建立计划，调用 `clearCaches()` 清空并重复清理 | `BeanCopier.clearCaches()` → `BeanCopier.copy` / `copyInto` | `SourceBeanEntity{name="alice"}`、`TargetBeanEntity.class`、`TargetBeanEntity` 实例 | ① 清空前复制 name="alice"；② 连续两次清空不报错；③ 清空后复制 name="alice"；④ 清空后 `copyInto` 同样生效 | 清空只丢弃计划，下次调用按需重建 | 缓存条目被移除，复制结果不变 | ai-BeanCopier §3.4、README 复制入口表 | P1 |
 
 ---
 
@@ -209,8 +218,8 @@
 | 文件 | 承载用例 |
 | :--- | :--- |
 | `BeanCopierTest.java` | FT-001 ~ FT-046 |
-| `BeanCopierTest.java` | FT-001 ~ FT-041 |
-| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-048 |
+| `BeanCopierTest.java` | FT-001 ~ FT-051 |
+| `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-049 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
 例外登记：

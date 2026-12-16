@@ -38,10 +38,13 @@ import org.objectweb.asm.Opcodes;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -60,8 +63,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-041）。
- * BeanCopier 完整功能测试（FT-001 ~ FT-046）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-051）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -857,10 +859,10 @@ class BeanCopierTest {
     }
 
     /**
-     * FT-041：同一类型对连续取计划只构建一次，实例稳定。
+     * FT-051：同一类型对连续取计划只构建一次，实例稳定。
      */
     @Test
-    void ft041_planCacheSamePairBuildsOnce() {
+    void ft051_planCacheSamePairBuildsOnce() {
         final AtomicInteger builds = new AtomicInteger();
         final Function<CopyKey, Object> loader = key -> {
             builds.incrementAndGet();
@@ -1104,5 +1106,131 @@ class BeanCopierTest {
         assertEquals((byte) -8, target.getByteValue());
         assertEquals((short) -1_024, target.getShortValue());
         assertEquals('Z', target.getCharValue());
+    }
+
+    /** FT-047：defaults() 覆盖字符串到基础类型、时间类型与 UUID 的转换，并可直接用于复制入口。 */
+    @Test
+    void ft047_defaultsConvertStringToBasicTypes() {
+        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
+        origin.setName("alice");
+        origin.setValue(" 42 ");
+        final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
+        target.setName("old");
+        target.setValue(50);
+
+        final MismatchValueTargetEntity copied =
+                BeanCopier.copyInto(origin, target, ConverterRegistry.defaults());
+
+        assertSame(target, copied);
+        assertEquals(42, copied.getValue());
+
+        final ConverterRegistry defaults = ConverterRegistry.defaults();
+        assertEquals(Boolean.TRUE, convert(defaults, String.class, Boolean.class, " TRUE "));
+        assertEquals(Character.valueOf('A'), convert(defaults, String.class, Character.class, " A "));
+        assertEquals(new BigDecimal("12.50"), convert(defaults, String.class, BigDecimal.class, "12.50"));
+        assertEquals(LocalDate.of(2024, 1, 2), convert(defaults, String.class, LocalDate.class, "2024-01-02"));
+        final String uuid = "6f1c0f0e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
+        assertEquals(UUID.fromString(uuid), convert(defaults, String.class, UUID.class, uuid));
+    }
+
+    /** FT-048：非法输入抛 IllegalArgumentException，消息带目标类型并保留原始 cause。 */
+    @Test
+    void ft048_defaultsRejectInvalidInput() {
+        final ConverterRegistry defaults = ConverterRegistry.defaults();
+
+        final IllegalArgumentException notNumber = assertThrows(IllegalArgumentException.class,
+                () -> convert(defaults, String.class, Integer.class, "abc"));
+        assertEquals("Cannot convert 'abc' to Integer", notNumber.getMessage());
+        assertNotNull(notNumber.getCause());
+
+        final IllegalArgumentException notBoolean = assertThrows(IllegalArgumentException.class,
+                () -> convert(defaults, String.class, Boolean.class, "yes"));
+        assertEquals("Cannot convert 'yes' to Boolean", notBoolean.getMessage());
+
+        final IllegalArgumentException notCharacter = assertThrows(IllegalArgumentException.class,
+                () -> convert(defaults, String.class, Character.class, "ab"));
+        assertEquals("Cannot convert 'ab' to Character", notCharacter.getMessage());
+    }
+
+    /** FT-049：null 输入返回 null，数值转字符串与无损拓宽可用。 */
+    @Test
+    void ft049_defaultsHandleNullAndNumericWidening() {
+        final ConverterRegistry defaults = ConverterRegistry.defaults();
+
+        assertNull(convert(defaults, String.class, Integer.class, null));
+        assertNull(convert(defaults, Integer.class, String.class, null));
+        assertEquals("42", convert(defaults, Integer.class, String.class, 42));
+        assertEquals(42L, convert(defaults, Integer.class, Long.class, 42));
+        assertEquals(new BigDecimal("42"), convert(defaults, Integer.class, BigDecimal.class, 42));
+    }
+
+    /** FT-050：defaults() 每次返回新实例，覆盖其中一对不影响其它实例。 */
+    @Test
+    void ft050_defaultsInstancesAreIsolatedAndOverridable() {
+        final ConverterRegistry overridden = ConverterRegistry.defaults()
+                .register(Converter.of(String.class, Integer.class, s -> 0));
+        final ConverterRegistry untouched = ConverterRegistry.defaults();
+
+        assertNotSame(overridden, untouched);
+        assertEquals(Integer.valueOf(0), convert(overridden, String.class, Integer.class, "42"));
+        assertEquals(Integer.valueOf(42), convert(untouched, String.class, Integer.class, "42"));
+    }
+
+    /** FT-052：克隆 Bean 返回同类新实例，属性一致且互不影响。 */
+    @Test
+    void ft052_cloneBeanCreatesIndependentInstance() {
+        final TargetBeanEntity origin = new TargetBeanEntity();
+        origin.setName("alice");
+        origin.setAge(20);
+        origin.setEnabled(true);
+
+        final TargetBeanEntity cloned = BeanCopier.clone(origin);
+
+        assertNotSame(origin, cloned);
+        assertEquals("alice", cloned.getName());
+        assertEquals(20, cloned.getAge());
+        assertTrue(cloned.getEnabled());
+
+        cloned.setName("bob");
+        assertEquals("alice", origin.getName());
+    }
+
+    /** FT-053：克隆 Record 按规范构造器重建，值一致且为新实例。 */
+    @Test
+    void ft053_cloneRecordUsesCanonicalConstructor() {
+        final RecordTargetEntity origin = new RecordTargetEntity("alice", 20, "city");
+
+        final RecordTargetEntity cloned = BeanCopier.clone(origin);
+
+        assertNotSame(origin, cloned);
+        assertEquals(origin, cloned);
+    }
+
+    /** FT-054：克隆是浅拷贝，引用属性与来源共享同一实例。 */
+    @Test
+    void ft054_cloneIsShallowCopy() {
+        final ComplexTypeSourceEntity origin = new ComplexTypeSourceEntity();
+        origin.setTags(List.of("a", "b"));
+        origin.setMetadata(Map.of("k", "v"));
+
+        final ComplexTypeSourceEntity cloned = BeanCopier.clone(origin);
+
+        assertNotSame(origin, cloned);
+        assertSame(origin.getTags(), cloned.getTags());
+        assertSame(origin.getMetadata(), cloned.getMetadata());
+    }
+
+    /** FT-055：克隆 null 与不可实例化类型按既有入口语义失败。 */
+    @Test
+    void ft055_cloneRejectsNullAndNonInstantiable() {
+        assertThrows(NullPointerException.class, () -> BeanCopier.clone(null));
+        assertThrows(IllegalArgumentException.class, () -> BeanCopier.clone(Thread.State.NEW));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <F, T> T convert(ConverterRegistry registry, Class<F> fromType, Class<T> toType, F value) {
+        final Converter<?, ?> converter = registry.lookup(new ConverterKey(fromType, toType));
+        assertNotNull(converter, "missing converter: " + fromType.getSimpleName() + " -> " + toType.getSimpleName());
+        return ((Converter<F, T>) converter).convert(value);
     }
 }

@@ -13,11 +13,13 @@
 | 入口 | 目标创建 | 写入方式 | 依据 |
 | :--- | :--- | :--- | :--- |
 | `BeanCopier.copy(O, Class<T>)` | 创建：Bean 调无参构造器，Record 调规范构造器 | 属性填充 | README |
+| `BeanCopier.clone(T)` | 创建：目标类型取 `origin.getClass()` | 属性填充 | README |
 | `BeanCopier.copyInto(O, T)` | 不创建，写入已有实例 | 就地写入并返回同一引用 | README |
 | `BeanCopier.copy(O, Class<T>, ConverterRegistry)` | 同 `copy` | 按注册表转换后写入 | README |
 | `BeanCopier.copyInto(O, T, ConverterRegistry)` | 同 `copyInto` | 按注册表转换后就地写入 | README |
 
 - 复制是浅拷贝：只搬运引用，不克隆可变对象（README）。
+- `clone` 等价于 `copy(origin, origin.getClass())`：运行时类型不可实例化或缺少无参构造器时抛 `IllegalArgumentException`（README + 实现约定）。
 - `copyInto` 的 Record 目标不入索引、不可就地写（README）；实现抛 `IllegalArgumentException`（实现约定，见 §5）。
 - `origin` 为 `null`、`copy` 的 `targetClass` 为 `null`、`copyInto` 的 `target` 为 `null` 时抛 `NullPointerException`（实现约定）。
 - Bean 目标不可实例化（abstract / 接口 / enum）或缺少无参构造器时 `copy` 抛 `IllegalArgumentException`（实现约定）。
@@ -77,6 +79,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 6. 计划值被 GC 回收后，条目随缓存维护移除，键与计划对 Class 的引用随之释放；同一类型对再次调用按相等键重建。构建抛异常时不写入缓存，下次调用重新构建（实现约定）。
 7. 创建入口的目标实例创建与计划同生命周期：Bean 目标的 `ConstructorAccessors` 解析与无参构造器存在性校验在类型对首次调用时完成一次，后续每份对象只调用 `newInstance()`；Record 目标由重建计划自身创建实例。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
 8. 就地写计划在构建期按属性类型预选类型化入口：getter 返回类型与 setter 参数类型完全相同且为基本类型时，`CopyAction` 固化类型码，快路径（`registry` 为空）直接调用 `intInvoke` / `invokeInt1` 等定长入口，跳过装箱；引用类型、类型不匹配或 `registry` 非空的调用一律走 `invoke` / `invoke1` 的 Object 路径。类型码随计划缓存，执行期不额外查找、不新增分配（实现约定）。
+9. `BeanCopier.clearCaches()` 清空两份计划缓存（`invalidateAll` 后 `cleanUp`），供共享 ClassLoader 场景在容器卸载前释放强键对来源 / 目标 Class 的引用；清空后下一次调用按需重建，复制结果与异常形态不变；空缓存上重复调用无副作用、不抛异常（README 复制入口表）。
 
 ### 3.5 null 与 Record 重建
 
@@ -89,6 +92,25 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 - core 出机制、extensions 出策略：只依赖 `bytebean-core` 公开访问器与 `support.model` 数据类，不依赖 `core.bytecode` / `core.invoker` 内部实现。
 - 公开 API 在 `copier/`，实现细节在 `copier/internal/{model,resolver,builder}` 与 `support/`；后续启用 JPMS 时从 `module-info` 移除 `internal` / `support` 导出。
 - 缓存依赖由 `bytebean-shaded` 提供，不向调用方传递。
+
+### 3.7 能力缺口评估
+
+与同类库对照后确认的未支持能力。均为候选，未实现，不影响当前契约。
+
+| 能力 | 对照 | 业务价值 | 实现代价 | 结论 |
+| :--- | :--- | :--- | :--- | :--- |
+| 属性忽略 `ignoreProperties` | Spring `BeanUtils.copyProperties(source, target, String... ignoreProperties)` | 中：排除敏感字段、审计字段、只读派生字段 | 高，见下 | 候选，不在 0.6.x 实现 |
+| 可编辑类型限制 `editable` | Spring `copyProperties(source, target, Class<?> editable)` | 低：仅多态复制场景 | 中 | 不采纳 |
+| 源 `null` 覆盖目标 | Spring 默认覆盖 | — | 无，属语义选择 | 不采纳，保持 §3.3 的「源为 `null` 不覆盖」 |
+
+属性忽略的实现代价：
+
+1. **计划形状随忽略集变化**：配对在计划构建期完成（§3.2），忽略必须在这一步过滤，忽略集不同的计划不能共用。`ConverterRegistry` 不参与计划键，是因为它只影响执行期取值（§3.4），忽略集不具备这一性质。
+2. **计划键需扩展**：`CopyKey` 增加忽略集维度，按不可变集合的值相等比较；同一类型对的计划条数按忽略组合放大，需调用方复用同一集合实例或常量集合。
+3. **入口数量翻倍**：现有四个入口各需增加忽略重载，共 8 个。若实现，优先以参数对象（`CopyOptions`）收敛，不再按重载扩张。
+4. **与 `copyInto` 的交互**：忽略属性在就地写入时不写入，目标保留原值，与「源为 `null` 不覆盖」（§3.3）正交，需分别覆盖测试。
+
+替代方案：目标侧不提供 setter，或复制后手工置空；不如显式忽略清晰，但零 API 成本。
 
 ## 4. 不变量
 
@@ -121,4 +143,4 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 ## 6. 测试文档
 
-功能与边界用例见 `../测试用例/BeanCopier测试用例.md`（FT-041 ~ FT-046 为计划缓存用例）；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源，不得用测试现状反向改写契约。
+功能与边界用例见 `../测试用例/BeanCopier测试用例.md`（FT-042 ~ FT-046、FT-051 为计划缓存用例）；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源，不得用测试现状反向改写契约。

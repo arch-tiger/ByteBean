@@ -46,6 +46,18 @@
 
     <build>
         <plugins>
+            <!-- 尚未提供 module-info，用 Automatic-Module-Name 固定模块名，避免下游按 jar 文件名推导 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Automatic-Module-Name>io.github.archtiger.bytebean.core</Automatic-Module-Name>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
+            </plugin>
             <!-- 把 ASM repackage 到字节码生成器的私有命名空间后嵌入本模块 jar：
                  1) 避免与使用方 classpath 上其他库自带的 ASM 版本冲突，也不受 ASM 大版本升级影响；
                  2) 仅嵌入 asm，缓存依赖由 bytebean-shaded 以私有命名空间提供，不在此重复打包；
