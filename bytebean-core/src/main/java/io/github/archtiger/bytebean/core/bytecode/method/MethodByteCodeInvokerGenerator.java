@@ -10,7 +10,6 @@ import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
 import java.lang.invoke.MethodHandles;
@@ -21,7 +20,7 @@ import java.util.List;
  * <p>
  * 只负责生成 {@link MethodInvoker} 实现类：通过索引和 tableswitch 直接调用方法，避免反射开销。
  * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 方法。
- * 每个目标类只生成一次，缓存随目标类卸载而回收。
+ * 同一目标类复用同一生成结果，缓存随目标类卸载而回收。
  * <p>
  * 字节码管线分层与 field / constructor 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
  * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
@@ -41,10 +40,14 @@ public final class MethodByteCodeInvokerGenerator {
     private static final System.Logger LOG = System.getLogger(MethodByteCodeInvokerGenerator.class.getName());
 
     /**
-     * 按目标类缓存生成结果，同一 Class 只计算一次
+     * 按目标类缓存生成结果，同一 Class 复用同一结果，条目随目标 Class 卸载回收
      */
-    private static final ClassCache<ByteCodeGenerateResult<?>> CACHE =
-            new ClassCache<>(MethodByteCodeInvokerGenerator::doGenerate);
+    private static final ClassValue<ByteCodeGenerateResult<?>> CACHE = new ClassValue<>() {
+        @Override
+        protected ByteCodeGenerateResult<?> computeValue(Class<?> type) {
+            return doGenerate(type);
+        }
+    };
 
     /**
      * 八种基本类型，用于展开特化方法签名

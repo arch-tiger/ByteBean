@@ -8,7 +8,6 @@ import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
-import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
@@ -22,7 +21,7 @@ import java.util.List;
  * 只负责生成 {@link ConstructorInvoker} 实现类：通过索引和 tableswitch 直接调用构造器，
  * 避免反射开销，并支持参数自动拆装箱。
  * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 构造器。
- * 每个目标类只生成一次，缓存随目标类卸载而回收。
+ * 同一目标类复用同一生成结果，缓存随目标类卸载而回收。
  * <p>
  * 字节码管线分层与 field 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
  * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
@@ -42,10 +41,14 @@ public final class ConstructorByteCodeInvokerGenerator {
     private static final System.Logger LOG = System.getLogger(ConstructorByteCodeInvokerGenerator.class.getName());
 
     /**
-     * 按目标类缓存生成结果，同一 Class 只计算一次
+     * 按目标类缓存生成结果，同一 Class 复用同一结果，条目随目标 Class 卸载回收
      */
-    private static final ClassCache<ByteCodeGenerateResult<?>> CACHE =
-            new ClassCache<>(ConstructorByteCodeInvokerGenerator::doGenerate);
+    private static final ClassValue<ByteCodeGenerateResult<?>> CACHE = new ClassValue<>() {
+        @Override
+        protected ByteCodeGenerateResult<?> computeValue(Class<?> type) {
+            return doGenerate(type);
+        }
+    };
 
     private ConstructorByteCodeInvokerGenerator() {
     }
