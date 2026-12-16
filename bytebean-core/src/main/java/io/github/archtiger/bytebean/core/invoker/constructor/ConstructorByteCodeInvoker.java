@@ -22,7 +22,7 @@ import java.util.List;
 public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
 
     /**
-     * 访问器实例缓存，按目标 Class 索引。两层缓存：L1 有界强引用，L2 弱键弱值；失败以空 Holder 缓存。
+     * 访问器实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Holder 缓存。
      */
     private static final ClassCache<Holder<ConstructorByteCodeInvoker>> INVOKER_CACHE =
             new ClassCache<>(ConstructorByteCodeInvoker::create);

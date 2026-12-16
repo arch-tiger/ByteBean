@@ -26,14 +26,14 @@ import java.util.*;
  * 可直接转发当前类 invoker；其余索引经 {@link Method} 键映射的局部索引转发。
  * <p>
  * 不可变：全部字段为 final，可安全跨线程共享。
- * 使用按类的两层缓存（{@link ClassCache}）：L1 有界强引用保证实例身份稳定，L2 弱引用允许 Class 卸载。
+ * 使用按类的单层弱引用缓存（{@link ClassCache}）：条目随目标 Class 卸载回收，回收后按需重建。
  *
  * @author archtiger
  */
 public final class MethodAccessors implements MethodInvoker {
 
     /**
-     * 全局缓存，按目标类索引。L1 强引用有界，L2 弱键弱值随 Class 卸载回收。
+     * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
     private static final ClassCache<Holder<MethodAccessors>> METHOD_ACCESSORS_CACHE =
             new ClassCache<>(MethodAccessors::build);
