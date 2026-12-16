@@ -11,11 +11,10 @@ import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
-import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
+import io.github.archtiger.bytebean.core.internal.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
 

@@ -160,7 +160,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 </dependency>
 ```
 
-两个 jar 尚未提供 `module-info`，模块名由 `Automatic-Module-Name` 固定为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`（内部依赖 `io.github.archtiger.bytebean.shaded`）。
+两个 jar 提供 `module-info`，模块名为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`（内部依赖 `io.github.archtiger.bytebean.shaded`）。只导出公开访问面：core 为 `io.github.archtiger.bytebean.core` 与三个 `io.github.archtiger.bytebean.core.invoker.*` 包，extensions 为 `io.github.archtiger.bytebean.extensions.copier`；其余包是内部实现，模块路径上编译期不可访问，类路径使用不受影响。
 
 ## 模块与能力
 

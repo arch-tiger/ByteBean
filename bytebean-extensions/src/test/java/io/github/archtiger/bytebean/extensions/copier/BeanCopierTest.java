@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
+import io.github.archtiger.bytebean.extensions.copier.internal.CopyKey;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.AllPrimitiveTypesEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.AbstractBeanTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.BooleanBeanSourceEntity;

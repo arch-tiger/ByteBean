@@ -164,12 +164,12 @@ public final class ConverterRegistry {
      * ConverterKey 由调用方构造（一般是 new ConverterKey(getterReturnType, setterParamType)），
      * Registry 只负责从内部 Map 取值，不做额外包装。
      * <p>
-     * 包内可见，仅供复制计划构建使用。
+     * 内部 API：仅供复制计划构建使用，不属于对外契约。
      *
      * @param key 转换键，非 null
      * @return 匹配的 converter，找不到返回 null
      */
-    Converter<?, ?> lookup(ConverterKey key) {
+    public Converter<?, ?> lookup(ConverterKey key) {
         return registry.get(key);
     }
 

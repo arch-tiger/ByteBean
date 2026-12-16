@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.bytecode;
 
-import io.github.archtiger.bytebean.core.support.Internal;
+import io.github.archtiger.bytebean.core.Internal;
 
 /**
  * 字节码指令写入器抽象，把 ASM 类型完全封在 core.bytecode 包内。

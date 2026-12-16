@@ -38,16 +38,31 @@
 
     <build>
         <plugins>
-            <!-- 尚未提供 module-info，用 Automatic-Module-Name 固定模块名，避免下游按 jar 文件名推导 -->
+            <!-- 测试代码打进 extensions 模块后，需要显式读取测试依赖（JUnit / Hutool 在类路径）与
+                 测试内生成类用的 ASM 模块 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-jar-plugin</artifactId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>--add-reads</arg>
+                                <arg>io.github.archtiger.bytebean.extensions=ALL-UNNAMED</arg>
+                                <arg>--add-reads</arg>
+                                <arg>io.github.archtiger.bytebean.extensions=org.objectweb.asm</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- 与测试编译同源：surefire 以 patch-module 运行测试，参数必须一致 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <archive>
-                        <manifestEntries>
-                            <Automatic-Module-Name>io.github.archtiger.bytebean.extensions</Automatic-Module-Name>
-                        </manifestEntries>
-                    </archive>
+                    <argLine>--add-reads io.github.archtiger.bytebean.extensions=ALL-UNNAMED --add-reads io.github.archtiger.bytebean.extensions=org.objectweb.asm --add-opens io.github.archtiger.bytebean.extensions/io.github.archtiger.bytebean.extensions.fixtures.entity=io.github.archtiger.bytebean.core --add-opens io.github.archtiger.bytebean.extensions/io.github.archtiger.bytebean.extensions.fixtures.loader=io.github.archtiger.bytebean.core</argLine>
                 </configuration>
             </plugin>
         </plugins>

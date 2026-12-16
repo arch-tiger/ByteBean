@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.core.invoker.method.scenario;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
-import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.Holder;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;

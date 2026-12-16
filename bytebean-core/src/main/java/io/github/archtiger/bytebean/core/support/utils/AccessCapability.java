@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.support.utils;
 
-import io.github.archtiger.bytebean.core.support.Internal;
+import io.github.archtiger.bytebean.core.Internal;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
@@ -173,11 +173,58 @@ public final class AccessCapability {
         if (type.isPrimitive() || type.isArray() || type.isHidden()) {
             return Level.NONE;
         }
+        if (hasPrivateAccess(type)) {
+            return Level.PRIVATE;
+        }
+        return isPubliclyAccessible(type) ? Level.PUBLIC_ONLY : Level.NONE;
+    }
+
+    /**
+     * 私有访问探测：模块路径下缺读边时先补读边再重试。
+     * <p>
+     * {@code privateLookupIn} 要求本模块读取目标类所在模块。core 在模块路径上是显式模块，
+     * 默认不读取调用方模块，缺读边时对调用方模块的成员一律不可见；自动模块则默认读取所有模块。
+     * 这里在探测失败后补一条到目标模块的读边，使显式模块与自动模块的行为一致。
+     * 读边只补模块可见性，私有访问权仍由调用方的 {@code --add-opens} 授予，不会扩大可访问范围。
+     *
+     * @param type 目标类
+     * @return 具备私有访问权返回 true
+     */
+    private static boolean hasPrivateAccess(Class<?> type) {
         try {
             MethodHandles.privateLookupIn(type, LOOKUP);
-            return Level.PRIVATE;
+            return true;
         } catch (IllegalAccessException e) {
-            return isPubliclyAccessible(type) ? Level.PUBLIC_ONLY : Level.NONE;
+            return addReadEdge(type) && hasPrivateAccessAfterReadEdge(type);
+        }
+    }
+
+    /**
+     * 补本模块到目标模块的读边。
+     *
+     * @param type 目标类
+     * @return 实际新增读边返回 true；已是自动模块、目标在未命名模块或已可读时返回 false
+     */
+    private static boolean addReadEdge(Class<?> type) {
+        final Module self = AccessCapability.class.getModule();
+        final Module target = type.getModule();
+        if (!self.isNamed() || !target.isNamed() || self.canRead(target)) {
+            return false;
+        }
+        try {
+            self.addReads(target);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean hasPrivateAccessAfterReadEdge(Class<?> type) {
+        try {
+            MethodHandles.privateLookupIn(type, LOOKUP);
+            return true;
+        } catch (IllegalAccessException e) {
+            return false;
         }
     }
 

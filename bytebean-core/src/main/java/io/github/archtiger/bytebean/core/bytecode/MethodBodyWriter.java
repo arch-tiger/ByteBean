@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.bytecode;
 
-import io.github.archtiger.bytebean.core.support.Internal;
+import io.github.archtiger.bytebean.core.Internal;
 
 /**
  * 生成类单个方法的方法体写入器。

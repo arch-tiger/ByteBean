@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
-import io.github.archtiger.bytebean.core.support.Internal;
+import io.github.archtiger.bytebean.core.Internal;
 
 /**
  * 机制层方法调用器：只接受声明类内的局部索引，由聚合层完成统一索引 → 局部索引的唯一映射。

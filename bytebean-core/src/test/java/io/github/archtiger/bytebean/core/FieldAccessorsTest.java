@@ -10,10 +10,9 @@ import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.SameNameDescriptorFieldGenerator;
 import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
-import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
-import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.internal.invoker.field.FieldVarHandleInvoker;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
