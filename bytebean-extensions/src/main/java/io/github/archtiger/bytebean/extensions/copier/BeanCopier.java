@@ -111,6 +111,24 @@ public final class BeanCopier {
     }
 
     /**
+     * 克隆：按来源对象的运行时类型创建新实例并复制属性。
+     * <p>
+     * 等价于 {@code copy(origin, (Class<T>) origin.getClass())}：Bean 走无参构造器，
+     * Record 走规范构造器重建；复制深度与其它入口一致，只搬运引用，不做深拷贝。
+     *
+     * @param origin 来源对象，非 null
+     * @param <T>    来源与目标类型
+     * @return 克隆出的新实例
+     * @throws NullPointerException     origin 为 null
+     * @throws IllegalArgumentException 运行时类型不可实例化（abstract / 接口 / 枚举）或缺少无参构造器
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> T clone(T origin) {
+        Objects.requireNonNull(origin, "origin must not be null");
+        return copy(origin, (Class<T>) origin.getClass());
+    }
+
+    /**
      * 带 ConverterRegistry 的 Class 参数入口：自动创建目标实例 + 属性填充，支持类型转换。
      * <p>
      * 与 {@link #copy(Object, Class)} 的差异：执行期传入 registry，

@@ -216,6 +216,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | 入口 | 用途 |
 | :--- | :--- |
 | `BeanCopier.copy(O, Class<T>)` | 创建目标实例并复制属性；Bean 目标调无参构造器，Record 目标调规范构造器 |
+| `BeanCopier.clone(T)` | 按运行时类型克隆新实例；浅拷贝，Bean 走无参构造器，Record 走规范构造器 |
 | `BeanCopier.copyInto(O, T)` | 就地写入已有 Bean 实例并返回该实例 |
 | `BeanCopier.copy(O, Class<T>, ConverterRegistry)` | 创建实例，按注册表执行类型转换 |
 | `BeanCopier.copyInto(O, T, ConverterRegistry)` | 就地写入，按注册表执行类型转换 |

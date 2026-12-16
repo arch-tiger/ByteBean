@@ -13,11 +13,13 @@
 | 入口 | 目标创建 | 写入方式 | 依据 |
 | :--- | :--- | :--- | :--- |
 | `BeanCopier.copy(O, Class<T>)` | 创建：Bean 调无参构造器，Record 调规范构造器 | 属性填充 | README |
+| `BeanCopier.clone(T)` | 创建：目标类型取 `origin.getClass()` | 属性填充 | README |
 | `BeanCopier.copyInto(O, T)` | 不创建，写入已有实例 | 就地写入并返回同一引用 | README |
 | `BeanCopier.copy(O, Class<T>, ConverterRegistry)` | 同 `copy` | 按注册表转换后写入 | README |
 | `BeanCopier.copyInto(O, T, ConverterRegistry)` | 同 `copyInto` | 按注册表转换后就地写入 | README |
 
 - 复制是浅拷贝：只搬运引用，不克隆可变对象（README）。
+- `clone` 等价于 `copy(origin, origin.getClass())`：运行时类型不可实例化或缺少无参构造器时抛 `IllegalArgumentException`（README + 实现约定）。
 - `copyInto` 的 Record 目标不入索引、不可就地写（README）；实现抛 `IllegalArgumentException`（实现约定，见 §5）。
 - `origin` 为 `null`、`copy` 的 `targetClass` 为 `null`、`copyInto` 的 `target` 为 `null` 时抛 `NullPointerException`（实现约定）。
 - Bean 目标不可实例化（abstract / 接口 / enum）或缺少无参构造器时 `copy` 抛 `IllegalArgumentException`（实现约定）。

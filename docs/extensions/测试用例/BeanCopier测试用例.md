@@ -151,6 +151,10 @@
 | FT-048 | 非法输入抛 `IllegalArgumentException` 并保留 cause | `ConverterRegistry.defaults()` | 默认注册表 | `String→Integer` 传 `"abc"`；`String→Boolean` 传 `"yes"`；`String→Character` 传 `"ab"` | 三条均抛 `IllegalArgumentException`，消息分别为 `Cannot convert 'abc' to Integer`、`Cannot convert 'yes' to Boolean`、`Cannot convert 'ab' to Character`；数值用例 cause 为 `NumberFormatException` | 无 | BT-009 | ai-Converter §10.2、§10.3 | P0 |
 | FT-049 | `null` 返回 `null`，数值输出与无损拓宽 | `ConverterRegistry.defaults()` | 默认注册表 | `String→Integer` 传 `null`；`Integer→String` 传 `null` 与 42；`Integer→Long` 传 42；`Integer→BigDecimal` 传 42 | `null` 输入返回 `null`；`"42"`；42L；`BigDecimal("42")` | 无 | BT-009 | ai-Converter §10.2、§10.3 | P1 |
 | FT-050 | 两个 `defaults()` 实例隔离，覆盖互不影响 | `ConverterRegistry.defaults()` | 两个独立实例 | 实例 A 覆盖 `String→Integer` 为常量 0；实例 B 保持默认 | A 返回 0，B 返回 42；两实例非同一引用 | 无 | BT-009 | ai-Converter §10.1 | P1 |
+| FT-052 | 克隆 Bean 返回同类新实例且互不影响 | `BeanCopier.clone(T)` | `TargetBeanEntity{name="alice", age=20, enabled=true}` | origin | 返回非同一引用；name/age/enabled 与来源一致；修改克隆的 name 后来源仍为 "alice" | 不修改 origin | BT-002 | README 复制入口表；ai-BeanCopier §2 | P0 |
+| FT-053 | 克隆 Record 按规范构造器重建 | `BeanCopier.clone(T)` | `RecordTargetEntity("alice", 20, "city")` | origin | 返回新实例且与来源 `equals`；name/age/city 一致 | 不修改 origin | BT-003 | README 复制入口表；ai-BeanCopier §2、§3.5 | P0 |
+| FT-054 | 克隆是浅拷贝，引用属性共享 | `BeanCopier.clone(T)` | `ComplexTypeSourceEntity{tags=List.of("a","b"), metadata=Map.of("k","v")}` | origin | 返回新实例；`getTags()` 与 `getMetadata()` 均与来源同一引用 | 不修改 origin | BT-017 | ai-BeanCopier INV-02 | P1 |
+| FT-055 | 克隆 null 与不可实例化类型按既有语义失败 | `BeanCopier.clone(T)` | 无 | `null`；`Thread.State.NEW`（枚举实例） | `null` 抛 `NullPointerException`；枚举抛 `IllegalArgumentException` | 无 | BT-002 | README 复制入口表；ai-BeanCopier §2 | P1 |
 
 ---
 

@@ -10,7 +10,7 @@ BeanCopier 是 extensions 模块提供的对象复制能力。core 负责把成�
 
 README 公开了四个入口，可归为两组维度：
 
-- **目标从哪来**：`copy(origin, Class)` 自动创建目标；`copyInto(origin, target)` 写入调用方已创建的对象。
+- **目标从哪来**：`copy(origin, Class)` 自动创建目标；`copyInto(origin, target)` 写入调用方已创建的对象；`clone(origin)` 是 `copy` 的便利形式，目标类型直接取运行时类型。
 - **是否带类型转换**：不带 Registry 的入口只做严格类型匹配；带 Registry 的入口在执行期用转换器补齐类型差异。
 
 目标可以是普通 Bean，也可以是 Record。Bean 走无参构造器加 setter；Record 由规范构造器整体重建，因此 `copy` 能直接产出 Record；`copyInto` 无法就地改 Record，当前实现拒绝该组合。

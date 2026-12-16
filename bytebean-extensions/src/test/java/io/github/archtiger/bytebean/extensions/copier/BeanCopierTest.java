@@ -1176,6 +1176,57 @@ class BeanCopierTest {
         assertEquals(Integer.valueOf(42), convert(untouched, String.class, Integer.class, "42"));
     }
 
+    /** FT-052：克隆 Bean 返回同类新实例，属性一致且互不影响。 */
+    @Test
+    void ft052_cloneBeanCreatesIndependentInstance() {
+        final TargetBeanEntity origin = new TargetBeanEntity();
+        origin.setName("alice");
+        origin.setAge(20);
+        origin.setEnabled(true);
+
+        final TargetBeanEntity cloned = BeanCopier.clone(origin);
+
+        assertNotSame(origin, cloned);
+        assertEquals("alice", cloned.getName());
+        assertEquals(20, cloned.getAge());
+        assertTrue(cloned.getEnabled());
+
+        cloned.setName("bob");
+        assertEquals("alice", origin.getName());
+    }
+
+    /** FT-053：克隆 Record 按规范构造器重建，值一致且为新实例。 */
+    @Test
+    void ft053_cloneRecordUsesCanonicalConstructor() {
+        final RecordTargetEntity origin = new RecordTargetEntity("alice", 20, "city");
+
+        final RecordTargetEntity cloned = BeanCopier.clone(origin);
+
+        assertNotSame(origin, cloned);
+        assertEquals(origin, cloned);
+    }
+
+    /** FT-054：克隆是浅拷贝，引用属性与来源共享同一实例。 */
+    @Test
+    void ft054_cloneIsShallowCopy() {
+        final ComplexTypeSourceEntity origin = new ComplexTypeSourceEntity();
+        origin.setTags(List.of("a", "b"));
+        origin.setMetadata(Map.of("k", "v"));
+
+        final ComplexTypeSourceEntity cloned = BeanCopier.clone(origin);
+
+        assertNotSame(origin, cloned);
+        assertSame(origin.getTags(), cloned.getTags());
+        assertSame(origin.getMetadata(), cloned.getMetadata());
+    }
+
+    /** FT-055：克隆 null 与不可实例化类型按既有入口语义失败。 */
+    @Test
+    void ft055_cloneRejectsNullAndNonInstantiable() {
+        assertThrows(NullPointerException.class, () -> BeanCopier.clone(null));
+        assertThrows(IllegalArgumentException.class, () -> BeanCopier.clone(Thread.State.NEW));
+    }
+
     @SuppressWarnings("unchecked")
     private static <F, T> T convert(ConverterRegistry registry, Class<F> fromType, Class<T> toType, F value) {
         final Converter<?, ?> converter = registry.lookup(new ConverterKey(fromType, toType));
