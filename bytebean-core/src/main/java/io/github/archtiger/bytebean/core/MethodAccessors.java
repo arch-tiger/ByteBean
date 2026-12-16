@@ -45,25 +45,19 @@ public final class MethodAccessors implements MethodInvoker {
     private final RawMethodInvoker[] methodInvokers;
 
     /**
-     * 声明方法总数，等于 methodInvokers.length，缓存以避免每次 arraylength。
-     */
-    private final int totalCount;
-
-    /**
      * 当前类（primary 段）专用 invoker，用固定偏移的 getfield 替代 methodInvokers[0] 的 aaload。
      */
     private final RawMethodInvoker primaryInvoker;
 
     /**
      * primary 前缀段的统一索引上界，构造期由 primaryCount 折叠三态而来：
-     * 全 primary 时等于 totalCount，全继承时为 0，混合时为当前类方法数。
+     * 全 primary 时等于方法总数，全继承时为 0，混合时为当前类方法数。
      * 热路径只需与它做一次比较，不依赖 JIT 对布尔标记的常量传播。
      */
     private final int primaryLimit;
 
     /**
-     * 全部方法均由当前类声明（primaryLimit == totalCount），热路径跳过 isPrimaryIndex 直接转发。
-     * 越界索引由基础 invoker 以同一消息前缀抛出，异常行为不变。
+     * 全部方法均由当前类声明（primaryLimit == 方法总数），热路径跳过段归属判断直接转发。
      */
     private final boolean directPrimary;
 
@@ -110,10 +104,9 @@ public final class MethodAccessors implements MethodInvoker {
                             String[] memberNames,
                             int[] parameterCounts) {
         this.methodInvokers = methodInvokers;
-        this.totalCount = methodInvokers.length;
         this.primaryInvoker = methodInvokers[0];
         this.primaryLimit = primaryCount;
-        this.directPrimary = primaryCount == this.totalCount;
+        this.directPrimary = primaryCount == methodInvokers.length;
         this.localIndexes = localIndexes;
         this.methodIndexes = methodIndexes;
         this.memberNames = memberNames;
@@ -229,16 +222,13 @@ public final class MethodAccessors implements MethodInvoker {
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 
-    // 仅 directPrimary 为 false 时进入：上界检查保护自身路由数组访问，totalCount 缓存避免每次 arraylength；
-    // 三态折叠为与 primaryLimit 的单次比较，负数索引恒落在 primary 分支，由基础 invoker 的索引校验兜底
+    // 仅供 directPrimary 为 false 的入口在 checkArgumentCount 之后调用：索引上界已由它拦截，
+    // 这里只判断落在 primary 段还是其余段，负数索引恒落在 primary 段
     private boolean isPrimaryIndex(int index) {
-        if (index >= totalCount) {
-            throw invalidMethodIndex(index);
-        }
         return index < primaryLimit;
     }
 
-    // 异常构造走冷路径，保持 isPrimaryIndex 体积稳定可内联
+    // 异常构造走冷路径，保持 checkArgumentCount 体积稳定可内联
     private static IllegalArgumentException invalidMethodIndex(int index) {
         return new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
     }
@@ -246,7 +236,8 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 调用前校验统一索引与实参个数，使两条基础实现路径对外给出同一异常。
      * <p>
-     * 索引校验先于实参计数：越界索引统一为 {@code Invalid method index}，
+     * 索引上界的唯一校验点：路由与基础 invoker 不再重复判断越界。
+     * 索引校验先于实参计数，越界索引统一为 {@code Invalid method index}，
      * 数量不符统一为 {@code wrong number of arguments: <实际> expected: <期望>}。
      *
      * @param index       统一索引
