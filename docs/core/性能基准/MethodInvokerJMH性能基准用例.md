@@ -9,46 +9,11 @@
 ## 〇、公共约定
 
 编写依据、规模与标签、场景模式、编写与公平性约束、运行命令、判定口径统一见 [`性能对照设计.md`](./性能对照设计.md) §10，本文不复述。
-### 0.1 编写依据
-
-| 标注 | 含义 |
-| :--- | :--- |
-| `【用户约定】` | 本次明确要求纳入对比的访问方式 |
-| `【工程规范】` | `../../工程规范.md` 3.4 节对 jmh 基准的约束 |
-| `【设计规范】` | `core/规范/` 下的策略阈值与缓存机制说明；README 仅作架构背景、不作为规则依据 |
-
-### 0.2 对比方式
-
-| 代号 | 访问方式 | 是否参与比值判定 | 初始化时机 |
-| :--- | :--- | :--- | :--- |
-| `DIRECT` | 直接调用 getter / setter（编译期静态绑定） | ✅ 主基线 | `@Setup` 无需准备，方法体内直接调用 |
-| `REFLECT` | 传统反射 `Method.invoke` | ✅ 传统基线 | `@Setup(Level.Trial)` 一次性解析方法 |
-| `METHODHANDLE` | JDK 9+ `MethodHandle.invokeExact` | ✅ | `@Setup` 用 `lookup.unreflect` 创建句柄 |
-| `REFLECTASM` | ReflectASM `MethodAccess` 按索引调用 | ✅ | `@Setup` 用 `MethodAccess.get` 创建并缓存索引 |
-| `BYTEBEAN` | ByteBean `MethodAccessors` | ✅ | `@Setup` 由 `of(Class)` 创建并缓存索引 |
-
-> **覆盖说明**：`REFLECTASM` 在 N = 10 / 50 / 100 的主规模基准中按索引遍历全部 getter / setter；N = 30 按既有登记只覆盖其余四类。多参数代表点 `MethodInvoker100ManyParameterBenchmark` 另行覆盖五参数方法调用形态。`【工程规范 3.4.5】`
-
-### 0.3 规模维度
-
-按 Bean 场景统一字段数 N 取代表点：**`10 / 30 / 50 / 100`**（实际方法数 2N = 20 / 60 / 100 / 200），与字段域、构造器参数数共用同一 N。30 为中间补全点，覆盖方法域单片体估算约 957 字节（50 个 0 参 getter + 50 个 1 参数 setter）。阈值位置的回归校准由 `PF-019`（`ShardThresholdJMH性能基准用例.md`）覆盖。`【工程规范 3.4.3】`
-
-### 0.4 场景模式
-
-方法域基准覆盖三种访问模式（定义见 `性能对照设计.md §9`）：
-
-| 场景 | 基准类 | 回答的问题 |
-| :--- | :--- | :--- |
-| 单方法固定调用 | `MethodInvokerSingle{N}`（2026-12-14 新增） | 热点路径上限性能（固定调用 `getField5` + `setField5`） |
-| 批量遍历全部方法 | `MethodInvoker{N}`（原有） | tableswitch 所有分支的平均开销 |
-| Zipf 热点集中 | `MethodInvokerZipf{N}`（2026-12-14 新增） | 真实业务场景下的性能 |
-
-Zipf 场景排除 DIRECT（编译期静态绑定不支持运行时索引切换），其余四类全部参与。Zipf 参数：形状 `s=1.0`、pattern 长度 `10000`、固定种子。
 
 **本基准例外登记**：
 
 - 覆盖范围：`REFLECTASM` 在 N = 10 / 50 / 100 的主规模基准中按索引遍历全部 getter / setter；N = 30 按既有登记只覆盖其余四类。多参数代表点 `MethodInvoker100ManyParameterBenchmark` 另行覆盖五参数方法调用形态。`【工程规范 3.4.5】`
-- 规模只取代表点 `10 / 30 / 50 / 100`（方法数 2N = 20 / 60 / 100 / 200）；N = 30 的单片体估算约 957 字节（50 个 0 参 getter + 50 个 1 参数 setter），阈值附近的密集扫描由 `PF-004`（`MethodInvokerDegradeScoreBenchmark`）覆盖。`【工程规范 3.4.3】`
+- 规模只取代表点 `10 / 30 / 50 / 100`（方法数 2N = 20 / 60 / 100 / 200）；N = 30 的单片体估算约 957 字节（50 个 0 参 getter + 50 个 1 参数 setter），阈值附近的回归对照由 `PF-019`（[`ShardThresholdJMH性能基准用例.md`](./ShardThresholdJMH性能基准用例.md)）覆盖。`【工程规范 3.4.3】`
 - 场景到基准类：单方法固定调用 `MethodInvokerSingle{N}`、批量遍历全部方法 `MethodInvoker{N}`、Zipf 热点集中 `MethodInvokerZipf{N}`；Zipf 排除 `DIRECT`。
 - 统一回读口径：所有 setter 路径写完后统一用预解析 `VarHandle` 列表回读全部字段交给 `Blackhole`，读回开销在各路径一致，不依赖直接 getter。`【性能对照设计 4】`
 - 参数数组预分配：`REFLECTASM` 与 `REFLECT` 的 setter 复用 `@Setup` 预分配的 `Object[]`，getter 复用共享空数组，避免 varargs 分配被计入调用机制差异。`【性能对照设计 4】`
