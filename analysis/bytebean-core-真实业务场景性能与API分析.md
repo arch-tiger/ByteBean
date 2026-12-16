@@ -41,7 +41,7 @@
 | A-3 | `ConstructorAccessors.indexOfParams(Class<?>...)` 调用零参构造器要传 `new Class<?>[0]`，每份复制都分配一次 | 新增零参重载 `indexOfParams()` | 纯新增，兼容 |
 | A-4 | `MethodInvoker`(25 个方法) / `FieldInvoker`(18 个) / `ConstructorInvoker`(2 个) 是 public 接口但实际只有 core 自己实现，README 未声明为 SPI | README/javadoc 声明为「非 SPI，可演进」；新方法用 `default` | 文档 + 默认方法，零破坏 |
 | A-5 | 两条实现路径异常不一致（构造器域引用类型不符：字节码 `ClassCastException` vs 句柄包成 `RuntimeException`） | 句柄路径解包并原样抛出 | 契约修订，`catch (RuntimeException)` 不受影响 |
-| A-6 | `support.*` 下 `MethodGroup`/`SimpleClassValue`/`ByteCodeGenerateResult`/`ByteCodeEmitter` 等纯内部类型是 public，构成 README 之外的事实 API | 加 `@Internal` 标记 + `package-info` 声明；1.0 前收紧 | 仅标注，零破坏 |
+| A-6 | `support.*` 下 `MethodGroup`/`SimpleClassValue`/`ByteCodeEmitter` 等纯内部类型是 public，构成 README 之外的事实 API | 加 `@Internal` 标记 + `package-info` 声明；1.0 前收紧 | 仅标注，零破坏 |
 
 **不建议做的**：把 `Holder` 换成 `Optional`（性能与语义都更差）、给每个属性提供"绑定访问器"对象（调用点仍跨类型，收益无法证明）、把 `FieldAccessors`/`MethodAccessors` 拆成两层接口（破坏 `implements` 关系与既有入参类型）。
 
@@ -954,12 +954,12 @@ README「异常访问」明确登记了构造器域的差异：引用类型不�
 
 ### 5.6 A-6 公开面收缩：`support.*` 是内部（P1，仅标注）
 
-README 之外，以下类型都是 `public` 且可被外部引用：`ByteBeanMemberResolver`、`ReflectUtil`、`ClassNameUtil`、`MessagePrefixes`、`ExceptionCode`、`ByteBeanConstant`、`ByteCodeBudgetScore`、`SimpleClassValue`、`MethodGroup`、`MethodIdentify`、`FieldAccessMeta`、`MethodAccessMeta`、`ConstructorAccessMeta`、`ByteCodeGenerateResult`、`Holder`、`ByteCodeSkeleton`、`ByteCodeEmitter`、`ByteCodeLabel`、`MethodBodyWriter`。其中只有 `Holder` 是契约的一部分（`of()` 的返回类型）。
+README 之外，以下类型都是 `public` 且可被外部引用：`ByteBeanMemberResolver`、`ReflectUtil`、`ClassNameUtil`、`MessagePrefixes`、`ExceptionCode`、`ByteBeanConstant`、`ByteCodeBudgetScore`、`SimpleClassValue`、`MethodGroup`、`MethodIdentify`、`FieldAccessMeta`、`MethodAccessMeta`、`ConstructorAccessMeta`、`Holder`、`ByteCodeSkeleton`、`ByteCodeEmitter`、`ByteCodeLabel`、`MethodBodyWriter`。其中只有 `Holder` 是契约的一部分（`of()` 的返回类型）。
 
 建议：
 1. 在 `io.github.archtiger.bytebean.core.support` 及各子包加 `package-info.java`，声明"不属于对外契约，随版本演进"；
 2. 需要外部可见但非契约的类型（`ByteBeanMemberResolver`、`ReflectUtil`）加 `@Internal` 注解（自定义 `@interface`，`@Documented @Retention(SOURCE)`）；
-3. 1.0 前把纯内部类型（`MethodGroup`、`SimpleClassValue`、`ByteCodeGenerateResult`、`ByteCodeEmitter`/`MethodBodyWriter`/`ByteCodeLabel`）降为包私有，代价是生成器与写入器需要在同包——属于结构性重构，应在主版本做。
+3. 1.0 前把纯内部类型（`MethodGroup`、`SimpleClassValue`、`ByteCodeEmitter`/`MethodBodyWriter`/`ByteCodeLabel`）降为包私有，代价是生成器与写入器需要在同包——属于结构性重构，应在主版本做。
 
 **兼容性**：第 1、2 步零破坏；第 3 步是二进制不兼容（`NoSuchMethodError` 风险），只在主版本做。
 

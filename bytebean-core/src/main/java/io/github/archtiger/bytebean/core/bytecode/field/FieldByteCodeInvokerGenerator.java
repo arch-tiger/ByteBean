@@ -5,8 +5,8 @@ import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
@@ -34,9 +34,9 @@ public final class FieldByteCodeInvokerGenerator {
     private static final System.Logger LOG = System.getLogger(FieldByteCodeInvokerGenerator.class.getName());
 
     /** 按目标类缓存生成结果；同一 Class 复用同一结果，条目随目标 Class 卸载回收 */
-    private static final ClassValue<ByteCodeGenerateResult<?>> CACHE = new ClassValue<>() {
+    private static final ClassValue<Holder<Class<? extends RawFieldInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected ByteCodeGenerateResult<?> computeValue(Class<?> type) {
+        protected Holder<Class<? extends RawFieldInvoker>> computeValue(Class<?> type) {
             return doGenerate(type);
         }
     };
@@ -54,20 +54,19 @@ public final class FieldByteCodeInvokerGenerator {
      * 返回目标类唯一的字段访问器生成结果，结果按目标类缓存。
      *
      * @param targetClass 目标类
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    @SuppressWarnings("unchecked")
-    public static ByteCodeGenerateResult<Class<? extends RawFieldInvoker>> generateClass(Class<?> targetClass) {
-        return (ByteCodeGenerateResult<Class<? extends RawFieldInvoker>>) CACHE.get(targetClass);
+    public static Holder<Class<? extends RawFieldInvoker>> generateClass(Class<?> targetClass) {
+        return CACHE.get(targetClass);
     }
 
     /**
      * 生成目标类对应的字段访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    private static ByteCodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
+    private static Holder<Class<? extends RawFieldInvoker>> doGenerate(final Class<?> targetClass) {
         // FieldInvoker 只允许访问目标类定义的字段
         final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(targetClass)
                 .stream()
@@ -76,11 +75,11 @@ public final class FieldByteCodeInvokerGenerator {
 
         // 无可访问字段时生成访问器没有意义
         if (fields.isEmpty()) {
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
         // tableswitch 分支和生成类体积受 JVM 方法字节码上限约束，超出 ByteCode 能力范围时交给 Handle 策略
         if (fields.size() > ByteBeanConstant.FIELD_SHARDING_THRESHOLD_VALUE) {
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
 
         final String invokerName = ClassNameUtil.calcInvokerName(targetClass, FieldInvoker.class);
@@ -93,11 +92,11 @@ public final class FieldByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名，与目标类同包
      * @param fields      目标类的字段访问元数据列表
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    private static ByteCodeGenerateResult<?> createClass(Class<?> targetClass,
-                                                         String invokerName,
-                                                         List<FieldAccessMeta> fields) {
+    private static Holder<Class<? extends RawFieldInvoker>> createClass(Class<?> targetClass,
+                                                                       String invokerName,
+                                                                       List<FieldAccessMeta> fields) {
         byte[] bytecode;
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, RawFieldInvoker.class);
@@ -131,12 +130,12 @@ public final class FieldByteCodeInvokerGenerator {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot generate FieldInvoker bytecode for " + targetClass.getName()
                             + ", falling back to VarHandle strategy", e);
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             // 通过 NESTMATE 定义为目标类的隐藏类，使生成类可访问目标类的 private 成员
-            return ByteCodeGenerateResult.success(
+            return Holder.of(
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
@@ -145,7 +144,7 @@ public final class FieldByteCodeInvokerGenerator {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate FieldInvoker for " + targetClass.getName()
                             + ", falling back to VarHandle strategy", e);
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
     }
 

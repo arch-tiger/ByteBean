@@ -163,7 +163,7 @@
 - `newInstance()` 是独立的零参入口：直接调用目标类的无参构造器，不校验索引、不组装参数数组；目标类不存在无参构造器时抛 `IllegalArgumentException`，消息为 `No no-arg constructor: <目标类全限定名>`（README）。
 - **N=1 直接路径**：构造器数 = 1 时，`newInstance(int, Object...)` 不读 index、不走 tableswitch，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`（`DirectBody`）。单构造器场景最常见（record canonical / 单构造器 Bean）；参数极多时方法体仍可能超过 325，但 N=1 分片只有 K=1 的 router 白加一层，故仍走此路径，由 JIT 内联策略决定。
 - **分片决策**：N ≤ 1 不分片（DirectBody 或单片）；单片体 ≤ `FreqInlineSize`(325) 不分片；超阈值时动态选片宽，**leaf 严格卡 325**（构造器单 case 含真实参数加载与下标宽度，不放宽到 650）；所有候选 shift 的 leaf 都超阈值时兜底不分片。决策细节见 [`../算法/Constructor字节码算法.md`](../算法/Constructor字节码算法.md)。
-- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 按上述决策走 DirectBody / 单片 / 分片；参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回失败结果，由聚合层回退 MethodHandle。
+- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 按上述决策走 DirectBody / 单片 / 分片；参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回空结果（`Holder.empty()`），由聚合层回退 MethodHandle。
 - 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量校验与字节码路径同序：先按无参构造器跳过（不读 `args`），再读 `args.length`，`args == null` 自然抛 `NullPointerException`，长度不等转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
 - 算法见 [`../算法/Constructor字节码算法.md`](../算法/Constructor字节码算法.md)。
 

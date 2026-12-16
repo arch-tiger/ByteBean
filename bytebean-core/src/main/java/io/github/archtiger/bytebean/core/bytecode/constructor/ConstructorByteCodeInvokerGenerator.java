@@ -6,8 +6,8 @@ import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
@@ -43,9 +43,9 @@ public final class ConstructorByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，同一 Class 复用同一结果，条目随目标 Class 卸载回收
      */
-    private static final ClassValue<ByteCodeGenerateResult<?>> CACHE = new ClassValue<>() {
+    private static final ClassValue<Holder<Class<? extends RawConstructorInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected ByteCodeGenerateResult<?> computeValue(Class<?> type) {
+        protected Holder<Class<? extends RawConstructorInvoker>> computeValue(Class<?> type) {
             return doGenerate(type);
         }
     };
@@ -57,24 +57,23 @@ public final class ConstructorByteCodeInvokerGenerator {
      * 返回目标类唯一的构造器访问器生成结果，结果按目标类缓存。
      *
      * @param targetClass 目标类
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    @SuppressWarnings("unchecked")
-    public static ByteCodeGenerateResult<Class<? extends RawConstructorInvoker>> generateClass(Class<?> targetClass) {
-        return (ByteCodeGenerateResult<Class<? extends RawConstructorInvoker>>) CACHE.get(targetClass);
+    public static Holder<Class<? extends RawConstructorInvoker>> generateClass(Class<?> targetClass) {
+        return CACHE.get(targetClass);
     }
 
     /**
      * 生成目标类对应的构造器访问器类。
      *
      * @param targetClass 目标类
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    private static ByteCodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
+    private static Holder<Class<? extends RawConstructorInvoker>> doGenerate(final Class<?> targetClass) {
         final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
         // 无可访问构造器时生成访问器没有意义
         if (constructors.isEmpty()) {
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
 
         // 通过体积预算评分判断是否适合走 ByteCode 路径：
@@ -84,7 +83,7 @@ public final class ConstructorByteCodeInvokerGenerator {
         if (ByteCodeBudgetScore.constructorByteCodeBudgetScore(
                 constructors.size(), totalParamCount(constructors))
                 > ByteBeanConstant.CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
 
         final String invokerName = ClassNameUtil.calcInvokerName(targetClass, ConstructorInvoker.class);
@@ -97,11 +96,11 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @param targetClass  目标类
      * @param invokerName  生成类的全限定名
      * @param constructors 目标类的构造器列表
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    private static ByteCodeGenerateResult<?> createClass(Class<?> targetClass,
-                                                         String invokerName,
-                                                         List<ConstructorAccessMeta> constructors) {
+    private static Holder<Class<? extends RawConstructorInvoker>> createClass(Class<?> targetClass,
+                                                                             String invokerName,
+                                                                             List<ConstructorAccessMeta> constructors) {
         byte[] bytecode;
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, RawConstructorInvoker.class);
@@ -134,12 +133,12 @@ public final class ConstructorByteCodeInvokerGenerator {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot generate ConstructorInvoker bytecode for " + targetClass.getName()
                             + ", falling back to MethodHandle strategy", e);
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             // 通过 NESTMATE 定义为目标类的隐藏类，使生成类可访问目标类的 private 成员
-            return ByteCodeGenerateResult.success(
+            return Holder.of(
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
@@ -148,7 +147,7 @@ public final class ConstructorByteCodeInvokerGenerator {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate ConstructorInvoker for " + targetClass.getName()
                             + ", falling back to MethodHandle strategy", e);
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
     }
 

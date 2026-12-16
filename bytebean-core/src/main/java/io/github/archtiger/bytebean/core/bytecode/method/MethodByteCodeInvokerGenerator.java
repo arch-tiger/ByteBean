@@ -7,7 +7,7 @@ import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
@@ -42,9 +42,9 @@ public final class MethodByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，同一 Class 复用同一结果，条目随目标 Class 卸载回收
      */
-    private static final ClassValue<ByteCodeGenerateResult<?>> CACHE = new ClassValue<>() {
+    private static final ClassValue<Holder<Class<? extends RawMethodInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected ByteCodeGenerateResult<?> computeValue(Class<?> type) {
+        protected Holder<Class<? extends RawMethodInvoker>> computeValue(Class<?> type) {
             return doGenerate(type);
         }
     };
@@ -64,25 +64,24 @@ public final class MethodByteCodeInvokerGenerator {
      * 返回目标类唯一的方法访问器生成结果，结果按目标类缓存。
      *
      * @param targetClass 目标类
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    @SuppressWarnings("unchecked")
-    public static ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> generateClass(Class<?> targetClass) {
-        return (ByteCodeGenerateResult<Class<? extends RawMethodInvoker>>) CACHE.get(targetClass);
+    public static Holder<Class<? extends RawMethodInvoker>> generateClass(Class<?> targetClass) {
+        return CACHE.get(targetClass);
     }
 
     /**
      * 生成声明类对应的方法访问器类。
      *
      * @param targetClass 声明类，仅处理其自身声明的方法
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    private static ByteCodeGenerateResult<?> doGenerate(final Class<?> targetClass) {
+    private static Holder<Class<? extends RawMethodInvoker>> doGenerate(final Class<?> targetClass) {
         // 基础 invoker 只处理 targetClass 自己声明的方法：直接取该类的局部视图（按声明类缓存）。
         final MethodGroup methodGroup = MethodGroup.localOf(targetClass);
         // 无可访问方法时生成访问器没有意义
         if (!methodGroup.ok()) {
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
 
         // 通过体积预算评分判断是否适合走 ByteCode 路径：
@@ -93,7 +92,7 @@ public final class MethodByteCodeInvokerGenerator {
         if (ByteCodeBudgetScore.methodByteCodeBudgetScore(
                 allMethods.size(), totalParamCount(allMethods))
                 > ByteBeanConstant.METHOD_BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
 
         final String invokerName = ClassNameUtil.calcInvokerName(targetClass, MethodInvoker.class);
@@ -106,9 +105,11 @@ public final class MethodByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @param invokerName 生成类的全限定名
      * @param methodGroup 目标类的方法分组信息
-     * @return 生成结果；失败为 {@link ByteCodeGenerateResult#FAIL}
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Holder
      */
-    private static ByteCodeGenerateResult<?> createClass(Class<?> targetClass, String invokerName, MethodGroup methodGroup) {
+    private static Holder<Class<? extends RawMethodInvoker>> createClass(Class<?> targetClass,
+                                                                        String invokerName,
+                                                                        MethodGroup methodGroup) {
         byte[] bytecode;
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName,
@@ -172,12 +173,12 @@ public final class MethodByteCodeInvokerGenerator {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot generate MethodInvoker bytecode for " + targetClass.getName()
                             + ", falling back to MethodHandle strategy", e);
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
         try {
             MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
             // 通过 NESTMATE 定义为目标类的隐藏类，使生成类可访问目标类的 private 成员
-            return ByteCodeGenerateResult.success(
+            return Holder.of(
                     privateLookup
                             .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                             .lookupClass()
@@ -186,7 +187,7 @@ public final class MethodByteCodeInvokerGenerator {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define nestmate MethodInvoker for " + targetClass.getName()
                             + ", falling back to MethodHandle strategy", e);
-            return ByteCodeGenerateResult.FAIL;
+            return Holder.empty();
         }
     }
 

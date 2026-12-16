@@ -4,8 +4,8 @@ import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import io.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -86,12 +86,12 @@ public class FieldRawInvokerBenchmark {
             throw new IllegalStateException("Cannot find field by ReflectASM: " + FIELD_NAME);
         }
 
-        final ByteCodeGenerateResult<Class<? extends RawFieldInvoker>> result =
-                FieldByteCodeInvokerGenerator.generateClass(entityClass);
-        if (!result.ok()) {
+        final Class<? extends RawFieldInvoker> invokerClass =
+                FieldByteCodeInvokerGenerator.generateClass(entityClass).value();
+        if (invokerClass == null) {
             throw new IllegalStateException("Cannot generate raw FieldInvoker for " + entityClass.getName());
         }
-        rawFieldInvoker = result.invokerClass().getDeclaredConstructor().newInstance();
+        rawFieldInvoker = invokerClass.getDeclaredConstructor().newInstance();
 
         final List<FieldAccessMeta> declaredFields = ByteBeanMemberResolver.resolveFields(entityClass)
                 .stream()

@@ -2,7 +2,6 @@ package io.github.archtiger.bytebean.core.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
@@ -11,7 +10,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * 基于字节码生成实现的构造器访问器，通过 {@link ConstructorByteCodeInvokerGenerator} 获取生成类并委托。
@@ -59,15 +57,14 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
      * @return 访问器 Holder；生成失败时为空 Holder
      */
     private static Holder<ConstructorByteCodeInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends RawConstructorInvoker>> classByteCodeGenerateResult =
-                ConstructorByteCodeInvokerGenerator.generateClass(targetClass);
-        if (!classByteCodeGenerateResult.ok()) {
+        final Class<? extends RawConstructorInvoker> invokerClass =
+                ConstructorByteCodeInvokerGenerator.generateClass(targetClass).value();
+        if (invokerClass == null) {
             return Holder.empty();
         }
 
         try {
-            final Class<? extends RawConstructorInvoker> invokerClass = classByteCodeGenerateResult.invokerClass();
-            final RawConstructorInvoker constructorInvoker = Objects.requireNonNull(invokerClass).getDeclaredConstructor().newInstance();
+            final RawConstructorInvoker constructorInvoker = invokerClass.getDeclaredConstructor().newInstance();
             // 与生成器同源：参数个数表按下标即 tableswitch 索引
             final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
             final int[] parameterCounts = new int[constructors.size()];

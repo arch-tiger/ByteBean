@@ -4,7 +4,7 @@ import com.esotericsoftware.reflectasm.MethodAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -101,12 +101,12 @@ public class MethodRawInvokerBenchmark {
             throw new IllegalStateException("Cannot find getter/setter by ReflectASM: " + FIELD_NAME);
         }
 
-        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> result =
-                MethodByteCodeInvokerGenerator.generateClass(entityClass);
-        if (!result.ok()) {
+        final Class<? extends RawMethodInvoker> invokerClass =
+                MethodByteCodeInvokerGenerator.generateClass(entityClass).value();
+        if (invokerClass == null) {
             throw new IllegalStateException("Cannot generate raw MethodInvoker for " + entityClass.getName());
         }
-        rawMethodInvoker = result.invokerClass().getDeclaredConstructor().newInstance();
+        rawMethodInvoker = invokerClass.getDeclaredConstructor().newInstance();
 
         final MethodGroup group = MethodGroup.of(entityClass).filterDeclared(entityClass);
         rawGetterIndex = indexOfMethod(group.method0List(), GETTER_NAME);

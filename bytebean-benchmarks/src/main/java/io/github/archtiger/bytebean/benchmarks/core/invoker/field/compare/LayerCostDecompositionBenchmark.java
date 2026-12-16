@@ -9,7 +9,7 @@ import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGe
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
+import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -108,12 +108,12 @@ public class LayerCostDecompositionBenchmark {
         final MethodGroup declared = MethodGroup.of(LayerCostEntity.class).filterDeclared(LayerCostEntity.class);
         rawMethodGetterIndex = localIndex(declared.method0List(), "getValue");
         rawMethodSetterIndex = localIndex(declared.method1List(), "setValue");
-        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> generated =
-                MethodByteCodeInvokerGenerator.generateClass(LayerCostEntity.class);
-        if (!generated.ok()) {
+        final Class<? extends RawMethodInvoker> methodInvokerClass =
+                MethodByteCodeInvokerGenerator.generateClass(LayerCostEntity.class).value();
+        if (methodInvokerClass == null) {
             throw new IllegalStateException("Cannot generate raw MethodInvoker for LayerCostEntity");
         }
-        rawMethodInvoker = generated.invokerClass().getDeclaredConstructor().newInstance();
+        rawMethodInvoker = methodInvokerClass.getDeclaredConstructor().newInstance();
 
         validateFieldIndexes();
         validateMethodIndexes();

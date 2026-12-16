@@ -1,13 +1,11 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
 import io.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.utils.ClassCache;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
-import java.util.Objects;
 
 /**
  * 字节码字段访问器的创建入口，本身不是访问器。
@@ -46,12 +44,11 @@ public final class FieldByteCodeInvoker {
      * @return 生成类实例的 Holder；生成失败时为空 Holder
      */
     private static Holder<RawFieldInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends RawFieldInvoker>> generateResult =
-                FieldByteCodeInvokerGenerator.generateClass(targetClass);
-        if (!generateResult.ok()) {
+        final Class<? extends RawFieldInvoker> invokerClass =
+                FieldByteCodeInvokerGenerator.generateClass(targetClass).value();
+        if (invokerClass == null) {
             return Holder.empty();
         }
-        final Class<? extends RawFieldInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
         try {
             return Holder.of(invokerClass.getDeclaredConstructor().newInstance());
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
