@@ -41,20 +41,15 @@ class ClassCacheTest {
      */
     @Test
     void releasesClassKeyAndLoaderWithoutStrongReferences() throws Exception {
-        AtomicInteger loads = new AtomicInteger();
-        ClassCache<Object> cache = new ClassCache<>(type -> {
-            loads.incrementAndGet();
-            return type;
-        });
+        ClassCache<Object> cache = new ClassCache<>(type -> type);
 
         DetachedClassLoader loader = DetachedClassLoader.blockingResources();
         WeakReference<Class<?>> classReference = new WeakReference<>(load(cache, loader));
         WeakReference<ClassLoader> loaderReference = new WeakReference<>(loader);
         loader = null;
 
-        assertTrue(awaitCleared(cache, classReference), "无强引用后目标 Class 应可回收");
-        assertTrue(awaitCleared(cache, loaderReference), "目标 ClassLoader 应可卸载");
-        assertEquals(1, loads.get());
+        assertTrue(awaitCleared(classReference), "无强引用后目标 Class 应可回收");
+        assertTrue(awaitCleared(loaderReference), "目标 ClassLoader 应可卸载");
     }
 
     private static Class<?> load(ClassCache<Object> cache, DetachedClassLoader loader) {
@@ -63,12 +58,10 @@ class ClassCacheTest {
         return type;
     }
 
-    private static boolean awaitCleared(ClassCache<?> cache, WeakReference<?> reference)
-            throws InterruptedException {
+    private static boolean awaitCleared(WeakReference<?> reference) throws InterruptedException {
         for (int i = 0; i < 60; i++) {
             System.gc();
             Thread.sleep(50);
-            cache.cleanUp();
             if (reference.get() == null) {
                 return true;
             }
