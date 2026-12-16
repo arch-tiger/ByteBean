@@ -90,7 +90,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 ### 3.6 依赖与包结构（实现约定）
 
 - core 出机制、extensions 出策略：只依赖 `bytebean-core` 公开访问器与 `support.model` 数据类，不依赖 `core.bytecode` / `core.invoker` 内部实现。
-- 公开 API 在 `copier/`，实现细节在 `copier/internal/{model,resolver,builder}` 与 `support/`；后续启用 JPMS 时从 `module-info` 移除 `internal` / `support` 导出。
+- 公开 API 与实现细节同处 `copier/` 包：对外只承诺 `BeanCopier`、`Converter`、`ConverterKey`、`ConverterRegistry`；计划模型、解析器、构建器与命名工具为包内可见，`CopyKey` / `CopyFunction` / `CopyResolver` 标 `@Internal` 供缓存与基准使用，不承诺外部兼容。
 - 缓存依赖由 `bytebean-shaded` 提供，不向调用方传递。
 
 ### 3.7 能力缺口评估

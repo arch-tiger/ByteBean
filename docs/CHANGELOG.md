@@ -67,6 +67,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-17 | 包结构收敛：`copier/internal/{model,resolver,builder}` 与 `support` 合并进 `copier` 包，`CopyPlanBuilder`、`CopyAction`、四个解析器、`BeanNamingUtil`、`StrUtil` 改为包内可见；`CopyKey` / `CopyFunction` / `CopyResolver` 标 `@Internal` 供缓存与基准使用；`ConverterRegistry.lookup` 降为包内可见并移除 `@Internal`；同步 README、ai-BeanCopier §3.6、文档索引、两份用例文档的包名与基准 import | 对外公开面收敛为 `BeanCopier` / `Converter` / `ConverterKey` / `ConverterRegistry`；复制行为、缓存与异常语义不变 |
 | 2026-12-16 | 计划缓存加界：两份 `Cache<CopyKey, CopyFunction<?, ?>>` 统一由 `newPlanCache()` 构造，配置 `weakValues()` + `maximumSize(2048)` + `expireAfterAccess(10 分钟)`；同步 ai-/human-BeanCopier 规范 §3.4 / §6、`BeanCopier计划缓存键方案.md`，新增 FT-056 | 弱值与值相等键语义不变，淘汰后重建；上限与过期只封顶与自动清理不活跃条目，不改变复制结果与异常形态 |
 | 2026-12-16 | 新增 `BeanCopier.clone(T)`：按运行时类型克隆新实例，等价于 `copy(origin, origin.getClass())`，浅拷贝；README 复制入口表与 ai-/human-BeanCopier 规范 §2 同步；新增 FT-052 ~ FT-055 | 新增公开入口，既有入口与语义不变；`null` 与不可实例化类型按既有入口语义失败 |
 | 2026-12-16 | 修正 `BeanCopier测试用例.md` 中 FT-041 重复：全基本类型复制保留 FT-041，计划缓存用例改为 FT-051；同步 BT-024 映射、用例清单范围、`BeanCopierTest` 类注释与方法名、ai-BeanCopier 规范与 `BeanCopier计划缓存键方案.md` 的引用 | 仅编号与引用，用例内容与测试断言不变 |

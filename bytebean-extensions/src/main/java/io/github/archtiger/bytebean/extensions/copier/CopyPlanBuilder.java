@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.extensions.copier.internal.builder;
+package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
@@ -7,10 +7,6 @@ import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.extensions.copier.Converter;
 import io.github.archtiger.bytebean.extensions.copier.ConverterKey;
 import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
-import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyAction;
-import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
-import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
-import io.github.archtiger.bytebean.extensions.support.BeanNamingUtil;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
@@ -36,7 +32,7 @@ import java.util.Map;
  *
  * @author ZIJIDELU
  */
-public final class CopyPlanBuilder {
+final class CopyPlanBuilder {
 
     private CopyPlanBuilder() {
         // 静态骨架入口，不允许实例化。

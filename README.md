@@ -192,7 +192,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 
 三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，`valueOrThrow()` 抛 `IllegalStateException`。
 
-`Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表（字符串与数值、布尔、字符、ISO 日期时间、`UUID` 的转换，以及数值转字符串与无损拓宽），可继续注册覆盖；`ConverterRegistry.lookup` 仅供 ByteBean 内部计划构建使用，不承诺外部兼容。
+`Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表（字符串与数值、布尔、字符、ISO 日期时间、`UUID` 的转换，以及数值转字符串与无损拓宽），可继续注册覆盖；复制计划的查表入口为包内实现，不对外暴露。
 
 ### 索引查询方法命名规则
 

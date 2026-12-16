@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.extensions.support;
+package io.github.archtiger.bytebean.extensions.copier;
 
 import org.junit.jupiter.api.Test;
 

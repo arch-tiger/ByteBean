@@ -1,4 +1,6 @@
-package io.github.archtiger.bytebean.extensions.copier.internal.model;
+package io.github.archtiger.bytebean.extensions.copier;
+
+import io.github.archtiger.bytebean.core.support.Internal;
 
 /**
  * 复制键：唯一标识一对来源类与目标类的复制计划，作为复制函数缓存键。
@@ -11,5 +13,6 @@ package io.github.archtiger.bytebean.extensions.copier.internal.model;
  * @param originClass 来源对象类
  * @param targetClass 目标对象类
  */
+@Internal
 public record CopyKey(Class<?> originClass, Class<?> targetClass) {
 }

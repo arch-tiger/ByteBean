@@ -1,9 +1,5 @@
-package io.github.archtiger.bytebean.extensions.copier.internal.resolver;
+package io.github.archtiger.bytebean.extensions.copier;
 
-import io.github.archtiger.bytebean.extensions.copier.internal.builder.CopyPlanBuilder;
-import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyFunction;
-import io.github.archtiger.bytebean.extensions.copier.internal.model.CopyKey;
-import io.github.archtiger.bytebean.extensions.support.BeanNamingUtil;
 
 import java.lang.reflect.Method;
 import java.util.Map;

@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.extensions.support;
+package io.github.archtiger.bytebean.extensions.copier;
 
 /**
  * 字符串大小写工具：extensions 内仅需的首字母大小写操作，替代重构前对 hutool
@@ -10,7 +10,7 @@ package io.github.archtiger.bytebean.extensions.support;
  *
  * @author ZIJIDELU
  */
-public final class StrUtil {
+final class StrUtil {
 
     private StrUtil() {
         // 工具类不允许实例化。

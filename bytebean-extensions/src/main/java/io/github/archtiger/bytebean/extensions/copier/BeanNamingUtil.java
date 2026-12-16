@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.extensions.support;
+package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
@@ -26,7 +26,7 @@ import java.util.Objects;
  *
  * @author ZIJIDELU
  */
-public final class BeanNamingUtil {
+final class BeanNamingUtil {
 
     private BeanNamingUtil() {
         // 工具类不允许实例化。
