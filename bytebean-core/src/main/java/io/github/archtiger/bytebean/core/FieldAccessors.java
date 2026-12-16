@@ -150,7 +150,7 @@ public final class FieldAccessors implements FieldInvoker {
 
         // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
         final Map<Class<?>, RawFieldInvoker> invokersByClass = new LinkedHashMap<>();
-        final Map<Class<?>, Map<String, Integer>> localIndexMaps = new LinkedHashMap<>();
+        final Map<Class<?>, Map<Field, Integer>> localIndexMaps = new LinkedHashMap<>();
         final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
         for (FieldAccessMeta meta : resolved) {
             final Class<?> declaringClass = meta.field().getDeclaringClass();
@@ -161,7 +161,7 @@ public final class FieldAccessors implements FieldInvoker {
                 continue;
             }
             if (!localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
-                    .containsKey(meta.field().getName())) {
+                    .containsKey(meta.field())) {
                 continue;
             }
             fieldAccessMetaList.add(meta);
@@ -169,27 +169,6 @@ public final class FieldAccessors implements FieldInvoker {
         if (fieldAccessMetaList.isEmpty()) {
             return Holder.empty();
         }
-            // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
-            final Map<Class<?>, FieldInvoker> invokersByClass = new LinkedHashMap<>();
-            final Map<Class<?>, Map<Field, Integer>> localIndexMaps = new LinkedHashMap<>();
-            final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
-            for (FieldAccessMeta meta : resolved) {
-                final Class<?> declaringClass = meta.field().getDeclaringClass();
-                if (!invokersByClass.containsKey(declaringClass)) {
-                    invokersByClass.put(declaringClass, invokerFor(declaringClass));
-                }
-                if (invokersByClass.get(declaringClass) == null) {
-                    continue;
-                }
-                if (!localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
-                        .containsKey(meta.field())) {
-                    continue;
-                }
-                fieldAccessMetaList.add(meta);
-            }
-            if (fieldAccessMetaList.isEmpty()) {
-                return Holder.empty();
-            }
 
         final int fieldCount = fieldAccessMetaList.size();
         final boolean[] writable = new boolean[fieldCount];
@@ -211,16 +190,10 @@ public final class FieldAccessors implements FieldInvoker {
 
             writable[i] = fieldAccessMeta.writable();
             fieldInvokers[i] = invokersByClass.get(declaringClass);
-            localIndexes[i] = localIndexMaps.get(declaringClass).get(field.getName());
+            localIndexes[i] = localIndexMaps.get(declaringClass).get(field);
             fieldNames[i] = field.getName();
             fieldIndexes.put(field, i);
         }
-                writable[i] = fieldAccessMeta.writable();
-                fieldInvokers[i] = invokersByClass.get(declaringClass);
-                localIndexes[i] = localIndexMaps.get(declaringClass).get(field);
-                fieldNames[i] = field.getName();
-                fieldIndexes.put(field, i);
-            }
 
         return Holder.of(new FieldAccessors(fieldInvokers, primaryCount,
                 writable, localIndexes, Collections.unmodifiableMap(fieldIndexes), fieldNames));
