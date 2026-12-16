@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
-import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
-import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.MethodAccessors;
+import io.github.archtiger.bytebean.core.support.utils.ReflectUtil;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -17,8 +17,8 @@ import java.util.Objects;
  * {@code utils.ByteBeanCopierUtil}（依据 docs/extensions/规范/ai-BeanCopier设计规范.md 第 2 节）。
  * 改动说明：
  * <ul>
- *   <li>方法枚举改用 core 的 {@link ByteBeanMemberResolver#resolveMethods(Class)}，与 core 索引同源，
- *       移除 hutool 依赖并消除两套准入规则漂移（设计规范 9）；</li>
+ *   <li>候选方法由 {@link ReflectUtil#getMethods(Class)} 枚举，可用性与顺序由
+ *       {@link MethodAccessors#indexOfMethod(java.lang.reflect.Method)} 判定，本类不复刻准入规则（设计规范 9）；</li>
  *   <li>同名方法冲突时保留首个声明（core 视图子类在前），修复旧实现
  *       {@code Collectors.toMap} 遇同名重载抛 {@code IllegalStateException} 的缺陷（设计规范 5.1）。</li>
  * </ul>
@@ -187,25 +187,30 @@ final class BeanNamingUtil {
     }
 
     /**
-     * 收集目标类及继承链上的 public 非 static、声明类非 Object 的实例方法。
+     * 收集目标类及继承链上可用且 public 的实例方法。
      * <p>
-     * 成员准入直接取自 core 的 {@link ByteBeanMemberResolver#resolveMethods(Class)}，与 core 索引同源，
-     * 避免本类自建反射扫描导致两套视图的准入规则漂移；本类只在其上再收窄：
-     * 排除 protected / 包私有 / private（BeanCopier 只复制 public 访问器）与 synthetic / bridge 方法。
-     * <p>
-     * 顺序约束：解析结果保证子类声明在前、同一声明类内按声明顺序排列，是「首个声明优先」去重语义的前提，
-     * 不得更换为无序来源。
+     * 可用性由 core 统一索引判定：{@link MethodAccessors#indexOfMethod(java.lang.reflect.Method)}
+     * 返回 {@code -1} 即不可用（含 static、Object / Record 声明的方法），本类不再复刻准入规则；
+     * 顺序同样取自索引，子类声明在前，是「首个声明优先」去重的前提。
+     * 本类只收窄两处：只要 public（BeanCopier 只复制公开访问器），排除 synthetic / bridge。
      *
      * @param clazz 目标类，非 null
-     * @return 过滤后的方法列表（每次新建，未缓存）
+     * @return 按 core 索引排序的方法列表（每次新建，未缓存）
      */
     private static List<Method> visibleInstanceMethods(Class<?> clazz) {
         // 空入参按本类既有口径先拒绝，避免透出 core 解析器的参数名
         Objects.requireNonNull(clazz, "beanClass must not be null");
-        return ByteBeanMemberResolver.resolveMethods(clazz).stream()
-                .map(MethodAccessMeta::method)
+        final MethodAccessors accessors = MethodAccessors.of(clazz).value();
+        if (accessors == null) {
+            return List.of();
+        }
+        return ReflectUtil.getMethods(clazz).stream()
                 .filter(method -> Modifier.isPublic(method.getModifiers()))
                 .filter(method -> !method.isSynthetic() && !method.isBridge())
+                .map(method -> Map.entry(accessors.indexOfMethod(method), method))
+                .filter(entry -> entry.getKey() >= 0)
+                .sorted(Map.Entry.comparingByKey())
+                .map(Map.Entry::getValue)
                 .toList();
     }
 

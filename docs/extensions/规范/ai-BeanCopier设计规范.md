@@ -112,6 +112,23 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 替代方案：目标侧不提供 setter，或复制后手工置空；不如显式忽略清晰，但零 API 成本。
 
+### 3.8 与 core 的依赖边界
+
+extensions 只允许依赖 core 的公开面：
+
+| 允许依赖 | 用途 |
+| :--- | :--- |
+| `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` | 索引查询与调用 |
+| `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` | 只读接口引用 |
+| `Holder` | 访问器持有与空值语义 |
+| `ReflectUtil` | 候选成员枚举 |
+| `ExceptionCode` | `INVALID_INDEX` 等公共错误码 |
+| `@Internal` | 标注本模块 public 但非契约的类型 |
+
+禁止直接引用 core 的 `invoker` / `bytecode` / `support` 下的实现类型（上表除外），包括 `ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、各生成器与基础 invoker 实现。需要新的成员能力时先在 core 提供公开入口，不得为省事直接引用内部实现。
+
+成员可用性统一以 `indexOf*` / `indexOfMethod` 返回 `-1` 判定，extensions 不复刻 core 的准入规则；枚举顺序按统一索引排序，保证子类声明在前。
+
 ## 4. 不变量
 
 | 编号 | 约束 |
