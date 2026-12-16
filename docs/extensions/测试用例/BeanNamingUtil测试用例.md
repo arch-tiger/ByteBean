@@ -1,6 +1,6 @@
 # BeanNamingUtil 测试用例
 
-> 本文档是 `BeanNamingUtil` 测试的唯一权威来源，承载 `FT-xxx`（镜像 `BeanNamingUtilTest`）与 `EB-xxx`（镜像 `BeanNamingUtilBoundaryTest`），包 `io.github.archtiger.bytebean.extensions.support`。
+> 本文档是 `BeanNamingUtil` 测试的唯一权威来源，承载 `FT-xxx`（镜像 `BeanNamingUtilTest`）与 `EB-xxx`（镜像 `BeanNamingUtilBoundaryTest`），包 `io.github.archtiger.bytebean.extensions.copier`。
 > 依据 `../规范/ai-BeanCopier设计规范.md` §3.1、§3.2、§3.6 与 `README.md`「方法访问范围」「BeanCopier 复制范围说明」；桥接与 synthetic 方法按 README 复制范围不进入 BeanCopier 视图。
 
 ## 〇、公共约定

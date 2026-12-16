@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.extensions.copier.internal.model;
+package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
 
@@ -22,7 +22,7 @@ import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
  * @param typedCode         入口形态：{@link #TYPE_OBJECT} 或对应基本类型码
  * @author ZIJIDELU
  */
-public record CopyAction(int originGetterIndex, int targetSetterIndex,
+record CopyAction(int originGetterIndex, int targetSetterIndex,
                          Class<?> getterReturnType, Class<?> setterParamType, int typedCode) {
 
     /** Object 路径：引用类型、类型不匹配或需要 converter 时使用。 */

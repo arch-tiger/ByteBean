@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.extensions.support;
+package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.extensions.fixtures.entity.EmptyEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.NonPublicNamingEntity;
