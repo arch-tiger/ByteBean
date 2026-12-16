@@ -39,6 +39,7 @@ import org.objectweb.asm.Opcodes;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -1225,6 +1226,16 @@ class BeanCopierTest {
     void ft055_cloneRejectsNullAndNonInstantiable() {
         assertThrows(NullPointerException.class, () -> BeanCopier.clone(null));
         assertThrows(IllegalArgumentException.class, () -> BeanCopier.clone(Thread.State.NEW));
+    }
+
+    /** FT-056：计划缓存设有条数上限与访问过期，避免极端场景无界增长。 */
+    @Test
+    void ft056_planCacheIsBounded() {
+        final Cache<?, ?> cache = beanCopierCache();
+
+        assertEquals(2048L, cache.policy().eviction().orElseThrow().getMaximum());
+        assertEquals(Duration.ofMinutes(10),
+                cache.policy().expireAfterAccess().orElseThrow().getExpiresAfter());
     }
 
     @SuppressWarnings("unchecked")
