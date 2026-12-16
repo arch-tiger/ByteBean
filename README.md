@@ -124,6 +124,9 @@ UserForm same = BeanCopier.copyInto(new UserSource("alice", null), target);
 // Record 目标按规范构造器重建
 UserView view = BeanCopier.copy(new UserSource("alice", 20), UserView.class);
 
+// 内置转换器覆盖常用类型，先拿默认集合，再按需覆盖
+UserForm autoConverted = BeanCopier.copy(new RawSource("alice", "20"), UserForm.class, ConverterRegistry.defaults());
+
 // 注册类型转换后复制：String → Integer
 ConverterRegistry registry = new ConverterRegistry()
         .register(Converter.of(String.class, Integer.class, Integer::parseInt));
@@ -189,7 +192,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 
 三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，`valueOrThrow()` 抛 `IllegalStateException`。
 
-`Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.lookup` 仅供 ByteBean 内部计划构建使用，不承诺外部兼容。
+`Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表（字符串与数值、布尔、字符、ISO 日期时间、`UUID` 的转换，以及数值转字符串与无损拓宽），可继续注册覆盖；`ConverterRegistry.lookup` 仅供 ByteBean 内部计划构建使用，不承诺外部兼容。
 
 ### 索引查询方法命名规则
 

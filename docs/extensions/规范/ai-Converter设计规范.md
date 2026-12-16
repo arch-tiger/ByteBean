@@ -71,7 +71,7 @@ public interface Converter<F, T> {
 | 一 | `Converter` / `ConverterKey` / `ConverterRegistry` 与四个带 Registry 的复制入口 | 已完成 |
 | 二 | 注册覆盖、空表单例、缓存隔离 | 已完成 |
 | 三 | 链式转换、条件转换、按字段名规则 | 候选，需重新评估是否越出“显式类型对”边界 |
-| 四 | 内置转换器集合 `ConverterRegistry.defaults()`，见 §10 | 方案待实现 |
+| 四 | 内置转换器集合 `ConverterRegistry.defaults()`，见 §10 | 已完成 |
 
 ## 8. 实现约定与 README 差异
 
@@ -90,9 +90,9 @@ README 若补充对应条款，以 README 为准并同步本表。
 
 Converter 没有独立用例文档，转换行为由 `../测试用例/BeanCopier测试用例.md` 间接覆盖；用例以 README 与本文件为预期来源。
 
-## 10. 内置转换器集合方案（待实现）
+## 10. 内置转换器集合
 
-状态：候选，未实现。本节只描述方案，不改变当前契约；实现时同步 README 公共 API 表与用例。
+`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表，可继续链式 `register` 覆盖；未注册的类型对仍按 §3 严格匹配处理。
 
 ### 10.1 入口
 

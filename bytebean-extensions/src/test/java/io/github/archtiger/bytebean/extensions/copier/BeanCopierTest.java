@@ -38,10 +38,13 @@ import org.objectweb.asm.Opcodes;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -1104,5 +1107,80 @@ class BeanCopierTest {
         assertEquals((byte) -8, target.getByteValue());
         assertEquals((short) -1_024, target.getShortValue());
         assertEquals('Z', target.getCharValue());
+    }
+
+    /** FT-047：defaults() 覆盖字符串到基础类型、时间类型与 UUID 的转换，并可直接用于复制入口。 */
+    @Test
+    void ft047_defaultsConvertStringToBasicTypes() {
+        final MismatchValueSourceEntity origin = new MismatchValueSourceEntity();
+        origin.setName("alice");
+        origin.setValue(" 42 ");
+        final MismatchValueTargetEntity target = new MismatchValueTargetEntity();
+        target.setName("old");
+        target.setValue(50);
+
+        final MismatchValueTargetEntity copied =
+                BeanCopier.copyInto(origin, target, ConverterRegistry.defaults());
+
+        assertSame(target, copied);
+        assertEquals(42, copied.getValue());
+
+        final ConverterRegistry defaults = ConverterRegistry.defaults();
+        assertEquals(Boolean.TRUE, convert(defaults, String.class, Boolean.class, " TRUE "));
+        assertEquals(Character.valueOf('A'), convert(defaults, String.class, Character.class, " A "));
+        assertEquals(new BigDecimal("12.50"), convert(defaults, String.class, BigDecimal.class, "12.50"));
+        assertEquals(LocalDate.of(2024, 1, 2), convert(defaults, String.class, LocalDate.class, "2024-01-02"));
+        final String uuid = "6f1c0f0e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
+        assertEquals(UUID.fromString(uuid), convert(defaults, String.class, UUID.class, uuid));
+    }
+
+    /** FT-048：非法输入抛 IllegalArgumentException，消息带目标类型并保留原始 cause。 */
+    @Test
+    void ft048_defaultsRejectInvalidInput() {
+        final ConverterRegistry defaults = ConverterRegistry.defaults();
+
+        final IllegalArgumentException notNumber = assertThrows(IllegalArgumentException.class,
+                () -> convert(defaults, String.class, Integer.class, "abc"));
+        assertEquals("Cannot convert 'abc' to Integer", notNumber.getMessage());
+        assertNotNull(notNumber.getCause());
+
+        final IllegalArgumentException notBoolean = assertThrows(IllegalArgumentException.class,
+                () -> convert(defaults, String.class, Boolean.class, "yes"));
+        assertEquals("Cannot convert 'yes' to Boolean", notBoolean.getMessage());
+
+        final IllegalArgumentException notCharacter = assertThrows(IllegalArgumentException.class,
+                () -> convert(defaults, String.class, Character.class, "ab"));
+        assertEquals("Cannot convert 'ab' to Character", notCharacter.getMessage());
+    }
+
+    /** FT-049：null 输入返回 null，数值转字符串与无损拓宽可用。 */
+    @Test
+    void ft049_defaultsHandleNullAndNumericWidening() {
+        final ConverterRegistry defaults = ConverterRegistry.defaults();
+
+        assertNull(convert(defaults, String.class, Integer.class, null));
+        assertNull(convert(defaults, Integer.class, String.class, null));
+        assertEquals("42", convert(defaults, Integer.class, String.class, 42));
+        assertEquals(42L, convert(defaults, Integer.class, Long.class, 42));
+        assertEquals(new BigDecimal("42"), convert(defaults, Integer.class, BigDecimal.class, 42));
+    }
+
+    /** FT-050：defaults() 每次返回新实例，覆盖其中一对不影响其它实例。 */
+    @Test
+    void ft050_defaultsInstancesAreIsolatedAndOverridable() {
+        final ConverterRegistry overridden = ConverterRegistry.defaults()
+                .register(Converter.of(String.class, Integer.class, s -> 0));
+        final ConverterRegistry untouched = ConverterRegistry.defaults();
+
+        assertNotSame(overridden, untouched);
+        assertEquals(Integer.valueOf(0), convert(overridden, String.class, Integer.class, "42"));
+        assertEquals(Integer.valueOf(42), convert(untouched, String.class, Integer.class, "42"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <F, T> T convert(ConverterRegistry registry, Class<F> fromType, Class<T> toType, F value) {
+        final Converter<?, ?> converter = registry.lookup(new ConverterKey(fromType, toType));
+        assertNotNull(converter, "missing converter: " + fromType.getSimpleName() + " -> " + toType.getSimpleName());
+        return ((Converter<F, T>) converter).convert(value);
     }
 }
