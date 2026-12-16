@@ -1,8 +1,6 @@
 package io.github.archtiger.bytebean.benchmarks.core.fixtures.entity;
 
 import lombok.Data;
-import lombok.Getter;
-import lombok.Setter;
 
 /**
  * 100 字段实体基准夹具（JMH 用例 PF-001 / PF-002，规模 N = 100）。
