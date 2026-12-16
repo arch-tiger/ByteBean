@@ -1,7 +1,10 @@
 package io.github.archtiger.bytebean.core.support.utils;
 
+import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
+import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
 import org.junit.jupiter.api.Test;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Member;
@@ -23,10 +26,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * 本类验证的核心约定：
  * <ol>
- *   <li>字段、方法、构造器各自只有一份原始缓存，重复调用返回同一不可变列表；</li>
+ *   <li>字段、方法、构造器各自只有一份原始缓存，条目存活期间重复调用返回同一不可变列表；</li>
  *   <li>对外方法只做过滤，不重新反射；</li>
  *   <li>行为对齐 Hutool ReflectUtil：字段/方法包含父类链，方法还包含 Object 与接口默认方法；</li>
- *   <li>构造器包含 private，构造器不继承。</li>
+ *   <li>构造器包含 private，构造器不继承；</li>
+ *   <li>缓存为弱键弱值，不阻止目标 Class 与 ClassLoader 回收。</li>
  * </ol>
  * 测试通过“原始视图”和“过滤视图”的对比，确认实现没有把过滤结果误当成缓存源。
  */
@@ -193,7 +197,7 @@ class ReflectUtilTest {
     }
 
     /**
-     * 验证字段缓存约定：同一目标类命中同一份缓存实例，且缓存内容不可被外部修改。
+     * 验证字段缓存约定：条目存活期间同一目标类命中同一份缓存实例，且缓存内容不可被外部修改。
      */
     @Test
     void fieldsCacheReturnsImmutableSameInstance() {
@@ -337,6 +341,21 @@ class ReflectUtilTest {
     }
 
     /**
+     * 验证三个弱键弱值缓存都不经值反向钉住目标 Class：只经 {@link ReflectUtil} 访问过的类，
+     * 脱离引用后 Class 与其 ClassLoader 均可回收。
+     */
+    @Test
+    void cachesDoNotPinTargetClass() throws Exception {
+        DetachedClassLoader loader = DetachedClassLoader.blockingResources();
+        WeakReference<Class<?>> classReference = new WeakReference<>(touchAllCaches(loader));
+        WeakReference<ClassLoader> loaderReference = new WeakReference<>(loader);
+        loader = null;
+
+        assertTrue(awaitCleared(classReference), "缓存不应阻止目标 Class 回收");
+        assertTrue(awaitCleared(loaderReference), "目标 ClassLoader 应可回收");
+    }
+
+    /**
      * 提取成员名称集合，用于忽略 JVM 未定义的反射顺序，只断言成员集合是否符合预期。
      *
      * @param members 字段/方法/构造器列表
@@ -346,5 +365,25 @@ class ReflectUtilTest {
         return members.stream()
                 .map(Member::getName)
                 .collect(Collectors.toSet());
+    }
+
+    // 目标类只经三个缓存访问，不触碰解析器与其他按类缓存
+    private static Class<?> touchAllCaches(DetachedClassLoader loader) {
+        Class<?> loaded = loader.define(ResolverDeclarationOrderEntity.class);
+        ReflectUtil.getFields(loaded);
+        ReflectUtil.getMethods(loaded);
+        ReflectUtil.getConstructors(loaded);
+        return loaded;
+    }
+
+    private static boolean awaitCleared(WeakReference<?> reference) throws InterruptedException {
+        for (int i = 0; i < 60; i++) {
+            System.gc();
+            Thread.sleep(50);
+            if (reference.get() == null) {
+                return true;
+            }
+        }
+        return false;
     }
 }
