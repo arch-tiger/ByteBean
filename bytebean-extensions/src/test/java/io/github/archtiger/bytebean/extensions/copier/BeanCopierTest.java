@@ -37,6 +37,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -865,14 +866,13 @@ class BeanCopierTest {
             builds.incrementAndGet();
             return new Object();
         };
-        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
-        final CopyKey key = new CopyKey(String.class, Integer.class);
+        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakValues().build();
 
-        final Object first = cache.get(key, loader);
-        final Object second = cache.get(key, loader);
+        final Object first = cache.get(new CopyKey(String.class, Integer.class), loader);
+        final Object second = cache.get(new CopyKey(String.class, Integer.class), loader);
 
         assertSame(first, second);
-        assertEquals(1, builds.get());
+        assertEquals(1, builds.get(), "新建的相等键应命中同一计划");
     }
 
     /**
@@ -885,14 +885,14 @@ class BeanCopierTest {
             builds.incrementAndGet();
             return new Object();
         };
-        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
+        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakValues().build();
         final CopyKey key = new CopyKey(String.class, Integer.class);
 
         final WeakReference<Object> valueReference = new WeakReference<>(cache.get(key, loader));
         assertTrue(awaitCleared(cache, valueReference), "无强引用的计划应可回收");
 
-        assertNotNull(cache.get(key, loader));
-        assertEquals(2, builds.get(), "计划被回收后应按同一键重建");
+        assertNotNull(cache.get(new CopyKey(String.class, Integer.class), loader));
+        assertEquals(2, builds.get(), "计划被回收后应按相等键重建");
     }
 
     /**
@@ -918,9 +918,10 @@ class BeanCopierTest {
         sourceClass = null;
         targetClass = null;
 
-        assertTrue(awaitCleared(sourceReference), "无强引用后来源 Class 应可卸载");
-        assertTrue(awaitCleared(targetReference), "无强引用后目标 Class 应可卸载");
-        assertTrue(awaitCleared(loaderReference), "目标 ClassLoader 应可卸载");
+        final Cache<?, ?> cache = beanCopierCache();
+        assertTrue(awaitCleared(cache, sourceReference), "无强引用后来源 Class 应可卸载");
+        assertTrue(awaitCleared(cache, targetReference), "无强引用后目标 Class 应可卸载");
+        assertTrue(awaitCleared(cache, loaderReference), "目标 ClassLoader 应可卸载");
     }
 
     /**
@@ -933,8 +934,7 @@ class BeanCopierTest {
             builds.incrementAndGet();
             return new Object();
         };
-        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
-        final CopyKey key = new CopyKey(String.class, Long.class);
+        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakValues().build();
 
         final int threadCount = 16;
         final ExecutorService pool = Executors.newFixedThreadPool(threadCount);
@@ -948,7 +948,7 @@ class BeanCopierTest {
                 pool.execute(() -> {
                     try {
                         ready.await();
-                        results[index] = cache.get(key, loader);
+                        results[index] = cache.get(new CopyKey(String.class, Long.class), loader);
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     } finally {
@@ -1008,13 +1008,12 @@ class BeanCopierTest {
             builds.incrementAndGet();
             throw new IllegalStateException("plan failure");
         };
-        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakKeys().weakValues().build();
-        final CopyKey key = new CopyKey(String.class, Short.class);
+        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakValues().build();
 
         final IllegalStateException first = assertThrows(IllegalStateException.class,
-                () -> cache.get(key, loader));
+                () -> cache.get(new CopyKey(String.class, Short.class), loader));
         final IllegalStateException second = assertThrows(IllegalStateException.class,
-                () -> cache.get(key, loader));
+                () -> cache.get(new CopyKey(String.class, Short.class), loader));
 
         assertEquals(first.getMessage(), second.getMessage());
         assertEquals(2, builds.get(), "失败结果不得写入缓存");
@@ -1058,17 +1057,6 @@ class BeanCopierTest {
         return loader.define(name, writer.toByteArray());
     }
 
-    private static boolean awaitCleared(WeakReference<?> reference) throws InterruptedException {
-        for (int i = 0; i < 60; i++) {
-            System.gc();
-            Thread.sleep(50);
-            if (reference.get() == null) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static boolean awaitCleared(Cache<?, ?> cache, WeakReference<?> reference) throws InterruptedException {
         for (int i = 0; i < 60; i++) {
             System.gc();
@@ -1079,6 +1067,16 @@ class BeanCopierTest {
             }
         }
         return false;
+    }
+
+    private static Cache<?, ?> beanCopierCache() {
+        try {
+            final Field field = BeanCopier.class.getDeclaredField("BEAN_COPIER_CACHE");
+            field.setAccessible(true);
+            return (Cache<?, ?>) field.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("无法访问 BeanCopier 计划缓存", e);
+        }
     }
 
     /** FT-041：8 种基本类型属性经类型化入口逐属性复制，数值与字符不发生错派或窄化。 */

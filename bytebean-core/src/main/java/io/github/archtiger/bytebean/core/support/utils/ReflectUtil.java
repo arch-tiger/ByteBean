@@ -32,18 +32,21 @@ public final class ReflectUtil {
     /**
      * 字段原始视图缓存：目标类及父类链全部字段，子类在前、父类在后，包含 private/static/transient/synthetic。
      */
-    private static final Cache<Class<?>, List<Field>> FIELDS_CACHE = newWeakCache();
+    private static final Cache<Class<?>, List<Field>> FIELDS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 方法原始视图缓存：目标类及父类链声明的方法、接口默认方法；父子同签名方法全部保留，子类在前，
      * 同一方法对象沿父类链与多层接口重复出现时只保留首次出现。
      */
-    private static final Cache<Class<?>, List<Method>> METHODS_CACHE = newWeakCache();
+    private static final Cache<Class<?>, List<Method>> METHODS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * 构造器原始视图缓存：目标类自身声明的全部构造器，包含 private。构造器不继承，不涉及父类链。
      */
-    private static final Cache<Class<?>, List<Constructor<?>>> CONSTRUCTORS_CACHE = newWeakCache();
+    private static final Cache<Class<?>, List<Constructor<?>>> CONSTRUCTORS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private ReflectUtil() {
     }
@@ -242,15 +245,6 @@ public final class ReflectUtil {
             }
         }
         return false;
-    }
-
-    // 反射列表只做弱键弱值缓存：值内的 Field / Method / Constructor 反向强引用目标 Class，
-    // 仅弱化键仍会经值钉住 Class，故键值都弱引用；条目被回收后下次访问按同一收集逻辑重建
-    private static <T> Cache<Class<?>, List<T>> newWeakCache() {
-        return Caffeine.newBuilder()
-                .weakKeys()
-                .weakValues()
-                .build();
     }
 
     private static <T> List<T> toList(T[] values) {
