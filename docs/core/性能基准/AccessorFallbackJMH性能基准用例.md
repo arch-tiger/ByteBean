@@ -49,18 +49,12 @@
 
 ## 5. 判定标准
 
-- 同一次运行内比较，两次独立短跑一致才采信；误差区间重叠或差值 ≤ 0.1 ns 记「无可测差异」。
+- 两次独立短跑一致才采信；误差区间重叠或差值 ≤ 0.1 ns 记「无可测差异」。
 - `gc.alloc.rate.norm` 用于核对 `Object[]` 与装箱；构造器路径的 32 B/op 是实例本身。
-- 绝对数值不跨环境使用，结论只用同一运行内的相对关系。
 
 ## 6. 运行方式
 
-```bash
-mvn -Pbenchmark -pl bytebean-benchmarks -am -DskipTests -Dgpg.skip=true package
-
-java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main \
-  "AccessorFallbackBenchmark" -f 1 -wi 2 -i 3 -w 500ms -r 500ms -prof gc -rf text
-```
+构建与运行命令、短跑配置与判定口径见 [`性能对照设计.md`](./性能对照设计.md) §10；本基准的 JMH 类为 `AccessorFallbackBenchmark`，短跑迭代时长取 `500ms`。
 
 环境：Temurin JDK 17.0.21.1、JMH 1.37、单机单线程、`AverageTime`（ns/op）。实测记录见 [`性能报告/AccessorFallbackJMH性能报告.md`](./性能报告/AccessorFallbackJMH性能报告.md)。
 

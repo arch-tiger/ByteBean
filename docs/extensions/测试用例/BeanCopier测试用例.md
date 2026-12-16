@@ -39,18 +39,7 @@
 
 ### 0.2 规则口径
 
-1. `origin`、`target`、`targetClass` 任一为 null → 抛 `NullPointerException`，消息含参数名；不进入复制。
-2. Bean 来源只取 `public` 无参 `getXxx` 或 `boolean` / `Boolean` 返回的 `public` 无参 `isXxx`；字段（含 `public` 字段）不取值；`protected` / 包私有 / `private` / `static` 取值入口不参与；`Object` 声明方法不参与。
-3. Bean 目标只取 `public` 非 `static` 且恰好一参的 `setXxx`；只读属性与非公开写入入口不参与。
-4. Record 来源只取与分量同名的 `public` 无参访问器；Record 目标只由 `copy` 按规范构造器重建，任意权限均可；`copyInto` 对 Record 目标在入口抛 `IllegalArgumentException`。
-5. 桥接（bridge）与 synthetic 方法不进入复制视图；其余同名同键冲突保留 core 视图中更靠前的声明（子类优先）。
-6. 名称归一为去前缀后首字母小写；同一属性 `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽，即使类型更匹配也不改变选择。
-7. 严格路径（registry 为 null 或空）要求来源返回类型与目标类型 `Class.equals`；不拆装箱、不隐式转换。
-8. 复制计划按来源类与目标类缓存，与 Registry 无关；Registry 非空时执行期按 `(来源类型, 目标类型)` 精确查表；仅精确类型对命中，未命中且类型不匹配则跳过；不做父子类 / 装箱兼容、链式转换或按属性名绑定。后注册的转换器对下一次调用立即生效。
-9. 就地写：来源值为 null 时跳过转换与写入；转换结果为 null 时跳过写入；转换器异常原样传播，异常前已写入属性不回滚。
-10. Record 重建：缺失或类型不匹配的组件传 null；来源 null 仍可进入转换器；转换器异常原样传播；基本类型组件收到 null 时拆箱异常原样传播。
-11. 复制是浅拷贝：只搬运 getter 返回值引用，不克隆引用对象。
-12. 计划缓存两层：L1 有界强引用（512）+ L2 弱值；读取 L1 → L2 → 构建，构建后先写 L2 再写 L1；同一类型对并发首次调用只构建一次；构建失败不写入任何一层，下次调用重新构建。
+**口径来源**：复制范围、配对过滤、四种复制模型、计划缓存、null 处理与转换器查找见 [`../规范/ai-BeanCopier设计规范.md`](../规范/ai-BeanCopier设计规范.md) §3.1 ~ §3.5、[`../规范/ai-Converter设计规范.md`](../规范/ai-Converter设计规范.md) §2 ~ §4 与 [`../../../README.md`](../../../README.md#beancopier-复制范围说明)；本文档不复述契约，只登记测试层可判定口径。
 
 ### 0.3 夹具清单（包 `io.github.archtiger.bytebean.extensions.fixtures.entity`）
 

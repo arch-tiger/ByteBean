@@ -39,20 +39,9 @@
 
 ## 4. 运行方式
 
-```bash
-# 构建基准模块（仅 -Pbenchmark 时纳入构建）
-mvn -Pbenchmark -pl bytebean-benchmarks -am -DskipTests package -Dgpg.skip=true
+构建与运行命令、短跑配置与判定口径见 [`性能对照设计.md`](./性能对照设计.md) §10；本基准的 JMH 类为 `LayerCostDecompositionBenchmark`，短跑测量次数取 2（`-i 2`）。
 
-# 短时运行：1 fork，2 次预热 + 2 次测量，每次 1s，附 GC 分配剖析
-java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main \
-  "LayerCostDecompositionBenchmark" -f 1 -wi 2 -i 2 -w 1s -r 1s -prof gc -rf text
-```
-
-判定口径：
-
-- 只比较同一次运行内的层间差值，不跨批次比较绝对数值。
-- 差值小于误差列的视为噪声；单次短跑误差可达 ±0.1 ns，故凡差值 ≤0.1 ns 均记「无可测差异」。
-- `gc.alloc.rate.norm` 用于确认各层都不产生分配。
+判定：差值 ≤ 0.1 ns 记「无可测差异」（单次短跑误差可达 ±0.1 ns）。
 
 ## 5. 关联文档
 

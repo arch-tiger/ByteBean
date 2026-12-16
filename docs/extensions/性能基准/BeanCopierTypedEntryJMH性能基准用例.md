@@ -29,11 +29,7 @@
 
 ## 3. 运行方式
 
-```bash
-mvn -Pbenchmark -pl bytebean-benchmarks -am -DskipTests package
-java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main \
-  "BeanCopierTypedEntryBenchmark" -f 1 -wi 2 -i 2 -w 1s -r 1s -prof gc -rf text
-```
+构建与运行命令、短跑配置与判定口径见 [`../../core/性能基准/性能对照设计.md`](../../core/性能基准/性能对照设计.md) §10；本基准的 JMH 类为 `BeanCopierTypedEntryBenchmark`，短跑测量次数取 2（`-i 2`）。
 
 ## 4. 局限
 

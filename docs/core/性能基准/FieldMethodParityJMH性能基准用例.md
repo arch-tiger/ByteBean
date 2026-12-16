@@ -33,20 +33,7 @@
 
 ## 4. 运行方式
 
-```bash
-# 构建基准模块（仅 -Pbenchmark 时纳入构建）
-mvn -Pbenchmark -pl bytebean-benchmarks -am -DskipTests package
-
-# 短时运行：1 fork，2 次预热 + 3 次测量，每次 1s，附 GC 分配剖析
-java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main \
-  "FieldMethodParityBenchmark" -f 1 -wi 2 -i 3 -w 1s -r 1s -prof gc -rf text
-```
-
-判定口径：
-
-- 吞吐用 `avgt`（ns/op），只比较同一次运行的相对关系，不与历史报告跨批次混比。
-- 分配看 `gc.alloc.rate.norm`（B/op），用于判断变长入口与装箱是否真正产生垃圾。
-- 短时配置误差较大，只用于「是否存在量级差异」的判断。
+构建与运行命令、短跑配置与判定口径见 [`性能对照设计.md`](./性能对照设计.md) §10；本基准的 JMH 类为 `FieldMethodParityBenchmark`。
 
 ## 5. 关联文档
 
