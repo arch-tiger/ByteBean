@@ -141,4 +141,4 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 ## 6. 测试文档
 
-功能与边界用例见 `../测试用例/BeanCopier测试用例.md`（FT-041 ~ FT-046 为计划缓存用例）；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源，不得用测试现状反向改写契约。
+功能与边界用例见 `../测试用例/BeanCopier测试用例.md`（FT-042 ~ FT-046、FT-051 为计划缓存用例）；并发场景见 `../测试用例/BeanCopier场景测试用例.md`。转换行为由同文档间接覆盖，详见 `ai-Converter设计规范.md`。用例以 README 与本文件为预期来源，不得用测试现状反向改写契约。

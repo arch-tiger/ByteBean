@@ -67,6 +67,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-16 | 修正 `BeanCopier测试用例.md` 中 FT-041 重复：全基本类型复制保留 FT-041，计划缓存用例改为 FT-051；同步 BT-024 映射、用例清单范围、`BeanCopierTest` 类注释与方法名、ai-BeanCopier 规范与 `BeanCopier计划缓存键方案.md` 的引用 | 仅编号与引用，用例内容与测试断言不变 |
 | 2026-12-16 | 实现 `ConverterRegistry.defaults()`：内置 31 个转换器（字符串→数值 8 种、布尔、字符、ISO 日期时间 5 种、UUID；数值与 `BigDecimal`→字符串；数值无损拓宽），`null` 输入返回 `null`，解析失败统一抛 `IllegalArgumentException` 并保留 cause；README 公共 API 与快速上手、ai-Converter 规范 §7 / §10、文档索引同步；新增 FT-047 ~ FT-050 | 新增公开静态工厂，不改变既有入口与 `empty()`；内置集合对未注册类型对仍走原严格匹配 |
 | 2026-12-16 | 新增 ai-Converter 规范 §10「内置转换器集合方案（待实现）」与 §7 演进阶段四：`ConverterRegistry.defaults()` 单一入口、覆盖清单（字符串数值 / 布尔 / 字符、ISO 日期时间、`UUID`、枚举、数值转字符串与无损拓宽）、统一 `IllegalArgumentException` 带 cause、`null` 返回 `null`、实现骨架与用例规划 | 仅文档：未实现，生产代码与对外契约不变 |
 | 2026-12-16 | 新增 ai-BeanCopier 规范 §3.7「能力缺口评估」：对照 Spring `BeanUtils` 评估属性忽略 `ignoreProperties`、可编辑类型限制 `editable`、源 `null` 覆盖目标三项；记录属性忽略需扩展计划键、入口增至 8 个、计划条数随忽略组合放大，结论为候选、不在 0.6.x 实现 | 仅文档：生产代码、对外契约与既有语义不变 |

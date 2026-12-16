@@ -63,8 +63,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * BeanCopier 完整功能测试（FT-001 ~ FT-041）。
- * BeanCopier 完整功能测试（FT-001 ~ FT-046）。
+ * BeanCopier 完整功能测试（FT-001 ~ FT-051）。
  * <p>
  * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
@@ -860,10 +859,10 @@ class BeanCopierTest {
     }
 
     /**
-     * FT-041：同一类型对连续取计划只构建一次，实例稳定。
+     * FT-051：同一类型对连续取计划只构建一次，实例稳定。
      */
     @Test
-    void ft041_planCacheSamePairBuildsOnce() {
+    void ft051_planCacheSamePairBuildsOnce() {
         final AtomicInteger builds = new AtomicInteger();
         final Function<CopyKey, Object> loader = key -> {
             builds.incrementAndGet();

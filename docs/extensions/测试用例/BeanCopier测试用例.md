@@ -35,7 +35,7 @@
 | BT-021 | FT-033 / EB-012 |
 | BT-022 | FT-038 / FT-041 / EB-047 |
 | BT-023 | FT-039 / FT-040 / EB-048 |
-| BT-024 | FT-041 / FT-042 / FT-043 / FT-044 / FT-045 / FT-046 / EB-049 |
+| BT-024 | FT-042 / FT-043 / FT-044 / FT-045 / FT-046 / FT-051 / EB-049 |
 
 ### 0.2 规则口径
 
@@ -140,7 +140,7 @@
 | FT-038 | 就地写：基本类型属性经类型化入口复制，引用类型与转换器混合时结果不变 | `BeanCopier.copyInto(origin, target)` / `BeanCopier.copyInto(origin, target, registry)` | ① `IntValueSourceEntity{value=7}`、`PrimitiveSetterTargetEntity{value=0}`；② `SourceBeanEntity{name="alice", age=20, enabled=true}`、`TargetBeanEntity`；③ 同一 `(IntValueSourceEntity, PrimitiveSetterTargetEntity)` 配 registry 注册 `int.class → int.class` 加一 | 三组类型对分别调用 | ① value=7；② name="alice"、age=20、enabled=true；③ value=8 | ① 不修改来源；② 各组 target 只反映本轮规则 | BT-022 | ai-BeanCopier §3.4、INV-10；README 复制范围表 | P0 |
 | FT-039 | 源与目标均继承 JDK 公开类（`ArrayList`） | `BeanCopier.copy(origin, Class<T>)` | 源 `JdkChildArrayListSourceEntity{name="alice", age=20}`，自身集合含 1 个元素；目标同为 `ArrayList` 子类且无参构造可用 | origin、`JdkChildArrayListTargetEntity.class` | 返回新实例；name="alice"；age=20；目标继承的集合内容为空 | 不修改 origin | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
 | FT-040 | 源与目标均继承 JDK 公开类（`HashMap`），就地写 | `BeanCopier.copyInto(origin, target)` | 源 `JdkChildHashMapSourceEntity{name="bob", age=30}` 含 1 个条目；目标同为 `HashMap` 子类 | origin、target | 返回原 target；name="bob"；age=30；目标继承的映射内容为空 | target 被就地修改 | BT-023 | core 成员访问范围（`publicLookup` 回退）；ai-BeanCopier §3.3 | P0 |
-| FT-041 | 同一类型对新键命中同一计划，只构建一次 | 使用点直接持有的 `Cache<CopyKey, Object>` | 空缓存；构建函数计数从 0 开始 | 同一 `(String, Integer)` 类型对的两个新建相等键 | 两次取计划返回同一实例；构建计数=1 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P0 |
+| FT-051 | 同一类型对新键命中同一计划，只构建一次 | 使用点直接持有的 `Cache<CopyKey, Object>` | 空缓存；构建函数计数从 0 开始 | 同一 `(String, Integer)` 类型对的两个新建相等键 | 两次取计划返回同一实例；构建计数=1 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P0 |
 | FT-042 | 弱值回收后按相等键重建 | 使用点直接持有的 `Cache<CopyKey, Object>` / `cleanUp` | 空缓存；构建函数计数从 0 开始 | 保留键强引用、只保留值的弱引用；GC 并 `cleanUp` 后以新建相等键再取 | 值弱引用被清除；再次取键时构建计数=2 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
 | FT-043 | 经生产入口解析后，无强引用时键引用的类与类加载器可卸载 | `BeanCopier.copyInto` / 生产计划缓存 | 隔离类加载器定义 `unload.Source` / `unload.Target`（含 getter / setter），先调用一次 `copyInto` | 丢弃来源、目标、Class 与 Loader 的强引用后反复 GC，并对生产缓存 `cleanUp` | 目标 Class 与 ClassLoader 的弱引用均被清除 | 无外部状态变化 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
 | FT-044 | 并发首次取同一计划只构建一次 | 使用点直接持有的 `Cache<CopyKey, Object>` | 空缓存；构建函数计数从 0 开始 | 16 个执行单元经屏障同时以各自新建的相等键取计划 | 构建计数=1；16 个结果同一实例 | 仅缓存内部写入 | BT-024 | ai-BeanCopier §3.4、INV-11 | P1 |
@@ -214,7 +214,7 @@
 | 文件 | 承载用例 |
 | :--- | :--- |
 | `BeanCopierTest.java` | FT-001 ~ FT-046 |
-| `BeanCopierTest.java` | FT-001 ~ FT-041 |
+| `BeanCopierTest.java` | FT-001 ~ FT-051 |
 | `BeanCopierBoundaryTest.java` | EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-049 |
 | `scenario/BeanCopierConcurrencyScenarioTest.java` | DF-001 ~ DF-004（见场景测试用例文档） |
 
