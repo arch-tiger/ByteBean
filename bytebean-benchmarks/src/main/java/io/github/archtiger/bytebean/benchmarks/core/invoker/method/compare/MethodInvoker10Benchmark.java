@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 对比方式：DIRECT（编译期静态绑定，主基线）、REFLECT（Method.invoke）、
  * METHODHANDLE（invokeExact）、REFLECTASM（MethodAccess）、BYTEBEAN（MethodAccessors）。被测实体为 benchmarks 自维护的手写夹具，遍历其全部
- * getFieldX / setFieldX 方法，规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与字段域、构造器域共用字段数 N（见 docs/core/性能基准/性能对照设计.md）；250 的 score≈0.137 位于回退区，阈值附近的密集扫描由 method.degrade 下的 MethodInvokerDegradeScoreBenchmark 覆盖。
+ * getFieldX / setFieldX 方法，规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与字段域、构造器域共用字段数 N（见 docs/core/性能基准/性能对照设计.md）。
  * <p>
  * 所有 setter 路径在遍历后统一读回全部字段交给 Blackhole，保证写操作不会被 JIT 消除，
  * 且各路径承担相同的读回开销；用例定义与判定标准见

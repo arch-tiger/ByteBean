@@ -14,8 +14,6 @@ import java.io.File;
  *   <li>无参补充点（承接 ReflectASM ConstructorAccess）</li>
  * </ul>
  * 规模点 10 / 30 / 50 / 100 与字段域、方法域共用字段数 N（见 docs/core/性能基准/性能对照设计.md），共用同一测量口径。
- * constructor.degrade 下的 ConstructorInvokerDegradeScoreBenchmark 属于降级评分基准，
- * 由 core 包的 DegradeScoreBenchmarkRunner 统一管理，此处不重复登记。
  * <p>
  * 全部基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
  *

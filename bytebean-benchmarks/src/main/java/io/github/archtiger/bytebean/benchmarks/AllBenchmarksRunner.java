@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * 全模块 API 层性能对比基准启动器。
  * <p>
- * 聚合各模块的 compare runner（当前为 core）；机制层 raw 与降级校准 degrade 由各自入口独立运行。
+ * 聚合各模块的 compare runner（当前为 core）；机制层 raw 由各自入口独立运行。
  * 新增模块时只需在 {@link #benchmarkClasses()} 中登记该模块的 compare runner。
  *
  * @author ByteBean Dev

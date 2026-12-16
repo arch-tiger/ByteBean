@@ -13,8 +13,7 @@ import java.io.File;
  *   <li>批量遍历全部字段 get / set 10 / 30 / 50 / 100（新增正交场景）</li>
  *   <li>Zipf 热点集中访问 10 / 30 / 50 / 100</li>
  * </ul>
- * 规模区间与构造器、方法域共用字段数 N（见 docs/core/性能基准/性能对照设计.md）；
- * 阈值附近的密集扫描由 field.degrade 下的 FieldInvokerDegradeScoreBenchmark 单独覆盖，此处不重复。
+ * 规模区间与构造器、方法域共用字段数 N（见 docs/core/性能基准/性能对照设计.md）。
  * <p>
  * 全部基准类按 JMH 默认顺序串行执行，避免多 fork 争用同一台机器的 CPU 与缓存。
  *
