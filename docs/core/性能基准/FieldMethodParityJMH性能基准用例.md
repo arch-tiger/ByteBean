@@ -1,4 +1,4 @@
-# FieldMethodParity JMH 性能基准用例（PF-014）
+# FieldMethodParity JMH 性能基准用例（PF-020）
 
 > 公共约定（编写依据、规模与标签、运行命令、判定口径）见 [`性能对照设计.md`](./性能对照设计.md) §10；本文只登记本基准特有的例外与对照维度。
 
@@ -23,15 +23,15 @@
 
 | 编号 | 被测对象 | 输入 | 预期输出 | 优先级 |
 | :--- | :--- | :--- | :--- | :--- |
-| PF-014-01 | 直接字段读写 | `entity.intValue` / `entity.refValue` | 理论下界 | P0 |
-| PF-014-02 | `FieldAccessors` | `getInt` / `setInt` / `get` / `set` | 字段路径成本 | P0 |
-| PF-014-03 | `MethodAccessors` 零参定长入口 | `intInvoke(int,Object)`、`invoke(int,Object)` | 方法 getter 成本，无参数数组分配 | P0 |
-| PF-014-04 | `MethodAccessors` 定长 1 参入口 | `invokeInt1`（基本类型入参）、`invoke1`（Object 入参） | 方法 setter 成本，无参数数组分配 | P0 |
-| PF-014-05 | 同上，Object 入参写 int setter | `invoke1` + 装箱值 | 量化 setter 侧装箱 | P1 |
-| PF-014-06 | `MethodAccessors` 1 参变长入口 | `invoke(int, Object, Object...)` 传 1 个实参 | 量化变长入口的数组与内联代价 | P0 |
-| PF-014-07 | `MethodHandleInvoker` | 句柄路径 `invoke` / `invoke1` | 回退路径成本 | P1 |
-| PF-014-08 | `MethodAccessors` Object 返回读 int getter | `invoke` 读 int 属性 | 量化 getter 侧装箱 | P0 |
-| PF-014-09 | 裸生成类 `MethodInvoker` | `invoke(int,Object)` | 剥离聚合层路由后的方法机制成本 | P0 |
+| PF-020-01 | 直接字段读写 | `entity.intValue` / `entity.refValue` | 理论下界 | P0 |
+| PF-020-02 | `FieldAccessors` | `getInt` / `setInt` / `get` / `set` | 字段路径成本 | P0 |
+| PF-020-03 | `MethodAccessors` 零参定长入口 | `intInvoke(int,Object)`、`invoke(int,Object)` | 方法 getter 成本，无参数数组分配 | P0 |
+| PF-020-04 | `MethodAccessors` 定长 1 参入口 | `invokeInt1`（基本类型入参）、`invoke1`（Object 入参） | 方法 setter 成本，无参数数组分配 | P0 |
+| PF-020-05 | 同上，Object 入参写 int setter | `invoke1` + 装箱值 | 量化 setter 侧装箱 | P1 |
+| PF-020-06 | `MethodAccessors` 1 参变长入口 | `invoke(int, Object, Object...)` 传 1 个实参 | 量化变长入口的数组与内联代价 | P0 |
+| PF-020-07 | `MethodHandleInvoker` | 句柄路径 `invoke` / `invoke1` | 回退路径成本 | P1 |
+| PF-020-08 | `MethodAccessors` Object 返回读 int getter | `invoke` 读 int 属性 | 量化 getter 侧装箱 | P0 |
+| PF-020-09 | 裸生成类 `MethodInvoker` | `invoke(int,Object)` | 剥离聚合层路由后的方法机制成本 | P0 |
 
 ## 4. 运行方式
 

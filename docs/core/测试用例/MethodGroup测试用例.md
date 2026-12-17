@@ -25,7 +25,7 @@
 
 ## 一、完整功能测试（FT-001 ~ FT-007）
 
-> 全部用例以夹具 `MethodGroupTest.TestClass`（0～5 参、8 种基本返回类型、`overloaded` 重载各一）为目标类型，经单一路径 `MethodGroup.of` 断言；不存在字节码 / 句柄双路径。
+> 全部用例以夹具 `MethodGroupEntity`（0～5 参、8 种基本返回类型、`overloaded` 重载各一）为目标类型，经单一路径 `MethodGroup.of` 断言；不存在字节码 / 句柄双路径。
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -56,7 +56,7 @@
 | `MethodGroupTest` | `bytebean-core/src/test/java/.../core/internal/support/model/MethodGroupTest.java` | FT-001 ~ FT-007 |
 | `MethodGroupConsistencyTest` | `bytebean-core/src/test/java/.../core/internal/support/model/scenario/MethodGroupConsistencyTest.java` | DF-001 ~ DF-003 |
 
-夹具归属：`MethodGroupTest` 的目标类型是内联于测试类的 `TestClass`；`MethodGroupConsistencyTest` 复用 `fixtures/method/SameSignatureChildEntity`（父子同签名）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`）。
+夹具归属：`MethodGroupTest` 使用 `fixtures/model/MethodGroupEntity`（0~5 参、八种基本类型返回值与重载方法）；`MethodGroupConsistencyTest` 复用 `fixtures/method/SameSignatureChildEntity`（父子同签名）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`）。
 
 ---
 

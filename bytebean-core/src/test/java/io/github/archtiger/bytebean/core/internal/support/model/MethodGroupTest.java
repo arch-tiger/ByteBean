@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.support.model;
 
+import io.github.archtiger.bytebean.core.fixtures.model.MethodGroupEntity;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -18,43 +19,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class MethodGroupTest {
 
     /**
-     * 测试用类，包含各种方法
-     */
-    static class TestClass {
-        public void noArgs() {}
-        public void oneArg(int a) {}
-        public void oneArgLong(long a) {}
-        public void oneArgDouble(double a) {}
-        public void oneArgFloat(float a) {}
-        public void oneArgBoolean(boolean a) {}
-        public void oneArgChar(char a) {}
-        public void oneArgByte(byte a) {}
-        public void oneArgShort(short a) {}
-        public void twoArgs(int a, int b) {}
-        public void threeArgs(int a, int b, int c) {}
-        public void fourArgs(int a, int b, int c, int d) {}
-        public void fiveArgs(int a, int b, int c, int d, int e) {}
-
-        public int returnInt() { return 0; }
-        public long returnLong() { return 0L; }
-        public double returnDouble() { return 0.0; }
-        public float returnFloat() { return 0.0f; }
-        public boolean returnBoolean() { return true; }
-        public char returnChar() { return 'c'; }
-        public byte returnByte() { return 0; }
-        public short returnShort() { return 0; }
-
-        // 重载方法 - 同名但参数不同
-        public int overloaded(int a) { return a; }
-        public int overloaded(int a, int b) { return a + b; }
-    }
-
-    /**
      * FT-001：分桶列表中的方法索引都能回指 methodAllList 中的同一方法。
      */
     @Test
     void testMethodIndexUniqueness() {
-        MethodGroup group = MethodGroup.of(TestClass.class);
+        MethodGroup group = MethodGroup.of(MethodGroupEntity.class);
         assertTrue(group.ok());
 
         // 构建方法到索引的映射
@@ -98,7 +67,7 @@ class MethodGroupTest {
      */
     @Test
     void testIndexContinuity() {
-        MethodGroup group = MethodGroup.of(TestClass.class);
+        MethodGroup group = MethodGroup.of(MethodGroupEntity.class);
         assertTrue(group.ok());
 
         List<MethodIdentify> allMethods = group.methodAllList();
@@ -127,7 +96,7 @@ class MethodGroupTest {
      */
     @Test
     void testMethodClassification() {
-        MethodGroup group = MethodGroup.of(TestClass.class);
+        MethodGroup group = MethodGroup.of(MethodGroupEntity.class);
         assertTrue(group.ok());
 
         // 验证无参数方法（包括 returnInt, returnLong 等）
@@ -148,7 +117,7 @@ class MethodGroupTest {
      */
     @Test
     void testIndexConsistencyAcrossLists() {
-        MethodGroup group = MethodGroup.of(TestClass.class);
+        MethodGroup group = MethodGroup.of(MethodGroupEntity.class);
 
         // 找到 overloaded(int a) 方法（在 method1List 中）
         MethodIdentify overloadedInMethod1 = group.method1List().stream()
@@ -187,7 +156,7 @@ class MethodGroupTest {
      */
     @Test
     void testSpecializedGroupIndexContinuity() {
-        MethodGroup group = MethodGroup.of(TestClass.class);
+        MethodGroup group = MethodGroup.of(MethodGroupEntity.class);
 
         // 测试所有参数数量特化列表的索引是否连续
         assertIndexContinuity(group.method0List(), "method0List");
@@ -226,7 +195,7 @@ class MethodGroupTest {
      */
     @Test
     void testGlobalIndexUniqueness() {
-        MethodGroup group = MethodGroup.of(TestClass.class);
+        MethodGroup group = MethodGroup.of(MethodGroupEntity.class);
 
         // 收集所有索引
         Set<Integer> allIndices = new HashSet<>();

@@ -11,7 +11,7 @@
 - 聚合层：`FieldAccessors.getInt` / `setInt`、`MethodAccessors.intInvoke` / `invokeInt1`，在机制层之上叠加统一索引转换与路由分支。
 - 分派形态：单字段实体（生成体无 tableswitch）与多字段实体（tableswitch）对照；同一调用点交替两个实体（bimorphic 接口分派）。
 
-不含：装箱路径（已由 PF-014 覆盖）、并发、缓存未命中、`--add-opens` 缺失、`MethodHandle` 回退（已由 PF-014 覆盖）。基准只测单线程稳态。
+不含：装箱路径（已由 PF-020 覆盖）、并发、缓存未命中、`--add-opens` 缺失、`MethodHandle` 回退（已由 PF-020 覆盖）。基准只测单线程稳态。
 
 ## 2. 夹具与索引
 
@@ -37,7 +37,7 @@
 | PF-016-08 | 裸生成方法 invoker | `intInvoke(int, Object)` / `invokeInt1` | 方法机制层 |
 | PF-016-09 | 聚合 `MethodAccessors` | `intInvoke` / `invokeInt1` | 方法聚合层 |
 
-写路径统一为「写入 7 后回读并 `consume`」，与 PF-014 口径一致，避免写入被消除。
+写路径统一为「写入 7 后回读并 `consume`」，与 PF-020 口径一致，避免写入被消除。
 
 ## 4. 运行方式
 
@@ -48,5 +48,5 @@
 ## 5. 关联文档
 
 - 实测记录：[`性能报告/LayerCostDecompositionJMH性能报告.md`](./性能报告/LayerCostDecompositionJMH性能报告.md)
-- 字段 / 方法平面对照与装箱：[`FieldMethodParityJMH性能基准用例.md`](./FieldMethodParityJMH性能基准用例.md)（PF-014）
+- 字段 / 方法平面对照与装箱：[`FieldMethodParityJMH性能基准用例.md`](./FieldMethodParityJMH性能基准用例.md)（PF-020）
 - 复制路径类型化入口：[`../../extensions/性能基准/BeanCopierTypedEntryJMH性能基准用例.md`](../../extensions/性能基准/BeanCopierTypedEntryJMH性能基准用例.md)（PF-015）

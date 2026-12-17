@@ -5,7 +5,7 @@
 | 项 | 值 |
 | :--- | :--- |
 | JDK | Temurin 17.0.21.1 |
-| 用例 | [`FieldMethodParityJMH性能基准用例.md`](../FieldMethodParityJMH性能基准用例.md)（PF-014） |
+| 用例 | [`FieldMethodParityJMH性能基准用例.md`](../FieldMethodParityJMH性能基准用例.md)（PF-020） |
 | 模式 | `AverageTime`，ns/op；`-f 1 -wi 2 -i 3 -w 1s -r 1s`，附 `-prof gc` |
 | 夹具 | `FieldMethodParityEntity`（同一对象上的 public 字段 + getter / setter） |
 
