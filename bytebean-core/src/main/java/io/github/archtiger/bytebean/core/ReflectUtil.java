@@ -28,18 +28,6 @@ import java.util.*;
 public final class ReflectUtil {
 
     /**
-     * 共享零长参数数组：公开接口 {@code default} 与两族实现共用的无参调用载体。
-     * <p>
-     * 零长数组不可写元素，可安全共享；集中一份避免各调用点各自分配。
-     */
-    public static final Object[] EMPTY_PARAMS = new Object[0];
-
-    /**
-     * 共享零长参数类型数组：无参成员查询的共用载体，零长数组不可写元素，可安全共享。
-     */
-    public static final Class<?>[] EMPTY_PARAM_TYPES = new Class<?>[0];
-
-    /**
      * 字段原始视图缓存：目标类及父类链全部字段，子类在前、父类在后，包含 private/static/transient/synthetic。
      */
     private static final Cache<Class<?>, List<Field>> FIELDS_CACHE =
@@ -62,18 +50,20 @@ public final class ReflectUtil {
     }
 
     /**
-     * 返回目标类自身声明的字段（不含父类字段）。
+     * 返回目标类自身声明的字段（不含父类字段），包含 private/static/transient/synthetic。
      *
      * @param targetClass 目标类，非 null
      * @return 不可变字段列表；无声明字段时为空列表
      * @throws NullPointerException targetClass 为 null 时抛出
      */
     public static List<Field> getDeclaredFields(Class<?> targetClass) {
-        return getFieldsDirectly(targetClass, false);
+        return getFields(targetClass).stream()
+                .filter(field -> field.getDeclaringClass() == targetClass)
+                .toList();
     }
 
     /**
-     * 返回目标类及父类链的全部字段（子类在前、父类在后）。
+     * 返回目标类及父类链声明的全部字段（子类在前、父类在后）。
      * 包含 private/static/transient/synthetic，父子同名字段同时保留不做去重。
      *
      * @param targetClass 目标类，非 null
@@ -86,40 +76,23 @@ public final class ReflectUtil {
     }
 
     /**
-     * 按是否包含父类字段过滤字段原始视图。
-     *
-     * @param targetClass         目标类，非 null
-     * @param withSuperClassFields 是否包含父类字段；true 返回原始视图，false 只保留声明类等于 targetClass 的字段
-     * @return 不可变字段列表
-     * @throws NullPointerException targetClass 为 null 时抛出
-     */
-    public static List<Field> getFieldsDirectly(Class<?> targetClass, boolean withSuperClassFields) {
-        List<Field> fields = getFields(targetClass);
-        if (withSuperClassFields) {
-            return fields;
-        }
-        return fields.stream()
-                .filter(field -> field.getDeclaringClass() == targetClass)
-                .toList();
-    }
-
-    /**
-     * 返回目标类自身声明的方法（不含父类方法、Object 方法和接口默认方法）。
+     * 返回目标类自身声明的方法（不含父类方法、Object 方法和接口默认方法），包含 private/static/synthetic。
      *
      * @param targetClass 目标类，非 null
      * @return 不可变方法列表
      * @throws NullPointerException targetClass 为 null 时抛出
      */
     public static List<Method> getDeclaredMethods(Class<?> targetClass) {
-        return getMethodsDirectly(targetClass, false, false);
+        return getMethods(targetClass).stream()
+                .filter(method -> method.getDeclaringClass() == targetClass)
+                .toList();
     }
 
     /**
-     * 返回方法原始视图。
+     * 返回目标类及父类链声明的方法、接口默认方法和 Object 方法。
      * <p>
-     * 普通类：目标类及父类链声明的方法、接口默认方法和 Object 方法；
-     * 接口类型：直接返回 {@code targetClass.getMethods()}。
-     * 父子同签名方法全部保留，子类声明在前；同一方法对象只保留首次出现。
+     * 接口类型直接返回 {@code targetClass.getMethods()}。父子同签名方法全部保留，子类声明在前；
+     * 同一方法对象只保留首次出现。
      *
      * @param targetClass 目标类，非 null
      * @return 不可变方法列表
@@ -131,32 +104,14 @@ public final class ReflectUtil {
     }
 
     /**
-     * 按继承与 Object 开关过滤方法原始视图。
+     * 构造器不继承，两个入口返回同一份声明视图（与 {@link #getDeclaredConstructors(Class)} 等价）。
      *
-     * @param targetClass         目标类，非 null
-     * @param withSupers           是否包含父类或接口方法
-     * @param withMethodFromObject 是否包含 Object 方法
-     * @return 不可变方法列表
+     * @param targetClass 目标类，非 null
+     * @return 不可变构造器列表
      * @throws NullPointerException targetClass 为 null 时抛出
      */
-    public static List<Method> getMethodsDirectly(Class<?> targetClass,
-                                                  boolean withSupers,
-                                                  boolean withMethodFromObject) {
-        List<Method> methods = getMethods(targetClass);
-        return methods.stream()
-                .filter(method -> withMethodFromObject || method.getDeclaringClass() != Object.class)
-                .filter(method -> {
-                    Class<?> declaringClass = method.getDeclaringClass();
-                    if (declaringClass == targetClass) {
-                        return true;
-                    }
-                    if (!withSupers) {
-                        return false;
-                    }
-                    return isInSuperChain(declaringClass, targetClass)
-                            || (declaringClass.isInterface() && declaringClass.isAssignableFrom(targetClass));
-                })
-                .toList();
+    public static List<Constructor<?>> getConstructors(Class<?> targetClass) {
+        return getDeclaredConstructors(targetClass);
     }
 
     /**
@@ -166,52 +121,23 @@ public final class ReflectUtil {
      * @return 不可变构造器列表
      * @throws NullPointerException targetClass 为 null 时抛出
      */
-    public static List<Constructor<?>> getConstructors(Class<?> targetClass) {
+    public static List<Constructor<?>> getDeclaredConstructors(Class<?> targetClass) {
         Objects.requireNonNull(targetClass, "targetClass must not be null");
         return CONSTRUCTORS_CACHE.get(targetClass, ReflectUtil::collectConstructors);
     }
 
     /**
-     * 别名，与 {@link #getConstructors(Class)} 行为完全一致。
-     * 构造器只有声明视图，没有继承视图。
-     *
-     * @param targetClass 目标类，非 null
-     * @return 不可变构造器列表
-     * @throws NullPointerException targetClass 为 null 时抛出
-     */
-    public static List<Constructor<?>> getDeclaredConstructors(Class<?> targetClass) {
-        return getConstructors(targetClass);
-    }
-
-    /**
-     * 直接反射获取目标类自身声明的全部构造器，不读缓存。每次调用都会重新反射。
-     *
-     * @param targetClass 目标类，非 null
-     * @return 不可变构造器列表
-     * @throws NullPointerException targetClass 为 null 时抛出
-     */
-    public static List<Constructor<?>> getConstructorsDirectly(Class<?> targetClass) {
-        Objects.requireNonNull(targetClass, "targetClass must not be null");
-        List<Constructor<?>> constructors = toList(targetClass.getDeclaredConstructors());
-        constructors.forEach(AccessibleObject::trySetAccessible);
-        return constructors;
-    }
-
-    /**
-     * 返回目标类声明的无参构造器，不限可见性。
+     * 返回目标类自身声明的无参构造器，不限可见性。
      *
      * @param targetClass 目标类，非 null
      * @return 无参构造器；不存在时返回 {@code null}
      * @throws NullPointerException targetClass 为 null 时抛出
      */
     public static Constructor<?> getNoArgConstructor(Class<?> targetClass) {
-        Objects.requireNonNull(targetClass, "targetClass must not be null");
-        for (Constructor<?> constructor : getConstructors(targetClass)) {
-            if (constructor.getParameterCount() == 0) {
-                return constructor;
-            }
-        }
-        return null;
+        return getDeclaredConstructors(targetClass).stream()
+                .filter(constructor -> constructor.getParameterCount() == 0)
+                .findFirst()
+                .orElse(null);
     }
 
     // 收集字段原始视图：沿父类链遍历，子类在前、父类在后
@@ -263,15 +189,6 @@ public final class ReflectUtil {
             }
         }
         return result;
-    }
-
-    private static boolean isInSuperChain(Class<?> declaringClass, Class<?> targetClass) {
-        for (Class<?> current = targetClass; current != null; current = current.getSuperclass()) {
-            if (current == declaringClass) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static <T> List<T> toList(T[] values) {

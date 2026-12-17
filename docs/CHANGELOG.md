@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-17 | `ReflectUtil` 收敛为 7 个公开方法：`getDeclaredFields` / `getFields`、`getDeclaredMethods` / `getMethods`、`getDeclaredConstructors` / `getConstructors`、`getNoArgConstructor`；删除 `getFieldsDirectly` / `getMethodsDirectly` / `getConstructorsDirectly` 与两个零长数组常量，`getNoArgConstructor` 只过滤目标类自身的声明构造器；零长参数数组回到 `core.internal.support.constant.SharedArgs.EMPTY_PARAMS`，`MethodInvoker` / `RawMethodInvoker` / `MethodHandleInvoker` 同步引用；ai- 访问器规范 §2.3 / §2.6 / §3.3 / §5、[`MethodInvoker零参返回入口算法.md`](./core/算法/MethodInvoker零参返回入口算法.md)、[`MethodTypedZeroArgEntryJMH性能基准用例.md`](./core/性能基准/MethodTypedZeroArgEntryJMH性能基准用例.md)、`ReflectUtilTest` 与索引同步 | 公开面只保留成对的声明视图 / 继承视图与无参构造器查询，语义按 JDK 反射口径（Declared 只含自身声明，非 Declared 含父类链）；`SharedArgs` 回到未导出包，常量不占公开面 |
 | 2026-12-17 | `ReflectUtil` 回归通用反射工具：移除 `@Internal` 注解与 `AccessCapability` 依赖，`getNoArgConstructor` 改为纯反射判定（不限可见性，仅按参数个数为 0 匹配）；ai- 访问器规范 §2.6、ai-BeanCopier 规范 §3.4 同步 | 公开面新增一个不带内部标记的通用工具类；`BeanCopier` 对「存在无参构造器但当前访问能力不可用」的目标由 `newInstance()` 在调用点抛 `IllegalArgumentException`，不再在计划解析期按访问能力预判 |
 | 2026-12-17 | `ReflectUtil` 入参命名统一为 `targetClass`（9 个公开方法与 5 个私有辅助方法、Javadoc 同步），空入参异常消息随之由 `beanClass must not be null` 改为 `targetClass must not be null` | 异常类型仍为 `NullPointerException`；仅消息文本变化，调用方判定消息文本时需同步（仓库内无此断言） |
 | 2026-12-17 | 移除 `Holder#valueOrThrow()`：空 Holder 的取值语义只保留 `value()` 返回 `null`，判空与异常由调用方处理；README 三处示例、`Holder` 类注释与空结果说明、`RELEASE.md` 0.6.0 空结果条目同步 | 删除公开方法；0.6.0 未发布，无兼容影响；`Holder` 不再替调用方决定失败形态 |

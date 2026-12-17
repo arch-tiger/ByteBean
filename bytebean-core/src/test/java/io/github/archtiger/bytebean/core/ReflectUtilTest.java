@@ -179,21 +179,13 @@ class ReflectUtilTest {
     }
 
     /**
-     * 验证字段过滤视图：
-     * <ul>
-     *   <li>{@code getDeclaredFields} 只保留目标类自身声明字段；</li>
-     *   <li>{@code getFieldsDirectly(false)} 与之一致；</li>
-     *   <li>{@code getFieldsDirectly(true)} 与原始全量视图一致。</li>
-     * </ul>
+     * 验证 {@code getDeclaredFields} 只保留目标类自身声明字段，是全量视图的子集。
      */
     @Test
-    void getDeclaredFieldsAndGetFieldsDirectlyFilterRawView() {
+    void getDeclaredFieldsFiltersToTargetClass() {
         Set<String> declaredNames = names(ReflectUtil.getDeclaredFields(ChildFields.class));
         assertEquals(Set.of("childField", "publicField"), declaredNames);
-
-        assertEquals(declaredNames, names(ReflectUtil.getFieldsDirectly(ChildFields.class, false)));
-        assertEquals(names(ReflectUtil.getFields(ChildFields.class)),
-                names(ReflectUtil.getFieldsDirectly(ChildFields.class, true)));
+        assertTrue(names(ReflectUtil.getFields(ChildFields.class)).containsAll(declaredNames));
     }
 
     /**
@@ -262,30 +254,6 @@ class ReflectUtilTest {
     }
 
     /**
-     * 验证 {@link ReflectUtil#getMethodsDirectly(Class, boolean, boolean)} 的两个开关：
-     * <ul>
-     *   <li>{@code withSupers=false} 只看目标类自身声明方法；</li>
-     *   <li>{@code withSupers=true} 额外包含父类链与接口方法；</li>
-     *   <li>{@code withMethodFromObject=false} 移除 Object 方法。</li>
-     * </ul>
-     */
-    @Test
-    void getMethodsDirectlyHonorsFlags() {
-        Set<String> declaredOnly = names(ReflectUtil.getMethodsDirectly(ChildMethods.class, false, false));
-        assertTrue(declaredOnly.contains("childPublic"));
-        assertFalse(declaredOnly.contains("parentPublic"));
-        assertFalse(declaredOnly.contains("toString"));
-
-        Set<String> withSupersWithoutObject = names(ReflectUtil.getMethodsDirectly(ChildMethods.class, true, false));
-        assertTrue(withSupersWithoutObject.contains("parentPublic"));
-        assertTrue(withSupersWithoutObject.contains("defaultMethod"));
-        assertFalse(withSupersWithoutObject.contains("toString"));
-
-        Set<String> withObject = names(ReflectUtil.getMethodsDirectly(ChildMethods.class, true, true));
-        assertTrue(withObject.contains("toString"));
-    }
-
-    /**
      * 验证目标类型为接口时，原始视图来自 JDK {@code Class#getMethods()}；
      * 接口自身声明的抽象方法与默认方法都在结果中。
      */
@@ -297,12 +265,11 @@ class ReflectUtilTest {
     }
 
     /**
-     * 验证构造器缓存约定：
+     * 验证构造器视图：
      * <ul>
      *   <li>{@code getConstructors} 与 {@code getDeclaredConstructors} 共用同一份缓存；</li>
      *   <li>构造器原始视图包含 private；</li>
-     *   <li>缓存列表不可变；</li>
-     *   <li>{@code getConstructorsDirectly} 每次直接反射获取，不复用缓存实例。</li>
+     *   <li>缓存列表不可变。</li>
      * </ul>
      */
     @Test
@@ -313,15 +280,11 @@ class ReflectUtilTest {
         assertSame(constructors, ReflectUtil.getDeclaredConstructors(ConstructorFixture.class));
         assertThrows(UnsupportedOperationException.class, constructors::clear);
 
-        // Hutool 语义：private 构造器也保留在原始视图中
+        // 构造器视图包含 private
         assertTrue(constructors.stream().anyMatch(c -> Modifier.isPrivate(c.getModifiers())));
         assertEquals(Set.of(0, 1), constructors.stream()
                 .map(Constructor::getParameterCount)
                 .collect(Collectors.toSet()));
-
-        List<Constructor<?>> direct = ReflectUtil.getConstructorsDirectly(ConstructorFixture.class);
-        assertNotSame(constructors, direct);
-        assertEquals(constructors.size(), direct.size());
     }
 
     /**
@@ -331,13 +294,11 @@ class ReflectUtilTest {
     void nullInputThrowsNullPointerException() {
         assertThrows(NullPointerException.class, () -> ReflectUtil.getFields(null));
         assertThrows(NullPointerException.class, () -> ReflectUtil.getDeclaredFields(null));
-        assertThrows(NullPointerException.class, () -> ReflectUtil.getFieldsDirectly(null, true));
         assertThrows(NullPointerException.class, () -> ReflectUtil.getMethods(null));
         assertThrows(NullPointerException.class, () -> ReflectUtil.getDeclaredMethods(null));
-        assertThrows(NullPointerException.class, () -> ReflectUtil.getMethodsDirectly(null, true, true));
         assertThrows(NullPointerException.class, () -> ReflectUtil.getConstructors(null));
         assertThrows(NullPointerException.class, () -> ReflectUtil.getDeclaredConstructors(null));
-        assertThrows(NullPointerException.class, () -> ReflectUtil.getConstructorsDirectly(null));
+        assertThrows(NullPointerException.class, () -> ReflectUtil.getNoArgConstructor(null));
     }
 
     /**
