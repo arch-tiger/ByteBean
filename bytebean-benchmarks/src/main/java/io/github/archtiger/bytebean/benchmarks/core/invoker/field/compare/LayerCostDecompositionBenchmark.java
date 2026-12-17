@@ -4,7 +4,6 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.LayerCostAlt
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.LayerCostEntity;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.LayerCostSingleEntity;
 import io.github.archtiger.bytebean.core.FieldAccessors;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInvoker;
@@ -27,6 +26,7 @@ import org.openjdk.jmh.infra.Blackhole;
 
 import java.util.List;
 import java.util.Objects;
+
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -90,18 +90,18 @@ public class LayerCostDecompositionBenchmark {
         singleEntity = new LayerCostSingleEntity();
         singleEntity.value = INITIAL_VALUE;
 
-        fields = Objects.requireNonNull(FieldAccessors.of(LayerCostEntity.class).value());
+        fields = FieldAccessors.of(LayerCostEntity.class).orElseThrow();
         valueIndex = fields.getterIndexOfName("value");
         refIndex = fields.getterIndexOfName("ref");
         fieldInvoker = Objects.requireNonNull(FieldByteCodeInvoker.of(LayerCostEntity.class));
 
-        singleFields = Objects.requireNonNull(FieldAccessors.of(LayerCostSingleEntity.class).value());
+        singleFields = FieldAccessors.of(LayerCostSingleEntity.class).orElseThrow();
         singleValueIndex = singleFields.getterIndexOfName("value");
 
-        altFields = Objects.requireNonNull(FieldAccessors.of(LayerCostAltEntity.class).value());
+        altFields = FieldAccessors.of(LayerCostAltEntity.class).orElseThrow();
         altValueIndex = altFields.getterIndexOfName("value");
 
-        methods = Objects.requireNonNull(MethodAccessors.of(LayerCostEntity.class).value());
+        methods = MethodAccessors.of(LayerCostEntity.class).orElseThrow();
         methodGetterIndex = methods.indexOfNameAndParams("getValue");
         methodSetterIndex = methods.indexOfNameAndParams("setValue", int.class);
 
@@ -109,10 +109,8 @@ public class LayerCostDecompositionBenchmark {
         rawMethodGetterIndex = localIndex(declared.method0List(), "getValue");
         rawMethodSetterIndex = localIndex(declared.method1List(), "setValue");
         final Class<? extends RawMethodInvoker> methodInvokerClass =
-                MethodByteCodeInvokerGenerator.generateClass(LayerCostEntity.class).value();
-        if (methodInvokerClass == null) {
-            throw new IllegalStateException("Cannot generate raw MethodInvoker for LayerCostEntity");
-        }
+                MethodByteCodeInvokerGenerator.generateClass(LayerCostEntity.class).orElseThrow(
+                        () -> new IllegalStateException("Cannot generate raw MethodInvoker for LayerCostEntity"));
         rawMethodInvoker = methodInvokerClass.getDeclaredConstructor().newInstance();
 
         validateFieldIndexes();

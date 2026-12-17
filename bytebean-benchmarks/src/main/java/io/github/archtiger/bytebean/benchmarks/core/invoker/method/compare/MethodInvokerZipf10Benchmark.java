@@ -104,7 +104,7 @@ public class MethodInvokerZipf10Benchmark {
         readBackHandles = new VarHandle[FIELD_COUNT];
 
         reflectasmAccess = MethodAccess.get(entityClass);
-        byteBeanAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
+        byteBeanAccessors = MethodAccessors.of(entityClass).orElseThrow();
 
         for (int i = 0; i < FIELD_COUNT; i++) {
             final String fieldName = "field" + (i + 1);

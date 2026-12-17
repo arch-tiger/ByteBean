@@ -65,7 +65,7 @@ public class MethodInvoker30Benchmark {
 
         final MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(
                 Field30Entity.class, MethodHandles.lookup());
-        methodAccessors = Objects.requireNonNull(MethodAccessors.of(Field30Entity.class)).value();
+        methodAccessors = MethodAccessors.of(Field30Entity.class).orElseThrow();
 
         for (int i = 0; i < FIELD_COUNT; i++) {
             final int number = i + 1;

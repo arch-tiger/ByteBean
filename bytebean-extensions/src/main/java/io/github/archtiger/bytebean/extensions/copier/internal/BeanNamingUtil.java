@@ -200,7 +200,7 @@ final class BeanNamingUtil {
     private static List<Method> visibleInstanceMethods(Class<?> clazz) {
         // 空入参按本类既有口径先拒绝，避免透出 core 解析器的参数名
         Objects.requireNonNull(clazz, "beanClass must not be null");
-        final MethodAccessors accessors = MethodAccessors.of(clazz).value();
+        final MethodAccessors accessors = MethodAccessors.of(clazz).orElse(null);
         if (accessors == null) {
             return List.of();
         }

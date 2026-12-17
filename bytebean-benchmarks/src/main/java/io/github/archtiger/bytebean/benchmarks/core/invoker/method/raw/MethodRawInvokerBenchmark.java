@@ -2,7 +2,6 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.raw;
 
 import com.esotericsoftware.reflectasm.MethodAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
@@ -26,6 +25,7 @@ import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Method;
 import java.util.List;
+
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -102,10 +102,8 @@ public class MethodRawInvokerBenchmark {
         }
 
         final Class<? extends RawMethodInvoker> invokerClass =
-                MethodByteCodeInvokerGenerator.generateClass(entityClass).value();
-        if (invokerClass == null) {
-            throw new IllegalStateException("Cannot generate raw MethodInvoker for " + entityClass.getName());
-        }
+                MethodByteCodeInvokerGenerator.generateClass(entityClass).orElseThrow(
+                        () -> new IllegalStateException("Cannot generate raw MethodInvoker for " + entityClass.getName()));
         rawMethodInvoker = invokerClass.getDeclaredConstructor().newInstance();
 
         final MethodGroup group = MethodGroup.of(entityClass).filterDeclared(entityClass);

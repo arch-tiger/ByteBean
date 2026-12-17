@@ -2,7 +2,6 @@ package io.github.archtiger.bytebean.benchmarks.core.accessor;
 
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import io.github.archtiger.bytebean.core.MethodAccessors;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.ReflectUtil;
@@ -23,6 +22,7 @@ import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -56,7 +56,7 @@ public class AccessorStartupBenchmark {
      */
     @Setup(Level.Trial)
     public void setup() {
-        final Holder<MethodAccessors> holder = MethodAccessors.of(TARGET);
+        final Optional<MethodAccessors> holder = MethodAccessors.of(TARGET);
         if (holder.isEmpty()) {
             throw new IllegalStateException("MethodAccessors creation failed for " + TARGET.getName());
         }
@@ -71,7 +71,7 @@ public class AccessorStartupBenchmark {
     /** PF-011-01：聚合层缓存命中，用户实际调用点。 */
     @Benchmark
     public boolean accessorsHit() {
-        return MethodAccessors.of(TARGET).nonEmpty();
+        return MethodAccessors.of(TARGET).isPresent();
     }
 
     /** PF-011-02：分组缓存命中，剥离聚合层后的命中成本。 */

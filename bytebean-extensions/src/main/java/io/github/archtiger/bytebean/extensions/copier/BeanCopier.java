@@ -1,7 +1,6 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.extensions.copier.internal.CopyFunction;
 import io.github.archtiger.bytebean.extensions.copier.internal.CopyKey;
@@ -314,15 +313,12 @@ public final class BeanCopier {
      * @return 目标实例工厂
      * @throws IllegalArgumentException 目标类不可实例化（abstract/interface/enum）、未找到任何可访问构造器，或缺少无参构造器
      */
-    @SuppressWarnings({"unchecked", "ConstantConditions"})
+    @SuppressWarnings("unchecked")
     private static <T> Supplier<T> targetFactory(Class<T> beanClass) {
-        final Holder<ConstructorAccessors> holder = ConstructorAccessors.of(beanClass);
-        if (holder.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Cannot create instance of " + beanClass.getName() + ": no accessible constructor found.");
-        }
+        final ConstructorAccessors accessors = ConstructorAccessors.of(beanClass).orElseThrow(
+                () -> new IllegalArgumentException(
+                        "Cannot create instance of " + beanClass.getName() + ": no accessible constructor found."));
 
-        final ConstructorAccessors accessors = holder.value();
         // 存在性判定保留，以便区分「无可访问构造器」与「缺无参构造器」。
         if (ReflectUtil.getNoArgConstructor(beanClass) == null) {
             throw new IllegalArgumentException(

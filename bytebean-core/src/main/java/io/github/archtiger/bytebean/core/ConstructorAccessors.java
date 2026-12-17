@@ -28,7 +28,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
-    private static final Cache<Class<?>, Holder<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
+    private static final Cache<Class<?>, Optional<ConstructorAccessors>> CONSTRUCTOR_ACCESSORS_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
@@ -64,18 +64,18 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * 为目标类创建 ConstructorAccessors 实例（有缓存）。
      *
      * @param targetClass 目标类，不能为 null
-     * @return ConstructorAccessors 实例；目标类无可访问构造器时返回空 Holder（Holder.empty()）
+     * @return ConstructorAccessors 实例；目标类无可访问构造器时返回空 Optional（Optional.empty()）
      */
-    public static Holder<ConstructorAccessors> of(Class<?> targetClass) {
+    public static Optional<ConstructorAccessors> of(Class<?> targetClass) {
         return CONSTRUCTOR_ACCESSORS_CACHE.get(targetClass, ConstructorAccessors::build);
     }
 
-    private static Holder<ConstructorAccessors> build(Class<?> targetClass) {
+    private static Optional<ConstructorAccessors> build(Class<?> targetClass) {
         final List<ConstructorAccessMeta> resolvedConstructors =
                 ByteBeanMemberResolver.resolveConstructors(targetClass);
         final AccessCapability.Level level = AccessCapability.levelOf(targetClass);
         if (level == AccessCapability.Level.NONE) {
-            return Holder.empty();
+            return Optional.empty();
         }
 
         // 先按访问能力裁剪构造器再分配索引，索引保持连续；PRIVATE 声明类的构造器全部保留
@@ -83,7 +83,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
                 .filter(meta -> AccessCapability.isUsable(meta.constructor()))
                 .toList();
         if (constructors.isEmpty()) {
-            return Holder.empty();
+            return Optional.empty();
         }
 
         final Map<Constructor<?>, Integer> constructorIndexes = new LinkedHashMap<>(constructors.size());
@@ -96,20 +96,20 @@ public final class ConstructorAccessors implements ConstructorInvoker {
         if (level == AccessCapability.Level.PUBLIC_ONLY) {
             final ConstructorHandleInvoker publicInvoker = ConstructorHandleInvoker.tryOf(targetClass, true);
             return publicInvoker == null
-                    ? Holder.empty()
-                    : Holder.of(new ConstructorAccessors(publicInvoker, indexes));
+                    ? Optional.empty()
+                    : Optional.of(new ConstructorAccessors(publicInvoker, indexes));
         }
 
         final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
         if (constructorByteCodeInvoker != null) {
-            return Holder.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
+            return Optional.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
         }
 
-        // 句柄路径最终无法取得访问权时按 README 返回空 Holder，不泄漏访问异常。
+        // 句柄路径最终无法取得访问权时按 README 返回空 Optional，不泄漏访问异常。
         final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.tryOf(targetClass);
         return constructorHandleInvoker == null
-                ? Holder.empty()
-                : Holder.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
+                ? Optional.empty()
+                : Optional.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
     }
 
     /**

@@ -2,7 +2,6 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.FieldMethodParityEntity;
 import io.github.archtiger.bytebean.core.FieldAccessors;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.internal.invoker.method.MethodHandleInvoker;
@@ -24,6 +23,7 @@ import org.openjdk.jmh.infra.Blackhole;
 
 import java.util.List;
 import java.util.Objects;
+
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -73,13 +73,13 @@ public class FieldMethodParityBenchmark {
         entity.intValue = INT_WRITE_VALUE;
         entity.refValue = REF_WRITE_VALUE;
 
-        fields = Objects.requireNonNull(FieldAccessors.of(FieldMethodParityEntity.class).value());
+        fields = FieldAccessors.of(FieldMethodParityEntity.class).orElseThrow();
         intFieldGetterIndex = fields.getterIndexOfName("intValue");
         intFieldSetterIndex = fields.setterIndexOfName("intValue");
         refFieldGetterIndex = fields.getterIndexOfName("refValue");
         refFieldSetterIndex = fields.setterIndexOfName("refValue");
 
-        methods = Objects.requireNonNull(MethodAccessors.of(FieldMethodParityEntity.class).value());
+        methods = MethodAccessors.of(FieldMethodParityEntity.class).orElseThrow();
         intMethodGetterIndex = methods.indexOfNameAndParams("getIntValue");
         intMethodSetterIndex = methods.indexOfNameAndParams("setIntValue", int.class);
         refMethodGetterIndex = methods.indexOfNameAndParams("getRefValue");
@@ -94,10 +94,8 @@ public class FieldMethodParityBenchmark {
                 .filterDeclared(FieldMethodParityEntity.class);
         rawGetterIndex = indexOfMethod(declaredGroup.method0List(), "getRefValue");
         final Class<? extends RawMethodInvoker> invokerClass =
-                MethodByteCodeInvokerGenerator.generateClass(FieldMethodParityEntity.class).value();
-        if (invokerClass == null) {
-            throw new IllegalStateException("Cannot generate raw MethodInvoker for FieldMethodParityEntity");
-        }
+                MethodByteCodeInvokerGenerator.generateClass(FieldMethodParityEntity.class).orElseThrow(
+                        () -> new IllegalStateException("Cannot generate raw MethodInvoker for FieldMethodParityEntity"));
         rawInvoker = invokerClass.getDeclaredConstructor().newInstance();
 
         if (intFieldGetterIndex < 0 || intFieldSetterIndex < 0 || refFieldGetterIndex < 0 || refFieldSetterIndex < 0

@@ -54,7 +54,7 @@ class FieldInheritanceRulesTest {
                 .filter(access -> access.field().getName().equals("publicField"))
                 .findFirst().orElseThrow().field().getDeclaringClass(), "同名字段子类声明应排在前面");
 
-        final FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class)).value();
+        final FieldAccessors accessors = FieldAccessors.of(ChildEntity.class).orElseThrow();
         for (String name : included) {
             assertTrue(accessors.getterIndexOfName(name) >= 0, name + " 应可查询到 getter 索引");
         }
@@ -80,7 +80,7 @@ class FieldInheritanceRulesTest {
         assertEquals(String.class, matches.get(1).field().getType(), "父类声明应为 String 字段");
 
         final FieldAccessors accessors =
-                Objects.requireNonNull(FieldAccessors.of(ShadowPrivateChildEntity.class)).value();
+                FieldAccessors.of(ShadowPrivateChildEntity.class).orElseThrow();
         final int getterIndex = accessors.getterIndexOfName("dupPrivate");
         assertTrue(getterIndex >= 0, "dupPrivate getter 索引应有效");
         assertEquals(getterIndex, accessors.setterIndexOfName("dupPrivate"),

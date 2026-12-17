@@ -3,7 +3,6 @@ package io.github.archtiger.bytebean.extensions.copier.internal;
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.ExceptionCode;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.extensions.copier.Converter;
 import io.github.archtiger.bytebean.extensions.copier.ConverterKey;
 import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
@@ -67,14 +66,12 @@ final class CopyPlanBuilder {
 
         final Class<?> originClass = key.originClass();
         final Class<?> targetClass = key.targetClass();
-        final Holder<MethodAccessors> originHolder = MethodAccessors.of(originClass);
-        final Holder<MethodAccessors> targetHolder = MethodAccessors.of(targetClass);
-        if (originHolder.isEmpty() || targetHolder.isEmpty()) {
+        final MethodAccessors originMethodAccessors = MethodAccessors.of(originClass).orElse(null);
+        final MethodAccessors targetMethodAccessors = MethodAccessors.of(targetClass).orElse(null);
+        if (originMethodAccessors == null || targetMethodAccessors == null) {
             // 任一侧无可访问方法时不可能形成 getter/setter 配对，返回空计划。
             return (origin, target, registry) -> target;
         }
-        final MethodAccessors originMethodAccessors = originHolder.value();
-        final MethodAccessors targetMethodAccessors = targetHolder.value();
         final Map<String, Method> targetSetterMap = BeanNamingUtil.setterMap(targetClass);
 
         final List<CopyAction> actions = new ArrayList<>();
@@ -187,9 +184,8 @@ final class CopyPlanBuilder {
 
         final Class<?> originClass = key.originClass();
         final Class<?> targetClass = key.targetClass();
-        final Holder<MethodAccessors> originHolder = MethodAccessors.of(originClass);
         // 来源无方法时所有分量按缺失处理，保持重建时 null / 拆箱语义。
-        final MethodAccessors originMethodAccessors = originHolder.isEmpty() ? null : originHolder.value();
+        final MethodAccessors originMethodAccessors = MethodAccessors.of(originClass).orElse(null);
 
         final RecordComponent[] recordComponents = targetClass.getRecordComponents();
         final int componentCount = recordComponents.length;
@@ -217,11 +213,8 @@ final class CopyPlanBuilder {
             getterReturnTypeArray[i] = getterMethod.getReturnType();
         }
 
-        final Holder<ConstructorAccessors> constructorHolder = ConstructorAccessors.of(targetClass);
-        if (constructorHolder.isEmpty()) {
-            throw new IllegalStateException("No accessible constructor for record: " + targetClass.getName());
-        }
-        final ConstructorAccessors constructorAccessors = constructorHolder.value();
+        final ConstructorAccessors constructorAccessors = ConstructorAccessors.of(targetClass).orElseThrow(() ->
+                new IllegalStateException("No accessible constructor for record: " + targetClass.getName()));
         final int canonicalConstructorIndex = constructorAccessors.indexOfParams(componentTypes);
         if (canonicalConstructorIndex == ExceptionCode.INVALID_INDEX) {
             throw new IllegalStateException("Canonical constructor not found for record: " + targetClass.getName());

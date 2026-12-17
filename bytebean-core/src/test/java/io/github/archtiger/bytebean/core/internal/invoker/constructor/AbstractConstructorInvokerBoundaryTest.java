@@ -5,13 +5,13 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllType
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorErrorEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorThrowingEntity;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,17 +53,17 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     private static int testEntityIndexOf(Class<?>... paramTypes) {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorAllTypesEntity.class);
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorAllTypesEntity.class);
         assertFalse(holder.isEmpty());
-        return Objects.requireNonNull(holder.value()).indexOfParams(paramTypes);
+        return holder.orElseThrow().indexOfParams(paramTypes);
     }
 
     private static int constructorIndexOf(Class<?> targetClass, Class<?>... paramTypes) {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
         if (holder.isEmpty()) {
             return -1;
         }
-        return Objects.requireNonNull(holder.value()).indexOfParams(paramTypes);
+        return holder.orElseThrow().indexOfParams(paramTypes);
     }
 
     private ConstructorAllTypesEntity newEntity(int index, Object... args) {

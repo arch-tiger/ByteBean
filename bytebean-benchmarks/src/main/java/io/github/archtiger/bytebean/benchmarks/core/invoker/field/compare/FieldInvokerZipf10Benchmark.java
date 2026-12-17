@@ -66,7 +66,7 @@ public class FieldInvokerZipf10Benchmark {
         byteBeanGetIndexes = new int[FIELD_COUNT];
         byteBeanSetIndexes = new int[FIELD_COUNT];
         reflectasmAccess = FieldAccess.get(cls);
-        byteBeanAccessors = Objects.requireNonNull(FieldAccessors.of(cls)).value();
+        byteBeanAccessors = FieldAccessors.of(cls).orElseThrow();
         for (int i = 0; i < FIELD_COUNT; i++) {
             final String name = "field" + (i + 1);
             Field f = cls.getField(name);

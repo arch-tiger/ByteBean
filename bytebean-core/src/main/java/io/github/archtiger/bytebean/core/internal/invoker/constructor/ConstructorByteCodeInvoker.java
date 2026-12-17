@@ -5,7 +5,6 @@ import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
@@ -13,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 基于字节码生成实现的构造器访问器，通过 {@link ConstructorByteCodeInvokerGenerator} 获取生成类并委托。
@@ -26,9 +26,9 @@ import java.util.List;
 public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
 
     /**
-     * 访问器实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Holder 缓存。
+     * 访问器实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Optional 缓存。
      */
-    private static final Cache<Class<?>, Holder<ConstructorByteCodeInvoker>> INVOKER_CACHE =
+    private static final Cache<Class<?>, Optional<ConstructorByteCodeInvoker>> INVOKER_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private final RawConstructorInvoker constructorInvoker;
@@ -51,20 +51,20 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
      */
     @Nullable
     public static ConstructorByteCodeInvoker of(Class<?> targetClass) {
-        return INVOKER_CACHE.get(targetClass, ConstructorByteCodeInvoker::create).value();
+        return INVOKER_CACHE.get(targetClass, ConstructorByteCodeInvoker::create).orElse(null);
     }
 
     /**
      * 生成并实例化目标类的构造器访问器。
      *
      * @param targetClass 声明类
-     * @return 访问器 Holder；生成失败时为空 Holder
+     * @return 访问器；生成失败时为空 `Optional`
      */
-    private static Holder<ConstructorByteCodeInvoker> create(Class<?> targetClass) {
+    private static Optional<ConstructorByteCodeInvoker> create(Class<?> targetClass) {
         final Class<? extends RawConstructorInvoker> invokerClass =
-                ConstructorByteCodeInvokerGenerator.generateClass(targetClass).value();
+                ConstructorByteCodeInvokerGenerator.generateClass(targetClass).orElse(null);
         if (invokerClass == null) {
-            return Holder.empty();
+            return Optional.empty();
         }
 
         try {
@@ -75,7 +75,7 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
             for (int i = 0; i < parameterCounts.length; i++) {
                 parameterCounts[i] = constructors.get(i).constructor().getParameterCount();
             }
-            return Holder.of(new ConstructorByteCodeInvoker(constructorInvoker, parameterCounts));
+            return Optional.of(new ConstructorByteCodeInvoker(constructorInvoker, parameterCounts));
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             throw new RuntimeException(e);

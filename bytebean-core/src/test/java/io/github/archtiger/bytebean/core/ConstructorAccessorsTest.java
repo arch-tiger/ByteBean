@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -39,19 +40,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ConstructorAccessorsTest {
 
     private static ConstructorAccessors accessorsOf(Class<?> targetClass) {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
-        assertFalse(holder.isEmpty(), targetClass.getSimpleName() + " 应返回非空 Holder");
-        return Objects.requireNonNull(holder.value());
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        assertFalse(holder.isEmpty(), targetClass.getSimpleName() + " 应返回非空 Optional");
+        return holder.orElseThrow();
     }
 
     /**
-     * FT-001：of() 对含可访问构造器的类返回非空 Holder。
+     * FT-001：of() 对含可访问构造器的类返回非空 Optional。
      */
     @Test
-    void ft001_ofReturnsNonEmptyHolder() {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorAllTypesEntity.class);
+    void ft001_ofReturnsNonEmptyOptional() {
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorAllTypesEntity.class);
         assertFalse(holder.isEmpty());
-        assertNotNull(holder.value());
+        assertNotNull(holder.orElseThrow());
     }
 
     /**
@@ -315,14 +316,14 @@ class ConstructorAccessorsTest {
     }
 
     /**
-     * FT-017 / ConstructorInvoker EB-035：模块未开放时回退或空 Holder，不向调用方泄漏访问异常。
+     * FT-017 / ConstructorInvoker EB-035：模块未开放时回退或空 Optional，不向调用方泄漏访问异常。
      */
     @Test
-    void ft017_unopenedModuleFallsBackOrReturnsEmptyHolder() {
+    void ft017_unopenedModuleFallsBackOrReturnsEmptyOptional() {
         assertDoesNotThrow(() -> {
-            Holder<ConstructorAccessors> holder = ConstructorAccessors.of(java.util.ArrayList.class);
+            Optional<ConstructorAccessors> holder = ConstructorAccessors.of(java.util.ArrayList.class);
             if (!holder.isEmpty()) {
-                ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
+                ConstructorAccessors accessors = holder.orElseThrow();
                 int index = accessors.indexOfParams(new Class<?>[0]);
                 assertTrue(index >= 0);
                 assertNotNull(accessors.newInstance(index));
@@ -390,8 +391,8 @@ class ConstructorAccessorsTest {
 
     /** 取得目标类的非空聚合访问器。 */
     private static ConstructorAccessors accessors(Class<?> targetClass) {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
         assertFalse(holder.isEmpty(), "目标类应可定位构造器: " + targetClass.getName());
-        return Objects.requireNonNull(holder.value());
+        return holder.orElseThrow();
     }
 }

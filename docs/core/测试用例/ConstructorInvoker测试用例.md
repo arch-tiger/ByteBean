@@ -14,7 +14,7 @@
 | `【公开 API】` | `ConstructorInvoker` / `ConstructorAccessors` 公开签名与 Javadoc |
 | `【本文档约定】` | README 与设计规范未约束的测试层可判定口径（消息格式、极值判等、镜像等价） |
 
-**口径来源**：成员准入、索引与查询、异常映射、回退与空 `Holder` 语义见 [`../规范/ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §3.3 与 [`../../../README.md`](../../../README.md#构造器访问范围)；本文档不复述契约，只登记测试层可判定口径。
+**口径来源**：成员准入、索引与查询、异常映射、回退与空 `Optional` 语义见 [`../规范/ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §3.3 与 [`../../../README.md`](../../../README.md#构造器访问范围)；本文档不复述契约，只登记测试层可判定口径。
 
 1. 两条镜像路径编号相同、预期一致。优先级按类别固定：`FT` 主流程 P0，`EB` 边界与极值 P1，`DF` 见各例；预期副作用：查询无副作用，实例化只创建新实例，缓存 / 回退只改对外可观察状态。新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
 
@@ -104,16 +104,16 @@
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | FT-023 | 两条镜像路径 `newInstance` | 夹具 G（100 参数） | 传入 1..100 共 100 个参数 | 实例化成功，`sum` 为 5050 | 只创建新实例 | P0 | `【ai-访问器规范】`§3.3 |
-| FT-024 | `ConstructorAccessors.of` | 夹具 F（构造器数量较多） | 经聚合层实例化若干构造器 | 返回非空 Holder；各构造器均成功，对外行为一致；评分超阈值时回退 MethodHandle，调用方 API 不变 | 只创建新实例 | P1 | `README`回退条款 |
+| FT-024 | `ConstructorAccessors.of` | 夹具 F（构造器数量较多） | 经聚合层实例化若干构造器 | 返回非空 Optional；各构造器均成功，对外行为一致；评分超阈值时回退 MethodHandle，调用方 API 不变 | 只创建新实例 | P1 | `README`回退条款 |
 
 ### 2.9 策略选择与缓存（FT-025 ~ FT-028）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| FT-025 | `ConstructorAccessors.of` | 夹具 A | 连续两次 `of(A)` | 均返回非空 Holder，索引与实例化结果一致；不承诺同一实例 | 缓存状态可变，语义不变 | P0 | `README`缓存语义 |
+| FT-025 | `ConstructorAccessors.of` | 夹具 A | 连续两次 `of(A)` | 均返回非空 Optional，索引与实例化结果一致；不承诺同一实例 | 缓存状态可变，语义不变 | P0 | `README`缓存语义 |
 | FT-026 | 两条镜像路径 | 夹具 A | 对同一批构造器分别实例化 | 实例字段完全一致 | 只创建新实例 | P0 | `【ai-访问器规范】`INV-03 |
-| FT-027 | `ConstructorAccessors.of` | 夹具 A | `of(A)` 后经其 `newInstance` 实例化 | 返回非空 Holder；实例化成功；字节码创建失败或评分超阈值时回退 MethodHandle，对外行为一致 | 只创建新实例 | P1 | `README`回退条款 |
-| FT-028 | `ConstructorAccessors.of` | 夹具 F | `of(F)` 后经其 `newInstance` 实例化 | 返回非空 Holder；规模变化不改变索引空间、查询与调用语义 | 只创建新实例 | P1 | `README`回退条款 |
+| FT-027 | `ConstructorAccessors.of` | 夹具 A | `of(A)` 后经其 `newInstance` 实例化 | 返回非空 Optional；实例化成功；字节码创建失败或评分超阈值时回退 MethodHandle，对外行为一致 | 只创建新实例 | P1 | `README`回退条款 |
+| FT-028 | `ConstructorAccessors.of` | 夹具 F | `of(F)` 后经其 `newInstance` 实例化 | 返回非空 Optional；规模变化不改变索引空间、查询与调用语义 | 只创建新实例 | P1 | `README`回退条款 |
 
 ### 2.10 重复创建的实例独立性（FT-029）
 
@@ -198,7 +198,7 @@
 | EB-032 | `indexOfParams` | 夹具 G 与夹具 A | 分别以 `Integer.class` 查询 | 夹具 G 返回 `-1`；夹具 A 返回 `(Integer)` 索引且不等于 `(int)` 索引 | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-033 | `ConstructorAccessors.of` | 夹具 I | 对 `abstract` / enum 类取得访问器 | 抛 `IllegalArgumentException` | 无 | P1 | `【成员访问范围·构造器】`abstract / enum 行 |
 | EB-034 | `ConstructorAccessors.of` | 无 | `of(null)`；`of(int.class)` / `of(String[].class)` | `null` 抛 `NullPointerException`；primitive / 数组抛 `IllegalArgumentException` | 无 | P1 | `【ai-访问器规范】`§3.5 |
-| EB-035 | `ConstructorAccessors.of` + `newInstance` | 目标类所在模块未开放或无反射授权 | 取得访问器并按索引实例化 | 字节码 invoker 创建失败或评分超阈值时回退 MethodHandle，调用方 API 不变并返回非空 Holder；若 handle 路径也无法取得访问权而最终创建失败，则 `of()` 返回空 `Holder`，不得抛 `InaccessibleObjectException` 泄漏给调用方 | 无实例产生 | P1 | `README`回退与空 Holder 条款 |
+| EB-035 | `ConstructorAccessors.of` + `newInstance` | 目标类所在模块未开放或无反射授权 | 取得访问器并按索引实例化 | 字节码 invoker 创建失败或评分超阈值时回退 MethodHandle，调用方 API 不变并返回非空 Optional；若 handle 路径也无法取得访问权而最终创建失败，则 `of()` 返回空 `Optional`，不得抛 `InaccessibleObjectException` 泄漏给调用方 | 无实例产生 | P1 | `README`回退与空 Optional 条款 |
 | EB-036 | 两条镜像路径 | 夹具 `ConstructorThrowingEntity`（无参与 `(int)` 构造器均抛 `IllegalStateException`） | 分别经 `newInstance(index, 1)` 与 `newInstance()` 创建 | 两路径均抛出构造器自身的 `IllegalStateException`，类型与消息不改写、不再包一层；`getCause()` 为 `null` | 无实例 | P1 | `README`异常访问表 + C-INV-06 |
 | EB-037 | 两条镜像路径 | 夹具 `ConstructorErrorEntity`（`(int)` 构造器抛 `AssertionError`） | 经 `newInstance(index, 1)` 创建 | 两路径均抛出原 `AssertionError`，不被转成 `RuntimeException` | 无实例 | P1 | `README`异常访问表 + C-INV-06 |
 
@@ -237,7 +237,7 @@
 | BT-008 无参构造器多传参数被忽略 | FT-014、EB-014、EB-010 | 无参不校验数量；有参多传仍为数量不符 |
 | BT-009 非法位置编号拦截 | EB-001 ~ EB-006 | 负数 / 越界 / 极值统一拦截 |
 | BT-010 参数数量与类型不符拦截 | EB-007 ~ EB-013、EB-015 ~ EB-017、EB-038 | 数量、类型、空值（含 `null` 实参数组）拦截；两路径异常一致 |
-| BT-011 回退语义与最终失败 | FT-024、FT-027、FT-028、EB-035 | 创建失败 / 评分超阈值回退，最终失败空 Holder |
+| BT-011 回退语义与最终失败 | FT-024、FT-027、FT-028、EB-035 | 创建失败 / 评分超阈值回退，最终失败空 Optional |
 | BT-012 重复创建的实例独立性 | FT-029、DF-009 | 同一编号多次创建返回不同实例 |
 | BT-013 跨创建入口的无参、单参与多参创建流程 | DF-001、DF-002、DF-004、DF-005 | 三入口交叉验证 |
 | BT-014 基本取值与包装取值跨入口等效传递 | DF-003、DF-006 | 单参与多参拆箱一致 |

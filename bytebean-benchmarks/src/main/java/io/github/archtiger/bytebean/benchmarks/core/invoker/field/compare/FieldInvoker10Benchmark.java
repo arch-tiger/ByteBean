@@ -77,7 +77,7 @@ public class FieldInvoker10Benchmark {
 
         reflectasmFieldAccess = FieldAccess.get(entityClass);
         reflectasmFieldIndex = reflectasmFieldAccess.getIndex(FIELD_NAME);
-        fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
+        fieldAccessors = FieldAccessors.of(entityClass).orElseThrow();
         fieldIndex = fieldAccessors.getterIndexOfName(FIELD_NAME);
         setterIndex = fieldAccessors.setterIndexOfNameAndType(FIELD_NAME, Integer.class);
         primitiveFieldIndex = fieldAccessors.getterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);

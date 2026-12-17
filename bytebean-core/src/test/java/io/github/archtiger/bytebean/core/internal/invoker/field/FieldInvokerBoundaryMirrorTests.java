@@ -11,7 +11,6 @@ import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeParentEn
 import io.github.archtiger.bytebean.core.fixtures.field.ThresholdFieldsEntity;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +20,7 @@ import java.lang.reflect.Field;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -610,9 +610,9 @@ abstract class FieldInvokerBoundaryMirrorTests {
      */
     @Test
     void eb048ThresholdFieldCountReadWrite() {
-        Holder<FieldAccessors> holder = FieldAccessors.of(ThresholdFieldsEntity.class);
-        assertTrue(holder.nonEmpty());
-        FieldAccessors accessors = Objects.requireNonNull(holder.value());
+        Optional<FieldAccessors> holder = FieldAccessors.of(ThresholdFieldsEntity.class);
+        assertTrue(holder.isPresent());
+        FieldAccessors accessors = holder.orElseThrow();
         ThresholdFieldsEntity thresholdEntity = new ThresholdFieldsEntity();
         for (String name : new String[]{"field1", "field225", "field450"}) {
             int index = accessors.getterIndexOfName(name);
@@ -642,7 +642,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
         assertEquals(int.class, fields.get(0).field().getType());
         assertEquals(String.class, fields.get(1).field().getType());
 
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(SameNameDiffTypeChildEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(SameNameDiffTypeChildEntity.class).orElseThrow();
         SameNameDiffTypeChildEntity child = new SameNameDiffTypeChildEntity();
         int childIndex = accessors.getterIndexOfName("dup");
         assertTrue(childIndex >= 0);
@@ -660,13 +660,13 @@ abstract class FieldInvokerBoundaryMirrorTests {
      */
     @Test
     void eb050NullAndEmptyFieldName() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class).orElseThrow();
         assertThrows(NullPointerException.class, () -> accessors.getterIndexOfName(null));
         assertEquals(-1, accessors.getterIndexOfName(""));
     }
 
     /**
-     * EB-051：无可访问字段类返回空 Holder，零字段基础访问器索引 0 越界。
+     * EB-051：无可访问字段类返回空 Optional，零字段基础访问器索引 0 越界。
      */
     @Test
     void eb051EmptyClassAggregateAndBaseBehavior() {
@@ -681,7 +681,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
      */
     @Test
     void eb054AggregateRejectsInvalidUnifiedIndex() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(ChildEntity.class).orElseThrow();
         ChildEntity child = new ChildEntity();
         assertInvalidFieldIndex(() -> accessors.get(-1, child), -1);
         assertInvalidFieldIndex(() -> accessors.setInt(9, child, 11), 9);
@@ -704,7 +704,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
                 .filter(access -> access.field().getName().equals("this$0"))
                 .allMatch(access -> !access.writable()));
 
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(OuterEntity.InnerEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(OuterEntity.InnerEntity.class).orElseThrow();
         assertEquals(-1, accessors.setterIndexOfName("this$0"));
         OuterEntity outer = new OuterEntity();
         OuterEntity.InnerEntity inner = outer.new InnerEntity();

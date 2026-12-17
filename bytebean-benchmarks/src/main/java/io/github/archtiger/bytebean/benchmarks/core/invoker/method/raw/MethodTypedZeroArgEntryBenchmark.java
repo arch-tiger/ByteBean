@@ -1,7 +1,6 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.method.raw;
 
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.TypedMethodEntity;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
@@ -19,6 +18,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 
 import java.util.List;
+
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -62,10 +62,9 @@ public class MethodTypedZeroArgEntryBenchmark {
         entity.setIntValue(WRITE_VALUE);
 
         final Class<? extends RawMethodInvoker> invokerClass =
-                MethodByteCodeInvokerGenerator.generateClass(TypedMethodEntity.class).value();
-        if (invokerClass == null) {
-            throw new IllegalStateException("Cannot generate raw MethodInvoker for " + TypedMethodEntity.class.getName());
-        }
+                MethodByteCodeInvokerGenerator.generateClass(TypedMethodEntity.class).orElseThrow(
+                        () -> new IllegalStateException(
+                                "Cannot generate raw MethodInvoker for " + TypedMethodEntity.class.getName()));
         rawMethodInvoker = invokerClass.getDeclaredConstructor().newInstance();
 
         final MethodGroup group = MethodGroup.of(TypedMethodEntity.class)

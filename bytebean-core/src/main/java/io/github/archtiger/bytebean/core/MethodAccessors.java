@@ -34,7 +34,7 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
-    private static final Cache<Class<?>, Holder<MethodAccessors>> METHOD_ACCESSORS_CACHE =
+    private static final Cache<Class<?>, Optional<MethodAccessors>> METHOD_ACCESSORS_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
@@ -108,19 +108,19 @@ public final class MethodAccessors implements MethodInvoker {
      * 某个声明类建立不了基础 invoker 时跳过该声明类的方法，其余成员仍可用且索引保持连续。
      *
      * @param targetClass 目标类，不能为 null
-     * @return MethodAccessors 实例；无可用方法时返回空 Holder（Holder.empty()）
+     * @return MethodAccessors 实例；无可用方法时返回空 Optional（Optional.empty()）
      */
-    public static Holder<MethodAccessors> of(Class<?> targetClass) {
+    public static Optional<MethodAccessors> of(Class<?> targetClass) {
         return METHOD_ACCESSORS_CACHE.get(targetClass, MethodAccessors::build);
     }
 
-    private static Holder<MethodAccessors> build(Class<?> targetClass) {
+    private static Optional<MethodAccessors> build(Class<?> targetClass) {
         final MethodGroup methodGroup = MethodGroup.of(targetClass);
         if (!methodGroup.ok()) {
-            return Holder.empty();
+            return Optional.empty();
         }
         if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
-            return Holder.empty();
+            return Optional.empty();
         }
 
         // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的方法全部保留
@@ -129,7 +129,7 @@ public final class MethodAccessors implements MethodInvoker {
                 .filter(identify -> AccessCapability.isUsable(identify.access().method()))
                 .toList();
         if (resolved.isEmpty()) {
-            return Holder.empty();
+            return Optional.empty();
         }
 
         // 声明类建立不了基础 invoker 时跳过其方法，避免单个 JDK 声明类的失败拖垮整个访问器
@@ -152,7 +152,7 @@ public final class MethodAccessors implements MethodInvoker {
             methods.add(identify);
         }
         if (methods.isEmpty()) {
-            return Holder.empty();
+            return Optional.empty();
         }
         final int methodCount = methods.size();
 
@@ -177,7 +177,7 @@ public final class MethodAccessors implements MethodInvoker {
             methodIndexes.put(method, i);
         }
 
-        return Holder.of(new MethodAccessors(methodInvokers, primaryCount,
+        return Optional.of(new MethodAccessors(methodInvokers, primaryCount,
                 localIndexes, Collections.unmodifiableMap(methodIndexes)));
     }
 

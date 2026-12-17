@@ -15,7 +15,7 @@
 
 | 标签 | 路径 | 角色 |
 | :--- | :--- | :--- |
-| `ACCESSORS_HIT` | `MethodAccessors.of(Class)`（Caffeine 弱缓存命中，含 `Holder` 包装） | 被测形态（用户实际调用点） |
+| `ACCESSORS_HIT` | `MethodAccessors.of(Class)`（Caffeine 弱缓存命中，含 `Optional` 包装） | 被测形态（用户实际调用点） |
 | `GROUP_HIT` | `MethodGroup.of(Class)`（分组缓存命中） | 分层归因：剥离聚合层后的命中成本 |
 | `RESOLVE_HIT` | `ByteBeanMemberResolver.resolveMethods(Class)`（解析结果缓存命中） | 分层归因：最内层命中成本 |
 | `GROUP_REBUILD` | 基准内的等价仿真：从 `ReflectUtil` 的候选视图复制数组、过滤不可访问方法、按声明序排序 | 对照，代表「无分组缓存时每次构造需重新装配」的代价 |
@@ -53,13 +53,13 @@
 
 | 编号 | 场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| PF-011-01 | 聚合层命中 | `ACCESSORS_HIT` 调 `MethodAccessors.of(Field100Entity.class)` 并消费 | 返回非空 `Holder` | `【用户约定】` |
+| PF-011-01 | 聚合层命中 | `ACCESSORS_HIT` 调 `MethodAccessors.of(Field100Entity.class)` 并消费 | 返回非空 `Optional` | `【用户约定】` |
 | PF-011-02 | 分组命中 | `GROUP_HIT` 调 `MethodGroup.of(...)` 并消费 | `ok()` 为真 | `【工程规范 3.4.5】` |
 | PF-011-03 | 解析结果命中 | `RESOLVE_HIT` 调 `ByteBeanMemberResolver.resolveMethods(...)` | 返回非空列表 | `【工程规范 3.4.5】` |
 | PF-011-04 | 装配等价仿真 | `GROUP_REBUILD` 复制候选数组 + 过滤 + 排序 | 计数与 `RESOLVE_HIT` 的方法数同量级 | `【工程规范 3.4.5】` |
-| PF-011-05 | 跨版本方法访问器 | 在基线与当前实现上分别运行 `AccessorBuildBaselineBenchmark#methodAccessorsOf` | 两侧均返回非空 `Holder` | `【用户约定】` |
-| PF-011-06 | 跨版本字段访问器 | 同上，运行 `#fieldAccessorsOf` | 两侧均返回非空 `Holder` | `【用户约定】` |
-| PF-011-07 | 跨版本构造器访问器 | 同上，运行 `#constructorAccessorsOf` | 两侧均返回非空 `Holder` | `【用户约定】` |
+| PF-011-05 | 跨版本方法访问器 | 在基线与当前实现上分别运行 `AccessorBuildBaselineBenchmark#methodAccessorsOf` | 两侧均返回非空 `Optional` | `【用户约定】` |
+| PF-011-06 | 跨版本字段访问器 | 同上，运行 `#fieldAccessorsOf` | 两侧均返回非空 `Optional` | `【用户约定】` |
+| PF-011-07 | 跨版本构造器访问器 | 同上，运行 `#constructorAccessorsOf` | 两侧均返回非空 `Optional` | `【用户约定】` |
 | PF-011-08 | 跨版本方法分组 | 同上，运行 `#methodGroupOf` | 两侧 `ok()` 均为真 | `【用户约定】` |
 
 ### 4.1 跨版本基线变体

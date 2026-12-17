@@ -5,13 +5,13 @@ import io.github.archtiger.bytebean.core.fixtures.method.MethodParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
 import io.github.archtiger.bytebean.core.internal.invoker.method.MethodByteCodeInvoker;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -65,9 +65,9 @@ class MethodGroupConsistencyTest {
     @Test
     void df003UnifiedAndLocalRoutesAgree() {
         SameSignatureChildEntity entity = new SameSignatureChildEntity();
-        Holder<MethodAccessors> holder = MethodAccessors.of(SameSignatureChildEntity.class);
-        assertTrue(holder.nonEmpty());
-        MethodAccessors accessors = Objects.requireNonNull(holder.value());
+        Optional<MethodAccessors> holder = MethodAccessors.of(SameSignatureChildEntity.class);
+        assertTrue(holder.isPresent());
+        MethodAccessors accessors = holder.orElseThrow();
 
         MethodGroup localView = MethodGroup.localOf(MethodParentEntity.class);
         int parentLocalIndex = localView.methodAllList().stream()

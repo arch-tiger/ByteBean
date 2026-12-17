@@ -24,6 +24,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -44,7 +45,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb001_negativeUnifiedIndexThrowsIllegalArgument() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class).orElseThrow();
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> accessors.get(-1, new AllTypesFieldTestEntity()));
         assertTrue(ex.getMessage().contains("Invalid field index: -1"));
@@ -55,7 +56,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb002_tooLargeUnifiedIndexThrowsIllegalArgument() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class).orElseThrow();
         int invalidIndex = AllTypesFieldTestEntity.class.getDeclaredFields().length + 999;
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
@@ -68,7 +69,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb003_specializedApisRejectIllegalUnifiedIndex() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class).orElseThrow();
         AllTypesFieldTestEntity entity = new AllTypesFieldTestEntity();
 
         IllegalArgumentException getterEx = assertThrows(IllegalArgumentException.class,
@@ -85,7 +86,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb004_nullFieldNameThrowsNpe() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class).orElseThrow();
         assertThrows(NullPointerException.class, () -> accessors.getterIndexOfName((String) null));
     }
 
@@ -111,7 +112,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb007_parentFieldReadsCorrectlyAndOutOfRangeIndexIsRejected() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(ChildEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(ChildEntity.class).orElseThrow();
         ChildEntity entity = new ChildEntity();
 
         int parentIndex = accessors.getterIndexOfName("privateField");
@@ -124,20 +125,20 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-008：字段数 450 / 451 两侧均返回非空 Holder，且首末字段读写行为等价。
+     * EB-008：字段数 450 / 451 两侧均返回非空 Optional，且首末字段读写行为等价。
      */
     @Test
     void eb008_thresholdBoundaryFieldsReadAndWriteEquivalently() throws Exception {
         Class<?> atThreshold = Field450Entity.class;
         Class<?> overThreshold = Field451Entity.class;
 
-        Holder<FieldAccessors> atHolder = FieldAccessors.of(atThreshold);
-        Holder<FieldAccessors> overHolder = FieldAccessors.of(overThreshold);
-        assertFalse(atHolder.isEmpty());
-        assertFalse(overHolder.isEmpty());
+        Optional<FieldAccessors> atOptional = FieldAccessors.of(atThreshold);
+        Optional<FieldAccessors> overOptional = FieldAccessors.of(overThreshold);
+        assertFalse(atOptional.isEmpty());
+        assertFalse(overOptional.isEmpty());
 
-        verifyFirstAndLastField(Objects.requireNonNull(atHolder.value()), atThreshold, 450);
-        verifyFirstAndLastField(Objects.requireNonNull(overHolder.value()), overThreshold, 451);
+        verifyFirstAndLastField(atOptional.orElseThrow(), atThreshold, 450);
+        verifyFirstAndLastField(overOptional.orElseThrow(), overThreshold, 451);
     }
 
     /**
@@ -145,7 +146,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb009_byFieldQueryWithNullThrowsNpe() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class).orElseThrow();
         assertThrows(NullPointerException.class, () -> accessors.getterIndexOfField(null));
         assertThrows(NullPointerException.class, () -> accessors.setterIndexOfField(null));
     }
@@ -155,7 +156,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb010_finalFieldSetterIndexOfFieldReturnsMinusOne() throws Exception {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(FinalFieldEntity.class).value());
+        FieldAccessors accessors = FieldAccessors.of(FinalFieldEntity.class).orElseThrow();
         Field field = FinalFieldEntity.class.getDeclaredField("finalField");
         assertEquals(-1, accessors.setterIndexOfField(field));
         assertTrue(accessors.getterIndexOfField(field) >= 0);
@@ -166,8 +167,8 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb013JdkChildIndexesOwnFieldsOnly() {
-        FieldAccessors accessors = Objects.requireNonNull(
-                FieldAccessors.of(ArrayListChildFieldEntity.class).value());
+        FieldAccessors accessors = 
+                FieldAccessors.of(ArrayListChildFieldEntity.class).orElseThrow();
         ArrayListChildFieldEntity entity = new ArrayListChildFieldEntity();
 
         accessors.setInt(accessors.getterIndexOfName("own"), entity, 7);
@@ -179,7 +180,7 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-014：目标类字段全为 private（String）时返回空 Holder，不抛访问异常。
+     * EB-014：目标类字段全为 private（String）时返回空 Optional，不抛访问异常。
      */
     @Test
     void eb014JdkClassWithoutPublicFieldReturnsEmpty() {
@@ -191,7 +192,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb015JdkPublicFieldReadWriteThroughPublicLookup() {
-        FieldAccessors accessors = Objects.requireNonNull(FieldAccessors.of(Point.class).value());
+        FieldAccessors accessors = FieldAccessors.of(Point.class).orElseThrow();
         Point point = new Point(1, 2);
 
         assertEquals(1, accessors.getInt(accessors.getterIndexOfName("x"), point));
@@ -205,18 +206,18 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb016JdkChildDtoOwnFieldUsable() {
-        FieldAccessors arrayList = Objects.requireNonNull(FieldAccessors.of(JdkChildArrayListDtoEntity.class).value());
+        FieldAccessors arrayList = FieldAccessors.of(JdkChildArrayListDtoEntity.class).orElseThrow();
         JdkChildArrayListDtoEntity arrayListDto = new JdkChildArrayListDtoEntity();
         arrayList.set(arrayList.getterIndexOfName("label"), arrayListDto, "alice");
         assertEquals("alice", arrayListDto.getLabel());
         assertEquals("alice", arrayList.get(arrayList.getterIndexOfName("label"), arrayListDto));
 
-        FieldAccessors hashMap = Objects.requireNonNull(FieldAccessors.of(JdkChildHashMapDtoEntity.class).value());
+        FieldAccessors hashMap = FieldAccessors.of(JdkChildHashMapDtoEntity.class).orElseThrow();
         JdkChildHashMapDtoEntity hashMapDto = new JdkChildHashMapDtoEntity();
         hashMap.set(hashMap.getterIndexOfName("label"), hashMapDto, "bob");
         assertEquals("bob", hashMapDto.getLabel());
 
-        FieldAccessors thread = Objects.requireNonNull(FieldAccessors.of(JdkChildThreadDtoEntity.class).value());
+        FieldAccessors thread = FieldAccessors.of(JdkChildThreadDtoEntity.class).orElseThrow();
         JdkChildThreadDtoEntity threadDto = new JdkChildThreadDtoEntity();
         thread.set(thread.getterIndexOfName("label"), threadDto, "carol");
         assertEquals("carol", threadDto.getLabel());
@@ -248,8 +249,8 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb011NameAndTypeQueryRejectsNullAndMismatch() {
-        FieldAccessors accessors = Objects.requireNonNull(
-                FieldAccessors.of(AllTypesFieldTestEntity.class).value());
+        FieldAccessors accessors = 
+                FieldAccessors.of(AllTypesFieldTestEntity.class).orElseThrow();
 
         assertThrows(NullPointerException.class, () -> accessors.getterIndexOfNameAndType(null, int.class));
         assertThrows(NullPointerException.class, () -> accessors.getterIndexOfNameAndType("intField", null));
@@ -298,9 +299,9 @@ class FieldAccessorsBoundaryTest {
      * 采集三域访问器的可观察数据：成员名序列、关键索引与一次字段读写结果。
      */
     private static AccessorSnapshot snapshot(Class<?> type) throws Exception {
-        final FieldAccessors fields = Objects.requireNonNull(FieldAccessors.of(type).value());
-        final MethodAccessors methods = Objects.requireNonNull(MethodAccessors.of(type).value());
-        final ConstructorAccessors constructors = Objects.requireNonNull(ConstructorAccessors.of(type).value());
+        final FieldAccessors fields = FieldAccessors.of(type).orElseThrow();
+        final MethodAccessors methods = MethodAccessors.of(type).orElseThrow();
+        final ConstructorAccessors constructors = ConstructorAccessors.of(type).orElseThrow();
 
         final Object instance = type.getConstructor().newInstance();
         final int intIndex = fields.getterIndexOfName("intField");
@@ -343,7 +344,7 @@ class FieldAccessorsBoundaryTest {
     // 建立三域访问器并写入一次字段，覆盖生成类、解析结果与聚合缓存
     private static Class<?> touchAllDomains(DetachedClassLoader loader) throws Exception {
         Class<?> loaded = loader.define(ResolverDeclarationOrderEntity.class);
-        FieldAccessors fields = Objects.requireNonNull(FieldAccessors.of(loaded).value());
+        FieldAccessors fields = FieldAccessors.of(loaded).orElseThrow();
         fields.setInt(fields.getterIndexOfName("alpha"), loaded.getConstructor().newInstance(), 3);
         MethodAccessors.of(loaded);
         ConstructorAccessors.of(loaded);

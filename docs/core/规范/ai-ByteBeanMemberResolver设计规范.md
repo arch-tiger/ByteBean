@@ -16,7 +16,7 @@
 | `resolveConstructors(Class<?>)` | 目标类 | `List<ConstructorAccessMeta>` | 校验类可构造，收集目标类声明的构造器，排序 |
 
 - 三个入口只消费 `ReflectUtil` 的原始反射视图；不在解析阶段判断下游 invoker 能否成功取得访问权。
-- 空列表是合法结果：表示该类在对应域没有可访问成员，聚合层据此返回空 `Holder`。
+- 空列表是合法结果：表示该类在对应域没有可访问成员，聚合层据此返回空 `Optional`。
 - `targetClass == null` 抛 `NullPointerException`；primitive、void、数组类型抛 `IllegalArgumentException`（实现细化，见 §5）。
 - 解析器无状态，同一目标类重复调用应产生相同顺序和内容的列表。
 - 三个入口的解析结果按目标类直接用弱键弱值 Caffeine 缓存，返回**不可变列表**供多个下游共享（实现细化，见 §5）；调用方只读，不得依赖实例身份（条目回收后重建得到新的列表对象），也不得修改列表内容。

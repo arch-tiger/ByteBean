@@ -7,7 +7,6 @@ import io.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity
 import io.github.archtiger.bytebean.core.fixtures.method.DefaultMethodOverrideEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodGrandChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodParentEntity;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
@@ -18,6 +17,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -208,8 +208,8 @@ class MethodDiscoveryConsistencyTest {
      * @return 聚合访问器
      */
     private static MethodAccessors accessors(Class<?> target) {
-        Holder<MethodAccessors> holder = MethodAccessors.of(target);
-        assertTrue(holder.nonEmpty(), "目标类应可定位方法: " + target.getName());
-        return Objects.requireNonNull(holder.value());
+        Optional<MethodAccessors> holder = MethodAccessors.of(target);
+        assertTrue(holder.isPresent(), "目标类应可定位方法: " + target.getName());
+        return holder.orElseThrow();
     }
 }

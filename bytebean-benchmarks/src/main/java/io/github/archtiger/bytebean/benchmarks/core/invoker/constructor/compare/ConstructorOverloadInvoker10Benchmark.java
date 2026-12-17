@@ -79,7 +79,7 @@ public class ConstructorOverloadInvoker10Benchmark {
         sumHandle = entityLookup.findVarHandle(entityClass, "sum", int.class);
 
         final Constructor<?>[] declaredConstructors = entityClass.getDeclaredConstructors();
-        byteBeanAccessors = Objects.requireNonNull(ConstructorAccessors.of(entityClass)).value();
+        byteBeanAccessors = ConstructorAccessors.of(entityClass).orElseThrow();
         constructors = new Constructor<?>[CONSTRUCTOR_COUNT];
         for (Constructor<?> constructor : declaredConstructors) {
             final int index = byteBeanAccessors.indexOfConstructor(constructor);

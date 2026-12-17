@@ -9,7 +9,6 @@ import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SingleArityMethodsEntity;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
@@ -17,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,9 +38,9 @@ abstract class MethodInvokerBoundaryMirrorTests {
 
     /** 获取目标类的非空聚合访问器。 */
     private static MethodAccessors accessors(Class<?> targetClass) {
-        Holder<MethodAccessors> holder = MethodAccessors.of(targetClass);
-        assertTrue(holder.nonEmpty(), "目标类应可定位方法: " + targetClass.getName());
-        return Objects.requireNonNull(holder.value());
+        Optional<MethodAccessors> holder = MethodAccessors.of(targetClass);
+        assertTrue(holder.isPresent(), "目标类应可定位方法: " + targetClass.getName());
+        return holder.orElseThrow();
     }
 
     /** 查询目标类的统一索引。 */

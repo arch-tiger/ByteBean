@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -536,7 +537,7 @@ abstract class FieldInvokerMirrorTests {
     }
 
     /**
-     * FT-039：常规规模目标类返回非空 Holder 且读写正确。
+     * FT-039：常规规模目标类返回非空 Optional 且读写正确。
      */
     @Test
     void ft039RegularScaleAccessorsAreUsable() {
@@ -594,10 +595,10 @@ abstract class FieldInvokerMirrorTests {
     }
 
     /**
-     * FT-043：无可访问实例字段的目标类返回空 Holder。
+     * FT-043：无可访问实例字段的目标类返回空 Optional。
      */
     @Test
-    void ft043ClassWithoutInstanceFieldsReturnsEmptyHolder() {
+    void ft043ClassWithoutInstanceFieldsReturnsEmptyOptional() {
         assertTrue(FieldAccessors.of(EmptyFieldEntity.class).isEmpty());
     }
 
@@ -627,7 +628,7 @@ abstract class FieldInvokerMirrorTests {
 
     /** 取得非空聚合层访问器。 */
     private static FieldAccessors accessorsFor(Class<?> targetClass) {
-        return Objects.requireNonNull(FieldAccessors.of(targetClass).value());
+        return FieldAccessors.of(targetClass).orElseThrow();
     }
 
     /** 按声明类过滤后计算字段局部索引。 */

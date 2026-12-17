@@ -5,13 +5,13 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllType
 import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
-import io.github.archtiger.bytebean.core.Holder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -33,9 +33,9 @@ class ConstructorInvokerScenarioTest {
 
     @BeforeEach
     void setUp() {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorAllTypesEntity.class);
-        assertFalse(holder.isEmpty(), "夹具 A 应返回非空 Holder");
-        accessors = Objects.requireNonNull(holder.value());
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(ConstructorAllTypesEntity.class);
+        assertFalse(holder.isEmpty(), "夹具 A 应返回非空 Optional");
+        accessors = holder.orElseThrow();
 
         byteCodeInvoker = ConstructorByteCodeInvoker.of(ConstructorAllTypesEntity.class);
         assertNotNull(byteCodeInvoker, "夹具 A 的字节码入口应构建成功");

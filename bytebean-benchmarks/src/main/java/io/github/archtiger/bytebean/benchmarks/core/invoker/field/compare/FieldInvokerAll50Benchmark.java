@@ -58,7 +58,7 @@ public class FieldInvokerAll50Benchmark {
         final MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(
                 entityClass, MethodHandles.lookup());
         reflectasmAccess = FieldAccess.get(entityClass);
-        fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
+        fieldAccessors = FieldAccessors.of(entityClass).orElseThrow();
 
         for (int i = 0; i < FIELD_COUNT; i++) {
             final String name = "field" + (i + 1);

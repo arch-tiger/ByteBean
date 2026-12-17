@@ -33,7 +33,7 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
      */
-    private static final Cache<Class<?>, Holder<FieldAccessors>> FIELD_ACCESSORS_CACHE =
+    private static final Cache<Class<?>, Optional<FieldAccessors>> FIELD_ACCESSORS_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
@@ -119,16 +119,16 @@ public final class FieldAccessors implements FieldInvoker {
      * 某个声明类建立不了基础 invoker 时跳过该声明类的字段，其余成员仍可用且索引保持连续。
      *
      * @param targetClass 目标类，不能为 null
-     * @return FieldAccessors 实例；目标类无可访问字段时返回空 Holder（Holder.empty()）
+     * @return FieldAccessors 实例；目标类无可访问字段时返回空 Optional（Optional.empty()）
      */
-    public static Holder<FieldAccessors> of(Class<?> targetClass) {
+    public static Optional<FieldAccessors> of(Class<?> targetClass) {
         return FIELD_ACCESSORS_CACHE.get(targetClass, FieldAccessors::build);
     }
 
-    private static Holder<FieldAccessors> build(Class<?> targetClass) {
+    private static Optional<FieldAccessors> build(Class<?> targetClass) {
         final List<FieldAccessMeta> resolvedFields = ByteBeanMemberResolver.resolveFields(targetClass);
         if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
-            return Holder.empty();
+            return Optional.empty();
         }
 
         // 先按访问能力裁剪成员再分配统一索引，索引保持连续；PRIVATE 声明类的成员全部保留
@@ -136,7 +136,7 @@ public final class FieldAccessors implements FieldInvoker {
                 .filter(meta -> AccessCapability.isUsable(meta.field()))
                 .toList();
         if (resolved.isEmpty()) {
-            return Holder.empty();
+            return Optional.empty();
         }
 
         // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
@@ -158,7 +158,7 @@ public final class FieldAccessors implements FieldInvoker {
             fieldAccessMetaList.add(meta);
         }
         if (fieldAccessMetaList.isEmpty()) {
-            return Holder.empty();
+            return Optional.empty();
         }
 
         final int fieldCount = fieldAccessMetaList.size();
@@ -184,7 +184,7 @@ public final class FieldAccessors implements FieldInvoker {
             fieldIndexes.put(field, i);
         }
 
-        return Holder.of(new FieldAccessors(fieldInvokers, primaryCount,
+        return Optional.of(new FieldAccessors(fieldInvokers, primaryCount,
                 writable, localIndexes, Collections.unmodifiableMap(fieldIndexes)));
     }
 

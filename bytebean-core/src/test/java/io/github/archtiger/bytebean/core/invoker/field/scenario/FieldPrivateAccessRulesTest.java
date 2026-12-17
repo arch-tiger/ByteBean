@@ -33,7 +33,7 @@ class FieldPrivateAccessRulesTest {
         assertNotNull(second, "第二次创建应成功");
 
         final FieldAccessors accessors =
-                Objects.requireNonNull(FieldAccessors.of(PrivateFieldEntity.class)).value();
+                FieldAccessors.of(PrivateFieldEntity.class).orElseThrow();
         assertNotNull(accessors, "夹具 D 应存在可访问字段");
         final int nameIndex = accessors.getterIndexOfName("name");
         final int ageIndex = accessors.getterIndexOfName("age");

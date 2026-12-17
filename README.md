@@ -42,7 +42,7 @@ class Point {
 ```java
 import io.github.archtiger.bytebean.core.FieldAccessors;
 
-FieldAccessors fields = FieldAccessors.of(User.class).value();
+FieldAccessors fields = FieldAccessors.of(User.class).orElseThrow();
 
 int ageIndex = fields.getterIndexOfName("age");
 int nameIndex = fields.setterIndexOfName("name");
@@ -63,7 +63,7 @@ String name = (String) fields.get(nameIndex, user);
 ```java
 import io.github.archtiger.bytebean.core.MethodAccessors;
 
-MethodAccessors methods = MethodAccessors.of(UserService.class).value();
+MethodAccessors methods = MethodAccessors.of(UserService.class).orElseThrow();
 
 int addIndex = methods.indexOfNameAndParams("add", int.class);
 int countIndex = methods.indexOfNameAndParams("getCount");
@@ -79,7 +79,7 @@ int count = methods.intInvoke(countIndex, service);
 ```java
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 
-ConstructorAccessors constructors = ConstructorAccessors.of(Point.class).value();
+ConstructorAccessors constructors = ConstructorAccessors.of(Point.class).orElseThrow();
 
 int ctorIndex = constructors.indexOfParams(int.class, int.class);
 Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
@@ -169,7 +169,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | `bytebean-core` | 字段读写、方法调用、构造器实例化；索引查询与按索引访问 |
 | `bytebean-extensions` | Bean / Record 复制（`BeanCopier`）；类型转换（`Converter` / `ConverterRegistry`） |
 
-**调用模型**：`of(目标类)` 取得按类缓存的 `Holder<访问器>`，查询索引后按索引访问。索引可由调用方缓存复用；`Holder` 为空表示创建失败或目标类无可访问成员。继承链成员的路由由聚合访问器负责，基础 invoker 只处理声明类自身成员。
+**调用模型**：`of(目标类)` 取得按类缓存的 `Optional<访问器>`，查询索引后按索引访问。索引可由调用方缓存复用；`Optional` 为空表示创建失败或目标类无可访问成员。继承链成员的路由由聚合访问器负责，基础 invoker 只处理声明类自身成员。
 
 **性能与回退**：
 - 字段读写与方法调用提供基础类型专用入口，减少装箱；重载按参数类型精确匹配。
@@ -190,7 +190,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
 | 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
-三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，是否判空与如何处理由调用方决定。
+三个 `of()` 均返回 `Optional<...>`：空 Optional 表示目标类无可访问成员或基础 invoker 最终创建失败；取值与取空时的失败形态由调用方决定（`orElseThrow(...)` 自定义异常，`orElse(...)` 给默认值）。
 
 `Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表（字符串与数值、布尔、字符、ISO 日期时间、`UUID` 的转换，以及数值转字符串与无损拓宽），可继续注册覆盖；复制计划的查表入口为包内实现，不对外暴露。
 
@@ -226,8 +226,8 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 - core 只负责访问实例成员，具体过滤由上层库自行决定。
 - 统一规则：除 `static` 成员外，凡是可以通过反射对象取得的实例成员均可访问。
 - `Object` / `Record` 声明的方法不进入 core 索引。
-- 可访问范围由运行时模块开放度决定：能取得私有访问权时全部实例成员可访问；否则只访问 public 成员（类型及其外层类为 public，且所在包已导出），其余成员不进入索引；目标类整体不可访问（隐藏类、包私有类所在包未导出等）时 `of()` 返回空 `Holder`。可访问范围因此随 `--add-opens` 等运行参数变化。
-- 单个声明类无法建立访问入口时只跳过该声明类的成员，其余成员照常可用且索引保持连续；全部成员都不可用时才返回空 `Holder`。
+- 可访问范围由运行时模块开放度决定：能取得私有访问权时全部实例成员可访问；否则只访问 public 成员（类型及其外层类为 public，且所在包已导出），其余成员不进入索引；目标类整体不可访问（隐藏类、包私有类所在包未导出等）时 `of()` 返回空 `Optional`。可访问范围因此随 `--add-opens` 等运行参数变化。
+- 单个声明类无法建立访问入口时只跳过该声明类的成员，其余成员照常可用且索引保持连续；全部成员都不可用时才返回空 `Optional`。
 - 该规则覆盖 synthetic 字段、synthetic 方法、bridge 方法、synthetic 构造器与非 `static` 内部类构造器。
 - 非 `static` 内部类构造器调用时要多传一个外部类实例。
 - 子类自行覆写的 `Object` / `Record` 同名方法按普通实例方法处理。
@@ -365,7 +365,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | 调用 | 目标方法 / 构造器自身抛出异常（运行时异常、`Error`、受检异常） | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 构建 `of()`（构造器域） | 目标类为接口、abstract 类或 enum 类 | 抛 `IllegalArgumentException` | `ByteBean constructor resolver does not support target class: <全限定名>` 后接类型说明：接口为 `interface has no usable constructor`、abstract 类为 `abstract class has no usable constructor`、enum 类为 `enum instantiation is forbidden by JVM` |
 | 构建 `of()` | 继承链深度或单域成员数超过解析上限 | 抛 `IllegalArgumentException` | `ByteBean resolver limit exceeded: <全限定名> (hierarchy depth exceeds 128)` 或 `(member count <实际个数> exceeds 10000)` |
-| 构建 `of()` | 目标类无可访问成员，或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Holder`（`Holder.empty()`） | — |
+| 构建 `of()` | 目标类无可访问成员，或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Optional`（`Optional.empty()`） | — |
 | 构建 `of()`（三域通用） | 目标类为 `null`、基本类型、`void` 或数组 | `null` 抛 `NullPointerException`；基本类型、`void` 与数组抛 `IllegalArgumentException` | `targetClass must not be null`；`ByteBean does not support target class: <目标类型名> (primitive, void or array type has no instance members)` |
 
 **一致性的边界**：两条实现路径的机制不同，错误形态无法完全一致，因此只承诺两类：

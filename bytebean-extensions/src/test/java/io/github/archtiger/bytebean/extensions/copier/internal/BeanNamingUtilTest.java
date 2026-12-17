@@ -161,8 +161,8 @@ class BeanNamingUtilTest {
     @Test
     void views_shouldAlignWithCoreMethodIndexSpace() {
         final Class<?> target = SourceBeanEntity.class;
-        final MethodAccessors accessors = Objects.requireNonNull(
-                MethodAccessors.of(target).value());
+        final MethodAccessors accessors = 
+                MethodAccessors.of(target).orElseThrow();
 
         final Map<String, Method> getters = BeanNamingUtil.getterMap(target);
         final Map<String, Method> setters = BeanNamingUtil.setterMap(target);
@@ -175,8 +175,8 @@ class BeanNamingUtilTest {
                 "setter 应能在 core 索引中命中: " + name));
 
         final Class<?> narrowTarget = NonPublicNamingEntity.class;
-        final MethodAccessors narrowAccessors = Objects.requireNonNull(
-                MethodAccessors.of(narrowTarget).value());
+        final MethodAccessors narrowAccessors = 
+                MethodAccessors.of(narrowTarget).orElseThrow();
         assertTrue(narrowAccessors.indexOfMethod(readMethod(narrowTarget, "getPrivate")) >= 0,
                 "core 索引应收录 private 实例方法");
         assertEquals(-1, narrowAccessors.indexOfMethod(readMethod(narrowTarget, "getStatic")),

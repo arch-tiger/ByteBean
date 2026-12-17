@@ -68,7 +68,7 @@ public class MethodInvokerZipf50Benchmark {
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
         readBackHandles = new VarHandle[FIELD_COUNT];
         reflectasmAccess = MethodAccess.get(entityClass);
-        byteBeanAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
+        byteBeanAccessors = MethodAccessors.of(entityClass).orElseThrow();
         for (int i = 0; i < FIELD_COUNT; i++) {
             final String fieldName = "field" + (i + 1);
             final String capitalized = Character.toUpperCase(fieldName.charAt(0)) + fieldName.substring(1);

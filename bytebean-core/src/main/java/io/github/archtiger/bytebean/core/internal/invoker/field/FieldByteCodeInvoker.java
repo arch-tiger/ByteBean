@@ -3,13 +3,13 @@ package io.github.archtiger.bytebean.core.internal.invoker.field;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.bytecode.field.FieldByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * 字节码字段访问器的创建入口，本身不是访问器。
@@ -23,9 +23,9 @@ import java.util.Objects;
 public final class FieldByteCodeInvoker {
 
     /**
-     * 生成类实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Holder 缓存。
+     * 生成类实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Optional 缓存。
      */
-    private static final Cache<Class<?>, Holder<RawFieldInvoker>> INVOKER_CACHE =
+    private static final Cache<Class<?>, Optional<RawFieldInvoker>> INVOKER_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private FieldByteCodeInvoker() {
@@ -39,24 +39,24 @@ public final class FieldByteCodeInvoker {
      */
     @Nullable
     public static RawFieldInvoker of(Class<?> targetClass) {
-        return INVOKER_CACHE.get(targetClass, FieldByteCodeInvoker::create).value();
+        return INVOKER_CACHE.get(targetClass, FieldByteCodeInvoker::create).orElse(null);
     }
 
     /**
      * 生成并实例化目标类的字段访问器。
      *
      * @param targetClass 目标类
-     * @return 生成类实例的 Holder；生成失败时为空 Holder
+     * @return 生成类实例；生成失败时为空 `Optional`
      */
-    private static Holder<RawFieldInvoker> create(Class<?> targetClass) {
-        final Holder<Class<? extends RawFieldInvoker>> generateResult =
+    private static Optional<RawFieldInvoker> create(Class<?> targetClass) {
+        final Optional<Class<? extends RawFieldInvoker>> generateResult =
                 FieldByteCodeInvokerGenerator.generateClass(targetClass);
         if (generateResult.isEmpty()) {
-            return Holder.empty();
+            return Optional.empty();
         }
-        final Class<? extends RawFieldInvoker> invokerClass = Objects.requireNonNull(generateResult.value());
+        final Class<? extends RawFieldInvoker> invokerClass = generateResult.get();
         try {
-            return Holder.of(invokerClass.getDeclaredConstructor().newInstance());
+            return Optional.of(invokerClass.getDeclaredConstructor().newInstance());
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             throw new RuntimeException(e);

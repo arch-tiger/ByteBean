@@ -96,7 +96,7 @@ public class MethodInvoker100ManyParameterBenchmark {
             throw new IllegalStateException("Cannot find ReflectASM setter: " + METHOD_NAME);
         }
 
-        methodAccessors = Objects.requireNonNull(MethodAccessors.of(entityClass)).value();
+        methodAccessors = MethodAccessors.of(entityClass).orElseThrow();
         byteBeanSetterIndex = methodAccessors.indexOfNameAndParams(METHOD_NAME, PARAMETER_TYPES);
         if (byteBeanSetterIndex < 0) {
             throw new IllegalStateException("Cannot find ByteBean setter: " + METHOD_NAME);

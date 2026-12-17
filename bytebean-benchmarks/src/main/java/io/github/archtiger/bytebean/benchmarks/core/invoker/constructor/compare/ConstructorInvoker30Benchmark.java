@@ -97,7 +97,7 @@ public class ConstructorInvoker30Benchmark {
         constructorSpreader = constructorHandle.asType(boxedParameterTypes)
                 .asSpreader(Object[].class, PARAMETER_COUNT);
 
-        byteBeanAccessors = Objects.requireNonNull(ConstructorAccessors.of(entityClass)).value();
+        byteBeanAccessors = ConstructorAccessors.of(entityClass).orElseThrow();
         byteBeanConstructorIndex = byteBeanAccessors.indexOfParams(PARAMETER_TYPES);
         if (byteBeanConstructorIndex < 0) {
             throw new IllegalStateException("Cannot find constructor with parameter types: "

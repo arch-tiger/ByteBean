@@ -3,7 +3,6 @@ package io.github.archtiger.bytebean.benchmarks.core.accessor;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -60,17 +59,10 @@ public class AccessorIndexLookupBenchmark {
      */
     @Setup(Level.Trial)
     public void setup() {
-        final Holder<FieldAccessors> fieldHolder = FieldAccessors.of(Field100Entity.class);
-        if (fieldHolder.isEmpty()) {
-            throw new IllegalStateException("FieldAccessors creation failed for Field100Entity");
-        }
-        fields = fieldHolder.value();
-
-        final Holder<MethodAccessors> methodHolder = MethodAccessors.of(Field100Entity.class);
-        if (methodHolder.isEmpty()) {
-            throw new IllegalStateException("MethodAccessors creation failed for Field100Entity");
-        }
-        methods = methodHolder.value();
+        fields = FieldAccessors.of(Field100Entity.class).orElseThrow(
+                () -> new IllegalStateException("FieldAccessors creation failed for Field100Entity"));
+        methods = MethodAccessors.of(Field100Entity.class).orElseThrow(
+                () -> new IllegalStateException("MethodAccessors creation failed for Field100Entity"));
 
         try {
             getterMethod = Field100Entity.class.getMethod(GETTER_NAME);

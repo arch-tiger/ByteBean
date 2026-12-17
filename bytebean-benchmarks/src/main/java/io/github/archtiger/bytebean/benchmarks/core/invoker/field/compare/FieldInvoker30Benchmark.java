@@ -179,7 +179,7 @@ public class FieldInvoker30Benchmark {
         }
 
         // ByteBean 统一索引
-        fieldAccessors = Objects.requireNonNull(FieldAccessors.of(entityClass)).value();
+        fieldAccessors = FieldAccessors.of(entityClass).orElseThrow();
         fieldIndexInteger = fieldAccessors.getterIndexOfName(FIELD_NAME);
         setterIndexInteger = fieldAccessors.setterIndexOfNameAndType(FIELD_NAME, Integer.class);
         fieldIndexInt = fieldAccessors.getterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);

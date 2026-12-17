@@ -10,7 +10,6 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargs
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
 import io.github.archtiger.bytebean.core.fixtures.entity.Constructor100Entity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverPrivateConstructorOnlyEntity;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +19,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -63,15 +63,15 @@ abstract class AbstractConstructorInvokerTest {
         if (pathInvoker != null) {
             return pathInvoker::newInstance;
         }
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
-        assertFalse(holder.isEmpty(), "字节码路径失败后聚合层应回退且返回非空 Holder");
-        return Objects.requireNonNull(holder.value())::newInstance;
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        assertFalse(holder.isEmpty(), "字节码路径失败后聚合层应回退且返回非空 Optional");
+        return holder.orElseThrow()::newInstance;
     }
 
     private static int indexOf(Class<?> targetClass, Class<?>... paramTypes) {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
-        assertFalse(holder.isEmpty(), targetClass.getSimpleName() + " 应返回非空 Holder");
-        return Objects.requireNonNull(holder.value()).indexOfParams(paramTypes);
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        assertFalse(holder.isEmpty(), targetClass.getSimpleName() + " 应返回非空 Optional");
+        return holder.orElseThrow().indexOfParams(paramTypes);
     }
 
     private ConstructorAllTypesEntity newEntity(int index, Object... args) {

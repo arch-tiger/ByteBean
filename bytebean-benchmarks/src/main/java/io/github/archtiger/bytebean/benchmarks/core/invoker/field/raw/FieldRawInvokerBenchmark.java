@@ -2,7 +2,6 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.field.raw;
 
 import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.bytecode.field.FieldByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
@@ -24,6 +23,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
 import java.util.List;
+
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -87,10 +87,8 @@ public class FieldRawInvokerBenchmark {
         }
 
         final Class<? extends RawFieldInvoker> invokerClass =
-                FieldByteCodeInvokerGenerator.generateClass(entityClass).value();
-        if (invokerClass == null) {
-            throw new IllegalStateException("Cannot generate raw FieldInvoker for " + entityClass.getName());
-        }
+                FieldByteCodeInvokerGenerator.generateClass(entityClass).orElseThrow(
+                        () -> new IllegalStateException("Cannot generate raw FieldInvoker for " + entityClass.getName()));
         rawFieldInvoker = invokerClass.getDeclaredConstructor().newInstance();
 
         final List<FieldAccessMeta> declaredFields = ByteBeanMemberResolver.resolveFields(entityClass)

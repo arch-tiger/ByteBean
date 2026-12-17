@@ -62,7 +62,7 @@ public class MethodInvokerSingle10Benchmark {
         readBackHandle = lookup.findVarHandle(Field10Entity.class, "field5", Integer.class);
         readBackHandle.set(entity, WRITE_VALUE);
 
-        methodAccessors = Objects.requireNonNull(MethodAccessors.of(Field10Entity.class)).value();
+        methodAccessors = MethodAccessors.of(Field10Entity.class).orElseThrow();
         getterIndex = methodAccessors.indexOfMethod(getterMethod);
         setterIndex = methodAccessors.indexOfMethod(setterMethod);
         if (getterIndex < 0 || setterIndex < 0) {

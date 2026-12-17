@@ -36,7 +36,7 @@ public final class AccessCapability {
         PRIVATE,
         /** 仅 public 成员可访问，句柄由 {@link MethodHandles#publicLookup()} 建立。 */
         PUBLIC_ONLY,
-        /** 无可访问成员，聚合入口直接返回空 Holder。 */
+        /** 无可访问成员，聚合入口直接返回空 Optional。 */
         NONE
     }
 

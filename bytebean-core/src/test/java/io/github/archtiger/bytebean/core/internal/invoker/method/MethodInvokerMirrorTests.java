@@ -20,7 +20,6 @@ import io.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SingleArityMethodsEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SpecialSignatureEntity;
-import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
@@ -30,6 +29,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -52,9 +52,9 @@ abstract class MethodInvokerMirrorTests {
 
     /** 获取目标类的非空聚合访问器。 */
     protected static MethodAccessors accessors(Class<?> targetClass) {
-        Holder<MethodAccessors> holder = MethodAccessors.of(targetClass);
-        assertTrue(holder.nonEmpty(), "目标类应可定位方法: " + targetClass.getName());
-        return Objects.requireNonNull(holder.value());
+        Optional<MethodAccessors> holder = MethodAccessors.of(targetClass);
+        assertTrue(holder.isPresent(), "目标类应可定位方法: " + targetClass.getName());
+        return holder.orElseThrow();
     }
 
     /** 查询目标类的统一索引。 */
@@ -511,11 +511,11 @@ abstract class MethodInvokerMirrorTests {
      */
     @Test
     void ft038RepeatedOfKeepsSemantics() {
-        Holder<MethodAccessors> first = MethodAccessors.of(MethodEntity.class);
-        Holder<MethodAccessors> second = MethodAccessors.of(MethodEntity.class);
-        assertTrue(first.nonEmpty() && second.nonEmpty());
-        MethodAccessors firstValue = Objects.requireNonNull(first.value());
-        MethodAccessors secondValue = Objects.requireNonNull(second.value());
+        Optional<MethodAccessors> first = MethodAccessors.of(MethodEntity.class);
+        Optional<MethodAccessors> second = MethodAccessors.of(MethodEntity.class);
+        assertTrue(first.isPresent() && second.isPresent());
+        MethodAccessors firstValue = first.orElseThrow();
+        MethodAccessors secondValue = second.orElseThrow();
         int index = firstValue.indexOfNameAndParams("getInt");
         assertEquals(index, secondValue.indexOfNameAndParams("getInt"));
         MethodEntity entity = new MethodEntity();
@@ -549,19 +549,19 @@ abstract class MethodInvokerMirrorTests {
      */
     @Test
     void ft041FallbackTargetStillInvokable() {
-        Holder<MethodAccessors> holder = MethodAccessors.of(SpecialSignatureEntity.class);
-        assertTrue(holder.nonEmpty());
-        MethodAccessors accessors = Objects.requireNonNull(holder.value());
+        Optional<MethodAccessors> holder = MethodAccessors.of(SpecialSignatureEntity.class);
+        assertTrue(holder.isPresent());
+        MethodAccessors accessors = holder.orElseThrow();
         int index = accessors.indexOfNameAndParams("m000");
         assertTrue(index >= 0);
         assertEquals("v0", accessors.invoke(index, new SpecialSignatureEntity()));
     }
 
     /**
-     * FT-042：无实例方法的目标类返回空 Holder。
+     * FT-042：无实例方法的目标类返回空 Optional。
      */
     @Test
-    void ft042NoMethodsReturnsEmptyHolder() {
+    void ft042NoMethodsReturnsEmptyOptional() {
         assertTrue(MethodAccessors.of(NoMethodEntity.class).isEmpty());
     }
 

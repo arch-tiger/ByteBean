@@ -14,7 +14,7 @@
 | `【公开 API】` | `FieldInvoker` / `FieldAccessors` / `ByteBeanMemberResolver` 公开签名与 Javadoc |
 | `【本文档约定】` | README 与设计规范未约束的测试层可判定口径（消息格式、极值判等、镜像等价） |
 
-**口径来源**：成员准入、索引与排序、异常映射、回退与空 `Holder` 语义见 [`../规范/ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §3.1 与 [`../../../README.md`](../../../README.md#字段访问范围)；本文档不复述契约，只登记测试层可判定口径。
+**口径来源**：成员准入、索引与排序、异常映射、回退与空 `Optional` 语义见 [`../规范/ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §3.1 与 [`../../../README.md`](../../../README.md#字段访问范围)；本文档不复述契约，只登记测试层可判定口径。
 
 1. 两条实现路径（字节码 / VarHandle）镜像用例编号相同、预期一致，字段域无路径差异。
 2. 优先级按类别固定：`FT` 主流程与规则 P0，`EB` 边界与极值 P1，`DF` 见各例；预期副作用按行为类别固定：查询与读取无副作用，写入只更新目标实例指定字段，缓存 / 回退只改变对外可观察状态。新增用例在所属分组末尾顺延，废弃编号直接删除、不复用。
@@ -127,11 +127,11 @@
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| FT-039 | `FieldAccessors.of` | 夹具 A（常规规模） | `of(A)` 后取 `intField` 索引并读写 | 返回非空 `Holder`；读写正确；若字节码创建失败或评分超阈值则回退 VarHandle，调用方 API 不变 | 只改目标实例字段 | P0 | `README`回退条款 + `【ai-访问器规范】`§2.2 |
-| FT-040 | `FieldAccessors.of` | 夹具 I（大规模） | `of(I)` 后取 `field1` 索引并读写 | 返回非空 `Holder`；读写正确；规模不改变准入、索引与异常语义 | 只改目标实例字段 | P0 | `README`回退条款 |
+| FT-039 | `FieldAccessors.of` | 夹具 A（常规规模） | `of(A)` 后取 `intField` 索引并读写 | 返回非空 `Optional`；读写正确；若字节码创建失败或评分超阈值则回退 VarHandle，调用方 API 不变 | 只改目标实例字段 | P0 | `README`回退条款 + `【ai-访问器规范】`§2.2 |
+| FT-040 | `FieldAccessors.of` | 夹具 I（大规模） | `of(I)` 后取 `field1` 索引并读写 | 返回非空 `Optional`；读写正确；规模不改变准入、索引与异常语义 | 只改目标实例字段 | P0 | `README`回退条款 |
 | FT-041 | 两条镜像路径 | 夹具 A | 两条路径对同一批字段分别写入并读回 | 两路径读回值完全一致 | 只改目标实例字段 | P0 | `【ai-访问器规范】`INV-03 |
-| FT-042 | `FieldAccessors.of` | 夹具 A | 连续两次 `of(A)` | 两次均非空 Holder，索引与读写结果一致；不承诺同一实例 | 缓存状态可变，对外语义不变 | P0 | `README`缓存语义 |
-| FT-043 | `FieldAccessors.of` | 夹具 H（无可访问实例字段） | `of(H)` | 返回空 `Holder`（`isEmpty()` 为 `true`） | 无 | P0 | `README`空 Holder 条款 |
+| FT-042 | `FieldAccessors.of` | 夹具 A | 连续两次 `of(A)` | 两次均非空 Optional，索引与读写结果一致；不承诺同一实例 | 缓存状态可变，对外语义不变 | P0 | `README`缓存语义 |
+| FT-043 | `FieldAccessors.of` | 夹具 H（无可访问实例字段） | `of(H)` | 返回空 `Optional`（`isEmpty()` 为 `true`） | 无 | P0 | `README`空 Optional 条款 |
 
 ### 2.8 统一索引读写父类字段（FT-049）
 
@@ -228,10 +228,10 @@
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| EB-048 | `FieldAccessors.of` | 夹具 J（规模边界夹具） | `of(J)` 后按名取首 / 中 / 末字段索引并读写 | 返回非空 Holder；三字段读写正确；索引集合连续、无跳号 | 只改三个字段 | P1 | `【ai-访问器规范】`§3.1 |
+| EB-048 | `FieldAccessors.of` | 夹具 J（规模边界夹具） | `of(J)` 后按名取首 / 中 / 末字段索引并读写 | 返回非空 Optional；三字段读写正确；索引集合连续、无跳号 | 只改三个字段 | P1 | `【ai-访问器规范】`§3.1 |
 | EB-049 | 聚合层查询 + 读取 | 夹具 K | 按名查询 `dup`；再按父类字段对象查询 | 按名命中子类 `int` 字段、读得 7；父类 `String dup` 另占有效索引、读得 `"parent-dup"` | 无 | P1 | `【成员访问范围·字段】`同名并存条款 |
 | EB-050 | 查询入口 | 夹具 A | `getterIndexOfName(null)` / `getterIndexOfName("")` | `null` 抛 `NullPointerException`；空串返回 `-1` | 无 | P1 | `README`异常访问表 |
-| EB-051 | 空类基础层行为 | 夹具 H | `of(H)` 断言 `isEmpty()`；再以索引 0 调用基础读取 | Holder 为空；基础访问器字段数为 0，索引 0 抛 `IllegalArgumentException` | 无 | P1 | `README`空 Holder 条款 |
+| EB-051 | 空类基础层行为 | 夹具 H | `of(H)` 断言 `isEmpty()`；再以索引 0 调用基础读取 | `Optional` 为空；基础访问器字段数为 0，索引 0 抛 `IllegalArgumentException` | 无 | P1 | `README`空 Optional 条款 |
 | EB-054 | `FieldAccessors` 读写入口 | 夹具 C | 以 `-1` 与 `9`（字段总数）执行 `get`/`setInt` | 均抛 `IllegalArgumentException`，消息 `Invalid field index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`异常映射 |
 | EB-055 | `resolveFields` + `FieldAccessors` | 夹具 G | 解析 `InnerEntity.class` 字段列表；以越界索引 2 执行读取 | 列表大小为 2，含合成字段 `this$0` 与普通字段 `x`；`this$0` 因 `final` 无 setter 索引；索引 2 抛 `IllegalArgumentException`，不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【成员访问范围·字段】`synthetic 放开 + final 只读 |
 

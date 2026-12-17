@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
 import java.util.Objects;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,9 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ConstructorAccessorsBoundaryTest {
 
     private static ConstructorAccessors accessorsOf(Class<?> targetClass) {
-        Holder<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
-        assertFalse(holder.isEmpty(), targetClass.getSimpleName() + " 应返回非空 Holder");
-        return Objects.requireNonNull(holder.value());
+        Optional<ConstructorAccessors> holder = ConstructorAccessors.of(targetClass);
+        assertFalse(holder.isEmpty(), targetClass.getSimpleName() + " 应返回非空 Optional");
+        return holder.orElseThrow();
     }
 
     /**
@@ -164,8 +165,8 @@ class ConstructorAccessorsBoundaryTest {
         assertNotNull(throwingHandle);
 
         for (RawConstructorInvoker invoker : new RawConstructorInvoker[]{throwingByteCode, throwingHandle}) {
-            int index = Objects.requireNonNull(
-                    ConstructorAccessors.of(ConstructorThrowingEntity.class).value()).indexOfParams(int.class);
+            int index = 
+                    ConstructorAccessors.of(ConstructorThrowingEntity.class).orElseThrow().indexOfParams(int.class);
             assertTrue(index >= 0);
 
             IllegalStateException withArg = assertThrows(IllegalStateException.class,
@@ -185,8 +186,8 @@ class ConstructorAccessorsBoundaryTest {
         assertNotNull(errorHandle);
 
         for (RawConstructorInvoker invoker : new RawConstructorInvoker[]{errorByteCode, errorHandle}) {
-            int index = Objects.requireNonNull(
-                    ConstructorAccessors.of(ConstructorErrorEntity.class).value()).indexOfParams(int.class);
+            int index = 
+                    ConstructorAccessors.of(ConstructorErrorEntity.class).orElseThrow().indexOfParams(int.class);
             assertTrue(index >= 0);
 
             AssertionError error = assertThrows(AssertionError.class, () -> invoker.newInstance(index, 1));
@@ -213,14 +214,14 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * ConstructorInvoker EB-035：模块未开放时回退或空 Holder，不泄漏访问受限异常。
+     * ConstructorInvoker EB-035：模块未开放时回退或空 Optional，不泄漏访问受限异常。
      */
     @Test
-    void eb035_unopenedModuleFallsBackOrReturnsEmptyHolder() {
+    void eb035_unopenedModuleFallsBackOrReturnsEmptyOptional() {
         assertDoesNotThrow(() -> {
-            Holder<ConstructorAccessors> holder = ConstructorAccessors.of(java.util.ArrayList.class);
+            Optional<ConstructorAccessors> holder = ConstructorAccessors.of(java.util.ArrayList.class);
             if (!holder.isEmpty()) {
-                ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
+                ConstructorAccessors accessors = holder.orElseThrow();
                 int index = accessors.indexOfParams(new Class<?>[0]);
                 assertTrue(index >= 0);
                 assertNotNull(accessors.newInstance(index));
@@ -233,8 +234,8 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb010MissingParamCombinationReturnsMinusOne() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(ConstructorAllTypesEntity.class).value());
+        ConstructorAccessors accessors = 
+                ConstructorAccessors.of(ConstructorAllTypesEntity.class).orElseThrow();
 
         int existingTwoArg = accessors.indexOfParams(int.class, long.class);
         assertTrue(existingTwoArg >= 0);
@@ -268,7 +269,7 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-015：目标类构造器全为非 public（Collections）时返回空 Holder。
+     * EB-015：目标类构造器全为非 public（Collections）时返回空 Optional。
      */
     @Test
     void eb015JdkClassWithoutPublicConstructorReturnsEmpty() {
@@ -276,10 +277,10 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-016：隐藏类返回空 Holder，不抛访问异常。
+     * EB-016：隐藏类返回空 Optional，不抛访问异常。
      */
     @Test
-    void eb016HiddenClassReturnsEmptyHolder() {
+    void eb016HiddenClassReturnsEmptyOptional() {
         Runnable lambda = () -> {
         };
         assertTrue(lambda.getClass().isHidden());

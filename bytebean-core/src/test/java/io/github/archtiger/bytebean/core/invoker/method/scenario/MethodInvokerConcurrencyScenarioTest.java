@@ -2,11 +2,11 @@ package io.github.archtiger.bytebean.core.invoker.method.scenario;
 
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
-import io.github.archtiger.bytebean.core.Holder;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -125,8 +125,8 @@ class MethodInvokerConcurrencyScenarioTest {
      * @return 非空入口
      */
     private static MethodAccessors accessors(Class<?> target) {
-        Holder<MethodAccessors> holder = MethodAccessors.of(target);
-        assertTrue(holder.nonEmpty(), "目标类应可定位方法: " + target.getName());
-        return holder.value();
+        Optional<MethodAccessors> holder = MethodAccessors.of(target);
+        assertTrue(holder.isPresent(), "目标类应可定位方法: " + target.getName());
+        return holder.orElseThrow();
     }
 }
