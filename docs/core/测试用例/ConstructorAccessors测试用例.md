@@ -20,7 +20,7 @@
 
 ---
 
-## 一、完整功能测试（FT-001 ~ FT-019）
+## 一、完整功能测试（FT-001 ~ FT-018）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -43,7 +43,6 @@
 | FT-016 | `indexOfConstructor` | 两个类均声明 `(int)` 构造器 | 分别以两个类的 `(int)` 构造器对象查询目标类访问器 | 目标类自身对象返回 ≥ 0 且等于 `indexOfParams(int.class)`；外部类对象返回 `-1` | 无 | P0 | `【ai-访问器规范】`C-INV-01 |
 | FT-017 | `ConstructorAccessors.of` | 模块未开放 / 无反射授权的目标类 | `of(targetClass)` 并尝试按索引实例化 | 字节码创建失败或评分超阈值时回退 MethodHandle，返回非空 Holder 且 API 不变；handle 路径也失败而最终创建失败时返回空 `Holder`（`isEmpty()` 为 true），不抛访问受限异常 | 无实例产生 | P1 | `README`回退与空 Holder 条款 |
 | FT-018 | `indexOfParams` + `newInstance` | 夹具 `ConstructorAllTypesEntity`（同时含 0～5 参、且同参数个数下多种参数类型的构造器） | 按参数个数 0 / 1 / 2 / 3 各取一个构造器查询并实例化，其中 2 参另取参数顺序颠倒的两个构造器 | 各参数个数的构造器分别命中不同索引且与 `indexOfConstructor` 一致；`(int, String)` 与 `(String, int)` 命中不同索引、各自实例化后字段与参数一一对应；不因参数个数相同而串场 | 只创建新实例 | P0 | `【ai-访问器规范】`§3.3 按参数个数分桶查询 |
-| FT-019 | `indexOfParams()`（零参重载） | 夹具 `ConstructorNoArgNotFirstEntity`（单参构造器在首位、无参构造器索引为 1） | 分别调用 `indexOfParams()` 与 `indexOfParams(new Class<?>[0])`，并据索引实例化 | 两者返回同一索引且等于无参构造器索引（非 0）；实例化后 `noArgUsed` 为 true | 只创建新实例 | P1 | `【ai-访问器规范】`C-INV-09 |
 
 ---
 
@@ -61,7 +60,6 @@
 | EB-008 | 两条实现路径 `newInstance` | 夹具含 `(String)` 构造器 | 向引用类型参数传不兼容值 `123` | 两路径均抛 `ClassCastException`，无实例产生 | 无实例 | P1 | `README`异常访问表 |
 | EB-009 | 两条实现路径 `newInstance` | 夹具含 `(int)` 构造器 | 向基本类型参数传 `null` | 两路径均抛 `NullPointerException`，无实例产生 | 无实例 | P1 | `README`异常访问表 |
 | EB-010 | `indexOfParams` | 夹具 `ConstructorAllTypesEntity` | 查询该类不存在的参数个数与参数类型组合（如 `(long, long)`、`(int, int)`） | 均返回 `-1`，不抛异常；同参数个数的其它已有构造器索引不受影响 | 无 | P1 | `【ai-访问器规范】`§3.3 |
-| EB-011 | `indexOfParams()`（零参重载） | 夹具 `ConstructorVarargsEntity`（仅 `(String...)` 与 `(int, String...)`） | 调用 `indexOfParams()` | 返回 `-1`，不抛异常；与 `indexOfParams(new Class<?>[0])` 结论一致 | 无 | P1 | `【ai-访问器规范】`C-INV-09 |
 | EB-012 | 两条实现路径 `newInstance` / `newInstance()` | 夹具 `ConstructorThrowingEntity`（无参与 `(int)` 构造器均抛 `IllegalStateException`）、`ConstructorErrorEntity`（`(int)` 抛 `AssertionError`） | 分别经带参入口与零参入口创建 | 两路径均抛出构造器自身的 `IllegalStateException` / `AssertionError`，类型与消息不改写、不再包一层；`getCause()` 为 `null` | 无实例 | P1 | `README`异常访问表 + C-INV-06 |
 | EB-013 | 两条实现路径 `newInstance` | 夹具 `ConstructorAllTypesEntity`（含 `(int)` 构造器） | 对 `(int)` 构造器传 `null` 实参数组 `newInstance(index, (Object[]) null)` | 两路径均抛 `NullPointerException`，无实例产生 | 无实例 | P1 | `README`异常访问表 |
 | EB-014 | `of` / `indexOfParams` / `newInstance` | JDK 公开类 `String` | 取访问器后按无参与 `(String)` 参数类型查询并创建；再逐个核对非 public 构造器 | 返回非空 Holder，经 `publicLookup` 回退创建：无参得 `""`、`(String)` 得 `"abc"`；非 public 构造器均不入索引，按反射对象查询返回 `-1` | 无 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
@@ -76,7 +74,7 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-019 |
+| `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-018 |
 | `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-018 |
 
 夹具归属：复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 实体；非静态内部类构造器使用 `ConstructorOuterEntity.ConstructorInnerEntity`；FT-019 使用 `ConstructorNoArgNotFirstEntity`，EB-011 使用 `ConstructorVarargsEntity`。
@@ -112,6 +110,5 @@
 | BT-012 不支持的目标类型 | EB-005 | `null` / 基础类型 / 数组 |
 | BT-013 按构造器对象本身精确查询位置 | FT-016、EB-004 | 反射对象查询与按参数类型查询一致；声明类不同则落空 |
 | BT-014 访问实现回退与最终失败 | FT-017 | 创建失败 / 评分超阈值回退，最终失败空 Holder |
-| BT-015 无参构造器的零参查询重载 | FT-019、EB-011 | 零参重载与传零长数组结论一致；缺无参构造器返回 `-1`，不新增维度 |
 | BT-016 未开放模块与整体不可访问 | EB-014 ~ EB-016 | JDK 公开类只索引 public 构造器并经 `publicLookup` 回退创建；构造器全非 public 的 JDK 类与隐藏类返回空 Holder |
 | BT-017 不可构造类型的拒绝消息 | FT-009、FT-010、FT-020、EB-016 | 接口 / 抽象类 / 枚举三类目标在 `of()` 阶段被拒绝，消息按目标类实际形态给出准确类型措辞 |

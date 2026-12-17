@@ -188,7 +188,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | :--- | :--- | :--- | :--- |
 | 字段 | `FieldAccessors.of(Class<?>)` | `getterIndexOfName(String)` / `setterIndexOfName(String)` / `getterIndexOfNameAndType(String, Class<?>)` / `setterIndexOfNameAndType(String, Class<?>)` / `getterIndexOfField(Field)` / `setterIndexOfField(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
 | 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
-| 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfParams()` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
+| 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
 三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，`valueOrThrow()` 抛 `IllegalStateException`。
 
@@ -205,7 +205,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 
 - 维度必填，同一方法名不得靠重载区分维度。
 - 方法域与构造器域的查询默认含参数类型维度；`NameAndReturnType` 表示在「名 + 参数类型」上追加返回类型约束。
-- 方法域另有仅名称维度的 `indexOfName`（不约束参数与返回类型），重载精确匹配仍用 `indexOfNameAndParams`；构造器域的 `indexOfParams()` 是 `indexOfParams(Class<?>...)` 的零参重载，不是新维度。
+- 方法域另有仅名称维度的 `indexOfName`（不约束参数与返回类型），重载精确匹配仍用 `indexOfNameAndParams`。
 - 反射对象入口的维度词取域名词：`Field` / `Method` / `Constructor`。
 - 维度叠加不超过两个；超过时不再入名，改用反射对象入口或结构化查询参数。
 - `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 是面向调用方的公开接口，只由聚合层实现，不是扩展点（不是 SPI）；机制层实现使用独立的内部接口（`@Internal`），两组接口不互相继承。接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。

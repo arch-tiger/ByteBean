@@ -323,8 +323,8 @@ public final class BeanCopier {
         }
 
         final ConstructorAccessors accessors = holder.value();
-        // 零参重载免去零长数组分配；存在性判定保留，以便区分「无可访问构造器」与「缺无参构造器」。
-        if (accessors.indexOfParams() == ExceptionCode.INVALID_INDEX) {
+        // 存在性判定保留，以便区分「无可访问构造器」与「缺无参构造器」；零长数组每类型对只分配一次。
+        if (accessors.indexOfParams(new Class<?>[0]) == ExceptionCode.INVALID_INDEX) {
             throw new IllegalArgumentException(
                     "Cannot create instance of " + beanClass.getName()
                             + ": no no-arg constructor. Bean target requires a no-arg constructor for auto-creation.");

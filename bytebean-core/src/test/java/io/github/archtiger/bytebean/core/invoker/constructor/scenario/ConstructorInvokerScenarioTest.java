@@ -75,7 +75,7 @@ class ConstructorInvokerScenarioTest {
         instances.add((ConstructorAllTypesEntity) accessors.newInstance());
         instances.add((ConstructorAllTypesEntity) byteCodeInvoker.newInstance());
         instances.add((ConstructorAllTypesEntity) handleInvoker.newInstance());
-        instances.addAll(createViaAllEntries(accessors.indexOfParams()));
+        instances.addAll(createViaAllEntries(accessors.indexOfParams(new Class<?>[0])));
 
         assertEquals(6, instances.size());
         assertDistinctInstances(instances);

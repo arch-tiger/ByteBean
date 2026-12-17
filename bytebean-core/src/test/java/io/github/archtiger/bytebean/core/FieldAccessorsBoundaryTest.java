@@ -313,7 +313,7 @@ class FieldAccessorsBoundaryTest {
                 fields.getterIndexOfName("intField"),
                 fields.setterIndexOfName("intField"),
                 methods.indexOfName("getIntField"),
-                constructors.indexOfParams(),
+                constructors.indexOfParams(new Class<?>[0]),
                 fields.getInt(intIndex, instance));
     }
 

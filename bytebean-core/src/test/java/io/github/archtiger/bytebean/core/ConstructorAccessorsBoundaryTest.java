@@ -221,7 +221,7 @@ class ConstructorAccessorsBoundaryTest {
             Holder<ConstructorAccessors> holder = ConstructorAccessors.of(java.util.ArrayList.class);
             if (!holder.isEmpty()) {
                 ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
-                int index = accessors.indexOfParams();
+                int index = accessors.indexOfParams(new Class<?>[0]);
                 assertTrue(index >= 0);
                 assertNotNull(accessors.newInstance(index));
             }
@@ -246,24 +246,12 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-011：零参查询重载在只有带参（含 varargs）构造器的类上返回 -1，与传零长数组一致。
-     */
-    @Test
-    void eb011NoArgOverloadReturnsMinusOneWithoutNoArgConstructor() {
-        ConstructorAccessors accessors = Objects.requireNonNull(
-                ConstructorAccessors.of(ConstructorVarargsEntity.class).value());
-
-        assertEquals(-1, accessors.indexOfParams());
-        assertEquals(accessors.indexOfParams(new Class<?>[0]), accessors.indexOfParams());
-    }
-
-    /**
      * EB-014：JDK 公开类的 public 构造器经 publicLookup 回退可用，非 public 构造器不入索引。
      */
     @Test
     void eb014JdkPublicConstructorUsable() {
         ConstructorAccessors accessors = accessorsOf(String.class);
-        int noArg = accessors.indexOfParams();
+        int noArg = accessors.indexOfParams(new Class<?>[0]);
         assertTrue(noArg >= 0);
         assertEquals("", accessors.newInstance(noArg));
 

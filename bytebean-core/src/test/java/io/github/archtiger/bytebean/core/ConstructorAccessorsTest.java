@@ -323,7 +323,7 @@ class ConstructorAccessorsTest {
             Holder<ConstructorAccessors> holder = ConstructorAccessors.of(java.util.ArrayList.class);
             if (!holder.isEmpty()) {
                 ConstructorAccessors accessors = Objects.requireNonNull(holder.value());
-                int index = accessors.indexOfParams();
+                int index = accessors.indexOfParams(new Class<?>[0]);
                 assertTrue(index >= 0);
                 assertNotNull(accessors.newInstance(index));
             }
@@ -386,21 +386,6 @@ class ConstructorAccessorsTest {
         assertEquals("seven", fromIntString.getStringValue());
         assertEquals(8, fromStringInt.getIntValue());
         assertEquals("eight", fromStringInt.getStringValue());
-    }
-
-    /** FT-019：零参查询重载与传零长数组结论一致，且与声明顺序无关。 */
-    @Test
-    void ft019NoArgOverloadMatchesEmptyArray() {
-        ConstructorAccessors accessors = accessors(ConstructorNoArgNotFirstEntity.class);
-
-        int byOverload = accessors.indexOfParams();
-        int byEmptyArray = accessors.indexOfParams(new Class<?>[0]);
-
-        assertEquals(byEmptyArray, byOverload);
-        assertEquals(1, byOverload, "无参构造器声明在单参之后，索引应为 1 而非 0");
-        ConstructorNoArgNotFirstEntity created =
-                (ConstructorNoArgNotFirstEntity) accessors.newInstance(byOverload);
-        assertTrue(created.noArgUsed, "按该索引应命中无参构造器");
     }
 
     /** 取得目标类的非空聚合访问器。 */
