@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-17 | `ReflectUtil` 回归通用反射工具：移除 `@Internal` 注解与 `AccessCapability` 依赖，`getNoArgConstructor` 改为纯反射判定（不限可见性，仅按参数个数为 0 匹配）；ai- 访问器规范 §2.6、ai-BeanCopier 规范 §3.4 同步 | 公开面新增一个不带内部标记的通用工具类；`BeanCopier` 对「存在无参构造器但当前访问能力不可用」的目标由 `newInstance()` 在调用点抛 `IllegalArgumentException`，不再在计划解析期按访问能力预判 |
 | 2026-12-17 | `ReflectUtil` 入参命名统一为 `targetClass`（9 个公开方法与 5 个私有辅助方法、Javadoc 同步），空入参异常消息随之由 `beanClass must not be null` 改为 `targetClass must not be null` | 异常类型仍为 `NullPointerException`；仅消息文本变化，调用方判定消息文本时需同步（仓库内无此断言） |
 | 2026-12-17 | 移除 `Holder#valueOrThrow()`：空 Holder 的取值语义只保留 `value()` 返回 `null`，判空与异常由调用方处理；README 三处示例、`Holder` 类注释与空结果说明、`RELEASE.md` 0.6.0 空结果条目同步 | 删除公开方法；0.6.0 未发布，无兼容影响；`Holder` 不再替调用方决定失败形态 |
 | 2026-12-17 | 新增 `ReflectUtil.getNoArgConstructor(Class<?>)`：按当前访问能力过滤返回可用无参构造器，无则返回 `null`；`BeanCopier` 的无参构造器存在性校验改为判空，不再查索引，`ExceptionCode` 导入移除；同步 ai-BeanCopier 规范 §3.4 | 校验时机、异常类型与两条消息不变；判空只看存在性，不再依赖构造器索引 |

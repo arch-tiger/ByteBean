@@ -1,7 +1,5 @@
 package io.github.archtiger.bytebean.core;
 
-import io.github.archtiger.bytebean.core.Internal;
-import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -27,7 +25,6 @@ import java.util.*;
  *
  * @author archtiger
  */
-@Internal
 public final class ReflectUtil {
 
     /**
@@ -201,19 +198,16 @@ public final class ReflectUtil {
     }
 
     /**
-     * 返回目标类的无参构造器：按当前访问能力过滤，口径与构造器访问器索引一致。
+     * 返回目标类声明的无参构造器，不限可见性。
      *
      * @param targetClass 目标类，非 null
-     * @return 可用的无参构造器；目标类不可访问或不存在无参构造器时返回 {@code null}
+     * @return 无参构造器；不存在时返回 {@code null}
      * @throws NullPointerException targetClass 为 null 时抛出
      */
     public static Constructor<?> getNoArgConstructor(Class<?> targetClass) {
         Objects.requireNonNull(targetClass, "targetClass must not be null");
-        if (AccessCapability.levelOf(targetClass) == AccessCapability.Level.NONE) {
-            return null;
-        }
         for (Constructor<?> constructor : getConstructors(targetClass)) {
-            if (constructor.getParameterCount() == 0 && AccessCapability.isUsable(constructor)) {
+            if (constructor.getParameterCount() == 0) {
                 return constructor;
             }
         }

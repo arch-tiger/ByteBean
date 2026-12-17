@@ -91,7 +91,7 @@
 - 基础 invoker `RawFieldInvoker` / `RawMethodInvoker` / `RawConstructorInvoker`
 - 值持有 `Holder`、反射工具 `ReflectUtil`、错误码 `ExceptionCode`、内部类型标记 `@Internal`
 
-上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。生成类是隐藏类、实现这三个 `Raw*` 接口，故其所在包必须导出。零长参数数组 `ReflectUtil.EMPTY_PARAMS` 位于导出包 `core`，随 `@Internal` 类发布，零长不可写，由公开接口 `default` 与两族实现共用。
+上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。生成类是隐藏类、实现这三个 `Raw*` 接口，故其所在包必须导出。零长参数数组 `ReflectUtil.EMPTY_PARAMS` 位于导出包 `core`，零长不可写，由公开接口 `default` 与两族实现共用。
 
 不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）、`core.internal.invoker.*`（两套基础实现）与 `core.internal.support.*` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容，且所在包不导出；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
 
