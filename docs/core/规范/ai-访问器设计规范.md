@@ -193,7 +193,7 @@
 
 **准入**（README，落点在解析器）：仅目标类自身声明的构造器；全部权限、synthetic、非 `static` 内部类构造器（调用时多传外部类实例）可索引、可创建；abstract 类、enum 类与父类构造器不入索引，abstract / enum 在 `of()` 阶段抛 `IllegalArgumentException`。
 
-**索引与查询**：索引来自 `resolveConstructors(targetClass)` 列表下标；`indexOfParams` 按参数类型序列精确匹配，零长数组即无参构造器，未命中返回 `-1`；`indexOfConstructor` 按 `Constructor.equals` 精确匹配；未命中返回 `-1`，入参为 `null` 抛 `NullPointerException`。无参创建入口按参数个数为 0 定位构造器，与索引、声明顺序无关（实现约定）。
+**索引与查询**：索引来自 `resolveConstructors(targetClass)` 列表下标；`indexOfParams` 按参数类型序列精确匹配，传 `ReflectUtil.EMPTY_PARAM_TYPES`（零长数组）即无参构造器，未命中返回 `-1`；`indexOfConstructor` 按 `Constructor.equals` 精确匹配；未命中返回 `-1`，入参为 `null` 抛 `NullPointerException`。无参创建入口按参数个数为 0 定位构造器，与索引、声明顺序无关（实现约定）。
 
 **执行**（实现约定）：
 

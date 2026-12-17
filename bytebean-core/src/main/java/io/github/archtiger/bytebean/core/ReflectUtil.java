@@ -37,6 +37,11 @@ public final class ReflectUtil {
     public static final Object[] EMPTY_PARAMS = new Object[0];
 
     /**
+     * 共享零长参数类型数组：无参成员查询的共用载体，零长数组不可写元素，可安全共享。
+     */
+    public static final Class<?>[] EMPTY_PARAM_TYPES = new Class<?>[0];
+
+    /**
      * 字段原始视图缓存：目标类及父类链全部字段，子类在前、父类在后，包含 private/static/transient/synthetic。
      */
     private static final Cache<Class<?>, List<Field>> FIELDS_CACHE =
