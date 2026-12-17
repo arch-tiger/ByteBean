@@ -37,8 +37,6 @@ final class FieldAccessMetaResolver {
 
     /**
      * 解析字段访问元数据，按索引顺序排列。
-     * <p>
-     * 数据来源：{@link ReflectUtil#getFields(Class)} 的缓存结果（含目标类及全部父类的字段）。
      *
      * @param targetClass 目标类
      * @return 不可变字段访问元数据列表；无可用字段时返回空列表
@@ -60,8 +58,7 @@ final class FieldAccessMetaResolver {
                 .toList();
     }
 
-    // 排序键序即契约：字节码写入器依赖「final 连续在尾、同类型连续」的索引区间分派，调整任一键都会失效
-    // 视图顺序兜底：List#sort 稳定排序，同声明类成员沿用原始反射视图相对顺序
+    // 排序键序即契约：调整任一键都会破坏字节码写入器的索引区间分派；同类内由稳定排序沿用视图顺序
     private static Comparator<FieldAccessMeta> indexOrder(Class<?> targetClass) {
         return Comparator
                 .comparingInt((FieldAccessMeta access) ->
@@ -70,7 +67,7 @@ final class FieldAccessMetaResolver {
                 .thenComparingInt(access -> typeRank(access.field().getType()));
     }
 
-    // 字段类型段位：八种基本类型各占一段，引用类型归为一段；段位决定同类型字段在索引空间中连续
+    // 字段类型段位：八种基本类型各占一段，引用类型归为一段
     private static int typeRank(Class<?> type) {
         if (type == byte.class) {
             return 0;

@@ -66,14 +66,12 @@ final class MethodAccessMetaResolver {
                 .toList();
     }
 
-    // 方法索引顺序：声明类层级（子类在前）；同类内由稳定排序沿用原始视图相对顺序
     private static Comparator<MethodAccessMeta> indexOrder(Class<?> targetClass) {
         return Comparator.comparingInt(access ->
                 ClassHierarchy.declaringClassDepth(targetClass, access.method().getDeclaringClass()));
     }
 
-    // 方法域原始视图：沿继承链展平「声明方法 + 接口默认方法」，distinct 按 Method#equals
-    // （含声明类）只消同一方法的等价重复，父子同签名两份都保留，与 ReflectUtil 的 Hutool 键去重口径不同
+    // distinct 按 Method#equals（含声明类），只消同一方法的等价重复，父子同签名两份都保留
     private static List<Method> collectRawMethods(Class<?> targetClass) {
         if (targetClass.isInterface()) {
             return Arrays.stream(targetClass.getMethods())
@@ -87,7 +85,6 @@ final class MethodAccessMetaResolver {
                 .toList();
     }
 
-    // 单个类型的候选方法：自身声明 + 直接实现接口的非抽象方法（default 方法）
     private static Stream<Method> declaredAndDefaultMethods(Class<?> type) {
         final Stream<Method> defaultMethods = Arrays.stream(type.getInterfaces())
                 .flatMap(iface -> Arrays.stream(iface.getMethods()))

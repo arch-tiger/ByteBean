@@ -10,8 +10,7 @@ import java.util.List;
 /**
  * ByteBean 成员解析器门面。
  * <p>
- * 将原始反射数据按 ByteBean 规则解析为带稳定索引的成员列表：字段附带读写权限
- * （{@link FieldAccessMeta}），方法附带调用权限（{@link MethodAccessMeta}）。
+ * 将原始反射数据按 ByteBean 规则解析为带稳定索引的成员元数据列表。
  * 本类只提供三域统一入口，解析实现按域委托：
  * 字段 {@link FieldAccessMetaResolver}、方法 {@link MethodAccessMetaResolver}、
  * 构造器 {@link ConstructorAccessMetaResolver}。同一目标类的索引空间跨调用一致。
@@ -23,22 +22,6 @@ import java.util.List;
  *   <li><b>过滤层</b>（{@code shouldSkipXxx}）：单个成员不合格 → 遍历中跳过当前成员，继续处理下一个，
  * 落在各域解析器内。</li>
  * </ul>
- *
- * <h3>规则总览</h3>
- * <pre>
- *  facade               委托实现                    校验层                    过滤层（成员级）
- *  ──────────────       ─────────────────────       ─────────────────────    ───────────────────────────────
- *  resolveFields        FieldAccessMetaResolver     validateCommon            shouldSkipField:
- *                                                   (primitive/void/数组)     └─ static 字段
- *
- *  resolveMethods       MethodAccessMetaResolver    validateCommon            shouldSkipMethod:
- *                                                   (primitive/void/数组)     ├─ static 方法
- *                                                                           └─ Object / Record 类声明的方法
- *
- *  resolveConstructors  ConstructorAccessMetaResolver validateCommon          （无成员级过滤）
- *                                                   + validateConstructable
- *                                                     (abstract/enum)
- * </pre>
  *
  * @author ZIJIDELU
  */

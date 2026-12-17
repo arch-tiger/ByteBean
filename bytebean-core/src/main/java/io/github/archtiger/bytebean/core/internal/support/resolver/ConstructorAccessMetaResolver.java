@@ -10,9 +10,8 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 
 /**
- * 构造器域解析器：把 {@link ReflectUtil#getConstructors(Class)} 收集的原始视图解析为构造器访问元数据列表。
- * <p>
- * 数据来源：{@link ReflectUtil#getConstructors(Class)}（仅目标类自身声明的构造器；构造器不继承）。
+ * 构造器域解析器：把 {@link ReflectUtil#getConstructors(Class)} 收集的原始视图
+ * （仅目标类自身声明的构造器；构造器不继承）解析为构造器访问元数据列表。
  * <p>
  * 规则：
  * <ul>
