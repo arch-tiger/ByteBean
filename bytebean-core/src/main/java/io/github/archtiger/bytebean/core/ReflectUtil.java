@@ -3,12 +3,9 @@ package io.github.archtiger.bytebean.core;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
-import java.lang.reflect.AccessibleObject;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
+import java.lang.reflect.*;
 import java.util.*;
+import java.util.stream.Stream;
 
 /**
  * 反射工具类，提供反射数据的收集、过滤与缓存。
@@ -19,43 +16,32 @@ import java.util.*;
  *   <li>收集到的反射成员统一尝试开启访问；模块未开放时保留原对象，由下游访问检查决定是否可用；</li>
  *   <li>对外方法从原始视图按自身行为语义过滤返回，过滤结果不缓存；</li>
  *   <li>所有返回的列表都是不可变列表；</li>
- *   <li>缓存为弱键弱值的 Caffeine 缓存：键为 Class，值为反射成员列表而成员反向强引用声明类，
- *       只弱化键不足以让 Class 卸载，因此键值都弱引用；条目被回收后按同一收集逻辑重建。</li>
+ *   <li>缓存为弱键弱值的 Caffeine 缓存：成员反向强引用声明类，只弱化键不足以让 Class 卸载，
+ *       故键值都弱引用；条目被回收后按同一收集逻辑重建。</li>
  * </ul>
  *
  * @author archtiger
  */
 public final class ReflectUtil {
-
-    /**
-     * 字段原始视图缓存：目标类及父类链全部字段，子类在前、父类在后，包含 private/static/transient/synthetic。
-     */
-    private static final Cache<Class<?>, List<Field>> FIELDS_CACHE =
-            Caffeine.newBuilder().weakKeys().weakValues().build();
-
-    /**
-     * 方法原始视图缓存：目标类及父类链声明的方法、接口默认方法；父子同签名方法全部保留，子类在前，
-     * 同一方法对象沿父类链与多层接口重复出现时只保留首次出现。
-     */
-    private static final Cache<Class<?>, List<Method>> METHODS_CACHE =
-            Caffeine.newBuilder().weakKeys().weakValues().build();
-
-    /**
-     * 构造器原始视图缓存：目标类自身声明的全部构造器，包含 private。构造器不继承，不涉及父类链。
-     */
-    private static final Cache<Class<?>, List<Constructor<?>>> CONSTRUCTORS_CACHE =
-            Caffeine.newBuilder().weakKeys().weakValues().build();
-
     private ReflectUtil() {
     }
 
+    private static final Cache<Class<?>, List<Field>> FIELDS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
+
+    private static final Cache<Class<?>, List<Method>> METHODS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
+
+    private static final Cache<Class<?>, List<Constructor<?>>> CONSTRUCTORS_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
+
     /**
-     * 共享零长参数数组：无参调用的共享载体，零长不可写元素，可安全共享。
+     * 零长参数数组：零长不可写元素，可安全共享。
      */
     public static final Object[] EMPTY_PARAMS = new Object[0];
 
     /**
-     * 共享零长参数类型数组：无参成员查询的共享载体，零长不可写元素，可安全共享。
+     * 零长参数类型数组：零长不可写元素，可安全共享。
      */
     public static final Class<?>[] EMPTY_PARAM_TYPES = new Class<?>[0];
 
@@ -73,8 +59,9 @@ public final class ReflectUtil {
     }
 
     /**
-     * 返回目标类及父类链声明的全部字段（子类在前、父类在后）。
-     * 包含 private/static/transient/synthetic，父子同名字段同时保留不做去重。
+     * 返回目标类及父类链声明的全部字段（子类在前、父类在后），行为对齐 Hutool
+     * {@code ReflectUtil.getFields}：包含 private/static/transient/synthetic，
+     * 父子同名字段同时保留不做去重。可见性过滤由调用方按需完成。
      *
      * @param targetClass 目标类，非 null
      * @return 不可变字段列表
@@ -99,10 +86,11 @@ public final class ReflectUtil {
     }
 
     /**
-     * 返回目标类及父类链声明的方法、接口默认方法和 Object 方法。
+     * 返回目标类及父类链声明的方法、接口默认方法和 Object 方法，行为对齐 Hutool
+     * {@code ReflectUtil.getMethods}：不做可见性过滤，包含 private/static/synthetic，
+     * 并按「返回类型#方法名#参数类型」去重——被覆写的父类方法不保留，协变覆写的桥接方法并存。
      * <p>
-     * 接口类型直接返回 {@code targetClass.getMethods()}。父子同签名方法全部保留，子类声明在前；
-     * 同一方法对象只保留首次出现。
+     * 接口类型直接返回 {@code targetClass.getMethods()}。
      *
      * @param targetClass 目标类，非 null
      * @return 不可变方法列表
@@ -114,24 +102,15 @@ public final class ReflectUtil {
     }
 
     /**
-     * 构造器不继承，两个入口返回同一份声明视图（与 {@link #getDeclaredConstructors(Class)} 等价）。
+     * 返回目标类自身声明的全部构造器，行为对齐 Hutool {@code ReflectUtil.getConstructors}
+     * （其底层即 {@code Class#getDeclaredConstructors()}）：不按可见性过滤、含 private；
+     * 构造器不继承，无继承视图，Hutool 亦无 getDeclared 区分入口。
      *
      * @param targetClass 目标类，非 null
      * @return 不可变构造器列表
      * @throws NullPointerException targetClass 为 null 时抛出
      */
     public static List<Constructor<?>> getConstructors(Class<?> targetClass) {
-        return getDeclaredConstructors(targetClass);
-    }
-
-    /**
-     * 返回目标类自身声明的全部构造器。包含 public/protected/包私有/private。
-     *
-     * @param targetClass 目标类，非 null
-     * @return 不可变构造器列表
-     * @throws NullPointerException targetClass 为 null 时抛出
-     */
-    public static List<Constructor<?>> getDeclaredConstructors(Class<?> targetClass) {
         Objects.requireNonNull(targetClass, "targetClass must not be null");
         return CONSTRUCTORS_CACHE.get(targetClass, ReflectUtil::collectConstructors);
     }
@@ -144,64 +123,57 @@ public final class ReflectUtil {
      * @throws NullPointerException targetClass 为 null 时抛出
      */
     public static Constructor<?> getNoArgConstructor(Class<?> targetClass) {
-        return getDeclaredConstructors(targetClass).stream()
+        return getConstructors(targetClass).stream()
                 .filter(constructor -> constructor.getParameterCount() == 0)
                 .findFirst()
                 .orElse(null);
     }
 
-    // 收集字段原始视图：沿父类链遍历，子类在前、父类在后
     private static List<Field> collectFields(Class<?> targetClass) {
-        List<Field> fields = new ArrayList<>();
-        Class<?> searchType = targetClass;
-        while (searchType != null) {
-            Collections.addAll(fields, searchType.getDeclaredFields());
-            searchType = searchType.getSuperclass();
-        }
-        fields.forEach(AccessibleObject::trySetAccessible);
-        return List.copyOf(fields);
+        return Stream.<Class<?>>iterate(targetClass, Objects::nonNull, Class::getSuperclass)
+                .flatMap(type -> Arrays.stream(type.getDeclaredFields()))
+                .peek(AccessibleObject::trySetAccessible)
+                .toList();
     }
 
-    // 收集方法原始视图：接口直接 getMethods()，普通类沿父类链 + 接口默认方法
     private static List<Method> collectMethods(Class<?> targetClass) {
-        List<Method> methods;
         if (targetClass.isInterface()) {
-            methods = toList(targetClass.getMethods());
-        } else {
-            Set<Method> result = new LinkedHashSet<>();
-            Class<?> searchType = targetClass;
-            while (searchType != null) {
-                Collections.addAll(result, searchType.getDeclaredMethods());
-                result.addAll(getDefaultMethodsFromInterface(searchType));
-                searchType = searchType.getSuperclass();
-            }
-            methods = List.copyOf(result);
+            return Arrays.stream(targetClass.getMethods())
+                    .peek(AccessibleObject::trySetAccessible)
+                    .toList();
         }
-        methods.forEach(AccessibleObject::trySetAccessible);
-        return methods;
+        final Set<String> seenKeys = new HashSet<>();
+        return Stream.<Class<?>>iterate(targetClass, Objects::nonNull, Class::getSuperclass)
+                .flatMap(type -> Stream.concat(Arrays.stream(type.getDeclaredMethods()),
+                        getDefaultMethodsFromInterface(type)))
+                .filter(method -> seenKeys.add(uniqueKey(method)))
+                .peek(AccessibleObject::trySetAccessible)
+                .toList();
     }
 
-    // 收集构造器原始视图：仅目标类自身声明
+    // 去重键不含声明类：父子同签名同返回值只留子类，协变桥接因返回类型不同并存
+    private static String uniqueKey(Method method) {
+        final StringBuilder key = new StringBuilder()
+                .append(method.getReturnType().getName())
+                .append('#')
+                .append(method.getName());
+        final Class<?>[] parameterTypes = method.getParameterTypes();
+        for (int i = 0; i < parameterTypes.length; i++) {
+            key.append(i == 0 ? ':' : ',').append(parameterTypes[i].getName());
+        }
+        return key.toString();
+    }
+
     private static List<Constructor<?>> collectConstructors(Class<?> targetClass) {
-        List<Constructor<?>> constructors = toList(targetClass.getDeclaredConstructors());
-        constructors.forEach(AccessibleObject::trySetAccessible);
-        return constructors;
+        return Arrays.stream(targetClass.getDeclaredConstructors())
+                .peek(AccessibleObject::trySetAccessible)
+                .toList();
     }
 
-    // 收集指定类直接实现接口中的默认方法
-    private static List<Method> getDefaultMethodsFromInterface(Class<?> targetClass) {
-        List<Method> result = new ArrayList<>();
-        for (Class<?> interfaceClass : targetClass.getInterfaces()) {
-            for (Method method : interfaceClass.getMethods()) {
-                if (!Modifier.isAbstract(method.getModifiers())) {
-                    result.add(method);
-                }
-            }
-        }
-        return result;
-    }
-
-    private static <T> List<T> toList(T[] values) {
-        return List.copyOf(Arrays.asList(values));
+    // 只查直接实现的接口
+    private static Stream<Method> getDefaultMethodsFromInterface(Class<?> targetClass) {
+        return Arrays.stream(targetClass.getInterfaces())
+                .flatMap(interfaceClass -> Arrays.stream(interfaceClass.getMethods()))
+                .filter(method -> !Modifier.isAbstract(method.getModifiers()));
     }
 }
