@@ -292,7 +292,7 @@
 
 ## 四、领域功能测试（DF-001 ~ DF-005）
 
-一致性用例以「JDK 反射按声明层级逐层收集、依 README 过滤，同签名方法只保留离目标最近的一份、同一方法对象只保留首次出现」为参照，被测入口为 `ByteBeanMemberResolver.resolveMethods` 与 `MethodAccessors`，只比较集合成员，不比较顺序或索引值。并发用例同步方式：`CyclicBarrier` 统一放行、`CountDownLatch` 收集完成信号、主线程 30 秒超时。
+一致性用例以「JDK 反射按声明层级逐层收集、依 README 过滤，同签名方法只保留离目标最近的一份（返回类型 + 方法名 + 参数类型）」为参照，被测入口为 `ByteBeanMemberResolver.resolveMethods` 与 `MethodAccessors`，只比较集合成员，不比较顺序或索引值。并发用例同步方式：`CyclicBarrier` 统一放行、`CountDownLatch` 收集完成信号、主线程 30 秒超时。
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

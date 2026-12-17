@@ -52,7 +52,7 @@ final class ResolverValidation {
      * 成员数上限校验：在建立元数据之前校验，超限直接拒绝而不是继续放大解析成本。
      *
      * @param targetClass 目标类
-     * @param memberCount 原始反射视图的成员数
+     * @param memberCount 对应域反射视图的成员数
      * @throws IllegalArgumentException 成员数超过上限时抛出
      */
     static void checkMemberLimit(Class<?> targetClass, int memberCount) {
