@@ -51,15 +51,15 @@
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | FT-001 | `resolveFields` | `ResolverChildEntity`（父子各权限实例字段、`final`/`static`/`transient`、同名字段；`ResolverSyntheticEntity` 含合成字段） | 分别解析两个目标类的字段清单 | 子类声明的 `childField`(0)、`publicField`(1) 在前，父类声明的 `protectedField`(2)、`transientField`(3)、`publicField`(4)、`defaultField`(5)、`privateField`(6)、`finalField`(7) 依次在后；`finalField.writable()==false`，其余实例字段 `writable()==true`；`staticField` 不出现；合成字段 `this$0` 出现，未叠加 `final` 时 `writable()==true`，同时 `final` 时 `writable()==false` | 无 | P0 | `【成员访问范围·字段】` + `【ai-规范】`§3.2 |
-| FT-002 | `resolveMethods` | `ResolverChildEntity`、接口目标与 `ResolverSyntheticEntity` | 分别解析三个目标类的方法清单 | 子类声明方法先于父类声明方法，同类内按视图顺序；全部实例方法（含 private、`final`、重载、接口默认方法）`invokable()==true`；`childStatic` / `parentStatic` 不出现；`Object` 声明的 `toString`/`hashCode`/`equals` 未覆写时不出现；synthetic 与桥接方法出现且 `invokable()==true`；父子同签名 `getValue` 各占一项、子类在前 | 无 | P0 | `【成员访问范围·方法】` + `【ai-规范】`§3.3 |
+| FT-002 | `resolveMethods` | `ResolverChildEntity`、接口目标与 `ResolverSyntheticEntity` | 分别解析三个目标类的方法清单 | 子类声明方法先于父类声明方法，同类内按视图顺序；全部实例方法（含 private、`final`、重载、接口默认方法）`invokable()==true`；`childStatic` / `parentStatic` 不出现；`Object` 声明的 `toString`/`hashCode`/`equals` 未覆写时不出现；synthetic 与桥接方法出现且 `invokable()==true`；父子同签名 `getValue` 只保留子类声明一项 | 无 | P0 | `【成员访问范围·方法】` + `【ai-规范】`§3.3 |
 | FT-003 | `resolveMethods` | `ResolverTargetInterfaceFixture`（抽象方法 + 默认方法） | `resolveMethods(ResolverTargetInterfaceFixture.class)` | 返回 `abstractMethod` 与 `defaultMethod` 两项，`invokable()==true`；`Object` 声明方法不出现 | 无 | P0 | `【成员访问范围·方法】`接口默认方法条款 |
 | FT-004 | `resolveConstructors` | `ResolverChildEntity`（声明 5 个构造器：无参、`(int)`、`(long)`、`(String)`、`(double)`） | `resolveConstructors(ResolverChildEntity.class)` | 返回 5 个构造器，顺序与原始反射视图中同类构造器的相对顺序一致（视图顺序，不锁定具体排列），全部 `invokable()==true` | 无 | P0 | `【成员访问范围·构造器】`当前类全部权限 |
 | FT-005 | `resolveConstructors` | `ResolverPrivateConstructorOnlyEntity` | `resolveConstructors(ResolverPrivateConstructorOnlyEntity.class)` | 返回 1 个 private 无参构造器，`invokable()==true` | 无 | P0 | `【成员访问范围·构造器】`当前类 private 行 |
-| FT-006 | `resolveFields` / `resolveMethods` | `ResolverChildEntity`（父子同名字段与同签名覆写方法） | 分别解析字段与方法清单 | 父子同名 / 同签名成员全部保留、各占一项，子类声明在父类声明之前；同一反射成员对象只出现一次；各项 `writable` / `invokable` 对应自身声明 | 无 | P0 | `【ai-规范】`INV-05、INV-07 |
+| FT-006 | `resolveFields` / `resolveMethods` | `ResolverChildEntity`（父子同名字段与同签名覆写方法） | 分别解析字段与方法清单 | 父子同名字段各占一项、子类声明在父类声明之前；同签名覆写方法只保留子类声明；同一反射成员对象只出现一次；各项 `writable` / `invokable` 对应自身声明 | 无 | P0 | `【ai-规范】`INV-05、INV-07 |
 | FT-007 | `resolveFields` | `ResolverChildEntity`、大规模字段夹具 | 对同一目标类连续解析两次，再交错解析其他类后回读 | 同一目标类两次清单的字段对象、顺序、可写标识完全一致；大规模夹具全部实例字段均被收录、无重复无跳号；空清单稳定为空 | 无 | P1 | `【ai-规范】`INV-04、INV-08 |
 | FT-008 | `resolveMethods` / `resolveConstructors` | `ResolverChildEntity` | 对同一目标类连续解析两次 | 方法顺序为子类声明在前、父类在后、同类内按视图顺序；构造器顺序按视图顺序；两次结果一致 | 无 | P1 | `【ai-规范】`§3.3、§3.4 |
 | FT-009 | 三个 `resolveXxx` 入口 | `ResolverDeepChildEntity` 与第二个不同目标类 | 交错解析两类目标各三轮 | 每轮同一目标类的成员集合、顺序与标识一致；不同目标类之间清单不串场 | 无 | P1 | `【ai-规范】`INV-08 |
-| FT-010 | 三个 `resolveXxx` 入口 | `ResolverDeepChildEntity`（三层继承，每层含多类成员） | 分别解析字段 / 方法 / 构造器清单 | 每层可访问成员全部收录；同名字段与同签名方法逐层各占一项、子类在前；构造器仅含目标类自身声明；清单规模与准入结论一致 | 无 | P1 | `【ai-规范】`INV-03、INV-06 |
+| FT-010 | 三个 `resolveXxx` 入口 | `ResolverDeepChildEntity`（三层继承，每层含多类成员） | 分别解析字段 / 方法 / 构造器清单 | 每层可访问成员全部收录；同名字段逐层各占一项；同签名方法逐层去重、只保留最靠近目标类的一份；构造器仅含目标类自身声明；清单规模与准入结论一致 | 无 | P1 | `【ai-规范】`INV-03、INV-06 |
 | FT-011 | 三个 `resolveXxx` 入口的缓存 | `ResolverChildEntity`、`ResolverDeepChildEntity` | 对每个目标类连续调用同一入口两次 | 两次返回的成员序列（声明类 + 成员 + 可写 / 可调用标识）逐项相同且顺序相同；不比较列表实例身份 | 无 | P1 | `【ai-规范】`INV-09 |
 | FT-012 | 三个 `resolveXxx` 入口的条目重建 | `ResolverChildEntity` 与第二个目标类交错解析三轮 | 每轮交替调用三个入口并回读前一轮结果 | 三轮中同一目标类同一入口的成员序列完全相同；先解析的顺序不因后续解析其他目标类而改变 | 无 | P1 | `【ai-规范】`INV-08、INV-09 |
 | FT-013 | 三个 `resolveXxx` 入口的缓存隔离 | `ResolverDeepChildEntity` | 先解析方法清单，再解析字段与构造器清单，最后回读方法清单 | 回读方法清单与首次完全一致；三类清单各归各域，不因其他入口解析而改变 | 无 | P1 | `【ai-规范】`INV-09 |
@@ -96,7 +96,7 @@
 | BT-001 字段清单准入完整性 | FT-001、FT-007 | 各归属、可见性、修饰符与合成字段准入，只读标识 |
 | BT-002 方法清单准入完整性 | FT-002、FT-003、EB-006 | 继承链、接口默认、合成/桥接放开与根类型排除 |
 | BT-003 构造器清单准入完整性 | FT-004、FT-005 | 全部权限、private 构造器 |
-| BT-004 同名 / 同签名并存结论 | FT-006、FT-010 | 各占一项、子类在前、反射对象不重复 |
+| BT-004 同名字段并存与方法签名去重 | FT-006、FT-010 | 同名字段两份都留、同签名方法只留子类、反射对象不重复 |
 | BT-005 清单元数据语义 | FT-001、FT-002、FT-004、FT-005 | `writable` / `invokable` 随解析结果返回 |
 | BT-006 字段清单排序约定 | FT-007 | 类层级 → 同类内可写性 → 字段类型 → 视图顺序 |
 | BT-007 方法与构造器清单排序约定 | FT-008 | 同类内视图顺序 |

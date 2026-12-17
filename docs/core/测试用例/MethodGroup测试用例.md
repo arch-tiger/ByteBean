@@ -43,9 +43,9 @@
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| DF-001 | `MethodGroup.of` / `filterDeclared` / `MethodGroup.localOf` | 父子同签名夹具（两层）与三层继承夹具（各层同签名覆写） | 对每个目标类逐层调用 `of(目标类).filterDeclared(声明类)` 与 `localOf(声明类)` | 两个序列的「声明类 + 名称 + 参数类型」逐项相等、顺序相同；视图缓存命中或重建不改变该结论 | 无 | P1 | `【ai-访问器规范】`§3.2-4 |
+| DF-001 | `MethodGroup.of` / `filterDeclared` / `MethodGroup.localOf` | 父子同签名夹具（两层）与三层继承夹具（各层同签名覆写） | 对每个目标类逐层调用 `of(目标类).filterDeclared(声明类)` 与 `localOf(声明类)` | 两个序列的「声明类 + 名称 + 参数类型」逐项相等、顺序相同；被完全覆写的声明类其局部视图为空，与全局视图过滤结果一致；视图缓存命中或重建不改变该结论 | 无 | P1 | `【ai-访问器规范】`§3.2-4 |
 | DF-002 | `MethodGroup.of` / `MethodGroup.localOf` | 三层继承夹具 | 分别取目标类、其父类、其祖父类的局部视图，并与全局视图按声明类过滤后的序列比较 | 每个声明类的局部视图与全局视图过滤结果完全相同；局部视图下标（0 起连续）与统一索引列表中的相对位置一一对应 | 无 | P1 | `【ai-访问器规范】`§3.2-4、INV-04 |
-| DF-003 | `MethodAccessors` 统一索引调用 + 声明类基础 `MethodInvoker` 局部索引调用 | 父子同签名夹具，父类声明方法被子类实例调用 | 分别按统一索引经聚合层调用、按局部视图下标经父类基础 invoker 调用同一方法 | 两条路径返回相同的业务结果（子类实例按虚分派命中覆写实现），证明确实完成了「统一索引 → 局部索引」换算 | 无 | P1 | `【ai-访问器规范】`§3.2 索引与路由、INV-03 |
+| DF-003 | `MethodAccessors` 统一索引调用 + 声明类基础 `MethodInvoker` 局部索引调用 | 父子夹具中父类声明、子类未覆写的方法，被子类实例调用 | 分别按统一索引经聚合层调用、按局部视图下标经父类基础 invoker 调用同一方法 | 两条路径返回相同的业务结果，证明确实完成了「统一索引 → 局部索引」换算；被父类同签名覆写的方法不在子类统一索引中，只能经父类访问器调用 | 无 | P1 | `【ai-访问器规范】`§3.2 索引与路由、INV-03 |
 
 ---
 
@@ -56,7 +56,7 @@
 | `MethodGroupTest` | `bytebean-core/src/test/java/.../core/internal/support/model/MethodGroupTest.java` | FT-001 ~ FT-007 |
 | `MethodGroupConsistencyTest` | `bytebean-core/src/test/java/.../core/internal/support/model/scenario/MethodGroupConsistencyTest.java` | DF-001 ~ DF-003 |
 
-夹具归属：`MethodGroupTest` 使用 `fixtures/model/MethodGroupEntity`（0~5 参、八种基本类型返回值与重载方法）；`MethodGroupConsistencyTest` 复用 `fixtures/method/SameSignatureChildEntity`（父子同签名）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`）。
+夹具归属：`MethodGroupTest` 使用 `fixtures/model/MethodGroupEntity`（0~5 参、八种基本类型返回值与重载方法）；`MethodGroupConsistencyTest` 复用 `fixtures/method/SameSignatureChildEntity`（父子同签名，DF-003 取其中未被覆写的方法）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`）。
 
 ---
 
