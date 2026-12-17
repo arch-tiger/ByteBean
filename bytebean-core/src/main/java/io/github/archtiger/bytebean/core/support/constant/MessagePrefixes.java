@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.core.support.constant;
 /**
  * 两条实现路径共用的异常消息前缀常量容器。
  * <p>
- * field / method / constructor 三个组件各有两条实现路径：字节码生成管线（{@code core.bytecode}）
+ * field / method / constructor 三个组件各有两条实现路径：字节码生成管线（{@code core.internal.bytecode}）
  * 和 MethodHandle / VarHandle 路径。两条路径发出的异常消息字面量必须完全一致——
  * 本类集中存放所有消息前缀常量，禁止各路径手写字符串，避免消息漂移（全局 {@code docs/设计规范.md} §1.3）。
  *

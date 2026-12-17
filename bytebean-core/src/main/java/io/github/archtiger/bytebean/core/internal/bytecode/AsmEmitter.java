@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.core.bytecode;
+package io.github.archtiger.bytebean.core.internal.bytecode;
 
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;

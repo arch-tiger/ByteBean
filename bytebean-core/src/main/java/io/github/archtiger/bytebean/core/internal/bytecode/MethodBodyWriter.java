@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.core.bytecode;
+package io.github.archtiger.bytebean.core.internal.bytecode;
 
 import io.github.archtiger.bytebean.core.Internal;
 

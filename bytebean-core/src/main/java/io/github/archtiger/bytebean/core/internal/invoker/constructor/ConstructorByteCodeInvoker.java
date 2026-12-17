@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.core.internal.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.core.Internal;
-import io.github.archtiger.bytebean.core.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
+import io.github.archtiger.bytebean.core.internal.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.Holder;

@@ -52,7 +52,7 @@
 ### 2.4 实现管线（实现约定）
 
 - 类骨架由 `ByteCodeSkeleton` 展开：public final 类、显式父类（字段 / 构造器域为 `Object`，方法域为 `AbstractRawMethodInvoker`）、实现对应机制接口 `Raw*`，并显式发出 public 无参构造器；生成类以 `getDeclaredConstructor().newInstance()` 实例化。方法域生成类通过继承 `AbstractRawMethodInvoker` 获得 8 个零参定长入口，生成方法集不变。
-- 方法体由 `MethodBodyWriter` 经 `ByteCodeEmitter` 发出；ASM 类型只存在于 `core.bytecode` 包内的 `ByteCodeSkeleton` / `ByteCodeEmitter` / `ByteCodeLabel` / `AsmEmitter`。ASM 经 shade relocation 内嵌，栈映射帧与 maxStack / maxLocals 由 `COMPUTE_FRAMES | COMPUTE_MAXS` 计算。
+- 方法体由 `MethodBodyWriter` 经 `ByteCodeEmitter` 发出；ASM 类型只存在于 `core.internal.bytecode` 包内的 `ByteCodeSkeleton` / `ByteCodeEmitter` / `ByteCodeLabel` / `AsmEmitter`。ASM 经 shade relocation 内嵌，栈映射帧与 maxStack / maxLocals 由 `COMPUTE_FRAMES | COMPUTE_MAXS` 计算。
 - 字节码路径通过 `privateLookupIn(targetClass, ...).defineHiddenClass(bytes, true, NESTMATE)` 取得目标类私有访问权；handle 路径通过 `privateLookupIn` 取得同等访问权。
 - 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；聚合层（FieldAccessors / MethodAccessors）仅做上界检查保护自身路由数组访问。字段域与方法域的字节码入口由生成方法分派校验承担合法性：N>1 由 tableswitch default 拒绝非法索引，N=1 直接路径在实例强转后比较唯一合法局部索引、不等则经异常工厂抛出；基础 invoker 为纯工厂不校验、不换算；句柄路径与构造器域保留基础 invoker 前置校验，构造器域 N>1 的 tableswitch default 同样经私有静态异常工厂抛出（N=1 DirectBody 无分派兜底）。
 - 参数适配中引用类型目标为 `Object` 时跳过 `checkcast`（`Object[]` 元素静态类型已是 `Object`），其余引用类型与基本类型拆箱逻辑不变。
@@ -95,7 +95,7 @@
 
 上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。`AbstractRawMethodInvoker` 与 `MethodInvokerArgs` 属于机制层实现细节，但生成类是隐藏类、继承 / 实现它们，所在包必须导出，故与 `Raw*` 接口同包。
 
-不属于公开面：`bytecode` 包（类生成器、分片骨架、生成产物）、`core.internal.invoker.*`（两套基础实现）与 `support` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容，且所在包不导出；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
+不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）、`core.internal.invoker.*`（两套基础实现）与 `support` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容，且所在包不导出；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
 
 新成员能力优先通过访问器索引查询表达（`indexOf*` 返回 `-1` 即不可用），不把内部类型升格为公开面。
 

@@ -1,9 +1,9 @@
-package io.github.archtiger.bytebean.core.bytecode.method;
+package io.github.archtiger.bytebean.core.internal.bytecode.method;
 
 import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.Internal;
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
-import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
+import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.method.AbstractRawMethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
@@ -25,7 +25,7 @@ import java.util.List;
  * <p>
  * 字节码管线分层与 field / constructor 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
  * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
- * 本类与同包写入器都不出现 ASM 类型（ASM 只存在于 {@code core.bytecode} 包内）。
+ * 本类与同包写入器都不出现 ASM 类型（ASM 只存在于 {@code core.internal.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */

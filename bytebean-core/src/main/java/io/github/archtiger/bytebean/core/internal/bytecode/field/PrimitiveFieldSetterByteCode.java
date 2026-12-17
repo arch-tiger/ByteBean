@@ -1,8 +1,8 @@
-package io.github.archtiger.bytebean.core.bytecode.field;
+package io.github.archtiger.bytebean.core.internal.bytecode.field;
 
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
-import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
+import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 
@@ -14,7 +14,7 @@ import java.util.List;
  * <p>
  * 只对该基本类型在可写区内的连续段发一张跳转表；合法性由分派区间保证，
  * 区外索引落 default 抛 {@code Invalid field index}。
- * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
+ * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */

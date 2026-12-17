@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.raw;
 import com.esotericsoftware.reflectasm.MethodAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import io.github.archtiger.bytebean.core.Holder;
-import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
+import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.support.model.MethodIdentify;

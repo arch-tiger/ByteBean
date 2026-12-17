@@ -1,8 +1,8 @@
-package io.github.archtiger.bytebean.core.bytecode.field;
+package io.github.archtiger.bytebean.core.internal.bytecode.field;
 
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
-import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
+import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 
@@ -13,7 +13,7 @@ import java.util.List;
  * {@code FieldInvoker.get(int, Object)} 的字节码实现。
  * <p>
  * 通过 tableswitch 分发声明类局部索引到目标字段。指令一律通过
- * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.bytecode} 包内）。
+ * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */

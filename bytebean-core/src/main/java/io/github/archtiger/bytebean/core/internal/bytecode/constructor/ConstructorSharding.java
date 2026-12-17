@@ -1,9 +1,9 @@
-package io.github.archtiger.bytebean.core.bytecode.constructor;
+package io.github.archtiger.bytebean.core.internal.bytecode.constructor;
 
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
-import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
+import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
 
@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * 构造器 newInstance 的高位分片生成器。
  * <p>
- * 与 {@link io.github.archtiger.bytebean.core.bytecode.field.FieldSharding} 同构：
+ * 与 {@link io.github.archtiger.bytebean.core.internal.bytecode.field.FieldSharding} 同构：
  * 构造器单片体超 {@link #FREQ_INLINE_SIZE}(325) 时拆成「公开 router + 私有叶子」，
  * router 只做一次 tableswitch 高位选叶子，叶子内部直接 tableswitch 调用具体构造器。
  * 每个 case 字节数因构造器参数个数与类型而异，按真实分布估算。

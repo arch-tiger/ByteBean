@@ -1,9 +1,9 @@
-package io.github.archtiger.bytebean.core.bytecode.field;
+package io.github.archtiger.bytebean.core.internal.bytecode.field;
 
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeEmitter;
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeLabel;
-import io.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
-import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
+import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
+import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
 
@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * 字段通用 get / set 的高位分片生成器。
  * <p>
- * 与 {@link io.github.archtiger.bytebean.core.bytecode.method.MethodSharding} 同构：
+ * 与 {@link io.github.archtiger.bytebean.core.internal.bytecode.method.MethodSharding} 同构：
  * 超过阈值时拆成「公开 router + 私有叶子」，router 只做一次 checkcast + 高位选叶子，
  * 叶子内部直接 tableswitch 分派。
  * <p>
