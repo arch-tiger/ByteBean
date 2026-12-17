@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.support.model;
 
+import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
@@ -41,6 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @param method5List   五参方法列表
  * @author ZIJIDELU
  */
+@Internal
 public record MethodGroup(
         boolean ok,
         List<MethodIdentify> methodAllList,

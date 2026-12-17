@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.core.internal.support.algo;
 
+import io.github.archtiger.bytebean.core.Internal;
+
 /**
  * 字节码体积预算评分算法。
  * <p>
@@ -34,6 +36,7 @@ package io.github.archtiger.bytebean.core.internal.support.algo;
  *
  * @author ByteBean Dev
  */
+@Internal
 public final class ByteCodeBudgetScore {
 
     /**

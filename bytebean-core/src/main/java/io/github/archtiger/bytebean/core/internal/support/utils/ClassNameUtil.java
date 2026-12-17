@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.support.utils;
 
+import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 
 /**
@@ -7,6 +8,7 @@ import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConst
  *
  * @author ZIJIDELU
  */
+@Internal
 public class ClassNameUtil {
 
     private ClassNameUtil() {
