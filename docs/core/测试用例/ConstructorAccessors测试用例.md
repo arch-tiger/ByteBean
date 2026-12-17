@@ -28,7 +28,7 @@
 | FT-002 | `ConstructorAccessors.of` | 同一目标类 | 连续两次 `of(TestConstructorEntity.class)` | 两次均非空，索引与实例化结果一致；不承诺同一实例 | 缓存状态可变，语义不变 | P0 | `README`缓存语义 |
 | FT-003 | `indexOfParams` | 夹具 `TestConstructorEntity` 含 `(int)` | `indexOfParams(int.class)` 后 `newInstance(index, 42)` | 返回 ≥ 0；实例 `int` 字段为 42 | 只创建新实例 | P0 | `【ai-访问器规范】`§3.3 |
 | FT-004 | `indexOfConstructor` | 同上 | 取 `(int)` 的 `Constructor` 对象查询 | 返回值与 `indexOfParams(int.class)` 相同且 ≥ 0 | 无 | P0 | `【ai-访问器规范】`C-INV-01 |
-| FT-005 | `newInstance(int, Object...)` 与 `newInstance()` | 夹具含无参、`(int)`、`(int,long)`、`(String)` 构造器 | 分别按索引实例化，并调用 `newInstance()` 与 `newInstance(0, "ignored", 123)` | 各构造器实例字段正确；后两者均成功且无参多传参数被忽略 | 只创建新实例 | P0 | `README`异常访问表 + C-INV-05 |
+| FT-005 | `newInstance(int, Object...)` 与 `newInstance()` | 夹具含无参、`(int)`、`(int,long)`、`(String)` 构造器 | 分别按索引实例化，并调用 `newInstance()` 与以无参索引多传参数 | 各构造器实例字段正确；后两者均成功且无参多传参数被忽略 | 只创建新实例 | P0 | `README`异常访问表 + C-INV-05 |
 | FT-006 | `ConstructorAccessors.of` + `newInstance` | 夹具构造器数量在常规范围 | `of(...)` 后实例化若干构造器 | 返回非空 Optional；实例化成功；字节码创建失败或评分超阈值时回退 MethodHandle，调用方 API 不变 | 只创建新实例 | P1 | `README`回退条款 |
 | FT-007 | `ConstructorAccessors.of` + `newInstance` | 夹具 `ConstructorOverThresholdEntity`（构造器数量较多） | `of(...)` 后实例化若干构造器 | 返回非空 Optional；调用正常；规模不改变索引空间与调用语义 | 只创建新实例 | P1 | `README`回退条款 |
 | FT-008 | 两条实现路径 | 夹具 `TestConstructorEntity` | 对同一批构造器分别经两路径实例化并对比字段 | 字段值完全一致（README 明列的路径差异只出现在异常入口，不在正常实例化结果） | 只创建新实例 | P0 | `【ai-访问器规范】`INV-03 |
@@ -56,7 +56,7 @@
 | EB-004 | `indexOfConstructor` | 任意有效访问器 | `(Constructor<?>) null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-005 | `of` | 无 | 依次传 `null` / `int.class` / `String[].class` | `null` 抛 `NullPointerException`；primitive / 数组抛 `IllegalArgumentException` | 无 | P0 | `【ai-访问器规范】`§3.5 |
 | EB-006 | `indexOfParams` | 夹具不含 `(Integer)` 构造器 | 分别以 `int.class` / `Integer.class` 查询 | `int.class` 返回 ≥ 0；`Integer.class` 返回 `-1` | 无 | P1 | `【ai-访问器规范】`§3.3 |
-| EB-007 | `indexOfParams` | 夹具 `TestConstructorEntity` | `new Class<?>[0]` | 返回无参构造器索引 `0` | 无 | P1 | `【ai-访问器规范】`§3.3 |
+| EB-007 | `indexOfParams` | 夹具 `TestConstructorEntity` | `new Class<?>[0]` | 返回无参构造器的视图位置（不锁定 `0`） | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-008 | 两条实现路径 `newInstance` | 夹具含 `(String)` 构造器 | 向引用类型参数传不兼容值 `123` | 两路径均抛 `ClassCastException`，无实例产生 | 无实例 | P1 | `README`异常访问表 |
 | EB-009 | 两条实现路径 `newInstance` | 夹具含 `(int)` 构造器 | 向基本类型参数传 `null` | 两路径均抛 `NullPointerException`，无实例产生 | 无实例 | P1 | `README`异常访问表 |
 | EB-010 | `indexOfParams` | 夹具 `ConstructorAllTypesEntity` | 查询该类不存在的参数个数与参数类型组合（如 `(long, long)`、`(int, int)`） | 均返回 `-1`，不抛异常；同参数个数的其它已有构造器索引不受影响 | 无 | P1 | `【ai-访问器规范】`§3.3 |

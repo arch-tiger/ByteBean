@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.support.resolver;
 
+import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.core.fixtures.field.LargeFieldsEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
@@ -12,6 +13,8 @@ import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodAccessMeta;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -26,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-013）。
  * <p>
  * 预期：字段按「子类声明在前、父类声明在后、
- * 同类内可写性 → 字段类型 → 声明顺序」入索引；方法、构造器按「子类声明在前、父类声明在后、同类内声明顺序」
+ * 同类内可写性 → 字段类型 → 视图顺序」入索引；方法、构造器按「子类声明在前、父类声明在后、同类内视图顺序」
  * 入索引；synthetic 放开且 final 只读。
  */
 class ByteBeanMemberResolverTest {
@@ -87,14 +90,12 @@ class ByteBeanMemberResolverTest {
                 .filter(access -> access.method().getDeclaringClass() == ResolverChildEntity.class)
                 .map(access -> access.method().getName())
                 .toList();
-        assertEquals(List.of("getValue", "childPublic", "childPrivate", "overloaded", "overloaded"),
-                childDeclaredNames);
+        assertEquals(declaredMethodNames(ResolverChildEntity.class), childDeclaredNames);
         List<String> parentDeclaredNames = childMethods.stream()
                 .filter(access -> access.method().getDeclaringClass() == ResolverParentEntity.class)
                 .map(access -> access.method().getName())
                 .toList();
-        assertEquals(List.of("getValue", "parentPublic", "parentFinal",
-                "parentProtected", "parentDefault", "parentPrivate"), parentDeclaredNames);
+        assertEquals(declaredMethodNames(ResolverParentEntity.class), parentDeclaredNames);
         assertTrue(childMethods.stream().allMatch(MethodAccessMeta::invokable));
         assertTrue(childMethods.stream().anyMatch(access -> access.method().getName().equals("defaultMethod")),
                 "接口默认方法应进入索引");
@@ -127,23 +128,18 @@ class ByteBeanMemberResolverTest {
     }
 
     /**
-     * FT-004：构造器仅取目标类声明，按声明顺序排列且无参索引为 0。
+     * FT-004：构造器仅取目标类声明，按视图顺序排列。
      */
     @Test
-    void ft004ResolveConstructorsInDeclarationOrder() {
+    void ft004ResolveConstructorsFollowViewOrder() {
         List<ConstructorAccessMeta> constructors =
                 ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class);
-        assertEquals(List.of(
-                List.<Class<?>>of(),
-                List.<Class<?>>of(int.class),
-                List.<Class<?>>of(long.class),
-                List.<Class<?>>of(String.class),
-                List.<Class<?>>of(double.class)
-        ), constructors.stream()
+        assertEquals(ReflectUtil.getConstructors(ResolverChildEntity.class).stream()
+                .map(constructor -> Arrays.asList(constructor.getParameterTypes()))
+                .toList(), constructors.stream()
                 .map(access -> Arrays.asList(access.constructor().getParameterTypes()))
                 .toList());
         assertTrue(constructors.stream().allMatch(ConstructorAccessMeta::invokable));
-        assertEquals(0, constructors.get(0).constructor().getParameterCount());
     }
 
     /**
@@ -199,14 +195,14 @@ class ByteBeanMemberResolverTest {
     }
 
     /**
-     * FT-008：方法与构造器清单按声明顺序重复解析一致，构造器无参索引为 0。
+     * FT-008：方法与构造器清单按视图顺序重复解析一致。
      */
     @Test
     void ft008MethodAndConstructorListsAreStableAndOrdered() {
         List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
         assertEquals(methodSignatures(methods),
                 methodSignatures(ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class)));
-        assertEquals(List.of("getValue", "childPublic", "childPrivate", "overloaded", "overloaded"),
+        assertEquals(declaredMethodNames(ResolverChildEntity.class),
                 methods.stream()
                         .filter(access -> access.method().getDeclaringClass() == ResolverChildEntity.class)
                         .map(access -> access.method().getName())
@@ -218,7 +214,8 @@ class ByteBeanMemberResolverTest {
                 constructorSignatures(ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class)));
         assertEquals(List.of(ResolverChildEntity.class), constructors.stream()
                 .map(access -> access.constructor().getDeclaringClass()).distinct().toList());
-        assertEquals(0, constructors.get(0).constructor().getParameterCount());
+        assertEquals(ReflectUtil.getConstructors(ResolverChildEntity.class), constructors.stream()
+                .map(ConstructorAccessMeta::constructor).toList());
     }
 
     /**
@@ -286,8 +283,15 @@ class ByteBeanMemberResolverTest {
         assertTrue(constructors.stream().allMatch(access ->
                 access.constructor().getDeclaringClass() == ResolverDeepChildEntity.class
                         && access.invokable()));
-        assertEquals(0, constructors.get(0).constructor().getParameterCount());
         assertEquals(4, constructors.stream().map(access -> access.constructor()).distinct().count());
+    }
+
+    // 视图顺序基准：同类内「声明的实例方法」在 JDK 反射加载快照中的相对顺序（接口默认方法声明类是接口，不在此段）
+    private static List<String> declaredMethodNames(Class<?> declaringClass) {
+        return Arrays.stream(declaringClass.getDeclaredMethods())
+                .filter(method -> !Modifier.isStatic(method.getModifiers()))
+                .map(Method::getName)
+                .toList();
     }
 
     /** 字段清单的稳定比较键：声明类、字段对象、可写标识。 */

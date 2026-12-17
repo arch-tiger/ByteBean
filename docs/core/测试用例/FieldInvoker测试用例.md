@@ -103,7 +103,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | FT-018 | `FieldAccessors` 查询 + 读取 | 夹具 C | 按名查询 `publicField` 并读取 | 命中子类声明，读得 `"child-public"` | 无 | P0 | `【成员访问范围·字段】`同名并存条款 |
 | FT-019 | 聚合层 + 两侧基础 invoker | 夹具 C | 按名写入 `publicField`；再按父类字段对象写入 | 按名写入只改子类；按父类字段对象写入只改父类，父类仍为 `"parent-public"` 直到被显式改写 | 两侧互不干扰 | P0 | `【ai-访问器规范】`§3.1 路由 |
-| FT-036 | `FieldAccessors` 查询入口 | 夹具 A | 逐字段查询 getter 索引 | 索引 0..9 依次为 `byteField`、`shortField`、`intField`、`longField`、`floatField`、`doubleField`、`booleanField`、`charField`、`stringField`、`integerField`（可写字段按类型分组、组内按声明顺序） | 无 | P0 | `【ai-规范】`排序条款 |
+| FT-036 | `FieldAccessors` 查询入口 | 夹具 A | 逐字段查询 getter 索引 | 索引 0..9 依次为 `byteField`、`shortField`、`intField`、`longField`、`floatField`、`doubleField`、`booleanField`、`charField`、`stringField`、`integerField`（可写字段按类型分组、组内按视图顺序，字段视图顺序与声明顺序一致） | 无 | P0 | `【ai-规范】`排序条款 |
 | FT-037 | `FieldAccessors` 查询入口 | 夹具 A | 取全部字段索引 | 索引集合恰为 {0..9}，无重复、无跳号 | 无 | P0 | `【ai-访问器规范】`§3.1 |
 | FT-038 | `FieldAccessors` 查询入口 | 夹具 A | 对同一字段多次查询索引 | 每次返回相同索引 | 无 | P0 | `【ai-访问器规范】`INV-04 |
 

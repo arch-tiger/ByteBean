@@ -150,7 +150,7 @@
 
 **索引与路由**：
 
-1. 统一索引按声明类分组（子类在前），组内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），各桶再按类型权重排序：0 参与 2 参及以上按返回类型、声明顺序，1 参按参数类型 → 返回类型 → 声明顺序（实现约定）。同返回类型方法因此在每个桶（1 参桶在每个参数类型子组）内连续，供返回类型特化入口以多段 tableswitch 直接分派。
+1. 统一索引按声明类分组（子类在前），组内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），各桶再按类型权重排序：0 参与 2 参及以上按返回类型、视图顺序，1 参按参数类型 → 返回类型 → 视图顺序（实现约定）。同返回类型方法因此在每个桶（1 参桶在每个参数类型子组）内连续，供返回类型特化入口以多段 tableswitch 直接分派。
 2. `indexOfName` 命中统一顺序中首个同名方法（不约束参数与返回类型）；`indexOfNameAndParams` 命中统一顺序中首个匹配；`indexOfNameAndReturnType` 在名 + 参数类型上追加返回类型约束；`indexOfMethod` 按 `Method.equals` 精确匹配（返回类型按 `Class` 引用相等判定，实现约定）。
 3. 当前类方法占统一索引前缀段 `[0, C)`（`C` 为当前类方法数），该段局部索引与统一索引相同：聚合层直接用 `methodInvokers[0]` 转发当前类 invoker，不按索引查路由数组；其余索引按路由数组转发（实现约定）。
 4. 基础 invoker 在 `MethodGroup.localOf(declaringClass)`（即 `of(declaringClass).filterDeclared(declaringClass)`，按声明类缓存）上建立局部索引空间；聚合层保存每个统一索引的 `RawMethodInvoker` 与 `localIndex`，转发前先校验全局索引。统一索引 → 局部索引只在聚合层映射一次，基础层不再换算（实现约定，见 M-INV-10）。
@@ -193,7 +193,7 @@
 
 **准入**（README，落点在解析器）：仅目标类自身声明的构造器；全部权限、synthetic、非 `static` 内部类构造器（调用时多传外部类实例）可索引、可创建；abstract 类、enum 类与父类构造器不入索引，abstract / enum 在 `of()` 阶段抛 `IllegalArgumentException`。
 
-**索引与查询**：索引来自 `resolveConstructors(targetClass)` 列表下标；`indexOfParams` 按参数类型序列精确匹配，传零长参数类型数组即无参构造器，未命中返回 `-1`；`indexOfConstructor` 按 `Constructor.equals` 精确匹配；未命中返回 `-1`，入参为 `null` 抛 `NullPointerException`。无参创建入口按参数个数为 0 定位构造器，与索引、声明顺序无关（实现约定）。
+**索引与查询**：索引来自 `resolveConstructors(targetClass)` 列表下标；`indexOfParams` 按参数类型序列精确匹配，传零长参数类型数组即无参构造器，未命中返回 `-1`；`indexOfConstructor` 按 `Constructor.equals` 精确匹配；未命中返回 `-1`，入参为 `null` 抛 `NullPointerException`。无参创建入口按参数个数为 0 定位构造器，与索引、视图顺序无关（实现约定）。
 
 **执行**（实现约定）：
 
@@ -223,7 +223,7 @@
 | 编号 | 约束 |
 | :--- | :--- |
 | C-INV-01 | 两条基础实现与聚合层共用 `resolveConstructors` 的同一索引空间 |
-| C-INV-02 | `newInstance()` 绑定目标类参数个数为 0 的构造器，与索引、声明顺序无关；不存在时抛 `IllegalArgumentException` |
+| C-INV-02 | `newInstance()` 绑定目标类参数个数为 0 的构造器，与索引、视图顺序无关；不存在时抛 `IllegalArgumentException` |
 | C-INV-03 | 父类构造器不进入索引；abstract / enum 构造器不入索引 |
 | C-INV-04 | 非法索引在路由前抛 `IllegalArgumentException`，消息取统一前缀 |
 | C-INV-05 | 目标构造器无参时不读取 `args`；`newInstance(<无参构造器索引>, null)` 成功 |
@@ -252,11 +252,11 @@
 | 目标方法自身异常 | 两路径均原样透出（含受检异常），不包装或转换 | 方法域两路径对 `ClassCastException` 与目标方法抛出的全部异常均原样透出；MethodHandle 路径的受检异常经 sneaky-throw 助手抛出，不产生包装层；MethodHandle 路径仍把 `WrongMethodTypeException`（参数个数不符）转 `IllegalArgumentException` | README 契约 + 实现约定 | 已完成（0.6.0）：`RuntimeException` / `Error` / 受检异常三类的路径口径与构造器域一致；不得把业务异常改写为适配异常 |
 | 构造器域两条路径异常 | 两路径一致：`ClassCastException` / `NullPointerException`（含 `args == null`），构造器自身异常原样透出 | 已收敛：`ConstructorHandleInvoker` 两入口对 `RuntimeException` 与 `Error` 直接重抛、仅受检异常包装，数量校验与字节码路径同序读取 `args.length`；收敛依据见 `../算法/构造器异常收敛方案.md` | README 契约 | 已完成（0.6.0）；方法域同口径已对齐（§3.2，含受检异常） |
 | synthetic / 桥接成员准入 | 字段、方法、构造器均放开 | 解析器按普通成员收录 | README 契约 | 见 `ai-ByteBeanMemberResolver设计规范.md` §5 |
-| 同一声明类内排序 | 可写性 → 字段类型 → 声明顺序 | 以 class 文件成员顺序作为最后一级键 | README 契约 | 见解析器规范 §5 |
+| 同一声明类内排序 | 可写性 → 字段类型 → 视图顺序 | 最后一级沿用原始反射视图同类成员相对顺序（类加载快照，同进程稳定） | README 契约 | 见解析器规范 §5 |
 | 模块未开放 / 无反射授权 | 可访问范围随模块开放度变化；整体不可访问时空 `Optional` | 已按三档实现：`PUBLIC_ONLY` 直接用 `publicLookup` 建句柄且只保留 public 成员，`NONE` 返回空 `Optional`；不再尝试为未开放模块生成字节码 | README 契约 | 已完成；不泄漏访问异常 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、`LinkageError`、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
 | 隐藏类目标 | 整体不可访问，空 `Optional` | `AccessCapability` 探针对 `isHidden()` 直接返回 `NONE`，聚合层早退，不进入解析与生成 | README 契约 | 已完成 |
-| 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、声明顺序无关 | README 契约 | 已修正；不再绑定索引 0 |
+| 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、视图顺序无关 | README 契约 | 已修正；不再绑定索引 0 |
 | 无参索引命中 `newInstance(int, Object...)` | 未声明内部路由 | `ConstructorAccessors` 直接透传；无参构造器忽略参数由底层 invoker（`expected == 0` 跳过数量校验且不读 `args`）与生成分支 / 句柄零参绑定保证 | 实现约定 | 保留；对外异常与「无参构造器忽略多传参数」语义不变 |
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |

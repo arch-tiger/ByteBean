@@ -1,10 +1,8 @@
 package io.github.archtiger.bytebean.core.internal.support.resolver;
 
-import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.loader.GeneratingClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverChildEntity;
-import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverRecordEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
@@ -196,31 +194,6 @@ class ByteBeanMemberResolverBoundaryTest {
                 () -> ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class).clear());
         assertThrows(UnsupportedOperationException.class,
                 () -> ByteBeanMemberResolver.resolveConstructors(ResolverChildEntity.class).clear());
-    }
-
-    /**
-     * EB-013：读不到 class 资源时，声明顺序按名称 + 描述符确定性回退，与源码声明顺序不同。
-     */
-    @Test
-    void eb013UnreadableClassResourceFallsBackToNameOrder() {
-        assertEquals(List.of("zeta", "alpha"), fieldNames(ResolverDeclarationOrderEntity.class));
-
-        final Class<?> detached = DetachedClassLoader.blockingResources()
-                .define(ResolverDeclarationOrderEntity.class);
-        assertEquals(List.of("alpha", "zeta"), fieldNames(detached),
-                "class 资源不可用时按名称排序，不依赖反射视图顺序");
-    }
-
-    /**
-     * EB-014：class 资源体积超过上限时同样按名称确定性回退，不读取超大资源。
-     */
-    @Test
-    void eb014OversizedClassResourceFallsBackToNameOrder() {
-        final Class<?> detached = DetachedClassLoader
-                .fakeClassResource(ByteBeanConstant.MAX_CLASS_RESOURCE_BYTES + 1)
-                .define(ResolverDeclarationOrderEntity.class);
-        assertEquals(List.of("alpha", "zeta"), fieldNames(detached),
-                "超出资源体积上限时按名称排序");
     }
 
     /**

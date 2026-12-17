@@ -1,6 +1,7 @@
 package io.github.archtiger.bytebean.core.internal.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
+import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorNoArgNotFirstEntity;
@@ -14,7 +15,7 @@ import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvok
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
+import java.lang.reflect.Constructor;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -35,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 构造器完整功能镜像测试的共用用例集合（FT-001 ~ FT-031）。
  * <p>
  * FT-017 / FT-018、FT-025 ~ FT-028 属聚合层职责，落在 {@link io.github.archtiger.bytebean.core.ConstructorAccessorsTest}。
- * FT-030 验证同类内声明顺序；FT-031 验证无参创建与索引位置无关。
+ * FT-030 验证同类内视图顺序；FT-031 验证无参创建与索引位置无关。
  */
 abstract class AbstractConstructorInvokerTest {
 
@@ -73,6 +74,17 @@ abstract class AbstractConstructorInvokerTest {
         return holder.orElseThrow().indexOfParams(paramTypes);
     }
 
+    // 视图位置基准：构造器在 JDK 反射原始视图（类加载快照）中的下标，索引契约以此为序
+    private static int viewIndexOf(Class<?> targetClass, Class<?>... paramTypes) {
+        List<Constructor<?>> constructors = ReflectUtil.getConstructors(targetClass);
+        for (int position = 0; position < constructors.size(); position++) {
+            if (Arrays.equals(constructors.get(position).getParameterTypes(), paramTypes)) {
+                return position;
+            }
+        }
+        throw new AssertionError("视图内不存在该构造器: " + Arrays.toString(paramTypes));
+    }
+
     private ConstructorAllTypesEntity newEntity(int index, Object... args) {
         Object instance = assertDoesNotThrow(() -> invoker.newInstance(index, args),
                 "夹具 A 构造器实例化应成功，index=" + index);
@@ -93,11 +105,12 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-001：空参数类型数组查询返回无参构造器索引 0。
+     * FT-001：空参数类型数组查询命中无参构造器，索引等于其在原始视图中的位置。
      */
     @Test
-    void ft001_noArgConstructorIndexIsZero() {
-        assertEquals(0, indexOf(ConstructorAllTypesEntity.class));
+    void ft001_noArgConstructorIndexMatchesViewPosition() {
+        assertEquals(viewIndexOf(ConstructorAllTypesEntity.class),
+                indexOf(ConstructorAllTypesEntity.class));
     }
 
     /**
@@ -117,7 +130,7 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-004：不同参数列表各占互不相同索引，且无参 / 单参 / 双参按声明先后递增。
+     * FT-004：不同参数列表各占互不相同索引，且相对顺序与原始视图一致。
      */
     @Test
     void ft004_distinctParameterListsOccupyDistinctIndices() {
@@ -134,8 +147,14 @@ abstract class AbstractConstructorInvokerTest {
         }
         Set<Integer> distinct = new HashSet<>(indices);
         assertEquals(indices.size(), distinct.size(), "不同参数列表应占用互不相同的索引");
-        assertTrue(noArg < intArg && intArg < longArg && longArg < stringArg,
-                "已选参数列表的相对顺序应与声明顺序一致");
+        assertEquals(List.of(
+                viewIndexOf(ConstructorAllTypesEntity.class),
+                viewIndexOf(ConstructorAllTypesEntity.class, int.class),
+                viewIndexOf(ConstructorAllTypesEntity.class, long.class),
+                viewIndexOf(ConstructorAllTypesEntity.class, String.class),
+                viewIndexOf(ConstructorAllTypesEntity.class, int.class, long.class),
+                viewIndexOf(ConstructorAllTypesEntity.class, int.class, String.class)
+        ), indices);
     }
 
     /**
@@ -244,20 +263,22 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-013：夹具 A 的无参构造器声明在首位，索引为 0。
+     * FT-013：夹具 A 的无参构造器索引等于其视图位置（不保证为 0）。
      */
     @Test
-    void ft013_noArgsConstructorLocatedAtIndexZero() {
-        assertEquals(0, indexOf(ConstructorAllTypesEntity.class));
+    void ft013_noArgsConstructorIndexMatchesViewPosition() {
+        assertEquals(viewIndexOf(ConstructorAllTypesEntity.class),
+                indexOf(ConstructorAllTypesEntity.class));
     }
 
     /**
-     * FT-014：无参入口与索引 0 调用均成功，且无参构造器多传参数被忽略。
+     * FT-014：无参入口与无参索引调用均成功，且多传参数被忽略。
      */
     @Test
     void ft014_noArgCreationIgnoresExtraArguments() {
         assertDefaultValues((ConstructorAllTypesEntity) invoker.newInstance());
-        assertDefaultValues((ConstructorAllTypesEntity) invoker.newInstance(0, "ignored", 123));
+        assertDefaultValues((ConstructorAllTypesEntity)
+                invoker.newInstance(indexOf(ConstructorAllTypesEntity.class), "ignored", 123));
     }
 
     /**
@@ -441,49 +462,29 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-030：同类内构造器按源码声明顺序分配索引（夹具中无参构造器声明在首位）。
+     * FT-030：同类内构造器索引按原始视图顺序分配（夹具 A 的 18 个构造器逐个对照）。
      */
     @Test
-    void ft030_constructorsFollowDeclarationOrder() {
+    void ft030_constructorsFollowViewOrder() {
         Class<?> target = ConstructorAllTypesEntity.class;
-        List<Class<?>[]> orderedParams = new ArrayList<>();
-        orderedParams.add(new Class<?>[0]);
-        orderedParams.add(new Class<?>[]{int.class});
-        orderedParams.add(new Class<?>[]{long.class});
-        orderedParams.add(new Class<?>[]{float.class});
-        orderedParams.add(new Class<?>[]{double.class});
-        orderedParams.add(new Class<?>[]{boolean.class});
-        orderedParams.add(new Class<?>[]{byte.class});
-        orderedParams.add(new Class<?>[]{short.class});
-        orderedParams.add(new Class<?>[]{char.class});
-        orderedParams.add(new Class<?>[]{String.class});
-        orderedParams.add(new Class<?>[]{Integer.class});
-        orderedParams.add(new Class<?>[]{int.class, long.class});
-        orderedParams.add(new Class<?>[]{int.class, String.class});
-        orderedParams.add(new Class<?>[]{String.class, int.class});
-        orderedParams.add(new Class<?>[]{int.class, long.class, double.class});
-        orderedParams.add(new Class<?>[]{byte.class, short.class, int.class, long.class});
-        orderedParams.add(new Class<?>[]{float.class, double.class, boolean.class, char.class});
-        orderedParams.add(new Class<?>[]{byte.class, short.class, int.class, long.class,
-                float.class, double.class, boolean.class, char.class});
-
-        int previous = -1;
-        for (Class<?>[] paramTypes : orderedParams) {
-            int index = indexOf(target, paramTypes);
-            assertTrue(index >= 0, "声明的构造器应可索引：" + Arrays.toString(paramTypes));
-            assertTrue(index > previous, "同类内应按声明顺序递增：" + Arrays.toString(paramTypes));
-            previous = index;
+        List<Constructor<?>> view = ReflectUtil.getConstructors(target);
+        assertEquals(18, view.size());
+        for (int position = 0; position < view.size(); position++) {
+            Class<?>[] paramTypes = view.get(position).getParameterTypes();
+            assertEquals(position, indexOf(target, paramTypes),
+                    "同类内应按视图顺序递增：" + Arrays.toString(paramTypes));
         }
     }
 
     /**
-     * FT-031：无参构造器声明在非首位时，newInstance() 仍绑定无参构造器而非索引 0。
+     * FT-031：无参构造器不在视图首位时，newInstance() 仍绑定无参构造器而非索引 0。
      */
     @Test
     void ft031_noArgEntryBindsNoArgConstructorRegardlessOfPosition() {
         RawConstructorInvoker noArgNotFirstInvoker = invokerFor(ConstructorNoArgNotFirstEntity.class);
         assertNotNull(noArgNotFirstInvoker);
-        assertEquals(1, indexOf(ConstructorNoArgNotFirstEntity.class));
+        assertEquals(viewIndexOf(ConstructorNoArgNotFirstEntity.class),
+                indexOf(ConstructorNoArgNotFirstEntity.class));
         ConstructorNoArgNotFirstEntity instance =
                 (ConstructorNoArgNotFirstEntity) noArgNotFirstInvoker.newInstance();
         assertTrue(instance.noArgUsed);

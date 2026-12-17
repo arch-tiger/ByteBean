@@ -15,7 +15,7 @@ import io.github.archtiger.bytebean.core.internal.invoker.constructor.Constructo
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
+import java.lang.reflect.Constructor;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -98,7 +98,9 @@ class ConstructorAccessorsTest {
         ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
 
         ConstructorAllTypesEntity noArg = (ConstructorAllTypesEntity) accessors.newInstance();
-        ConstructorAllTypesEntity extraArgs = (ConstructorAllTypesEntity) accessors.newInstance(0, "ignored", 123);
+        int noArgIndex = accessors.indexOfParams(new Class<?>[0]);
+        ConstructorAllTypesEntity extraArgs = (ConstructorAllTypesEntity)
+                accessors.newInstance(noArgIndex, "ignored", 123);
         assertEquals(0, noArg.getIntValue());
         assertEquals(0, extraArgs.getIntValue());
         assertNull(extraArgs.getStringValue());
@@ -331,32 +333,18 @@ class ConstructorAccessorsTest {
     }
 
     /**
-     * FT-018：构造器索引同类内按声明顺序分配（夹具中无参构造器声明在首位）。
+     * FT-018：构造器索引同类内按原始视图顺序分配（类加载快照，不锁定与源码声明顺序的对应）。
      */
     @Test
-    void ft018_constructorsFollowDeclarationOrder() {
+    void ft018_constructorsFollowViewOrder() {
         Class<?> target = ConstructorAllTypesEntity.class;
         ConstructorAccessors accessors = accessorsOf(target);
-        List<Class<?>[]> orderedParams = new ArrayList<>();
-        orderedParams.add(new Class<?>[0]);
-        orderedParams.addAll(List.of(
-                new Class<?>[]{int.class}, new Class<?>[]{long.class}, new Class<?>[]{float.class},
-                new Class<?>[]{double.class}, new Class<?>[]{boolean.class}, new Class<?>[]{byte.class},
-                new Class<?>[]{short.class}, new Class<?>[]{char.class}, new Class<?>[]{String.class},
-                new Class<?>[]{Integer.class}, new Class<?>[]{int.class, long.class},
-                new Class<?>[]{int.class, String.class}, new Class<?>[]{String.class, int.class},
-                new Class<?>[]{int.class, long.class, double.class},
-                new Class<?>[]{byte.class, short.class, int.class, long.class},
-                new Class<?>[]{float.class, double.class, boolean.class, char.class},
-                new Class<?>[]{byte.class, short.class, int.class, long.class,
-                        float.class, double.class, boolean.class, char.class}));
-
-        int previous = -1;
-        for (Class<?>[] paramTypes : orderedParams) {
-            int index = accessors.indexOfParams(paramTypes);
-            assertTrue(index >= 0, "声明的构造器应可索引：" + Arrays.toString(paramTypes));
-            assertTrue(index > previous, "同类内按声明顺序递增：" + Arrays.toString(paramTypes));
-            previous = index;
+        List<Constructor<?>> view = ReflectUtil.getConstructors(target);
+        assertEquals(18, view.size());
+        for (int position = 0; position < view.size(); position++) {
+            Class<?>[] paramTypes = view.get(position).getParameterTypes();
+            assertEquals(position, accessors.indexOfParams(paramTypes),
+                    "同类内按视图顺序递增：" + Arrays.toString(paramTypes));
         }
     }
 

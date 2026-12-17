@@ -42,7 +42,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     private final Map<Constructor<?>, Integer> constructorIndexes;
 
     /**
-     * 参数个数到同参数量构造器槽位的只读映射，槽位按声明顺序（即索引升序）排列。
+     * 参数个数到同参数量构造器槽位的只读映射，槽位按视图顺序（即索引升序）排列。
      * 构建期固化参数类型，使按参数类型查询不再克隆参数数组、也不随构造器总数线性增长。
      */
     private final Map<Integer, ConstructorSlot[]> slotsByArity;

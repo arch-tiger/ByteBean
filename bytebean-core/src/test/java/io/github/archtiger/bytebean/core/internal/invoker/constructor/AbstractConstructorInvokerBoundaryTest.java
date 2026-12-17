@@ -185,11 +185,12 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /**
-     * EB-014：无参构造器不读取 args，传 null 数组仍成功。
+     * EB-014：无参构造器不读取 args，传 null 数组仍成功（无参索引按视图位置取得）。
      */
     @Test
     void eb014_nullArgsArrayIgnoredByNoArgConstructor() {
-        Object instance = assertDoesNotThrow(() -> invoker.newInstance(0, (Object[]) null));
+        int noArg = testEntityIndexOf(new Class<?>[0]);
+        Object instance = assertDoesNotThrow(() -> invoker.newInstance(noArg, (Object[]) null));
         assertTrue(instance instanceof ConstructorAllTypesEntity);
     }
 

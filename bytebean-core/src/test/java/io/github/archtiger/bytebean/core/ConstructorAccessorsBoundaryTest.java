@@ -15,6 +15,7 @@ import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvok
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -99,11 +100,19 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-007 / ConstructorInvoker EB-030：空参数类型数组返回无参索引 0。
+     * EB-007 / ConstructorInvoker EB-030：空参数类型数组命中无参构造器，索引等于其视图位置。
      */
     @Test
     void eb007_emptyParamTypesArrayMatchesNoArgsConstructor() {
-        assertEquals(0, accessorsOf(ConstructorAllTypesEntity.class).indexOfParams(new Class<?>[0]));
+        Class<?> target = ConstructorAllTypesEntity.class;
+        ConstructorAccessors accessors = accessorsOf(target);
+        List<Constructor<?>> view = ReflectUtil.getConstructors(target);
+        int noArgPosition = 0;
+        while (view.get(noArgPosition).getParameterCount() != 0) {
+            noArgPosition++;
+        }
+        assertEquals(noArgPosition, accessors.indexOfParams(new Class<?>[0]));
+        assertEquals(noArgPosition, accessors.indexOfConstructor(view.get(noArgPosition)));
     }
 
     /**

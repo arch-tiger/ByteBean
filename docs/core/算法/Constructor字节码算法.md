@@ -19,7 +19,7 @@
 索引来自 `ByteBeanMemberResolver.resolveConstructors(targetClass)`，仅目标类自身声明的构造器；局部索引即生成方法的 `tableswitch` 下标，无跨类扩展、无分组、无入口序号换算。
 
 - `newInstance(int, Object...)`：一张 `0..C-1` 全量表，覆盖全部索引。C 恒 ≥ 1——无构造器时生成器直接返回空结果（`Optional.empty()`），不走生成流程。
-- `newInstance()`：独立的零参入口，不走索引分派。无参构造器由生成期按参数个数 0 定位，与索引和声明顺序无关（C-INV-02、C-INV-08）。
+- `newInstance()`：独立的零参入口，不走索引分派。无参构造器由生成期按参数个数 0 定位，与索引和视图顺序无关（C-INV-02、C-INV-08）。
 - `ConstructorAccessors` 不再记录无参索引，`newInstance(int, Object...)` 直接透传给基础 invoker；无参忽略参数由 Java 层 `expected == 0` 跳过校验且不读 `args`、生成分支不取参保证。
 - 索引边界校验在 `ConstructorAccessors` 与两个基础 invoker 中都存在；基础 invoker 的校验保留，因为镜像测试直接调用基础 invoker，不经过聚合层。
 

@@ -22,17 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ReflectUtil} 行为测试。
+ * {@link ReflectUtil} 行为测试：验证 Hutool 口径的原始视图语义、getDeclared 过滤入口、
+ * 缓存复用与不可变返回、弱键弱值不钉住目标 Class。
  * <p>
- * 本类验证的核心约定：
- * <ol>
- *   <li>字段、方法、构造器各自只有一份原始缓存，条目存活期间重复调用返回同一不可变列表；</li>
- *   <li>对外方法只做过滤，不重新反射；</li>
- *   <li>行为对齐 Hutool ReflectUtil：字段/方法包含父类链，方法还包含 Object 与接口默认方法；</li>
- *   <li>构造器包含 private，构造器不继承；</li>
- *   <li>缓存为弱键弱值，不阻止目标 Class 与 ClassLoader 回收。</li>
- * </ol>
- * 测试通过“原始视图”和“过滤视图”的对比，确认实现没有把过滤结果误当成缓存源。
+ * 通过「原始视图」和「过滤视图」的对比，确认实现没有把过滤结果误当成缓存源。
  */
 class ReflectUtilTest {
 
@@ -148,15 +141,14 @@ class ReflectUtilTest {
     }
 
     /**
-     * 验证 {@link ReflectUtil#getFields(Class)} 返回 Hutool 语义的完整字段视图：
-     * 目标类与父类链字段都在结果中，并且子类字段排在父类字段之前。
+     * 验证 {@link ReflectUtil#getFields(Class)} 的 Hutool 语义：父子链字段全量保留
+     * （含 private/static/transient、同名字段不去重），子类在前。
      */
     @Test
     void getFieldsReturnsWholeInheritanceChain() {
         List<Field> fields = ReflectUtil.getFields(ChildFields.class);
         Set<String> names = names(fields);
 
-        // private、static、transient 字段也保留在原始视图中，过滤交给调用方完成
         assertTrue(names.containsAll(Set.of(
                 "childField",
                 "publicField",
@@ -167,13 +159,12 @@ class ReflectUtilTest {
                 "transientField"
         )));
 
-        // 子类在前：第一个 publicField 必须来自 ChildFields
         Field firstPublicField = fields.stream()
                 .filter(field -> field.getName().equals("publicField"))
                 .findFirst()
                 .orElseThrow();
         assertSame(ChildFields.class, firstPublicField.getDeclaringClass());
-        // 父类同名字段没有被去重，仍然保留在原始视图中
+        // 父类同名字段未被去重，仍在视图中
         assertTrue(fields.stream().anyMatch(field ->
                 field.getName().equals("publicField") && field.getDeclaringClass() == ParentFields.class));
     }
@@ -199,15 +190,14 @@ class ReflectUtilTest {
     }
 
     /**
-     * 验证 {@link ReflectUtil#getMethods(Class)} 返回原始方法视图：
-     * 包含目标类、父类链、Object 方法和接口默认方法；同一方法对象只保留首次出现。
+     * 验证 {@link ReflectUtil#getMethods(Class)} 的 Hutool 口径：父类链、Object、接口默认方法
+     * 全量收录，按「返回类型#方法名#参数类型」去重。
      */
     @Test
     void getMethodsReturnsHutoolRawView() {
         List<Method> methods = ReflectUtil.getMethods(ChildMethods.class);
         Set<String> names = names(methods);
 
-        // 不同可见性、static、Object、接口默认方法都保留在原始视图中
         assertTrue(names.containsAll(Set.of(
                 "childPublic",
                 "childPrivate",
@@ -223,13 +213,16 @@ class ReflectUtilTest {
                 "toString"
         )));
 
-        // 子类覆写的 getValue 与父类 getValue 是不同方法对象，两者都在原始视图中，子类在前
+        // 父子同签名同返回值只留先出现的子类声明
         List<Method> getValueMethods = methods.stream()
                 .filter(method -> method.getName().equals("getValue"))
                 .toList();
-        assertEquals(2, getValueMethods.size());
+        assertEquals(1, getValueMethods.size());
         assertSame(ChildMethods.class, getValueMethods.get(0).getDeclaringClass());
-        assertSame(ChildMethods.class.getSuperclass(), getValueMethods.get(1).getDeclaringClass());
+        // 同名不同参的重载键不同，两份都保留
+        assertEquals(2, methods.stream()
+                .filter(method -> method.getName().equals("overloaded"))
+                .count());
     }
 
     /**
@@ -265,23 +258,18 @@ class ReflectUtilTest {
     }
 
     /**
-     * 验证构造器视图：
-     * <ul>
-     *   <li>{@code getConstructors} 与 {@code getDeclaredConstructors} 共用同一份缓存；</li>
-     *   <li>构造器原始视图包含 private；</li>
-     *   <li>缓存列表不可变。</li>
-     * </ul>
+     * 验证构造器视图对齐 Hutool 口径：全部声明构造器含 private、不按可见性过滤，
+     * 条目存活期间复用同一份缓存且列表不可变。
      */
     @Test
-    void constructorsUseSingleCacheAndIncludePrivate() {
+    void constructorsFollowHutoolSemantics() {
         List<Constructor<?>> constructors = ReflectUtil.getConstructors(ConstructorFixture.class);
 
         assertSame(constructors, ReflectUtil.getConstructors(ConstructorFixture.class));
-        assertSame(constructors, ReflectUtil.getDeclaredConstructors(ConstructorFixture.class));
         assertThrows(UnsupportedOperationException.class, constructors::clear);
 
-        // 构造器视图包含 private
         assertTrue(constructors.stream().anyMatch(c -> Modifier.isPrivate(c.getModifiers())));
+        assertEquals(4, constructors.size());
         assertEquals(Set.of(0, 1), constructors.stream()
                 .map(Constructor::getParameterCount)
                 .collect(Collectors.toSet()));
@@ -297,7 +285,6 @@ class ReflectUtilTest {
         assertThrows(NullPointerException.class, () -> ReflectUtil.getMethods(null));
         assertThrows(NullPointerException.class, () -> ReflectUtil.getDeclaredMethods(null));
         assertThrows(NullPointerException.class, () -> ReflectUtil.getConstructors(null));
-        assertThrows(NullPointerException.class, () -> ReflectUtil.getDeclaredConstructors(null));
         assertThrows(NullPointerException.class, () -> ReflectUtil.getNoArgConstructor(null));
     }
 
@@ -317,10 +304,7 @@ class ReflectUtilTest {
     }
 
     /**
-     * 提取成员名称集合，用于忽略 JVM 未定义的反射顺序，只断言成员集合是否符合预期。
-     *
-     * @param members 字段/方法/构造器列表
-     * @return 成员名称集合
+     * 提取成员名称集合，忽略 JVM 未定义的反射顺序，只断言集合内容。
      */
     private static Set<String> names(List<? extends Member> members) {
         return members.stream()

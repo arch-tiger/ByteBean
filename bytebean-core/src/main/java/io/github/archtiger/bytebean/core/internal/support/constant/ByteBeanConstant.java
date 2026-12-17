@@ -21,9 +21,6 @@ public interface ByteBeanConstant {
     /** 构造器字节码降级评分阈值：评分超过此值时字节码路径首次比 MethodHandle 慢，回退 MethodHandle。 */
     double CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD = 0.12;
 
-    /** 解析防护：单个类文件资源读取上限（字节），超过即按名称回退声明顺序。 */
-    int MAX_CLASS_RESOURCE_BYTES = 1024 * 1024;
-
     /** 解析防护：继承链深度上限，超过即拒绝解析。 */
     int MAX_HIERARCHY_DEPTH = 128;
 
