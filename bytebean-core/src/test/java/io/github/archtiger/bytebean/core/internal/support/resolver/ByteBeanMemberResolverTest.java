@@ -123,13 +123,16 @@ class ByteBeanMemberResolverTest {
 
     /**
      * FT-003：接口目标类型的抽象方法与默认方法均可索引。
+     * <p>
+     * 不锁定二者先后：同类内顺序取反射视图，接口方法顺序随 JVM 变化（规范 §3.2「视图顺序」）。
      */
     @Test
     void ft003ResolveMethodsForInterfaceTarget() {
         List<MethodAccessMeta> methods =
                 ByteBeanMemberResolver.resolveMethods(ResolverTargetInterfaceFixture.class);
-        assertEquals(List.of("abstractMethod", "defaultMethod"),
-                methods.stream().map(access -> access.method().getName()).toList());
+        assertEquals(2, methods.size());
+        assertEquals(Set.of("abstractMethod", "defaultMethod"),
+                new HashSet<>(methods.stream().map(access -> access.method().getName()).toList()));
         assertTrue(methods.stream().allMatch(MethodAccessMeta::invokable));
         assertTrue(methods.stream().noneMatch(access -> access.method().getDeclaringClass() == Object.class));
     }
