@@ -79,7 +79,7 @@ Javadoc 口径与变长入口一致：`IllegalArgumentException` 只覆盖索引
 
 `<t>Invoke(index, instance)` ≡ `<t>Invoke(index, instance, new Object[0])`：转发不做校验，异常全部由原入口决定——索引越界或返回类型不符抛 `IllegalArgumentException`（`Invalid method index: <index>`）；`instance == null` 抛 `NullPointerException`；目标方法自身异常原样透出。
 
-零参入口调**带参**方法（同返回类型）时，基础层实际抛 `ArrayIndexOutOfBoundsException`：生成方法对 1 参方法发 `aload 3; iconst_0; aaload`，空数组越界。聚合层已在分派前按目标方法参数个数校验，统一抛 `IllegalArgumentException`（AUD-04）；该差异属基础层内部行为，不外泄到 README 契约。
+零参入口调**带参**方法（同返回类型）时，基础层实际抛 `ArrayIndexOutOfBoundsException`：生成方法对 1 参方法发 `aload 3; iconst_0; aaload`，空数组越界。聚合层不做实参个数校验，两条路径各自快速失败（AUD-04）；该差异属基础层内部行为，不外泄到 README 契约。
 
 ## 5. 验证与用例
 
