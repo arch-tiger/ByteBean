@@ -2,10 +2,10 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.field.raw;
 
 import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
+import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;

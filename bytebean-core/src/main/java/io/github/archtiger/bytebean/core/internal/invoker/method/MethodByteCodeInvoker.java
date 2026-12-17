@@ -3,7 +3,6 @@ package io.github.archtiger.bytebean.core.internal.invoker.method;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.bytecode.method.MethodByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
@@ -53,12 +52,12 @@ public final class MethodByteCodeInvoker {
      * @return 生成类实例的 Holder；生成失败时为空 Holder
      */
     private static Holder<RawMethodInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends RawMethodInvoker>> generateResult =
+        final Holder<Class<? extends RawMethodInvoker>> generateResult =
                 MethodByteCodeInvokerGenerator.generateClass(targetClass);
-        if (!generateResult.ok()) {
+        if (generateResult.isEmpty()) {
             return Holder.empty();
         }
-        final Class<? extends RawMethodInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
+        final Class<? extends RawMethodInvoker> invokerClass = Objects.requireNonNull(generateResult.value());
         try {
             return Holder.of(invokerClass.getDeclaredConstructor().newInstance());
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |

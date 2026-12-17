@@ -3,7 +3,6 @@ package io.github.archtiger.bytebean.core.internal.invoker.field;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.bytecode.field.FieldByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.support.model.ByteCodeGenerateResult;
 import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
@@ -50,12 +49,12 @@ public final class FieldByteCodeInvoker {
      * @return 生成类实例的 Holder；生成失败时为空 Holder
      */
     private static Holder<RawFieldInvoker> create(Class<?> targetClass) {
-        final ByteCodeGenerateResult<Class<? extends RawFieldInvoker>> generateResult =
+        final Holder<Class<? extends RawFieldInvoker>> generateResult =
                 FieldByteCodeInvokerGenerator.generateClass(targetClass);
-        if (!generateResult.ok()) {
+        if (generateResult.isEmpty()) {
             return Holder.empty();
         }
-        final Class<? extends RawFieldInvoker> invokerClass = Objects.requireNonNull(generateResult.invokerClass());
+        final Class<? extends RawFieldInvoker> invokerClass = Objects.requireNonNull(generateResult.value());
         try {
             return Holder.of(invokerClass.getDeclaredConstructor().newInstance());
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |

@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.bytecode.constructor;
 
+import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
@@ -8,7 +9,6 @@ import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvok
 import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.support.model.ConstructorAccessMeta;
-import io.github.archtiger.bytebean.core.support.model.Holder;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
 
