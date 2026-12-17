@@ -42,7 +42,7 @@ class Point {
 ```java
 import io.github.archtiger.bytebean.core.FieldAccessors;
 
-FieldAccessors fields = FieldAccessors.of(User.class).valueOrThrow();
+FieldAccessors fields = FieldAccessors.of(User.class).value();
 
 int ageIndex = fields.getterIndexOfName("age");
 int nameIndex = fields.setterIndexOfName("name");
@@ -63,7 +63,7 @@ String name = (String) fields.get(nameIndex, user);
 ```java
 import io.github.archtiger.bytebean.core.MethodAccessors;
 
-MethodAccessors methods = MethodAccessors.of(UserService.class).valueOrThrow();
+MethodAccessors methods = MethodAccessors.of(UserService.class).value();
 
 int addIndex = methods.indexOfNameAndParams("add", int.class);
 int countIndex = methods.indexOfNameAndParams("getCount");
@@ -79,7 +79,7 @@ int count = methods.intInvoke(countIndex, service);
 ```java
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 
-ConstructorAccessors constructors = ConstructorAccessors.of(Point.class).valueOrThrow();
+ConstructorAccessors constructors = ConstructorAccessors.of(Point.class).value();
 
 int ctorIndex = constructors.indexOfParams(int.class, int.class);
 Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
@@ -190,7 +190,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
 | 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
-三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，`valueOrThrow()` 抛 `IllegalStateException`。
+三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，是否判空与如何处理由调用方决定。
 
 `Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表（字符串与数值、布尔、字符、ISO 日期时间、`UUID` 的转换，以及数值转字符串与无损拓宽），可继续注册覆盖；复制计划的查表入口为包内实现，不对外暴露。
 

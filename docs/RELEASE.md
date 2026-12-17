@@ -14,7 +14,7 @@
 
 **查询入口**：方法域新增 `indexOfName(String)`。
 
-**空结果取值**：`Holder.value()` 在空 Holder 上返回 `null`；新增 `valueOrThrow()`，空 Holder 上抛 `IllegalStateException`，供需要显式失败的位置使用。
+**空结果取值**：`Holder.value()` 在空 Holder 上返回 `null`，是否判空与如何处理由调用方决定。
 
 **未开放模块的成员访问**：JDK 未开放模块中的公开类不再整类不可用——能取得私有访问权时行为不变（字节码优先，失败回退句柄）；拿不到时只索引 public 成员，改用 `publicLookup` 句柄访问，非 public 成员排除；隐藏类等整体不可访问的目标返回空 `Holder`。可访问范围因此随 `--add-opens` 等运行参数变化。
 

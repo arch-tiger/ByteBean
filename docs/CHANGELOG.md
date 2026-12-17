@@ -6,6 +6,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-17 | 移除 `Holder#valueOrThrow()`：空 Holder 的取值语义只保留 `value()` 返回 `null`，判空与异常由调用方处理；README 三处示例、`Holder` 类注释与空结果说明、`RELEASE.md` 0.6.0 空结果条目同步 | 删除公开方法；0.6.0 未发布，无兼容影响；`Holder` 不再替调用方决定失败形态 |
 | 2026-12-17 | 新增 `ReflectUtil.getNoArgConstructor(Class<?>)`：按当前访问能力过滤返回可用无参构造器，无则返回 `null`；`BeanCopier` 的无参构造器存在性校验改为判空，不再查索引，`ExceptionCode` 导入移除；同步 ai-BeanCopier 规范 §3.4 | 校验时机、异常类型与两条消息不变；判空只看存在性，不再依赖构造器索引 |
 | 2026-12-17 | 新增共享零长参数类型数组 `ReflectUtil.EMPTY_PARAM_TYPES`，`BeanCopier` 的无参构造器存在性校验改用它，不再每次分配 `new Class<?>[0]`；同步 ai- 访问器规范 §3.3 | 仅常量与调用点：校验时机、异常类型与消息不变 |
 | 2026-12-17 | 零长参数数组常量归位：删除 `core.internal.support.constant.SharedArgs`，常量改为 `ReflectUtil.EMPTY_PARAMS`（`core` 导出包），`MethodInvoker` / `RawMethodInvoker` 的 16 个 `default` 与 `MethodHandleInvoker` 的 `args == null` 归一改为引用新常量；同步 ai- 访问器规范 §2.3 / §5、[`MethodInvoker零参返回入口算法.md`](./core/算法/MethodInvoker零参返回入口算法.md) §3.1 / §3.3、[`MethodTypedZeroArgEntryJMH性能基准用例.md`](./core/性能基准/MethodTypedZeroArgEntryJMH性能基准用例.md) 与文档索引 | 常量从内部包移到导出包，成为公开静态字段（`@Internal` 类内、零长不可写、无兼容风险）；零参调用路径、分配行为与异常口径不变 |
