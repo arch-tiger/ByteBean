@@ -1,6 +1,7 @@
 package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.Internal;
+import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -197,6 +198,26 @@ public final class ReflectUtil {
         List<Constructor<?>> constructors = toList(beanClass.getDeclaredConstructors());
         constructors.forEach(AccessibleObject::trySetAccessible);
         return constructors;
+    }
+
+    /**
+     * 返回目标类的无参构造器：按当前访问能力过滤，口径与构造器访问器索引一致。
+     *
+     * @param beanClass 目标类，非 null
+     * @return 可用的无参构造器；目标类不可访问或不存在无参构造器时返回 {@code null}
+     * @throws NullPointerException beanClass 为 null 时抛出
+     */
+    public static Constructor<?> getNoArgConstructor(Class<?> beanClass) {
+        Objects.requireNonNull(beanClass, "beanClass must not be null");
+        if (AccessCapability.levelOf(beanClass) == AccessCapability.Level.NONE) {
+            return null;
+        }
+        for (Constructor<?> constructor : getConstructors(beanClass)) {
+            if (constructor.getParameterCount() == 0 && AccessCapability.isUsable(constructor)) {
+                return constructor;
+            }
+        }
+        return null;
     }
 
     // 收集字段原始视图：沿父类链遍历，子类在前、父类在后

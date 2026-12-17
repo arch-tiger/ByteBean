@@ -1,7 +1,6 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
-import io.github.archtiger.bytebean.core.ExceptionCode;
 import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.extensions.copier.internal.CopyFunction;
@@ -325,7 +324,7 @@ public final class BeanCopier {
 
         final ConstructorAccessors accessors = holder.value();
         // 存在性判定保留，以便区分「无可访问构造器」与「缺无参构造器」。
-        if (accessors.indexOfParams(ReflectUtil.EMPTY_PARAM_TYPES) == ExceptionCode.INVALID_INDEX) {
+        if (ReflectUtil.getNoArgConstructor(beanClass) == null) {
             throw new IllegalArgumentException(
                     "Cannot create instance of " + beanClass.getName()
                             + ": no no-arg constructor. Bean target requires a no-arg constructor for auto-creation.");

@@ -77,7 +77,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 4. 执行按计划调用 core 索引化 API；就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`，解析器不复制配对逻辑。
 5. 单层强键 + 弱值，并设 `maximumSize(2048)` 与 `expireAfterAccess(10 分钟)`：缓存键为 `CopyKey(originClass, targetClass)`，按记录值相等比较；值为 `weakValues()`。`cache.get(key, loader)` 对相等键原子执行，同一类型对的并发首次调用（含每次新建的相等键）只构建一次（实现约定）。
 6. 计划值被 GC 回收或条目访问过期后移除，键与计划对 Class 的引用随之释放；同一类型对再次调用按相等键重建。条数上限与访问过期只为封顶与自动清理，不作为语义：淘汰后重建的计划内容与行为不变。构建抛异常时不写入缓存，下次调用重新构建（实现约定）。
-7. 创建入口的目标实例创建与计划同生命周期：Bean 目标的 `ConstructorAccessors` 解析与无参构造器存在性校验在类型对首次调用时完成一次，后续每份对象只调用 `newInstance()`；Record 目标由重建计划自身创建实例。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
+7. 创建入口的目标实例创建与计划同生命周期：Bean 目标的 `ConstructorAccessors` 解析与无参构造器存在性校验在类型对首次调用时完成一次，存在性由 `ReflectUtil.getNoArgConstructor`（按访问能力过滤）判定，后续每份对象只调用 `newInstance()`；Record 目标由重建计划自身创建实例。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
 8. 就地写计划在构建期按属性类型预选类型化入口：getter 返回类型与 setter 参数类型完全相同且为基本类型时，`CopyAction` 固化类型码，快路径（`registry` 为空）直接调用 `intInvoke` / `invokeInt1` 等定长入口，跳过装箱；引用类型、类型不匹配或 `registry` 非空的调用一律走 `invoke` / `invoke1` 的 Object 路径。类型码随计划缓存，执行期不额外查找、不新增分配（实现约定）。
 9. `BeanCopier.clearCaches()` 清空两份计划缓存（`invalidateAll` 后 `cleanUp`），供共享 ClassLoader 场景在容器卸载前释放强键对来源 / 目标 Class 的引用；清空后下一次调用按需重建，复制结果与异常形态不变；空缓存上重复调用无副作用、不抛异常（README 复制入口表）。
 
