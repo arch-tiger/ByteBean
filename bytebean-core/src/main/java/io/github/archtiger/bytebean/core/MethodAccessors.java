@@ -382,7 +382,7 @@ public final class MethodAccessors implements MethodInvoker {
     }
 
     // 零参定长入口一次性映射到基础层零参入口：不走公开接口默认方法 → 本类变长入口的二次路径，
-    // 基础层由 AbstractRawMethodInvoker 共享零长数组，调用点不分配参数数组
+    // 基础层零参入口为 RawMethodInvoker 的 default，共享零长数组，调用点不分配参数数组
     @Override
     public int intInvoke(int index, Object instance) {
         if (directPrimary || isPrimaryIndex(index)) {

@@ -2,7 +2,7 @@
 
 **状态**：路线 A 已落地（2026-12-15）。契约与不变量已并入 [`ai-访问器设计规范.md`](../规范/ai-访问器设计规范.md) §2.3 与 M-INV-09；本文只保留算法、代价与实测记录，不复述契约。路线 B 不启动。
 
-**分层调整（2026-12-16）**：公开接口的 8 个 `default` 保留为接口自洽语义，实际调用路径改由 `MethodAccessors` 显式覆盖并直接委派基础层零参入口；机制接口 `RawMethodInvoker` 的零参入口为抽象，由 `AbstractRawMethodInvoker` 统一实现（生成类改为继承该类，见 M-INV-10）。调用点不分配、异常口径与 §5 实测一致。
+**分层调整（2026-12-16，2026-12-17 收敛）**：公开接口的 8 个 `default` 保留为接口自洽语义，实际调用路径改由 `MethodAccessors` 显式覆盖并直接委派基础层零参入口；机制接口 `RawMethodInvoker` 的零参入口改为 8 个 `default`（原 `AbstractRawMethodInvoker` 基类已删除，生成类父类统一为 `Object`，见 M-INV-10）。调用点不分配、异常口径与 §5 实测一致。
 
 ## 1. 缺口
 
@@ -67,8 +67,8 @@ Javadoc 口径与变长入口一致：`IllegalArgumentException` 只覆盖索引
 | :--- | :--- |
 | `MethodInvoker` | 8 个 `default`；`SharedArgs` 为常量载体 |
 | `MethodAccessors` | 显式覆盖 8 个零参入口，直接委派基础层零参入口（统一索引 → 局部索引只映射一次） |
-| `AbstractRawMethodInvoker` | 新增机制层基类，实现 8 个零参入口并转发同类型变长入口 |
-| `MethodHandleInvoker` / 生成器 | 改为继承该基类；生成类实现 `RawMethodInvoker`，不生成新方法 |
+| `RawMethodInvoker` | 8 个零参入口改为 `default`，转发同类型变长入口（`SharedArgs.EMPTY`） |
+| `MethodHandleInvoker` / 生成器 | 不再需要基类：`MethodHandleInvoker` 与生成类都只实现接口，生成类不生成新方法 |
 | `PrimitiveMethodByteCode`、索引分桶、`ByteCodeBudgetScore`、`README.md` | 不改 |
 
 调用方零迁移：源码 `intInvoke(idx, bean)` 原样保留，重编译后绑定定长重载；旧字节码继续走变长入口。

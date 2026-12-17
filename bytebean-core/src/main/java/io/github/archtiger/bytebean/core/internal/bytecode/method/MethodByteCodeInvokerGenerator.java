@@ -4,7 +4,6 @@ import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.invoker.method.AbstractRawMethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore;
@@ -115,7 +114,7 @@ public final class MethodByteCodeInvokerGenerator {
         byte[] bytecode;
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName,
-                    AbstractRawMethodInvoker.class, RawMethodInvoker.class);
+                    Object.class, RawMethodInvoker.class);
 
             skeleton.defineDefaultConstructor();
 

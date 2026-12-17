@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.internal.invoker.method;
 
-import io.github.archtiger.bytebean.core.invoker.method.AbstractRawMethodInvoker;
 import io.github.archtiger.bytebean.core.Internal;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.constant.SharedArgs;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
@@ -24,7 +24,7 @@ import java.util.List;
  * 所有句柄适配为通用 (Object, Object...)Object 签名，便于 invokeExact 在固定参数分支上直接调用。
  */
 @Internal
-public final class MethodHandleInvoker extends AbstractRawMethodInvoker {
+public final class MethodHandleInvoker implements RawMethodInvoker {
 
     /**
      * 私有视图缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收。
