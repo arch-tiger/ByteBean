@@ -217,7 +217,7 @@ abstract class MethodInvokerMirrorTests {
     }
 
     /**
-     * FT-016：父子同签名各占一项，子类在前；按父类方法对象取得独立索引，调用时按 JVM 虚分派命中子类覆写。
+     * FT-016：同签名方法只保留子类声明；父类方法对象在本类型访问器上返回 -1，经父类访问器可定位并按虚分派调用。
      */
     @Test
     void ft016SameSignatureChildWins() throws Exception {
@@ -226,9 +226,8 @@ abstract class MethodInvokerMirrorTests {
             List<MethodIdentify> matches = group.methodAllList().stream()
                     .filter(identify -> identify.access().method().getName().equals(name))
                     .toList();
-            assertEquals(2, matches.size(), name);
+            assertEquals(1, matches.size(), name);
             assertSame(SameSignatureChildEntity.class, matches.get(0).access().method().getDeclaringClass(), name);
-            assertSame(MethodParentEntity.class, matches.get(1).access().method().getDeclaringClass(), name);
         }
 
         MethodAccessors accessors = accessors(SameSignatureChildEntity.class);
@@ -239,11 +238,14 @@ abstract class MethodInvokerMirrorTests {
         Method childMethod = SameSignatureChildEntity.class.getDeclaredMethod("parentPublic");
         Method parentMethod = MethodParentEntity.class.getDeclaredMethod("parentPublic");
         int childIndex = accessors.indexOfMethod(childMethod);
-        int parentIndex = accessors.indexOfMethod(parentMethod);
-        assertTrue(childIndex >= 0 && parentIndex >= 0);
-        assertNotEquals(childIndex, parentIndex);
+        assertEquals(accessors.indexOfNameAndParams("parentPublic"), childIndex);
+        assertEquals(-1, accessors.indexOfMethod(parentMethod), "父类同签名声明不入子类索引");
         assertEquals("child-parentPublic", accessors.invoke(childIndex, entity));
-        assertEquals("child-parentPublic", accessors.invoke(parentIndex, entity));
+
+        MethodAccessors parentAccessors = accessors(MethodParentEntity.class);
+        int parentOwnIndex = parentAccessors.indexOfMethod(parentMethod);
+        assertTrue(parentOwnIndex >= 0, "父类自身访问器应能定位其声明");
+        assertEquals("child-parentPublic", parentAccessors.invoke(parentOwnIndex, entity));
     }
 
     /**

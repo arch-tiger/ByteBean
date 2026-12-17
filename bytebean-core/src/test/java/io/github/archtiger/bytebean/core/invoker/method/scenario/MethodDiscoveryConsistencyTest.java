@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class MethodDiscoveryConsistencyTest {
 
-    /** DF-001：三层继承链各层实例方法均被发现，父子同签名各占一项。 */
+    /** DF-001：三层继承链各层实例方法均被发现，同签名只保留最靠近目标类的一份。 */
     @Test
     void df001InheritanceChainDiscoveryConsistency() throws Exception {
         Class<?> target = MethodGrandChildEntity.class;
@@ -41,13 +42,16 @@ class MethodDiscoveryConsistencyTest {
                 accessors.invoke(accessors.indexOfNameAndParams("parentPublic"), new MethodGrandChildEntity()));
 
         Method parentMethod = MethodParentEntity.class.getDeclaredMethod("parentPublic");
-        int parentIndex = accessors.indexOfMethod(parentMethod);
-        assertTrue(parentIndex >= 0, "父类同签名方法应有独立索引");
-        assertEquals("child-override-parentPublic", accessors.invoke(parentIndex, new MethodGrandChildEntity()));
+        assertEquals(-1, accessors.indexOfMethod(parentMethod), "父类同签名声明不入子类索引");
+        int parentOwnIndex = accessors(MethodParentEntity.class).indexOfMethod(parentMethod);
+        assertTrue(parentOwnIndex >= 0, "父类自身访问器应能定位其声明");
+        assertEquals("child-override-parentPublic",
+                accessors(MethodParentEntity.class).invoke(parentOwnIndex, new MethodGrandChildEntity()),
+                "经父类访问器调用子类实例应按虚分派命中覆写实现");
         assertEquals(-1, accessors.indexOfNameAndParams("parentStatic"));
     }
 
-    /** DF-002：接口默认方法在两入口中均存在，实体覆写后接口声明仍可按方法对象定位。 */
+    /** DF-002：接口默认方法在两入口中均存在，实体覆写后接口声明按签名去重不入索引。 */
     @Test
     void df002InterfaceDefaultMethodDiscoveryConsistency() throws Exception {
         for (Class<?> target : List.of(DefaultMethodImplEntity.class, DefaultMethodOverrideEntity.class)) {
@@ -65,7 +69,9 @@ class MethodDiscoveryConsistencyTest {
         assertEquals("override-method", overridden.invoke(overridden.indexOfNameAndParams("defaultMethod"), entity));
 
         Method interfaceMethod = DefaultMethodHolderFixture.class.getDeclaredMethod("defaultMethod");
-        assertTrue(overridden.indexOfMethod(interfaceMethod) >= 0, "接口默认方法声明应保留独立索引");
+        assertEquals(-1, overridden.indexOfMethod(interfaceMethod), "接口默认方法声明按签名去重不入索引");
+        assertTrue(accessors(DefaultMethodHolderFixture.class).indexOfMethod(interfaceMethod) >= 0,
+                "接口自身访问器应能定位其声明");
     }
 
     /** DF-003：桥接与合成方法进入两入口集合，且两种签名均可调用。 */
@@ -88,18 +94,22 @@ class MethodDiscoveryConsistencyTest {
     }
 
     /**
-     * 按 JDK 反射逐层收集并按访问规则过滤后的基准方法集合。
+     * 按 JDK 反射逐层收集、按访问规则过滤，并按签名去重后的基准方法集合。
      *
      * @param target 目标类
      * @return 「声明类 + 方法名 + 参数类型」键集合
      */
     private static Set<String> reflectedMethods(Class<?> target) {
         Set<String> result = new LinkedHashSet<>();
+        Set<String> seenSignatures = new HashSet<>();
         for (Method method : candidates(target)) {
             if (Modifier.isStatic(method.getModifiers()) || isRootDeclaration(method)) {
                 continue;
             }
-            result.add(methodKey(method));
+            // 候选按子类在前排列，同签名只保留最先出现的一份
+            if (seenSignatures.add(signatureKey(method))) {
+                result.add(methodKey(method));
+            }
         }
         return result;
     }
@@ -166,6 +176,17 @@ class MethodDiscoveryConsistencyTest {
     private static boolean isRootDeclaration(Method method) {
         Class<?> declaringClass = method.getDeclaringClass();
         return declaringClass == Object.class || declaringClass == Record.class;
+    }
+
+    /**
+     * 生成不含声明类的签名键：返回类型 + 方法名 + 参数类型，与索引去重口径一致。
+     *
+     * @param method 反射方法
+     * @return 签名键
+     */
+    private static String signatureKey(Method method) {
+        return method.getReturnType().getName() + "#" + method.getName()
+                + Arrays.toString(method.getParameterTypes());
     }
 
     /**

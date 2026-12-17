@@ -15,7 +15,7 @@ public class MethodChildEntity extends MethodParentEntity {
         return "child-private";
     }
 
-    /** 覆写父类同签名方法；子类与父类声明各占一项，按名命中子类实现。 */
+    /** 覆写父类同签名方法；父类同签名声明不进入子类索引，按名命中子类实现。 */
     @Override
     public String parentPublic() {
         return "child-override-parentPublic";

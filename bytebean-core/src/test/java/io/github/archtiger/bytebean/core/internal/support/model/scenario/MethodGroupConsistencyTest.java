@@ -19,12 +19,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 方法全局视图与声明类局部视图的一致性（DF-001 ~ DF-003）。
  * <p>
- * {@code MethodGroup.of(target).filterDeclared(X)} 必须与 {@code MethodGroup.localOf(X)} 逐项一致，
- * 聚合层的统一索引与基础 invoker 的局部索引据此一一对应。分组结果按类弱引用缓存，不比较对象身份。
+ * {@code MethodGroup.of(target).filterDeclared(X)} 必须是 {@code MethodGroup.localOf(X)} 的子序列
+ * （被后代覆写的同签名方法只留在子类分组），聚合层的统一索引与基础 invoker 的局部索引据此一一对应。
+ * 分组结果按类弱引用缓存，不比较对象身份。
  */
 class MethodGroupConsistencyTest {
 
-    /** DF-001：全局视图按声明类过滤后与局部视图内容、顺序完全相同。 */
+    /** DF-001：全局视图按声明类过滤后是局部视图的子序列，内容与相对顺序一致。 */
     @Test
     void df001GlobalViewFilteredEqualsLocalView() {
         for (Class<?> targetClass : new Class<?>[]{SameSignatureChildEntity.class, ResolverDeepChildEntity.class}) {
@@ -39,13 +40,16 @@ class MethodGroupConsistencyTest {
                 }
                 MethodGroup localView = MethodGroup.localOf(declaringClass);
                 assertTrue(localView.ok(), declaringClass.getName());
-                assertEquals(signatures(globalView.filterDeclared(declaringClass)), signatures(localView),
+                List<String> filtered = signatures(globalView.filterDeclared(declaringClass));
+                List<String> local = signatures(localView);
+                // 被后代覆写的同签名方法只留在子类分组，因此全局过滤结果是局部视图的子序列
+                assertEquals(local.stream().filter(filtered::contains).toList(), filtered,
                         targetClass.getName() + " 过滤 " + declaringClass.getName() + " 后与局部视图不一致");
             }
         }
     }
 
-    /** DF-002：统一索引列表每个方法的局部位置与局部视图下标一致。 */
+    /** DF-002：全局视图过滤后的方法在局部视图中的相对位置与局部下标一致。 */
     @Test
     void df002UnifiedIndexMapsToLocalIndex() {
         MethodGroup globalView = MethodGroup.of(ResolverDeepChildEntity.class);
@@ -55,8 +59,8 @@ class MethodGroupConsistencyTest {
                 MethodGroup.localOf(ResolverDeepChildEntity.class.getSuperclass().getSuperclass())}) {
             Class<?> declaringClass = localView.methodAllList().get(0).access().method().getDeclaringClass();
             List<String> filtered = signatures(globalView.filterDeclared(declaringClass));
-            assertEquals(signatures(localView), filtered, declaringClass.getName());
-            assertEquals(localView.methodAllList().size(), filtered.size());
+            List<String> local = signatures(localView);
+            assertEquals(local.stream().filter(filtered::contains).toList(), filtered, declaringClass.getName());
         }
     }
 
@@ -70,16 +74,16 @@ class MethodGroupConsistencyTest {
 
         MethodGroup localView = MethodGroup.localOf(MethodParentEntity.class);
         int parentLocalIndex = localView.methodAllList().stream()
-                .filter(identify -> identify.access().method().getName().equals("parentPublic"))
+                .filter(identify -> identify.access().method().getName().equals("parentFinal"))
                 .findFirst()
                 .orElseThrow()
                 .index();
 
-        Object unifiedResult = accessors.invoke(accessors.indexOfNameAndParams("parentPublic"), entity);
+        Object unifiedResult = accessors.invoke(accessors.indexOfNameAndParams("parentFinal"), entity);
         Object localResult = Objects.requireNonNull(MethodByteCodeInvoker.of(MethodParentEntity.class))
                 .invoke(parentLocalIndex, entity);
         assertEquals(unifiedResult, localResult);
-        assertEquals("child-parentPublic", unifiedResult);
+        assertEquals("parent-final", unifiedResult);
     }
 
     /** 方法序列的稳定比较键：声明类 + 名称 + 参数类型。 */

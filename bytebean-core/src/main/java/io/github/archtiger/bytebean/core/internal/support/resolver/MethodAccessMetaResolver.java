@@ -5,28 +5,22 @@ import io.github.archtiger.bytebean.core.internal.support.model.MethodAccessMeta
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
-import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
-import java.util.stream.Stream;
 
 /**
- * 方法域解析器：沿继承链收集方法原始视图并解析为带索引的方法访问元数据列表。
+ * 方法域解析器：消费反射方法视图并解析为带索引的方法访问元数据列表。
  * <p>
- * 数据来源：本类自行沿继承链收集的原始视图（当前类、父类链的全部实例方法与接口默认方法）。
- * {@link ReflectUtil#getMethods(Class)} 按 Hutool 口径做签名去重，被覆写的父类方法不在其视图中，
- * 而 ByteBean 索引空间要求父子同签名方法都保留，故方法域不复用该入口。
+ * 数据来源：{@link ReflectUtil#getMethods(Class)}，按「返回类型 + 方法名 + 参数类型」签名去重、子类优先，
+ * 被覆写的父类方法不在视图中，与本类索引空间的去重口径一致。
  * <p>
  * 规则：
  * <ul>
  *   <li>校验：{@link ResolverValidation#validateCommon(Class)} 拦截 primitive/void/数组；</li>
  *   <li>过滤：{@link #shouldSkipMethod(Method)} 仅排除 static 方法与 Object / Record 声明的方法；</li>
- *   <li>所有权限（含 private）、final、abstract、native、synthetic、桥接方法均收录，标记为可调用；</li>
- *   <li>父子同签名方法全部保留，不做按签名去重；同一反射对象等价重复只保留首次出现。</li>
+ *   <li>所有权限（含 private）、final、abstract、native、synthetic、桥接方法均收录，标记为可调用。</li>
  * </ul>
  * 排序按类层级稳定排序（子类在前），同一声明类内保留原始反射视图相对顺序（视图顺序）。
  * 返回列表顺序是下游 MethodGroup 分桶和索引分配的基础。
@@ -57,7 +51,7 @@ final class MethodAccessMetaResolver {
     }
 
     private static List<MethodAccessMeta> doResolve(Class<?> targetClass) {
-        final List<Method> rawMethods = collectRawMethods(targetClass);
+        final List<Method> rawMethods = ReflectUtil.getMethods(targetClass);
         ResolverValidation.checkMemberLimit(targetClass, rawMethods.size());
         return rawMethods.stream()
                 .filter(method -> !shouldSkipMethod(method))
@@ -69,27 +63,6 @@ final class MethodAccessMetaResolver {
     private static Comparator<MethodAccessMeta> indexOrder(Class<?> targetClass) {
         return Comparator.comparingInt(access ->
                 ClassHierarchy.declaringClassDepth(targetClass, access.method().getDeclaringClass()));
-    }
-
-    // distinct 按 Method#equals（含声明类），只消同一方法的等价重复，父子同签名两份都保留
-    private static List<Method> collectRawMethods(Class<?> targetClass) {
-        if (targetClass.isInterface()) {
-            return Arrays.stream(targetClass.getMethods())
-                    .peek(AccessibleObject::trySetAccessible)
-                    .toList();
-        }
-        return Stream.<Class<?>>iterate(targetClass, Objects::nonNull, Class::getSuperclass)
-                .flatMap(MethodAccessMetaResolver::declaredAndDefaultMethods)
-                .distinct()
-                .peek(AccessibleObject::trySetAccessible)
-                .toList();
-    }
-
-    private static Stream<Method> declaredAndDefaultMethods(Class<?> type) {
-        final Stream<Method> defaultMethods = Arrays.stream(type.getInterfaces())
-                .flatMap(iface -> Arrays.stream(iface.getMethods()))
-                .filter(method -> !Modifier.isAbstract(method.getModifiers()));
-        return Stream.concat(Arrays.stream(type.getDeclaredMethods()), defaultMethods);
     }
 
     /**

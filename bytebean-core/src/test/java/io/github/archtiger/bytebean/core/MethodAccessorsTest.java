@@ -121,7 +121,7 @@ class MethodAccessorsTest {
                 Method401Entity.class, 401);
     }
 
-    /** FT-011：父子同签名按名命中子类覆写版本。 */
+    /** FT-011：同签名方法按名命中子类覆写版本。 */
     @Test
     void ft011SameSignatureChildWins() {
         MethodAccessors accessors = MethodAccessors.of(SameSignatureChildEntity.class).orElseThrow();
@@ -149,17 +149,17 @@ class MethodAccessorsTest {
         assertEquals("concrete-abstract", accessors.invoke(abstractIndex, entity));
     }
 
-    /** FT-013：父子同签名方法对象分别命中不同索引。 */
+    /** FT-013：子类方法对象命中按名索引，父类同签名方法对象返回 -1，父类访问器中可查到。 */
     @Test
     void ft013IndexOfMethodMatchesExactly() throws Exception {
         MethodAccessors accessors = MethodAccessors.of(SameSignatureChildEntity.class).orElseThrow();
         Method childMethod = SameSignatureChildEntity.class.getDeclaredMethod("parentPublic");
         Method parentMethod = MethodParentEntity.class.getDeclaredMethod("parentPublic");
         int childIndex = accessors.indexOfMethod(childMethod);
-        int parentIndex = accessors.indexOfMethod(parentMethod);
-        assertTrue(childIndex >= 0 && parentIndex >= 0);
-        assertNotEquals(childIndex, parentIndex);
         assertEquals(accessors.indexOfNameAndParams("parentPublic"), childIndex);
+        assertEquals(-1, accessors.indexOfMethod(parentMethod), "父类同签名声明不入索引");
+        int parentOwnIndex = MethodAccessors.of(MethodParentEntity.class).orElseThrow().indexOfMethod(parentMethod);
+        assertTrue(parentOwnIndex >= 0, "父类自身访问器应能定位其声明");
     }
 
     /** FT-014：桥接方法与真实方法各占索引，均可调用。 */
@@ -229,7 +229,7 @@ class MethodAccessorsTest {
         assertEquals(-1, accessors.indexOfNameAndParams("process", int.class, int.class));
     }
 
-    /** FT-018：三层同签名方法按名命中最新声明，三个方法对象各得独立索引。 */
+    /** FT-018：三层同签名按名命中最新声明，仅最新声明的方法对象可定位。 */
     @Test
     void ft018DeepOverrideHitsNewestDeclaration() {
         MethodAccessors accessors = accessors(ResolverDeepChildEntity.class);
@@ -242,9 +242,10 @@ class MethodAccessorsTest {
         int middleIndex = accessors.indexOfMethod(method(middle, "getValue"));
         int topIndex = accessors.indexOfMethod(method(top, "getValue"));
 
-        assertTrue(byName >= 0 && childIndex >= 0 && middleIndex >= 0 && topIndex >= 0);
+        assertTrue(byName >= 0 && childIndex >= 0);
         assertEquals(byName, childIndex, "按名应命中最新声明");
-        assertEquals(3, java.util.Set.of(childIndex, middleIndex, topIndex).size(), "三层声明应各占一个索引");
+        assertEquals(-1, middleIndex, "中间层同签名声明不入索引");
+        assertEquals(-1, topIndex, "顶层同签名声明不入索引");
         assertEquals("deep-child", accessors.invoke(byName, new ResolverDeepChildEntity()));
     }
 

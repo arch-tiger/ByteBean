@@ -81,7 +81,7 @@ class ByteBeanMemberResolverTest {
     }
 
     /**
-     * FT-002：方法准入、static / Object 排除、synthetic 与桥接放开、同签名并存。
+     * FT-002：方法准入、static / Object 排除、synthetic 与桥接放开、同签名去重。
      */
     @Test
     void ft002ResolveMethodsHonorsAdmissionAndMetadata() {
@@ -95,15 +95,22 @@ class ByteBeanMemberResolverTest {
                 .filter(access -> access.method().getDeclaringClass() == ResolverParentEntity.class)
                 .map(access -> access.method().getName())
                 .toList();
-        assertEquals(declaredMethodNames(ResolverParentEntity.class), parentDeclaredNames);
+        // 父类 getValue 与子类签名相同，按签名去重后不再出现在子类的解析结果中
+        assertEquals(declaredMethodNames(ResolverParentEntity.class).stream()
+                .filter(name -> !name.equals("getValue"))
+                .toList(), parentDeclaredNames);
         assertTrue(childMethods.stream().allMatch(MethodAccessMeta::invokable));
         assertTrue(childMethods.stream().anyMatch(access -> access.method().getName().equals("defaultMethod")),
                 "接口默认方法应进入索引");
         assertTrue(childMethods.stream().noneMatch(access -> access.method().getName().equals("childStatic")));
         assertTrue(childMethods.stream().noneMatch(access -> access.method().getName().equals("parentStatic")));
         assertTrue(childMethods.stream().noneMatch(access -> access.method().getName().equals("toString")));
-        assertEquals(2, childMethods.stream()
-                .filter(access -> access.method().getName().equals("getValue")).count());
+        List<Method> valueMethods = childMethods.stream()
+                .map(MethodAccessMeta::method)
+                .filter(method -> method.getName().equals("getValue"))
+                .toList();
+        assertEquals(1, valueMethods.size(), "同签名方法只保留子类声明");
+        assertEquals(ResolverChildEntity.class, valueMethods.get(0).getDeclaringClass());
 
         List<MethodAccessMeta> syntheticMethods =
                 ByteBeanMemberResolver.resolveMethods(ResolverSyntheticEntity.InnerEntity.class);
@@ -156,10 +163,10 @@ class ByteBeanMemberResolverTest {
     }
 
     /**
-     * FT-006：父子同名 / 同签名成员全部保留，子类在前，反射对象不重复。
+     * FT-006：同名字段两份都保留，同签名方法只保留子类声明，反射对象不重复。
      */
     @Test
-    void ft006SameNameAndSameSignatureMembersAreKept() {
+    void ft006SameNameFieldsKeptAndSameSignatureMethodsDeduped() {
         List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(ResolverChildEntity.class);
         assertEquals(2, fields.stream().filter(access -> access.field().getName().equals("publicField")).count());
         assertEquals(ResolverChildEntity.class, fields.stream()
@@ -168,7 +175,7 @@ class ByteBeanMemberResolverTest {
         assertEquals(fields.size(), fields.stream().map(access -> access.field()).distinct().count());
 
         List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverChildEntity.class);
-        assertEquals(2, methods.stream().filter(access -> access.method().getName().equals("getValue")).count());
+        assertEquals(1, methods.stream().filter(access -> access.method().getName().equals("getValue")).count());
         assertEquals(ResolverChildEntity.class, methods.stream()
                 .filter(access -> access.method().getName().equals("getValue"))
                 .findFirst().orElseThrow().method().getDeclaringClass());
@@ -263,12 +270,8 @@ class ByteBeanMemberResolverTest {
         assertTrue(fields.stream().noneMatch(access -> access.field().getName().equals("deepStaticField")));
 
         List<MethodAccessMeta> methods = ByteBeanMemberResolver.resolveMethods(ResolverDeepChildEntity.class);
-        assertEquals(3, methods.stream().filter(access -> access.method().getName().equals("getValue")).count());
-        assertEquals(List.of(
-                ResolverDeepChildEntity.class,
-                ResolverChildEntity.class,
-                ResolverParentEntity.class
-        ), methods.stream()
+        assertEquals(1, methods.stream().filter(access -> access.method().getName().equals("getValue")).count());
+        assertEquals(List.of(ResolverDeepChildEntity.class), methods.stream()
                 .filter(access -> access.method().getName().equals("getValue"))
                 .map(access -> access.method().getDeclaringClass())
                 .toList());
