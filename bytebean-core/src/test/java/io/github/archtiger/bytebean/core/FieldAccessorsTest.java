@@ -29,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link FieldAccessors} 完整功能测试（FT-001 ~ FT-024）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，逐条验证聚合层的
  * 工厂、缓存、索引查询、统一索引读写与规模等价性。边界用例见 {@link FieldAccessorsBoundaryTest}。
  */
 class FieldAccessorsTest {

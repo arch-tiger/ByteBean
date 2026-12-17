@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * BeanNamingUtil 极端边界测试（EB-001 ~ EB-007）。
  * <p>
- * 用例定义见 docs/extensions/测试用例/BeanNamingUtil测试用例.md。
  */
 class BeanNamingUtilBoundaryTest {
 

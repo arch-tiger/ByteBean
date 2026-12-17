@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 方法全局视图与声明类局部视图的一致性（DF-001 ~ DF-003）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/MethodGroup测试用例.md}：
  * {@code MethodGroup.of(target).filterDeclared(X)} 必须与 {@code MethodGroup.localOf(X)} 逐项一致，
  * 聚合层的统一索引与基础 invoker 的局部索引据此一一对应。分组结果按类弱引用缓存，不比较对象身份。
  */

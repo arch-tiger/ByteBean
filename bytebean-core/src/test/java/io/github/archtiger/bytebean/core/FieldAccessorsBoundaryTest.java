@@ -35,7 +35,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-018）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/FieldAccessors测试用例.md}，覆盖非法索引、
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
  */
 class FieldAccessorsBoundaryTest {

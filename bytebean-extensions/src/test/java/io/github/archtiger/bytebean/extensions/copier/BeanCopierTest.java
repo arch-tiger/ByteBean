@@ -66,7 +66,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * BeanCopier 完整功能测试（FT-001 ~ FT-051）。
  * <p>
- * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md。
  */
 class BeanCopierTest {
 

@@ -14,7 +14,7 @@ public class ResolverParentEntity implements ResolverDefaultMethodHolderFixture 
     /** 包私有实例字段，应进入索引。 */
     String defaultField = "parent-default";
 
-    /** private 实例字段，按 README 规则进入索引。 */
+ /** private 实例字段，按访问规则进入索引。 */
     private String privateField = "parent-private";
 
     /** final 字段可读不可写，writable 应为 false。 */
@@ -39,15 +39,15 @@ public class ResolverParentEntity implements ResolverDefaultMethodHolderFixture 
     public final void parentFinal() {
     }
 
-    /** protected 实例方法，按 README 规则进入索引。 */
+ /** protected 实例方法，按访问规则进入索引。 */
     protected void parentProtected() {
     }
 
-    /** 包私有实例方法，按 README 规则进入索引。 */
+ /** 包私有实例方法，按访问规则进入索引。 */
     void parentDefault() {
     }
 
-    /** private 实例方法，按 README 规则进入索引。 */
+ /** private 实例方法，按访问规则进入索引。 */
     private void parentPrivate() {
     }
 

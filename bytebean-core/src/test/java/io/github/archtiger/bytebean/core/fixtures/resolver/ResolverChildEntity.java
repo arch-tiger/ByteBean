@@ -19,15 +19,15 @@ public class ResolverChildEntity extends ResolverParentEntity {
     public ResolverChildEntity(int value) {
     }
 
-    /** protected 单参构造器，按 README 规则进入索引。 */
+ /** protected 单参构造器，按访问规则进入索引。 */
     protected ResolverChildEntity(long value) {
     }
 
-    /** 包私有单参构造器，按 README 规则进入索引。 */
+ /** 包私有单参构造器，按访问规则进入索引。 */
     ResolverChildEntity(String value) {
     }
 
-    /** private 单参构造器，按 README 规则进入索引。 */
+ /** private 单参构造器，按访问规则进入索引。 */
     private ResolverChildEntity(double value) {
     }
 
@@ -40,7 +40,7 @@ public class ResolverChildEntity extends ResolverParentEntity {
     public void childPublic() {
     }
 
-    /** private 实例方法，按 README 规则进入索引。 */
+ /** private 实例方法，按访问规则进入索引。 */
     private void childPrivate() {
     }
 

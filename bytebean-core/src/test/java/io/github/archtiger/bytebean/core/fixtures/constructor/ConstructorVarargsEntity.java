@@ -4,7 +4,7 @@ import lombok.Getter;
 
 /**
  * 夹具 D：varargs 构造器实体，用于 FT-010、FT-011 验证
- * 「varargs 构造器按数组类型整体匹配」的 README 规则。
+ * 「varargs 构造器按数组类型整体匹配」的访问规则。
  * <p>
  * 故意不声明无参构造器，同时承载 FT-015：
  * {@code newInstance()} 在该类上因不存在无参构造器抛 {@link IllegalArgumentException}。

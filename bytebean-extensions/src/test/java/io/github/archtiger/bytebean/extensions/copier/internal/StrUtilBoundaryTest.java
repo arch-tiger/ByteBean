@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * StrUtil 极端边界测试（EB-001 ~ EB-005）。
  * <p>
- * 用例定义见 docs/extensions/测试用例/StrUtil测试用例.md。
  */
 class StrUtilBoundaryTest {
 

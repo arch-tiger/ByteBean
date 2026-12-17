@@ -37,7 +37,6 @@ import java.util.concurrent.TimeUnit;
  * REFLECTASM 同构对比，回答「方法分派机制本身是否比反射慢」。
  * <p>
  * 与 API 层 {@code MethodInvoker100Benchmark} 的数据不得混比；差值即聚合层功能开销。
- * 用例定义见 {@code docs/core/性能基准/MethodRawInvokerJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

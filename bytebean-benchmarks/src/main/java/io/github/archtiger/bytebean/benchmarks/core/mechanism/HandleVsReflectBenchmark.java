@@ -35,7 +35,6 @@ import java.util.concurrent.TimeUnit;
  * 全部访问入口都是 {@code static final} 常量：句柄只有在调用点能被当作编译期常量时才会被 JIT
  * 内联为字段 / 方法指令，非 final 的句柄字段会把句柄调用退化为通用 invoke 路径，从而不公平地
  * 压低句柄成绩。反射对象同样固化为常量，符合框架缓存后的真实形态。
- * 用例定义见 {@code docs/core/性能基准/HandleVsReflectJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

@@ -33,7 +33,6 @@ import java.util.concurrent.TimeUnit;
  * 重新装配分组」的代价量级——复制候选数组、过滤不可访问方法、按声明类排序。
  * <p>
  * 仿真不含分桶与索引装配，故只用于说明缓存省掉的解析量级，不得反推为改造前 {@code of()} 的端到端耗时。
- * 口径与局限见 {@code docs/core/性能基准/AccessorStartupJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

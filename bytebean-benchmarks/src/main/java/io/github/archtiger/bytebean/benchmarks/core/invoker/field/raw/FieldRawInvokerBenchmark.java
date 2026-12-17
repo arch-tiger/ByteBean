@@ -35,7 +35,6 @@ import java.util.concurrent.TimeUnit;
  * 同一回读口径下做同构对比，回答「字节码头调用机制本身是否比反射慢」。
  * <p>
  * 与 API 层 {@code FieldInvoker100Benchmark} 的数据不得混比；差值即聚合层功能开销。
- * 用例定义见 {@code docs/core/性能基准/FieldRawInvokerJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

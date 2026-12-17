@@ -10,7 +10,7 @@ public class ArrayListChildFieldEntity extends ArrayList<String> {
     /** 当前类 public 字段，应进入统一索引。 */
     public int own;
 
-    /** 当前类 private 字段，仍可按 README 规则索引。 */
+ /** 当前类 private 字段，仍可按访问规则索引。 */
     private String hidden = "hidden";
 
     /** 读取 private 字段，供测试确认其已进入索引。 */

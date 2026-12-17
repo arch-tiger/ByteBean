@@ -35,7 +35,6 @@ import java.util.concurrent.TimeUnit;
  * 由外向内逐层取下界：直接字段访问（理论下界）→ 裸生成访问器（基础 invoker 直调）
  * → 聚合 {@code *Accessors}（索引转换与路由）→ 单字段实体（无 tableswitch）
  * → 多态调用点（两个生成实现）。方法域同构对照：直接调用 → 裸生成 invoker → 聚合层。
- * 用例定义见 {@code docs/core/性能基准/LayerCostDecompositionJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

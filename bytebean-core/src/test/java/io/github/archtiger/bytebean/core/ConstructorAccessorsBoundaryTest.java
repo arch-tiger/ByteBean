@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-016）。
  * <p>
- * 同时承载 {@code ConstructorInvoker测试用例.md} 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
+ * 同时承载 {@code } 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
 class ConstructorAccessorsBoundaryTest {
 

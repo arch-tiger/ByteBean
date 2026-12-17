@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 构造器领域功能测试（DF-001 ~ DF-009）：聚合入口与两条基础入口交叉验证。
- * 用例依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md}。
  */
 class ConstructorInvokerScenarioTest {
 

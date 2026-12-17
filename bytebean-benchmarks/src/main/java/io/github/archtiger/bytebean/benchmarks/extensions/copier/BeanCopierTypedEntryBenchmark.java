@@ -25,7 +25,6 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 两条路径共用同一来源、同一目标与同一份缓存计划：无 registry 调用命中类型化定长入口，
  * 非空 registry（只注册一个与夹具无关的转换器，不触发转换）使执行期走 Object 路径。
- * 用例定义与局限见 {@code docs/extensions/性能基准/BeanCopierTypedEntryJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

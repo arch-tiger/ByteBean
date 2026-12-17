@@ -31,7 +31,6 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 覆盖 Object 与基本类型返回、0 参与 1 参方法，并单列「固定 1 参入口」与「1 参变长入口」，
  * 用于判断方法路径的差距来自聚合层分发、入口形态还是装箱，而不是凭直觉优化。
- * 用例定义见 {@code docs/core/性能基准/FieldMethodParityJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

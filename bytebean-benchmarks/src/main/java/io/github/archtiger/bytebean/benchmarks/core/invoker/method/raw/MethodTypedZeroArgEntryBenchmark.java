@@ -30,7 +30,6 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 定长入口是接口 {@code default} 方法，聚合层 {@code MethodAccessors} 未提供对应入口，
  * 因此本基准只能落在机制层；数据不得与 {@code PF-002} / {@code PF-009} 的横向对照混比。
- * 用例定义与已知局限见 {@code docs/core/性能基准/MethodTypedZeroArgEntryJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

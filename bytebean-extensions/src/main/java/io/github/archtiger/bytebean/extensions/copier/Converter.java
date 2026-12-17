@@ -20,8 +20,6 @@ import java.util.function.Function;
  * Record 重建路径 getter 返回 null 时 converter 仍会被调用（支持 null → 默认值填充）。
  * <p>
  * 最简用法：{@code Converter.of(String.class, Integer.class, Integer::parseInt)}
- * <p>
- * 详细设计见 {@code docs/extensions/规范/ai-Converter设计规范.md}。
  *
  * @author ZIJIDELU
  * @param <F> 来源类型（getter 返回类型）

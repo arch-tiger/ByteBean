@@ -35,7 +35,6 @@ import java.util.concurrent.TimeUnit;
  * 等价仿真「每份对象重建计划」的形态。两者之差即计划解析这一项的成本。
  * <p>
  * registry 只含一个与夹具类型对无关的转换器条目，保证非空规范化不退化到严格匹配快路径，同时不触发任何转换调用。
- * 用例定义与局限见 {@code docs/extensions/性能基准/BeanCopierPlanCacheJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

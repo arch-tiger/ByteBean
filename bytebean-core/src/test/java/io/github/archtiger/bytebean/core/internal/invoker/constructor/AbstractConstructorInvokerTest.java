@@ -34,8 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 构造器完整功能镜像测试的共用用例集合（FT-001 ~ FT-031）。
  * <p>
- * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md}。FT-017 / FT-018、
- * FT-025 ~ FT-028 属聚合层职责，落在 {@link io.github.archtiger.bytebean.core.ConstructorAccessorsTest}。
+ * FT-017 / FT-018、FT-025 ~ FT-028 属聚合层职责，落在 {@link io.github.archtiger.bytebean.core.ConstructorAccessorsTest}。
  * FT-030 验证同类内声明顺序；FT-031 验证无参创建与索引位置无关。
  */
 abstract class AbstractConstructorInvokerTest {

@@ -42,7 +42,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 则强制不分片，等价于分片布局引入前的单片 tableswitch 形态。两种配置必须分两次 JVM 运行，
  * 因为该属性在类初始化时读取。@Setup 会打印每个规模点的分片叶子方法数，用于确认配置生效。
  * <p>
- * 判定标准见 {@code docs/core/性能基准/ShardThresholdJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

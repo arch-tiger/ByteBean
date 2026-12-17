@@ -51,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * BeanCopier 极端边界测试（EB-001 ~ EB-008、EB-010 ~ EB-016、EB-018 ~ EB-049）。
  * <p>
- * 用例定义见 docs/extensions/测试用例/BeanCopier测试用例.md；废弃编号 EB-009、EB-017 不保留。
+ * 废弃编号 EB-009、EB-017 不保留。
  */
 class BeanCopierBoundaryTest {
 

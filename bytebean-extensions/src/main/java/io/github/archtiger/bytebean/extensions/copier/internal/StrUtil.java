@@ -2,8 +2,7 @@ package io.github.archtiger.bytebean.extensions.copier.internal;
 
 /**
  * 字符串大小写工具：extensions 内仅需的首字母大小写操作，替代重构前对 hutool
- * {@code StrUtil} 的依赖（docs/extensions/规范/ai-BeanCopier设计规范.md 第 8 节，
- * hutool 已从 compile 依赖降级为 test scope）。
+ * {@code StrUtil} 的依赖（hutool 已从 compile 依赖降级为 test scope）。
  * <p>
  * 约束：与 hutool {@code upperFirst/lowerFirst} 行为一致——只处理首字母，
  * 空串与 null 原样语义由调用方保证（本模块调用点传入的方法名/字段名恒非空）。

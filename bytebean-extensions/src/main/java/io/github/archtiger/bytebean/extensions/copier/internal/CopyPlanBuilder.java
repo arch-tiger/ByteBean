@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * 复制计划骨架：收敛「就地写」与「Record 重建」两种写入策略共用的配对与执行逻辑，
- * 供四个模型解析器复用，避免各解析器重复实现配对代码（设计规范第 4 节）。
+ * 供四个模型解析器复用，避免各解析器重复实现配对代码。
  * <p>
  * 设计说明（统一入口 vs converter 分离）：
  * 本类只负责写入骨架与来源 getter 配对，不参与模型判定。
@@ -371,7 +371,7 @@ final class CopyPlanBuilder {
      * <p>
      * 裸字段名用于命中 Record 来源的分量同名访问器；is/get 两个候选用于兼容 Bean 来源的
      * 两种布尔 getter 写法。`is` 优先、`get` 兜底：同一属性两种 getter 并存时固定选 `is`，
-     * 与目标类型无关（设计规范 5.2）。本方法仅在解析阶段执行，热路径无成本。
+     * 与目标类型无关。本方法仅在解析阶段执行，热路径无成本。
      *
      * @param originGetterMap 来源侧 getter/分量访问器的 name→Method 映射
      * @param fieldName       字段名（来自目标 setter 或 Record 组件名）

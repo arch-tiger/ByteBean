@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-013）。
  * <p>
- * 预期取自 README「ByteBean 成员访问范围说明」与 ai-解析器规范：字段按「子类声明在前、父类声明在后、
+ * 预期：字段按「子类声明在前、父类声明在后、
  * 同类内可写性 → 字段类型 → 声明顺序」入索引；方法、构造器按「子类声明在前、父类声明在后、同类内声明顺序」
  * 入索引；synthetic 放开且 final 只读。
  */

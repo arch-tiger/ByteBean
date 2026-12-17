@@ -20,7 +20,7 @@ public class MethodParentEntity {
         return "parent-default";
     }
 
-    /** private 实例方法，按 README 规则仍可索引。 */
+ /** private 实例方法，按访问规则仍可索引。 */
     private String parentPrivate() {
         return "parent-private";
     }

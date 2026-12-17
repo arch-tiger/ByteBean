@@ -38,7 +38,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * N 取阈值以内与阈值以上各两档：阈值以上字节码访问器为 null，{@code bytecodeInvoker} 只含目标类生成成本，
  * 报告必须把这两行与阈值以内行分开解读。分片开关同字段域基准，两种配置分两次 JVM 运行。
  * <p>
- * 判定标准见 {@code docs/core/性能基准/ShardThresholdJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

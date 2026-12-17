@@ -105,7 +105,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
             return Optional.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
         }
 
-        // 句柄路径最终无法取得访问权时按 README 返回空 Optional，不泄漏访问异常。
+        // 句柄路径最终无法取得访问权时返回空 Optional，不泄漏访问异常。
         final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.tryOf(targetClass);
         return constructorHandleInvoker == null
                 ? Optional.empty()

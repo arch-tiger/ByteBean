@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.core.fixtures.field;
 /**
  * 夹具 L（父类）：声明 private 字段 dupPrivate，被子类 {@link ShadowPrivateChildEntity} 的 public int dupPrivate 遮蔽。
  * <p>
- * 父类 private 字段按 README 规则进入索引；子类声明同名字段时，两者各占一项、子类在前。
+ * 父类 private 字段按访问规则进入索引；子类声明同名字段时，两者各占一项、子类在前。
  * 用例 FT-048 以本类字段对象精确命中父类声明，验证与子类同名字段互不干扰。
  */
 public class ShadowPrivateParentEntity {

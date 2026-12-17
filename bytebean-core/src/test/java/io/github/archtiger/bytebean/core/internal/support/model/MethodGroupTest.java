@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@link MethodGroup} 完整功能测试（FT-001 ~ FT-007）：分桶索引回指全量清单、全量索引连续唯一、
  * 桶内连续与空目标类型可判定。
  * <p>
- * 用例依据 {@code docs/core/测试用例/MethodGroup测试用例.md}。
  */
 class MethodGroupTest {
 

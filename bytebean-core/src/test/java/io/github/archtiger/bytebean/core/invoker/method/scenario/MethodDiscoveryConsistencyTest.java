@@ -88,7 +88,7 @@ class MethodDiscoveryConsistencyTest {
     }
 
     /**
-     * 按 JDK 反射逐层收集并依 README 过滤后的基准方法集合。
+     * 按 JDK 反射逐层收集并按访问规则过滤后的基准方法集合。
      *
      * @param target 目标类
      * @return 「声明类 + 方法名 + 参数类型」键集合

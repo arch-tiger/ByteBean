@@ -29,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 两条基础 RawMethodInvoker 实现路径共用的边界用例集合（EB-001 ~ EB-047、EB-052 ~ EB-062）。
  * <p>
- * 用例与预期以 {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
 abstract class MethodInvokerBoundaryMirrorTests {
 

@@ -33,8 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link ConstructorAccessors} 完整功能测试（FT-001 ~ FT-020）。
  * <p>
- * 依据 {@code docs/core/测试用例/ConstructorAccessors测试用例.md}；同时承载
- * {@code ConstructorInvoker测试用例.md} 中属聚合层职责的 FT-017 / FT-018、FT-025 ~ FT-028。
+ * 同时承载属聚合层职责的 FT-017 / FT-018、FT-025 ~ FT-028。
  * FT-018 是为落实「同类内按声明顺序」新增的顺延编号。
  */
 class ConstructorAccessorsTest {

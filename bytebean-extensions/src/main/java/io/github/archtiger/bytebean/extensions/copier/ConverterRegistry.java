@@ -29,8 +29,6 @@ import java.util.function.Function;
  *   <li><b>多场景隔离靠实例</b>：不同场景维护不同的 Registry 实例，
  *       不在一个 Registry 里塞多个同 key converter 用 fieldName 分流。</li>
  * </ul>
- * <p>
- * 详细设计见 {@code docs/extensions/规范/ai-Converter设计规范.md}。
  *
  * @author ZIJIDELU
  */
@@ -111,7 +109,6 @@ public final class ConverterRegistry {
     /**
      * 创建已注册全部内置转换器的注册表，可继续链式注册覆盖。
      * <p>
-     * 覆盖范围见 {@code docs/extensions/规范/ai-Converter设计规范.md} §10.2。
      * 每次调用返回新实例，不与其它注册表共享；内置转换器对 {@code null} 输入返回 {@code null}。
      *
      * @return 新的注册表实例

@@ -30,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link MethodAccessors} 完整功能测试（FT-001 ~ FT-020）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md}。
  */
 class MethodAccessorsTest {
 

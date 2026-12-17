@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * {@link ByteCodeBudgetScore} 极端边界测试（EB-001 ~ EB-007）。
  * <p>
- * 依据 {@code docs/core/测试用例/ByteCodeBudgetScore测试用例.md}，覆盖零输入、负数、整型极值、
  * 极大参数总量、非负性、精度与无参构造器场景。
  */
 class ByteCodeBudgetScoreBoundaryTest {
@@ -92,7 +91,7 @@ class ByteCodeBudgetScoreBoundaryTest {
     /**
      * EB-006：安全区评分与按公开估算模型直接计算的结果一致，相对误差小于 1e-6。
      * <p>
-     * 预算取设计规范登记的 58981 字节；分别覆盖方法域与构造器域的安全区输入。
+     * 预算取 58981 字节；分别覆盖方法域与构造器域的安全区输入。
      */
     @Test
     void scorePrecisionMatchesDirectModelComputation() {

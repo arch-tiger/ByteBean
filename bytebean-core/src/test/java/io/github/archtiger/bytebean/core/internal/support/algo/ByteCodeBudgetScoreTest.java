@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * {@link ByteCodeBudgetScore} 完整功能测试（FT-001 ~ FT-007、FT-009）。
  * <p>
- * 依据 {@code docs/core/测试用例/ByteCodeBudgetScore测试用例.md}。
  */
 class ByteCodeBudgetScoreTest {
 
@@ -53,7 +52,7 @@ class ByteCodeBudgetScoreTest {
     /**
      * FT-004：按公开估算模型构造恰好命中预算的整数组合，两域评分均为 1.0。
      * <p>
-     * 预算取设计规范登记的 58981 字节（65535 × 0.9 取整）；方法域取 (8, 5884)，
+     * 预算取 58981 字节（65535 × 0.9 取整）；方法域取 (8, 5884)，
      * 构造器域取 (4, 5883)，使估算体积分别等于预算。
      */
     @Test

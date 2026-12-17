@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * BeanNamingUtil 完整功能测试（FT-001 ~ FT-013）。
  * <p>
- * 用例定义见 docs/extensions/测试用例/BeanNamingUtil测试用例.md。
  */
 class BeanNamingUtilTest {
 

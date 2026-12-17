@@ -8,7 +8,7 @@ import java.util.Map;
  * Bean → Bean 复制解析器：来源按 JavaBean getter 视图（get/is 前缀）取值，
  * 目标以 setter 就地写，执行后返回原 target 实例。
  * <p>
- * 来源缺失或类型不匹配的 setter 跳过，目标保持原值；来源值为 null 时不覆盖目标（设计规范 3.2）。
+ * 来源缺失或类型不匹配的 setter 跳过，目标保持原值；来源值为 null 时不覆盖目标。
  * 目标实例由 {@code BeanCopier.copy} 入口创建，或由 {@code copyInto} 调用方传入，本解析器只负责填充。
  * 模块内部实现细节，不对外承诺兼容。
  *

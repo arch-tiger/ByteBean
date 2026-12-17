@@ -30,7 +30,6 @@ import java.util.concurrent.TimeUnit;
  * 写后统一用预解析 VarHandle 回读全部目标字段交给 Blackhole。
  * <p>
  * 本基准只测预热后的缓存命中路径；机制级微基准（PF-001 ~ PF-003、PF-008、PF-009）只用于归因，不用于推断业务吞吐。
- * 用例定义与判定标准见 {@code docs/extensions/性能基准/BeanCopier场景JMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

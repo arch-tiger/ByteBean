@@ -33,7 +33,6 @@ import java.util.concurrent.TimeUnit;
  * {@code Object[]} 入参，写后统一用预解析 VarHandle 回读五个字段交给 Blackhole。
  * <p>
  * 与主规模基准共用实体和状态消费口径；差异是一次基准调用只触发一次五参方法；
- * 用例定义与判定标准见 {@code docs/core/性能基准/MethodInvokerJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

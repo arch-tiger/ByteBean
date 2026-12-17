@@ -37,7 +37,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 被测入口取零参调用的对偶形态 {@code newInstance(int, Object...)}，两条路径共用同一参数数组。
  * 分片开关与字段域一致：默认按动态决策分片，{@code -Dbytebean.shard.threshold=100000} 强制不分片。
  * <p>
- * 判定标准见 {@code docs/core/性能基准/ShardThresholdJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

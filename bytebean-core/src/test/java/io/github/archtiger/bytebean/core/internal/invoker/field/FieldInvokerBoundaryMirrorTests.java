@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 字段基础 invoker 两条实现路径共用的极端边界用例（EB-001 ~ EB-057）。
  * <p>
- * 编号与预期来自 {@code docs/core/测试用例/FieldInvoker测试用例.md}；镜像文件只创建具体 invoker。
+ * 镜像文件只创建具体 invoker。
  */
 abstract class FieldInvokerBoundaryMirrorTests {
 

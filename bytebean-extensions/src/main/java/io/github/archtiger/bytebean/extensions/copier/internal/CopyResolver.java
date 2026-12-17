@@ -6,7 +6,7 @@ import io.github.archtiger.bytebean.core.Internal;
 /**
  * 复制计划解析入口：负责「模型判定 → 分派」两步，为类型对选定对应的模型解析器。
  * <p>
- * 四种复制模型由来源 × 目标是否为 Record 决定（设计规范第 3 节）：
+ * 四种复制模型由来源 × 目标是否为 Record 决定：
  * <table>
  *   <tr><th>模型</th><th>写入方式</th><th>返回值</th><th>解析器</th></tr>
  *   <tr><td>BEAN_TO_BEAN</td><td>目标 setter 就地写</td><td>原 target 实例</td><td>{@link CopyBeanToBeanResolver}</td></tr>

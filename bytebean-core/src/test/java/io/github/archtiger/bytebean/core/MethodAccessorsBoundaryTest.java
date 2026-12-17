@@ -44,8 +44,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-048、EB-050、EB-051、EB-063）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/MethodAccessors测试用例.md} 与
- * {@code docs/core/测试用例/MethodInvoker测试用例.md} 的聚合层边界章节。
  */
 class MethodAccessorsBoundaryTest {
 

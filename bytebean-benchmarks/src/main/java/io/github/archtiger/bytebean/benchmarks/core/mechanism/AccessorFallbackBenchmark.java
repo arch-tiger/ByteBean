@@ -45,7 +45,6 @@ import java.util.concurrent.TimeUnit;
  * </ul>
  * 聚合层对具备私有访问权的类固定优先字节码，因此同一夹具无法经聚合入口走到 handle 路径；
  * handle 组直接调用聚合层委托的基础 invoker 类，接口与调用形态与聚合层转发完全一致。
- * 用例定义见 {@code docs/core/性能基准/AccessorFallbackJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
  */

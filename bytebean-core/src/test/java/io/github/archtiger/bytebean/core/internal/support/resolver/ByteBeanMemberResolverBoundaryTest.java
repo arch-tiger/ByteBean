@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link ByteBeanMemberResolver} 极端边界测试（EB-001 ~ EB-016）。
  * <p>
- * 依据 docs/core/测试用例/ByteBeanMemberResolver测试用例.md，验证 null、非法类型、
+ * 验证 null、非法类型、
  * abstract/enum 硬约束、无实例成员类型、class 资源不可用与解析规模上限的拦截行为。
  */
 class ByteBeanMemberResolverBoundaryTest {

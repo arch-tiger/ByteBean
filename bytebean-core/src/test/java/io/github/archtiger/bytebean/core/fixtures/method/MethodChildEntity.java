@@ -10,7 +10,7 @@ public class MethodChildEntity extends MethodParentEntity {
         return "child-public";
     }
 
-    /** 当前类 private 方法，按 README 规则仍可索引。 */
+ /** 当前类 private 方法，按访问规则仍可索引。 */
     private String childPrivate() {
         return "child-private";
     }

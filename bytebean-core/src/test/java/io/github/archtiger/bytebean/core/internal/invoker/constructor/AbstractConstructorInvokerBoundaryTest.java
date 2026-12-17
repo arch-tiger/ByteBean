@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 构造器极端边界镜像测试的共用用例集合（EB-001 ~ EB-018、EB-036 ~ EB-038）。
  * <p>
- * 依据 {@code docs/core/测试用例/ConstructorInvoker测试用例.md}。EB-029 ~ EB-035 由聚合层边界测试承载。
+ * EB-029 ~ EB-035 由聚合层边界测试承载。
  */
 abstract class AbstractConstructorInvokerBoundaryTest {
 
@@ -39,7 +39,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     /** 由镜像文件提供本路径的基础 invoker 构建方式。 */
     protected abstract RawConstructorInvoker invokerFor(Class<?> targetClass);
 
-    /** 由镜像文件按 README 明列的路径差异断言非法索引。 */
+ /** 由镜像文件按明列的路径差异断言非法索引。 */
     protected abstract void assertInvalidIndexRejected(int index, Executable invocation);
 
     /** 引用类型不兼容：两路径均抛 ClassCastException（0.6.0 收敛）。 */
@@ -124,7 +124,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /**
-     * EB-007：向 int 参数传 String 按 README 路径差异被拦截。
+     * EB-007：向 int 参数传 String 按路径差异被拦截。
      */
     @Test
     void eb007_stringValueForIntParameterRejected() {

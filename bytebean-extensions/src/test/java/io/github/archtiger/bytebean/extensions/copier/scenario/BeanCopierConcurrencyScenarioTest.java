@@ -27,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * BeanCopier 并发场景测试（DF-001 ~ DF-004）。
  * <p>
- * 用例定义见 docs/extensions/测试用例/BeanCopier场景测试用例.md。
  */
 class BeanCopierConcurrencyScenarioTest {
 

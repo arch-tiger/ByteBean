@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
  * 每次比较前取 {@code getParameterTypes()}（内部克隆）再逐元素比对，代表去线性扫描与去克隆之前的形态。
  * <p>
  * 查询结果必须被消费，否则 JMH 的 DCE 会删掉整个调用。仿真代码以 {@code emulated} 命名，
- * 不属于生产路径；口径与局限见 {@code docs/core/性能基准/AccessorIndexLookupJMH性能基准用例.md}。
+ * 不属于生产路径。
  *
  * @author ByteBean Dev
  */

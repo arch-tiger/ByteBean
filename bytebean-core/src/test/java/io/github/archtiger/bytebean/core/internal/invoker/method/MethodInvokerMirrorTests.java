@@ -43,7 +43,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 两条基础 RawMethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-059）。
  * <p>
  * 具体测试类只提供对应实现路径的 invoker 工厂；用例与预期以
- * {@code docs/core/测试用例/MethodInvoker测试用例.md} 为准。
  */
 abstract class MethodInvokerMirrorTests {
 

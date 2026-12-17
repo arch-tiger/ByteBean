@@ -36,7 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 字段基础 invoker 两条实现路径共用的完整功能用例（FT-001 ~ FT-049）。
  * <p>
- * 用例编号与预期来自 {@code docs/core/测试用例/FieldInvoker测试用例.md}；
  * 镜像文件只提供具体 invoker 创建方式，断言在本类共享，保证两条路径同编号同预期。
  */
 abstract class FieldInvokerMirrorTests {

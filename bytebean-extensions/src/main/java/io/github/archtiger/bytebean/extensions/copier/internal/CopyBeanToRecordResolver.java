@@ -8,7 +8,7 @@ import java.util.Map;
  * Bean → Record 复制解析器：来源按 JavaBean getter 视图（get/is 前缀）取值，
  * 目标按 Record 组件位经规范构造器重建，每次执行返回新 Record 实例。
  * <p>
- * 不做部分字段合并：来源缺失或类型不匹配的组件传 null（设计规范 6）。
+ * 不做部分字段合并：来源缺失或类型不匹配的组件传 null。
  * Record 不可就地写，本模型只适用于 {@code BeanCopier.copy} 创建入口。
  * 模块内部实现细节，不对外承诺兼容。
  *

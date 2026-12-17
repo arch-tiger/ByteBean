@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * {@link AccessCapability} 访问能力探针测试（AC-001 ~ AC-007）。
  * <p>
- * 用例依据 {@code docs/core/测试用例/访问能力测试用例.md}。
  */
 class AccessCapabilityTest {
 
