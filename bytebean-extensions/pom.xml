@@ -19,7 +19,7 @@
         <!-- 缓存实现使用 core 私有命名空间的 Caffeine，原始 Caffeine 不进入调用方 classpath -->
         <dependency>
             <groupId>io.github.arch-tiger</groupId>
-            <artifactId>bytebean-shaded</artifactId>
+            <artifactId>bytebean-shaded-caffeine</artifactId>
         </dependency>
 
         <!-- 测试依赖 -->

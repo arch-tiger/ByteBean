@@ -7,8 +7,8 @@
         <artifactId>bytebean</artifactId>
         <version>0.6.0</version>
     </parent>
-    <artifactId>bytebean-shaded</artifactId>
-    <name>bytebean-shaded</name>
+    <artifactId>bytebean-shaded-caffeine</artifactId>
+    <name>bytebean-shaded-caffeine</name>
     <url>https://github.com/arch-tiger/ByteBean</url>
 
     <!-- 全局共享的 shaded 依赖宿主：承载需要跨模块复用、且不能传递给调用方的第三方依赖，

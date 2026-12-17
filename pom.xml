@@ -33,7 +33,7 @@
     </scm>
 
     <modules>
-        <module>bytebean-shaded</module>
+        <module>bytebean-shaded-caffeine</module>
         <module>bytebean-core</module>
         <module>bytebean-extensions</module>
     </modules>
@@ -78,7 +78,7 @@
             <!-- ========== 内部子模块 ========== -->
             <dependency>
                 <groupId>io.github.arch-tiger</groupId>
-                <artifactId>bytebean-shaded</artifactId>
+                <artifactId>bytebean-shaded-caffeine</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -103,7 +103,7 @@
                 <artifactId>hutool-core</artifactId>
                 <version>${hutool.version}</version>
             </dependency>
-            <!-- 仅供 bytebean-shaded 构建期使用，不作为任何模块的传递依赖发布 -->
+            <!-- 仅供 bytebean-shaded-caffeine 构建期使用，不作为任何模块的传递依赖发布 -->
             <dependency>
                 <groupId>com.github.ben-manes.caffeine</groupId>
                 <artifactId>caffeine</artifactId>
