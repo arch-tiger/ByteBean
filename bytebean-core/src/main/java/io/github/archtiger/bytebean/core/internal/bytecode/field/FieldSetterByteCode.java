@@ -3,8 +3,8 @@ package io.github.archtiger.bytebean.core.internal.bytecode.field;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
+import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 
 import java.util.List;
 

@@ -7,11 +7,11 @@ import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.method.AbstractRawMethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
-import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
-import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
-import io.github.archtiger.bytebean.core.support.model.MethodGroup;
-import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
-import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
+import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore;
+import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.internal.support.utils.ClassNameUtil;
 
 import java.lang.invoke.MethodHandles;
 import java.util.List;

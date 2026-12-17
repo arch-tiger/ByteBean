@@ -4,8 +4,8 @@ import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
-import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
 import java.util.List;
 

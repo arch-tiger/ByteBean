@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.fixtures.entity;
 
-import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import lombok.Getter;
 import lombok.Setter;
 

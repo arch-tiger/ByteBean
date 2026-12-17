@@ -1,7 +1,7 @@
 /**
  * ByteBean 核心模块：聚合访问器与两套基础 invoker 的对外包在此导出。
  * <p>
- * 边界依据见 {@code docs/工程规范.md} §4.3；未导出包（{@code core.support}、{@code core.internal.bytecode}、
+ * 边界依据见 {@code docs/工程规范.md} §4.3；未导出包（{@code core.internal.support}、{@code core.internal.bytecode}、
  * {@code core.internal.invoker}）属于实现细节，模块路径上编译期不可访问。
  */
 module io.github.archtiger.bytebean.core {

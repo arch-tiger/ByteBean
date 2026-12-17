@@ -4,10 +4,10 @@ import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInv
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.internal.invoker.field.FieldVarHandleInvoker;
-import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
-import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import io.github.archtiger.bytebean.core.support.utils.AccessCapability;
+import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
+import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 

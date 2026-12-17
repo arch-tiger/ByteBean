@@ -11,8 +11,8 @@ import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgParentE
 import io.github.archtiger.bytebean.core.fixtures.method.SingleArityMethodsEntity;
 import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
-import io.github.archtiger.bytebean.core.support.model.MethodGroup;
-import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;

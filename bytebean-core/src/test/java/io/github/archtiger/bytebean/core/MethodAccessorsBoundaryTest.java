@@ -15,8 +15,8 @@ import io.github.archtiger.bytebean.core.internal.invoker.method.MethodByteCodeI
 import io.github.archtiger.bytebean.core.internal.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
-import io.github.archtiger.bytebean.core.support.constant.MessagePrefixes;
-import io.github.archtiger.bytebean.core.support.model.MethodGroup;
+import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 

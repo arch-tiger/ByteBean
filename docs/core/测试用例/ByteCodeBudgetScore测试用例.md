@@ -8,7 +8,7 @@
 
 ## 一、公共约定
 
-被测对象：`io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore`
+被测对象：`io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore`
 
 公开入口仅 2 个：
 

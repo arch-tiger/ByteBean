@@ -13,8 +13,8 @@ import io.github.archtiger.bytebean.core.fixtures.field.PrivateFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateParentEntity;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
+import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

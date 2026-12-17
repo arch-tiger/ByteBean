@@ -10,8 +10,8 @@ import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCode
 import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
-import io.github.archtiger.bytebean.core.support.model.MethodGroup;
-import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;

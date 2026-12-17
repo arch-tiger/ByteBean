@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.benchmarks.core.threshold;
 
 import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorHandleInvoker;
-import io.github.archtiger.bytebean.core.support.algo.ByteCodeBudgetScore;
+import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.dynamic.DynamicType;

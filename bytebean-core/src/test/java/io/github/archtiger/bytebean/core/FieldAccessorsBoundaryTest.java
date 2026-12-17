@@ -15,7 +15,7 @@ import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInv
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.internal.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Point;

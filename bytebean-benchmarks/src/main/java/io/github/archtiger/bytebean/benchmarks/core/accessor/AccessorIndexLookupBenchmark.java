@@ -4,8 +4,8 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Enti
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.Holder;
-import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
-import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodAccessMeta;
+import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;

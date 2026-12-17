@@ -4,8 +4,8 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.TypedMethodE
 import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
-import io.github.archtiger.bytebean.core.support.model.MethodGroup;
-import io.github.archtiger.bytebean.core.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;

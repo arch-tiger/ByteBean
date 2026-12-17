@@ -6,10 +6,10 @@ import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.support.constant.ByteBeanConstant;
-import io.github.archtiger.bytebean.core.support.model.FieldAccessMeta;
-import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
-import io.github.archtiger.bytebean.core.support.utils.ClassNameUtil;
+import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
+import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
+import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.internal.support.utils.ClassNameUtil;
 
 import java.lang.invoke.MethodHandles;
 import java.util.List;

@@ -53,10 +53,10 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `MethodGroupTest` | `bytebean-core/src/test/java/.../core/support/model/MethodGroupTest.java` | FT-001 ~ FT-007 |
-| `MethodGroupConsistencyTest` | `bytebean-core/src/test/java/.../core/support/model/scenario/MethodGroupConsistencyTest.java` | DF-001 ~ DF-003 |
+| `MethodGroupTest` | `bytebean-core/src/test/java/.../core/internal/support/model/MethodGroupTest.java` | FT-001 ~ FT-007 |
+| `MethodGroupConsistencyTest` | `bytebean-core/src/test/java/.../core/internal/support/model/scenario/MethodGroupConsistencyTest.java` | DF-001 ~ DF-003 |
 
-测试类位置：两个文件都与被测类 `core/support/model` 同包或同域——镜像功能测试与被测类同包，领域功能测试放在同域 `scenario/` 下，符合工程规范的镜像规则，本轮未调整位置。
+测试类位置：两个文件都与被测类 `core/internal/support/model` 同包或同域——镜像功能测试与被测类同包，领域功能测试放在同域 `scenario/` 下，符合工程规范的镜像规则，本轮未调整位置。
 
 夹具归属：`MethodGroupTest` 的目标类型是内联于测试类的 `TestClass`（既有夹具，本轮只登记用例、不迁出到 `fixtures/`，后续如需统一夹具归属再单独迁移）；`MethodGroupConsistencyTest` 复用 `fixtures/method/SameSignatureChildEntity`（父子同签名）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`）。
 
