@@ -170,10 +170,6 @@ class FieldAccessorsBoundaryTest {
                 FieldAccessors.of(ArrayListChildFieldEntity.class).value());
         ArrayListChildFieldEntity entity = new ArrayListChildFieldEntity();
 
-        assertEquals("own", accessors.fieldNameOf(0));
-        assertEquals("hidden", accessors.fieldNameOf(1));
-        assertThrows(IllegalArgumentException.class, () -> accessors.fieldNameOf(2));
-
         accessors.setInt(accessors.getterIndexOfName("own"), entity, 7);
         assertEquals(7, accessors.getInt(accessors.getterIndexOfName("own"), entity));
         assertEquals("hidden", accessors.get(accessors.getterIndexOfName("hidden"), entity));
@@ -224,14 +220,6 @@ class FieldAccessorsBoundaryTest {
         JdkChildThreadDtoEntity threadDto = new JdkChildThreadDtoEntity();
         thread.set(thread.getterIndexOfName("label"), threadDto, "carol");
         assertEquals("carol", threadDto.getLabel());
-
-        // 每个 DTO 仅自有字段进入索引：索引从 0 起连续，越界即无可反查字段
-        assertEquals("label", arrayList.fieldNameOf(0));
-        assertEquals("label", hashMap.fieldNameOf(0));
-        assertEquals("label", thread.fieldNameOf(0));
-        assertThrows(IllegalArgumentException.class, () -> arrayList.fieldNameOf(1));
-        assertThrows(IllegalArgumentException.class, () -> hashMap.fieldNameOf(1));
-        assertThrows(IllegalArgumentException.class, () -> thread.fieldNameOf(1));
     }
 
     /**
@@ -271,26 +259,6 @@ class FieldAccessorsBoundaryTest {
         assertEquals(-1, accessors.getterIndexOfNameAndType("intField", String.class));
         assertEquals(-1, accessors.getterIndexOfNameAndType("nonExistent", int.class));
         assertTrue(accessors.getterIndexOfNameAndType("intField", int.class) >= 0);
-    }
-
-    /**
-     * EB-012：反查索引 -1 与 N 均抛 IllegalArgumentException，消息带统一前缀。
-     */
-    @Test
-    void eb012FieldNameOfOutOfRange() {
-        FieldAccessors accessors = Objects.requireNonNull(
-                FieldAccessors.of(AllTypesFieldTestEntity.class).value());
-        int fieldCount = ByteBeanMemberResolver.resolveFields(AllTypesFieldTestEntity.class).size();
-
-        IllegalArgumentException negative = assertThrows(IllegalArgumentException.class,
-                () -> accessors.fieldNameOf(-1));
-        IllegalArgumentException overflow = assertThrows(IllegalArgumentException.class,
-                () -> accessors.fieldNameOf(fieldCount));
-
-        assertEquals("Invalid field index: -1", negative.getMessage());
-        assertEquals("Invalid field index: " + fieldCount, overflow.getMessage());
-        assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(negative));
-        assertTrue(accessors.fieldNameOf(0) != null);
     }
 
     /**
@@ -339,8 +307,8 @@ class FieldAccessorsBoundaryTest {
         fields.setInt(intIndex, instance, 42);
 
         return new AccessorSnapshot(
-                fieldNames(fields),
-                methodNames(methods),
+                fieldNames(type),
+                methodNames(type),
                 intIndex,
                 fields.getterIndexOfName("intField"),
                 fields.setterIndexOfName("intField"),
@@ -349,26 +317,16 @@ class FieldAccessorsBoundaryTest {
                 fields.getInt(intIndex, instance));
     }
 
-    private static List<String> fieldNames(FieldAccessors fields) {
-        final List<String> names = new ArrayList<>();
-        for (int i = 0; ; i++) {
-            try {
-                names.add(fields.fieldNameOf(i));
-            } catch (IllegalArgumentException end) {
-                return List.copyOf(names);
-            }
-        }
+    private static List<String> fieldNames(Class<?> type) {
+        return ByteBeanMemberResolver.resolveFields(type).stream()
+                .map(meta -> meta.field().getName())
+                .toList();
     }
 
-    private static List<String> methodNames(MethodAccessors methods) {
-        final List<String> names = new ArrayList<>();
-        for (int i = 0; ; i++) {
-            try {
-                names.add(methods.memberNameOf(i));
-            } catch (IllegalArgumentException end) {
-                return List.copyOf(names);
-            }
-        }
+    private static List<String> methodNames(Class<?> type) {
+        return ByteBeanMemberResolver.resolveMethods(type).stream()
+                .map(meta -> meta.method().getName())
+                .toList();
     }
 
     private record AccessorSnapshot(

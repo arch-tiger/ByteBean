@@ -259,25 +259,7 @@ class MethodAccessorsTest {
 
         assertTrue(byName >= 0 && bySignature >= 0 && otherSignature >= 0);
         assertTrue(byName <= bySignature && byName <= otherSignature, "按名应命中统一索引最小的同名重载");
-        assertEquals("process", accessors.memberNameOf(byName));
         assertEquals(-1, accessors.indexOfName("absent"));
-    }
-
-    /** FT-020：反查方法名与按名查询互逆，不改变索引空间。 */
-    @Test
-    void ft020MemberNameOfInvertsIndexOfName() {
-        MethodAccessors accessors = accessors(ResolverDeepChildEntity.class);
-        Class<?> child = ResolverDeepChildEntity.class;
-        int childIndex = accessors.indexOfMethod(method(child, "getValue"));
-
-        assertEquals("getValue", accessors.memberNameOf(childIndex));
-        assertTrue(accessors.indexOfName(accessors.memberNameOf(childIndex)) <= childIndex,
-                "同名多声明时按名只能命中首个索引");
-
-        MethodAccessors overloads = accessors(OverloadEntity.class);
-        int firstOverload = overloads.indexOfName("process");
-        assertEquals("process", overloads.memberNameOf(firstOverload));
-        assertEquals(firstOverload, overloads.indexOfName(overloads.memberNameOf(firstOverload)));
     }
 
     /** 反射取声明类自身声明的无参方法。 */

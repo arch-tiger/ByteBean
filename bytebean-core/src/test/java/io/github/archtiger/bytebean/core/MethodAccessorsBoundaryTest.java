@@ -147,22 +147,6 @@ class MethodAccessorsBoundaryTest {
         assertEquals(-1, accessors.indexOfName("GETINT"));
     }
 
-    /** EB-009：反查索引 -1 与 N 均抛 IAE，消息为统一前缀且不是数组越界。 */
-    @Test
-    void eb009MemberNameOfOutOfRange() {
-        MethodAccessors accessors = Objects.requireNonNull(MethodAccessors.of(MethodEntity.class).value());
-        int methodCount = MethodGroup.of(MethodEntity.class).methodAllList().size();
-
-        IllegalArgumentException negative = assertThrows(IllegalArgumentException.class,
-                () -> accessors.memberNameOf(-1));
-        IllegalArgumentException overflow = assertThrows(IllegalArgumentException.class,
-                () -> accessors.memberNameOf(methodCount));
-        assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(negative));
-        assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(overflow));
-        assertEquals("Invalid method index: -1", negative.getMessage());
-        assertEquals("Invalid method index: " + methodCount, overflow.getMessage());
-    }
-
     /** EB-048：方法名为 null 抛 NPE，空串按未命中返回 -1。 */
     @Test
     void eb048NullNameAndEmptyNameQuery() {
@@ -303,13 +287,7 @@ class MethodAccessorsBoundaryTest {
         assertEquals("v", accessors.invoke(accessors.indexOfNameAndParams("get", Object.class), entity, "k"));
         assertEquals(1, accessors.intInvoke(accessors.indexOfNameAndParams("size"), entity));
         assertEquals("own-tag", accessors.invoke(accessors.indexOfNameAndParams("ownTag"), entity));
-
-        int count = unifiedMethodCount(accessors);
-        assertTrue(count > 0);
-        for (int i = 0; i < count; i++) {
-            assertNotNull(accessors.memberNameOf(i), "统一索引必须连续，缺失索引: " + i);
-        }
-        assertTrue(accessors.indexOfNameAndParams("size") < count);
+        assertTrue(accessors.indexOfNameAndParams("size") >= 0);
     }
 
     /**
@@ -385,27 +363,6 @@ class MethodAccessorsBoundaryTest {
         assertEquals("carol", thread.invoke(thread.indexOfNameAndParams("getLabel"), threadDto));
         thread.invoke1(thread.indexOfNameAndParams("setName", String.class), threadDto, "renamed");
         assertEquals("renamed", thread.invoke(thread.indexOfNameAndParams("getName"), threadDto));
-
-        for (MethodAccessors each : new MethodAccessors[]{arrayList, hashMap, thread}) {
-            int count = unifiedMethodCount(each);
-            assertTrue(count > 0);
-            for (int i = 0; i < count; i++) {
-                assertNotNull(each.memberNameOf(i), "统一索引必须连续，缺失索引: " + i);
-            }
-        }
-    }
-
-    // 通过反查探出统一索引总数：连续索引必须全部可反查
-    private static int unifiedMethodCount(MethodAccessors accessors) {
-        int count = 0;
-        while (true) {
-            try {
-                accessors.memberNameOf(count);
-                count++;
-            } catch (IllegalArgumentException e) {
-                return count;
-            }
-        }
     }
 
     /**
@@ -466,8 +423,8 @@ class MethodAccessorsBoundaryTest {
         MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(MethodAccessors.class, MethodHandles.lookup());
         MethodHandle constructor = lookup.findConstructor(MethodAccessors.class,
                 MethodType.methodType(void.class, RawMethodInvoker[].class, int.class,
-                        int[].class, Map.class, String[].class));
+                        int[].class, Map.class));
         return (MethodAccessors) constructor.invokeWithArguments(
-                new RawMethodInvoker[]{base}, 1, new int[]{0}, Map.of(), new String[]{"m"});
+                new RawMethodInvoker[]{base}, 1, new int[]{0}, Map.of());
     }
 }

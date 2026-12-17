@@ -43,8 +43,7 @@
 - 按名与按签名的匹配口径（实现约定）：命中统一索引顺序中首个匹配项（同名的父子声明按统一索引升序取首个，字段域 setter 维度只认可写项）；匹配只读构建期哈希视图与槽位内固化的类型信息，不回调 `Field` / `Method` / `Constructor`，也不克隆参数类型数组，因此耗时与成员总数无关，只与同名重载数有关。
 - 执行入口只接受统一索引；聚合层仅做上界检查保护自身数组访问，负数索引走 primary 分支后由基础 invoker 兜底（字节码路径由生成方法分派校验或 N=1 直接路径索引比较兜底、VarHandle 路径边界检查）。基础 invoker 只接受声明类局部索引。
 - 方法域基本类型返回值的零参定长入口（`<t>Invoke(int, Object)`）：公开接口保留转发型 `default` 作为接口自洽语义；聚合层 `MethodAccessors` 显式覆盖 8 个零参入口，直接委派基础层零参入口 `<t>Invoke(int, Object)`，不再走「公开接口默认方法 → 聚合层变长入口」的二次路径。基础层零参入口为 `RawMethodInvoker` 的 8 个 `default`，把共享零长数组 `SharedArgs.EMPTY`（`core.internal.support.constant`，未导出包，公开接口 `default` 与两族实现共用）交给同类型变长入口，不承载校验、不改变异常口径（实现约定，见 M-INV-09）。
-- 名称维度与反查（实现约定）：方法域提供 `indexOfName(String)`，命中统一索引顺序中首个同名方法（不约束参数与返回类型），重载精确匹配仍用 `indexOfNameAndParams`；字段域按名查询沿用 `getterIndexOfName` / `setterIndexOfName`。反查入口为方法域 `memberNameOf(int)`、字段域 `fieldNameOf(int)`，与本域按名查询互逆，供调用方自建「名称 → 索引」表而无需再反射遍历成员；反查越界抛 `IllegalArgumentException`，消息取本域非法索引前缀。
-- 反查只回答「该索引对应哪个名称」，不构成成员枚举：不返回成员列表、参数类型或修饰符（实现约定）；需要逐成员视图的调用方按索引区间自行遍历。
+- 名称维度（实现约定）：方法域提供 `indexOfName(String)`，命中统一索引顺序中首个同名方法（不约束参数与返回类型），重载精确匹配仍用 `indexOfNameAndParams`；字段域按名查询沿用 `getterIndexOfName` / `setterIndexOfName`。索引只支持「名称 / 签名 / 反射对象 → 索引」单向解析，不提供由索引反查名称或成员信息的入口；需要成员视图的调用方按反射对象查询。
 - 构造器域 `indexOfParams()` 是 `indexOfParams(Class<?>...)` 的零参重载（实现约定）：等价于传零长参数类型数组，返回参数个数为 0 的构造器索引，未命中返回 `-1`；不新增查询维度，不改变既有入口语义。
 - `*Invoker` 三接口不是 SPI（实现约定）：公开接口 `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 只由聚合 `*Accessors` 实现，机制接口 `Raw*` 只由 core 的基础 invoker 与生成的隐藏类实现，两组接口不互相继承；均不保证外部实现兼容，调用方应始终经 `*Accessors` 聚合层使用。
 - 不提供日志、指标、回退计数或诊断接口（实现约定）；新增能力先从 README 发起。
@@ -113,7 +112,7 @@
 2. 按 `declaringClass` 路由到对应声明类基础 invoker，并把统一索引转换为声明类内局部索引后转发。
 3. 当前类字段占统一索引前缀段 `[0, C)`（`C` 为当前类字段数），该段局部索引与统一索引相同：聚合层直接用 `fieldInvokers[0]` 转发当前类 invoker，不按索引查逐字段路由数组；其余索引按路由数组转发（实现约定）。
 4. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤、并用与聚合层相同的 `isUsable` 谓词裁剪后同源重建，以 `Field` 对象为键显式映射；同一声明类内可能存在同名但类型描述符不同的字段，不得只以字段名为键。不得用统一列表游标推算（实现约定，防止解析口径或访问能力变化时静默读错字段）。
-5. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。`fieldNameOf(int)` 为反查，与 `getterIndexOfName` 互逆；父子同名字段各返回自身名称（实现约定，见 F-INV-08）。
+5. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。
 
 **两种基础实现**（实现约定）：`FieldByteCodeInvoker` 是工厂而非访问器——生成类实现 `RawFieldInvoker` 并以 `tableswitch` 分支访问，工厂按目标类缓存生成类实例；`FieldVarHandleInvoker` 实现 `RawFieldInvoker`，持 `VarHandle[]`，并按可写字段数 W 与 `fieldTypes[]` 校验。阈值触发与生成失败时工厂返回 `null`，由聚合层回退 VarHandle。
 
@@ -127,7 +126,6 @@
 | :--- | :--- |
 | 查询：名称 / 类型 / 反射字段对象为 `null` | `NullPointerException` |
 | 查询：未匹配、名称匹配但类型不符、final 字段走 setter 维度 | `-1`（getter 维度仍返回有效索引） |
-| 查询：反查索引越界（`fieldNameOf`） | `IllegalArgumentException`，统一消息 `Invalid field index: <index>` |
 | 调用：索引越界、写入 final 字段、特化入口类型不符 | `IllegalArgumentException`，统一消息 `Invalid field index: <index>` |
 | 调用：实例为 `null` | `NullPointerException` |
 | 调用：通用入口写入不兼容值 | `ClassCastException` |
@@ -144,7 +142,6 @@
 | F-INV-05 | 两条路径对同一错误使用统一消息前缀；实例类型错误与非法索引并存时，两路径均以实例类型错误优先（`ClassCastException`），字节码靠 `checkCast` 先于分派，VarHandle 靠非法出口先强转实例 |
 | F-INV-06 | getter / setter 索引按可写性分离，final 字段不产生 setter 索引 |
 | F-INV-07 | 生成方法的 tableswitch 分派区间只依赖同一声明类字段列表的排序（可写组在前、不可写组在后、组内按类型分段），VarHandle 回退路径的边界判定同源；排序口径变化必须同步写入器、回退路径与算法文档 |
-| F-INV-08 | `fieldNameOf` 与按名查询互逆；父子同名字段各返回自身名称；越界抛 `IllegalArgumentException`，消息取统一前缀 |
 
 ### 3.2 方法域
 
@@ -155,7 +152,7 @@
 **索引与路由**：
 
 1. 统一索引按声明类分组（子类在前），组内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），各桶再按类型权重排序：0 参与 2 参及以上按返回类型、声明顺序，1 参按参数类型 → 返回类型 → 声明顺序（实现约定）。同返回类型方法因此在每个桶（1 参桶在每个参数类型子组）内连续，供返回类型特化入口以多段 tableswitch 直接分派。
-2. `indexOfName` 命中统一顺序中首个同名方法（不约束参数与返回类型）；`indexOfNameAndParams` 命中统一顺序中首个匹配；`indexOfNameAndReturnType` 在名 + 参数类型上追加返回类型约束；`indexOfMethod` 按 `Method.equals` 精确匹配（返回类型按 `Class` 引用相等判定，实现约定）。`memberNameOf` 为反查，与按名查询互逆（M-INV-12）。
+2. `indexOfName` 命中统一顺序中首个同名方法（不约束参数与返回类型）；`indexOfNameAndParams` 命中统一顺序中首个匹配；`indexOfNameAndReturnType` 在名 + 参数类型上追加返回类型约束；`indexOfMethod` 按 `Method.equals` 精确匹配（返回类型按 `Class` 引用相等判定，实现约定）。
 3. 当前类方法占统一索引前缀段 `[0, C)`（`C` 为当前类方法数），该段局部索引与统一索引相同：聚合层直接用 `methodInvokers[0]` 转发当前类 invoker，不按索引查路由数组；其余索引按路由数组转发（实现约定）。
 4. 基础 invoker 在 `MethodGroup.localOf(declaringClass)`（即 `of(declaringClass).filterDeclared(declaringClass)`，按声明类缓存）上建立局部索引空间；聚合层保存每个统一索引的 `RawMethodInvoker` 与 `localIndex`，转发前先校验全局索引。统一索引 → 局部索引只在聚合层映射一次，基础层不再换算（实现约定，见 M-INV-10）。
 5. 父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时子类与父类声明各有索引，分别路由到声明类基础 invoker。
@@ -169,7 +166,6 @@
 | :--- | :--- |
 | 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` | `NullPointerException` |
 | 查询：未命中、名与参数匹配但返回类型不符 | `-1` |
-| 查询：反查索引越界（`memberNameOf`） | `IllegalArgumentException`，统一消息 `Invalid method index: <index>` |
 | 调用：索引越界、基本类型返回值特化入口返回类型不符 | `IllegalArgumentException` |
 | 调用：实参个数与目标方法参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺——字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略；句柄路径抛 `IllegalArgumentException` |
 | 调用：参数类型不符 | `ClassCastException` |
@@ -191,7 +187,6 @@
 | M-INV-09 | 零参定长入口必须一次直达基础层：公开接口的 `default` 只保留接口自洽转发；聚合层显式覆盖 8 个零参入口并委派基础层零参入口，不得回落聚合层变长入口；基础层零参入口（`RawMethodInvoker` 的 8 个 `default`）只把共享零长数组交给同类型变长入口，不承载校验逻辑。实参个数属非核心场景（§2.5）：不做聚合层校验，两条路径各自快速失败——字节码路径多传忽略 / 少传 `ArrayIndexOutOfBoundsException`，句柄路径 `IllegalArgumentException` |
 | M-INV-10 | 公开接口与机制接口不互相继承：公开 `*Invoker` 只由聚合 `*Accessors` 实现，`Raw*Invoker` 只由基础 invoker 与生成类实现；统一索引 → 局部索引只在聚合层映射一次，基础层只接受局部索引，不做二次换算、不复制 `Object[]`、不装箱、不引入 adapter 包装 |
 | M-INV-11 | 持有 `Field` / `Method` 的重对象缓存由各使用点直接持 Caffeine `Cache<Class<?>, …>`，统一弱键弱值：`get(key, loader)` 对同一 Class 的首次构建原子执行；条目无强引用时随 GC 回收，回收后按同源规则重建，不承诺实例身份。生成结果缓存不用该结构，改用以目标 Class 为键的 `ClassValue`：同一 Class 复用同一生成结果，条目随 Class 卸载回收；小元数据（`String` / `int` / `enum`）同样只允许 `ClassValue`；带视图或组合键的缓存拆成按 Class 的独立实例，不得以每次新建的 record 作弱键 |
-| M-INV-12 | `indexOfName` 命中统一索引中首个同名方法；`memberNameOf` 与其互逆；反查越界抛 `IllegalArgumentException` 并取统一消息前缀；两者只读构建期固定的名称视图，不回调反射 |
 
 ### 3.3 构造器域
 
@@ -276,8 +271,7 @@
 | 方法域零参定长入口 | 未声明零参重载 | 公开接口保留接口 `default` 转发同类型变长入口（共享 `SharedArgs.EMPTY`）；聚合层显式覆盖 8 个零参入口并直接委派基础层零参入口，基础层由 `RawMethodInvoker` 的 8 个 `default` 统一实现；生成方法集、分派表与 `ByteCodeBudgetScore` 不变；约定见 M-INV-09 | 实现约定 | 保留；`default` 仅为接口自洽，实际调用路径不经它 |
 | 公开接口与机制接口分层 | 未声明 | `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 与 `Raw*Invoker` 不互相继承，`@Internal` 标注机制接口；基础工厂返回 `Raw*`，聚合层字段与数组元素为 `Raw*` 且保持 `final`；约定见 M-INV-10 | 实现约定 | 保留；基础工厂返回类型因此由公开接口改为机制接口，属机制层源码兼容性变化 |
 | 方法域参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException` | 契约收缩 | 已落地：聚合层零校验，各自快速失败 |
-| 方法域按名维度 `indexOfName` / 反查 `memberNameOf` | 已列入口：`indexOfName` 不约束参数与返回类型，反查越界抛 `IllegalArgumentException` | 按名命中统一索引中首个同名方法；反查与按名查询互逆 | README 契约 | 保留（见 M-INV-12） |
-| 字段域反查 `fieldNameOf` | 已列入口 | 与 `getterIndexOfName` 互逆；父子同名字段各返回自身名称 | README 契约 | 保留（见 F-INV-08） |
+| 方法域按名维度 `indexOfName` | 已列入口：不约束参数与返回类型 | 按名命中统一索引中首个同名方法 | README 契约 | 保留 |
 | 构造器域 `indexOfParams()` 零参重载 | 已列入口，与 `indexOfParams(Class<?>...)` 并存 | 等价传零长数组，未命中返回 `-1`；`BeanCopier` 无参构造器解析改走该入口 | README 契约 | 保留（见 C-INV-09） |
 | `*Invoker` 接口定位 | 已声明三接口由 core 自身实现、不是扩展点，新增入口可用 `default` 提供 | 三接口由 core 自身实现，非 SPI；新增入口可用 `default` 提供 | README 契约 | 保留（见 M-INV-10） |
 | `core.internal.support` 可见性 | 未声明 | 整包以 `internal/support/package-info.java` 声明为非契约且不导出；`ByteBeanMemberResolver` 等跨模块可见的非契约类型另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |

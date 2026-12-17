@@ -86,27 +86,20 @@ public final class FieldAccessors implements FieldInvoker {
     private final Map<String, FieldSlot[]> slotsByName;
 
     /**
-     * 统一索引对应的字段名数组，供 {@link #fieldNameOf(int)} 反查；只存名称，不持有 {@code Field} 引用。
-     */
-    private final String[] fieldNames;
-
-    /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
-     * 三份并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
+     * 并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
      *
      * @param fieldInvokers 按字段声明类路由的基础访问器数组
      * @param primaryCount  当前类声明的字段数，折叠为 primary 前缀段上界
      * @param writable      字段可写标记数组
      * @param localIndexes  声明类内局部索引数组
      * @param fieldIndexes  反射字段对象到统一索引的映射
-     * @param fieldNames    统一索引对应的字段名数组
      */
     private FieldAccessors(RawFieldInvoker[] fieldInvokers,
                            int primaryCount,
                            boolean[] writable,
                            int[] localIndexes,
-                           Map<Field, Integer> fieldIndexes,
-                           String[] fieldNames) {
+                           Map<Field, Integer> fieldIndexes) {
         this.fieldInvokers = fieldInvokers;
         this.totalCount = fieldInvokers.length;
         this.primaryInvoker = fieldInvokers[0];
@@ -115,7 +108,6 @@ public final class FieldAccessors implements FieldInvoker {
         this.writable = writable;
         this.localIndexes = localIndexes;
         this.fieldIndexes = fieldIndexes;
-        this.fieldNames = fieldNames;
         this.slotsByName = buildSlotsByName(fieldIndexes, writable);
     }
 
@@ -173,7 +165,6 @@ public final class FieldAccessors implements FieldInvoker {
         final boolean[] writable = new boolean[fieldCount];
         final RawFieldInvoker[] fieldInvokers = new RawFieldInvoker[fieldCount];
         final int[] localIndexes = new int[fieldCount];
-        final String[] fieldNames = new String[fieldCount];
         final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
 
         int primaryCount = 0;
@@ -190,12 +181,11 @@ public final class FieldAccessors implements FieldInvoker {
             writable[i] = fieldAccessMeta.writable();
             fieldInvokers[i] = invokersByClass.get(declaringClass);
             localIndexes[i] = localIndexMaps.get(declaringClass).get(field);
-            fieldNames[i] = field.getName();
             fieldIndexes.put(field, i);
         }
 
         return Holder.of(new FieldAccessors(fieldInvokers, primaryCount,
-                writable, localIndexes, Collections.unmodifiableMap(fieldIndexes), fieldNames));
+                writable, localIndexes, Collections.unmodifiableMap(fieldIndexes)));
     }
 
     // 以 Field 为键区分同名不同描述符字段；过滤与排序口径必须与基础 invoker 一致
@@ -264,22 +254,6 @@ public final class FieldAccessors implements FieldInvoker {
 
         final FieldSlot[] slots = slotsByName.get(fieldName);
         return slots == null ? ExceptionCode.INVALID_INDEX : slots[0].index();
-    }
-
-    /**
-     * 返回统一索引对应的字段名，与 {@link #getterIndexOfName(String)} 互逆。
-     * <p>
-     * 父子同名字段各自返回自身名称；供调用方把索引空间转成「名称 → 索引」表。
-     *
-     * @param index 统一索引，须在 [0, 字段总数) 内
-     * @return 该索引上的字段名
-     * @throws IllegalArgumentException 索引越界
-     */
-    public String fieldNameOf(int index) {
-        if (index < 0 || index >= fieldNames.length) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
-        }
-        return fieldNames[index];
     }
 
     /**

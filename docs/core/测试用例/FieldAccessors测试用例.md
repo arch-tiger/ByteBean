@@ -46,7 +46,6 @@
 | FT-020 | `FieldAccessors.of` + 读写 | 字节码 invoker 创建失败或评分超阈值的目标类 | `of(targetClass)` 后按索引读写 | 回退到 VarHandle 实现，返回非空 Holder，读写结果与直接访问一致；调用方 API 不变；若最终创建失败则返回空 Holder | 只改目标实例字段 | P1 | `README`回退与空 Holder 条款 |
 | FT-021 | `getterIndexOfName` / `getterIndexOfNameAndType` / `setterIndexOfNameAndType` | 夹具 `SameNameDiffTypeChildEntity extends SameNameDiffTypeParentEntity`（父子同名、类型分别为 `int` / `String`） | 按名查询；再分别以 `int.class` 与 `String.class` 查询 getter / setter 维度 | 按名命中子类声明（统一索引较小者）；`int.class` 命中子类、`String.class` 命中父类，两者索引不同；`int` 与 `String` 两维度的 getter / setter 索引各自相等 | 无 | P0 | `【ai-访问器规范】`§2.3 按名与按签名匹配口径 |
 | FT-022 | `getterIndexOfName` / `getterIndexOfField` | 夹具 `ResolverDeepChildEntity`（三层继承，三层各声明同名字段 `publicField`） | 按名查询该字段；再分别以三层各自声明的 `Field` 对象查询 | 按名命中最新声明（统一索引最小者）；三个 `Field` 对象各返回互不相同的有效索引，且按名索引等于最新声明对应的索引 | 无 | P0 | `【成员访问范围·字段】`同名并存条款 + `【ai-访问器规范】`§2.3 |
-| FT-023 | `fieldNameOf` | 夹具 `SameNameDiffTypeChildEntity`（父子同名字段 `value`，类型分别为 `int` / `String`） | 分别对两个统一索引反查字段名，再用名称回查 | 两个索引都反查到 `value`；按名查询命中子类索引（等于两者中较小者）；反查不改变索引空间与读写结果 | 无 | P0 | `【ai-访问器规范】`F-INV-08 |
 | FT-024 | `getterIndexOfField` / `set` / `get` / 特化读写 | 动态类加载器生成 `SameNameDescriptorBaseEntity`：同一声明类含 `public int dup` 与 `public long dup`；`SameNameDescriptorChildEntity` 继承它，使目标字段位于非当前类路由段 | 分别按两个 `Field` 对象和名称 + 类型查询索引；对 `int` 索引写入 `111`，对 `long` 索引写入 `222L`，再用通用与特化入口读回；写入另一组值复核 | 两个字段各得不同有效索引；查询命中自身；读写分别作用于对应字段，`int` 读回 `111`、`long` 读回 `222L`，另一字段不被改写；按名查询返回排序靠前的 `int` 字段索引 | 只修改对应描述符字段 | P0 | `【成员访问范围·字段】`全部实例字段 + `【ai-访问器规范】`§3.1 同源精确映射 |
 
 ---
@@ -66,11 +65,10 @@
 | EB-009 | `getterIndexOfField` / `setterIndexOfField` | 任意有效聚合层实例 | 传入 `null` | 均抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-010 | `setterIndexOfField` | 夹具 `FinalFieldEntity` | 取 `finalField` 反射对象分别查 setter / getter 索引 | setter 返回 `-1`；getter 返回 ≥ 0 | 无 | P1 | `README`final 只读 |
 | EB-011 | `getterIndexOfNameAndType` / `setterIndexOfNameAndType` | 任意有效聚合层实例 | 名称或类型参数为 `null`；再以不匹配的字段类型查询 | `null` 抛 `NullPointerException`；类型不匹配返回 `-1` | 无 | P1 | `README`异常访问表 + `【ai-访问器规范】`§2.3 |
-| EB-012 | `fieldNameOf` | 字段数为 N 的聚合层实例 | 索引 `-1` 与 `N` | 均抛 `IllegalArgumentException`，消息为 `Invalid field index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`F-INV-08 |
-| EB-013 | `of` / `getInt` / `setInt` / `get` | 夹具 `ArrayListChildFieldEntity`（继承 `ArrayList`，含 public `own` 与 private `hidden` 字段） | 逐索引反查字段名后读写 `own`，读 `hidden`，再查 `elementData`、`modCount` | 索引只含子类自身字段（`own` 为 0、`hidden` 为 1，反查索引 2 抛 `IllegalArgumentException`）；`own` 可读写、`hidden` 可读；继承的 JDK 非 public 字段不入索引，按名查询返回 `-1` | `own` 被写入 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
+| EB-013 | `of` / `getInt` / `setInt` / `get` | 夹具 `ArrayListChildFieldEntity`（继承 `ArrayList`，含 public `own` 与 private `hidden` 字段） | 按名读写 `own`，读 `hidden`，再按名查 `elementData`、`modCount` | 索引只含子类自身字段（`own` 可读写、`hidden` 可读）；继承的 JDK 非 public 字段不入索引，按名查询返回 `-1` | `own` 被写入 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-014 | `of` | JDK 公开类 `String`（字段全为 private） | 取访问器 | 返回空 Holder，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
 | EB-015 | `of` / `getInt` / `setInt` | JDK 公开类 `java.awt.Point` | 按名读取 `x`、`y`，再写入 `x` | 只索引 public 字段，经 `publicLookup` 回退读写：读得 1、2，写入后目标实例 `x` 为 9 | 目标实例被写入 | P0 | `README`成员访问范围 |
-| EB-016 | `of` / `get` / `set` / `fieldNameOf` | 夹具 `JdkChildArrayListDtoEntity`、`JdkChildHashMapDtoEntity`、`JdkChildThreadDtoEntity`（继承 JDK 公开类并含自有 `label` 字段与 getter / setter） | 取三者的访问器；按名读写 `label`；反查索引 0 与越界索引 1 | 三者均为非空 Holder，不抛 `IllegalStateException`；`label` 可读写；索引 0 为 `label`，索引 1 越界（继承的 JDK 字段不入索引） | 无 | P0 | `README` 成员访问范围 + `【ai-访问器规范】`§2.2 |
+| EB-016 | `of` / `get` / `set` | 夹具 `JdkChildArrayListDtoEntity`、`JdkChildHashMapDtoEntity`、`JdkChildThreadDtoEntity`（继承 JDK 公开类并含自有 `label` 字段与 getter / setter） | 取三者的访问器；按名读写 `label`；按名查继承的 JDK 字段 | 三者均为非空 Holder，不抛 `IllegalStateException`；`label` 可读写；继承的 JDK 字段不入索引，按名查询返回 `-1` | 无 | P0 | `README` 成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-017 | 三域 `of` 与类卸载 | 由隔离 `ClassLoader` 定义的夹具副本，建立字段 / 方法 / 构造器访问器并写入一次字段 | 丢弃全部强引用后反复触发 GC | 目标 Class 与其 `ClassLoader` 的弱引用均被清除：弱键弱值缓存、解析缓存与生成的隐藏类都不阻止卸载 | 无 | P1 | `【ai-访问器规范】`§2.2 缓存与类卸载、M-INV-11 |
 | EB-018 | 三域 `of` | 目标 Class 存活、访问器值无强引用 | 取三域访问器后触发 GC，再重复取三次 | 重建前后成员名序列、关键索引、查询与一次读写结果一致；不承诺实例身份（`README` 不承诺实例身份，此处为弱值回收后重建数据一致的回归证据） | 无 | P2 | `【ai-访问器规范】`§2.2、M-INV-11 |
 | EB-019 | 接口分层 | `FieldAccessors`、`RawFieldInvoker`、`FieldVarHandleInvoker`、字节码生成类 | 检查接口可赋值关系，并取 `AllTypesFieldTestEntity` 的字节码基础 invoker | `FieldAccessors` 可赋给 `FieldInvoker`；基础实现与 `RawFieldInvoker` 均不可赋给 `FieldInvoker`；生成类只实现机制接口 | 无 | P1 | `【ai-访问器规范】`M-INV-10 |
@@ -82,11 +80,9 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-024 |
-| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-016 |
-| `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-023 |
 | `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-019 |
 
-夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具；FT-021、FT-023 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；FT-024 因 Java 源码不能声明同名字段，由 `fixtures/field/SameNameDescriptorFieldGenerator` 用 ASM 动态生成 `SameNameDescriptorBaseEntity` / `SameNameDescriptorChildEntity` 字节码并在独立类加载器中定义；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
+夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具；FT-021 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；FT-024 因 Java 源码不能声明同名字段，由 `fixtures/field/SameNameDescriptorFieldGenerator` 用 ASM 动态生成 `SameNameDescriptorBaseEntity` / `SameNameDescriptorChildEntity` 字节码并在独立类加载器中定义；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
 
 ---
 
@@ -119,6 +115,5 @@
 | BT-012 不支持的目标类型 | EB-005、EB-006 | `null` / 基础类型 / 数组 |
 | BT-013 按字段对象本身定位位置 | FT-017 ~ FT-019、EB-009、EB-010 | 反射对象精确匹配 |
 | BT-014 访问实现回退与最终失败 | FT-020 | 字节码失败 / 评分超阈值回退 VarHandle，最终失败空 Holder |
-| BT-015 字段名反查与名称视图 | FT-023、EB-012 | 编号反查字段名，与按名查询互逆；父子同名字段各返回自身名称；越界按统一口径拒绝 |
 | BT-016 未开放模块与 JDK 公开类的字段访问 | EB-013 ~ EB-016 | 继承 `ArrayList` 只索引子类自身字段；字段全 private 的 JDK 类返回空 Holder；JDK 公开类的 public 字段经 `publicLookup` 可读写 |
 | BT-017 同一声明类型内同名不同形态字段 | FT-024 | 两个字段各占独立索引，按 `Field` 精确路由，读写不串字段 |

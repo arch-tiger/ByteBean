@@ -186,8 +186,8 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 
 | 能力 | 工厂入口 | 索引查询 | 执行入口 |
 | :--- | :--- | :--- | :--- |
-| 字段 | `FieldAccessors.of(Class<?>)` | `getterIndexOfName(String)` / `setterIndexOfName(String)` / `getterIndexOfNameAndType(String, Class<?>)` / `setterIndexOfNameAndType(String, Class<?>)` / `getterIndexOfField(Field)` / `setterIndexOfField(Field)`；反向取名称 `fieldNameOf(int)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
-| 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)`；反向取名称 `memberNameOf(int)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
+| 字段 | `FieldAccessors.of(Class<?>)` | `getterIndexOfName(String)` / `setterIndexOfName(String)` / `getterIndexOfNameAndType(String, Class<?>)` / `setterIndexOfNameAndType(String, Class<?>)` / `getterIndexOfField(Field)` / `setterIndexOfField(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
+| 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
 | 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfParams()` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
 三个 `of()` 均返回 `Holder<...>`：空 Holder 表示目标类无可访问成员或基础 invoker 最终创建失败；`value()` 在空 Holder 上返回 `null`，`valueOrThrow()` 抛 `IllegalStateException`。
@@ -208,7 +208,6 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 - 方法域另有仅名称维度的 `indexOfName`（不约束参数与返回类型），重载精确匹配仍用 `indexOfNameAndParams`；构造器域的 `indexOfParams()` 是 `indexOfParams(Class<?>...)` 的零参重载，不是新维度。
 - 反射对象入口的维度词取域名词：`Field` / `Method` / `Constructor`。
 - 维度叠加不超过两个；超过时不再入名，改用反射对象入口或结构化查询参数。
-- 反查入口为方法域 `memberNameOf(int)`、字段域 `fieldNameOf(int)`：由索引取名称，与本域按名查询互逆；反查越界抛 `IllegalArgumentException`。
 - `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 是面向调用方的公开接口，只由聚合层实现，不是扩展点（不是 SPI）；机制层实现使用独立的内部接口（`@Internal`），两组接口不互相继承。接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。
 
 复制入口：
@@ -342,14 +341,12 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | 索引查询 | 字段名、字段类型或反射字段对象为 `null` | 抛 `NullPointerException` | `fieldName must not be null`／`fieldType must not be null`／`field must not be null` |
 | 索引查询 | 未匹配，或 `NameAndType` 入口字段类型不符 | 返回 `-1` | — |
 | 索引查询 | `final` 字段用 setter 维度入口 | 返回 `-1`；getter 维度入口仍返回有效索引 | — |
-| 索引查询 | 反向取名称（`fieldNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
 | 调用 | 索引越界、写入不可写字段（`final`）、基本类型特化入口类型不符 | 抛 `IllegalArgumentException` | `Invalid field index: <index>` |
 | 调用 | 通用入口写入与字段类型不兼容的值 | 抛 `ClassCastException` | — |
 | 调用 | 通用入口向基本类型字段写入 `null` | 抛 `NullPointerException` | — |
 | **方法** |  |  |  |
 | 索引查询 | 入参为 `null`（方法名、参数类型数组、返回类型或反射方法对象） | 抛 `NullPointerException` | `methodName must not be null`／`paramTypes must not be null`／`returnType must not be null`／`method must not be null` |
 | 索引查询 | 未命中，或 `NameAndReturnType` 入口返回类型不符 | 返回 `-1` | — |
-| 索引查询 | 反向取名称（`memberNameOf`）的索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用 | 索引越界 | 抛 `IllegalArgumentException` | `Invalid method index: <index>` |
 | 调用（基本类型返回值特化入口） | 返回类型不符 | 抛 `IllegalArgumentException` | 字节码 `Invalid method index: <index>`；MethodHandle `Method return type at index <index> is <声明类型>, expected <期望类型>`；值不符时为 `Method result at index <index> is not <期望类型>` |
 | 调用 | 参数类型不符 | 抛 `ClassCastException` | —；基本类型首参特化入口字节码为 `Invalid method index: <index>` |

@@ -20,7 +20,7 @@
 
 ---
 
-## 一、完整功能测试（FT-001 ~ FT-020）
+## 一、完整功能测试（FT-001 ~ FT-019）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -43,7 +43,6 @@
 | FT-017 | `indexOfNameAndParams` + `invoke` | 夹具 `OverloadEntity`（`process(int)` / `process(String)` / `process(int, String)`） | 分别按三种参数签名查询并调用 | 三个索引均 ≥ 0 且互不相同；按参数类型精确命中各自重载，调用返回对应重载结果；查询另一参数类型组合返回 `-1` | 按方法语义改目标实例 | P0 | `【ai-访问器规范】`§2.3 按名与按签名匹配口径 |
 | FT-018 | `indexOfNameAndParams` / `indexOfMethod` | 夹具 `ResolverDeepChildEntity`（三层继承，三层各声明同签名方法 `getValue`） | 按名查询该方法；再分别以三层各自声明的 `Method` 对象查询 | 按名命中最新声明（统一索引最小者）；三个 `Method` 对象各返回互不相同的有效索引，且按名索引等于最新声明对应的索引 | 无 | P0 | `【成员访问范围·方法】`同签名并存条款 + `【ai-访问器规范】`§2.3 |
 | FT-019 | `indexOfName` | 夹具 `OverloadEntity`（`process(int)` / `process(String)` / `process(int, String)`） | 以 `"process"` 查询；再以不存在的方法名查询 | 前者返回 ≥ 0，且等于统一索引最小的同名重载的索引（与 `indexOfNameAndParams` 对该签名查询的结果一致）；后者返回 `-1` | 无 | P0 | `【ai-访问器规范】`§2.3 名称维度 |
-| FT-020 | `memberNameOf` | 夹具 `ResolverDeepChildEntity`（三层各声明同签名 `getValue`）与 `OverloadEntity` | 遍历统一索引逐个反查方法名，再用名称回查；对同名重载另按 `indexOfMethod` 比对 | 每个索引反查到的名称与该方法声明名一致；`indexOfName(memberNameOf(i))` 等于该名称的首个统一索引（≤ `i`）；反查不改变索引空间与调用结果 | 无 | P0 | `【ai-访问器规范】`M-INV-12 |
 
 ---
 
@@ -59,15 +58,14 @@
 | EB-006 | `indexOfMethod` | 任意有效聚合层实例 | 传入 `null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-007 | `invoke` | 夹具 `TestMethodEntity` | 以 `null` 实例调用无参方法；再以有效实例向引用类型参数传 `null` | 空实例抛 `NullPointerException`；`null` 取值按目标方法自身语义处理，不引入额外异常；异常后再次正常调用仍正确 | 按方法语义改目标实例 | P1 | `README`异常访问表 |
 | EB-008 | `indexOfName` | 任意有效聚合层实例 | 名称为 `null`；空串；另一端仅大小写不同的名称 | `null` 抛 `NullPointerException`（消息 `methodName must not be null`）；空串与大小写不符均返回 `-1`，不抛异常 | 无 | P1 | `README`异常访问表 + `【ai-访问器规范】`§2.3 |
-| EB-009 | `memberNameOf` | 方法数为 N 的聚合层实例 | 索引 `-1` 与 `N` | 均抛 `IllegalArgumentException`，消息为 `Invalid method index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`M-INV-12 |
 | EB-010 | `invoke` | 夹具 R 的 `boomRuntime()` 抛 `BusinessBoomException`、`boomError()` 抛 `BusinessBoomError` | 分别按统一索引调用 | 均直接抛出原异常实例，类型与消息与直接调用一致，`getCause()` 为 `null`；`Error` 不被转为 `RuntimeException` | 方法体副作用按原实现发生 | P1 | `README`异常访问表 + `【ai-访问器规范】`M-INV-06 |
 | EB-011 | `invoke` | 夹具 R 的 `boomChecked()` 声明并抛出受检异常 `BusinessCheckedException`（复用同一实例） | 按统一索引调用 | 直接抛出该 `BusinessCheckedException` 实例（与夹具暴露的实例同一），类型与消息 `checked-boom` 不改写，`getCause()` 为 `null`；不出现 `RuntimeException` 包装层 | 目标方法不返回结果 | P1 | `README`异常访问表 + `【ai-访问器规范】`M-INV-06 |
 | EB-012 | `of` / `invoke` / `intInvoke` | 夹具 `ArrayListChildMethodEntity`（继承 `ArrayList`，含自身 public 字段与方法） | 取访问器后按名查询 `size`、`get(int)`、`ownValue`，再查 `grow`、`newCapacity` | 继承的 public 方法均可调用：`size` 返回 1、`get(0)` 返回首元素、`ownValue` 返回 3；非 public 方法 `grow`、`newCapacity` 不入索引，按名查询返回 `-1` | 仅读操作 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
-| EB-013 | `of` / `invoke2` / `intInvoke` | 夹具 `HashMapChildMethodEntity`（继承 `HashMap`） | `put(k,v)`、`get(k)`、`size()`、`ownTag()`，并逐索引反查成员名 | 经 `publicLookup` 回退完成读写：`put` 返回 `null`、`get` 返回 `v`、`size` 返回 1；统一索引连续，`[0, N)` 内每个索引均可反查名称 | 目标映射按调用写入 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
+| EB-013 | `of` / `invoke2` / `intInvoke` | 夹具 `HashMapChildMethodEntity`（继承 `HashMap`） | `put(k,v)`、`get(k)`、`size()`、`ownTag()` | 经 `publicLookup` 回退完成读写：`put` 返回 `null`、`get` 返回 `v`、`size` 返回 1；`ownTag` 可调用 | 目标映射按调用写入 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-014 | `of` / `invoke` / `invoke1` | 夹具 `ThreadChildMethodEntity`（继承 `Thread`） | 调用 `ownLabel()`、`getName()`、`setName(String)` | 继承的 public 方法与 `final` 方法均可调用，`setName` 后 `getName` 返回新名称 | 目标线程名称被改写 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-015 | `of` | JDK 公开类 `String`、`ArrayList`、`Runnable` | 取访问器后调用 `length()`，并查 `Runnable` 的 `toString` | 三者均返回非空 Holder（只保留 public 方法）；`length()` 返回 3；`Runnable` 的 `toString` 由 `Object` 声明，不入索引，返回 `-1` | `String` 无副作用 | P1 | `README`成员访问范围 |
 | EB-016 | `of` | lambda 隐藏类；普通 Bean `MethodEntity` | 对隐藏类取访问器；对普通 Bean 取字节码基础 invoker 与聚合访问器 | 隐藏类返回空 Holder，不抛访问异常；普通 Bean 的字节码基础 invoker 非 `null`，聚合访问器可查到 `getInt` | 无 | P0 | `README`异常访问表（`of()` 行）+ `【ai-访问器规范】`§5 |
-| EB-017 | `of` / `invoke` / `invoke1` / `invoke2` / `intInvoke` / `memberNameOf` | 夹具 `JdkChildArrayListDtoEntity`、`JdkChildHashMapDtoEntity`、`JdkChildThreadDtoEntity`（继承 JDK 公开类并含自有 `label` 字段与 getter / setter） | 分别取三者访问器；调用自有 `setLabel` / `getLabel`；调用继承的 `size` / `put` / `getName` / `setName`；反查全部统一索引 | 三者均不抛 `IllegalStateException`；自有 getter / setter 可调用；继承的 public 方法可调用；非 public 方法（`grow`）不入索引；统一索引连续 | 无 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2、§5 |
+| EB-017 | `of` / `invoke` / `invoke1` / `invoke2` / `intInvoke` | 夹具 `JdkChildArrayListDtoEntity`、`JdkChildHashMapDtoEntity`、`JdkChildThreadDtoEntity`（继承 JDK 公开类并含自有 `label` 字段与 getter / setter） | 分别取三者访问器；调用自有 `setLabel` / `getLabel`；调用继承的 `size` / `put` / `getName` / `setName`；按名查非 public 方法 | 三者均不抛 `IllegalStateException`；自有 getter / setter 可调用；继承的 public 方法可调用；非 public 方法（`grow`）不入索引，按名查询返回 `-1` | 无 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2、§5 |
 | EB-018 | `intInvoke` 零参入口 | 通过反射注入计数型 `RawMethodInvoker`（`Proxy` 记录调用次数，零参与变长分别计数） | 调用 `intInvoke(0, instance)` | 返回基础层返回值；基础层零参入口计数为 1，变长入口计数为 0（不经公开接口默认方法 → 聚合层变长入口的二次路径） | 无 | P1 | `【ai-访问器规范】`M-INV-09 |
 | EB-019 | 接口分层 | `MethodAccessors`、`RawMethodInvoker`、`MethodHandleInvoker`、字节码生成类 | 检查接口可赋值关系，并取 `MethodEntity` 的字节码基础 invoker | `MethodAccessors` 可赋给 `MethodInvoker`；基础实现与 `RawMethodInvoker` 均不可赋给 `MethodInvoker`；生成类只实现机制接口 | 无 | P1 | `【ai-访问器规范】`M-INV-10 |
 
@@ -77,10 +75,10 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-020 |
+| `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-019 |
 | `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-019；EB-048、EB-050、EB-051、EB-063 见 [`MethodInvoker测试用例.md`](./MethodInvoker测试用例.md) §3.7 |
 
-夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。名称维度与反查用例（FT-019、FT-020、EB-008、EB-009）复用上述 `OverloadEntity` 与 `ResolverDeepChildEntity`，不新增夹具。
+夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。名称维度用例（FT-019、EB-008）复用上述 `OverloadEntity` 与 `ResolverDeepChildEntity`，不新增夹具。
 
 ---
 
@@ -114,7 +112,6 @@
 | BT-013 按方法对象本身精确查询位置 | FT-013、EB-006 | 反射对象精确匹配；被子类覆写的父类方法对象同样查到独立索引 |
 | BT-014 编译器合成与桥接方法的发现与调用 | FT-014 | 桥接与真实方法各占索引、均可调用 |
 | BT-015 访问实现回退与最终失败 | FT-015 | 字节码失败 / 评分超阈值回退 MethodHandle，最终失败空 Holder |
-| BT-016 名称视图与索引反查 | FT-019、FT-020、EB-008、EB-009 | 只按名称定位（不关心重载）与索引反查名称互逆，支撑消费方自建「名称 → 索引」表；名称非法与反查越界按统一口径拒绝 |
 | BT-017 未开放模块与 JDK 公开类的回退访问 | EB-012 ~ EB-017 | 继承 `ArrayList` / `HashMap` / `Thread` 或直接以 JDK 公开类为目标时，只索引 public 方法并经 `publicLookup` 句柄调用；非 public 方法不入索引 |
 | BT-018 整体不可访问的目标类型 | EB-016 | 隐藏类返回空 Holder，不抛访问异常；普通 Bean 仍走字节码路径 |
 | BT-019 访问器分层与零参直达 | EB-018、EB-019 | 公开接口与机制接口不互相继承；零参定长入口只进入基础层一次，不回落聚合层变长入口 |

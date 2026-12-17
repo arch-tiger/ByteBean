@@ -409,26 +409,6 @@ class FieldAccessorsTest {
     }
 
     /**
-     * FT-023：反查字段名与按名查询互逆，父子同名字段各返回自身名称。
-     */
-    @Test
-    void ft023_fieldNameOfInvertsNameQuery() {
-        FieldAccessors accessors = Objects.requireNonNull(
-                FieldAccessors.of(SameNameDiffTypeChildEntity.class).value());
-
-        int childIndex = accessors.getterIndexOfNameAndType("dup", int.class);
-        int parentIndex = accessors.getterIndexOfNameAndType("dup", String.class);
-
-        assertTrue(childIndex >= 0 && parentIndex >= 0 && childIndex != parentIndex);
-        assertEquals("dup", accessors.fieldNameOf(childIndex));
-        assertEquals("dup", accessors.fieldNameOf(parentIndex));
-        assertEquals(childIndex, Math.min(childIndex, parentIndex), "按名应命中子类声明");
-        assertEquals(childIndex, accessors.getterIndexOfName(accessors.fieldNameOf(childIndex)));
-        assertEquals(7, accessors.getInt(childIndex, new SameNameDiffTypeChildEntity()));
-        assertEquals("parent-dup", accessors.get(parentIndex, new SameNameDiffTypeChildEntity()));
-    }
-
-    /**
      * FT-024：同一声明类中同名但描述符不同的字段分别路由，不发生覆盖或串写。
      */
     @Test
