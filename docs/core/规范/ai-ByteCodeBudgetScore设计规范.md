@@ -129,7 +129,7 @@ score = estimate / CODE_SIZE_BUDGET_BYTES
 
 | 编号 | 约束 | 验证方式 |
 | :--- | :--- | :--- |
-| INV-1 | 相同 (N, ΣK) 输入下，构造器 score 始终略高于方法 score | 同输入对比较 |
+| INV-1 | `N ≥ 1` 时，相同 (N, ΣK) 输入下，构造器 score 略高于方法 score | 同输入对比较 |
 | INV-2 | score 对 N 和 ΣK 均单调递增 | 极值点比较 |
 | INV-3 | 方法域与构造器域共享同一预算分母与每参数成本，仅尾部开销与每成员基础不同 | 常量剖面核对 |
 | INV-4 | score = 1.0 对应的估算体积恰好为 `CODE_SIZE_BUDGET_BYTES` | 直接代入 |

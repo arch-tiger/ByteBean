@@ -43,7 +43,7 @@
 | FT-017 | `indexOfNameAndParams` + `invoke` | 夹具 `OverloadEntity`（`process(int)` / `process(String)` / `process(int, String)`） | 分别按三种参数签名查询并调用 | 三个索引均 ≥ 0 且互不相同；按参数类型精确命中各自重载，调用返回对应重载结果；查询另一参数类型组合返回 `-1` | 按方法语义改目标实例 | P0 | `【ai-访问器规范】`§2.3 按名与按签名匹配口径 |
 | FT-018 | `indexOfNameAndParams` / `indexOfMethod` | 夹具 `ResolverDeepChildEntity`（三层继承，三层各声明同签名方法 `getValue`） | 按名查询该方法；再分别以三层各自声明的 `Method` 对象查询 | 按名命中最新声明（统一索引最小者）；三个 `Method` 对象各返回互不相同的有效索引，且按名索引等于最新声明对应的索引 | 无 | P0 | `【成员访问范围·方法】`同签名并存条款 + `【ai-访问器规范】`§2.3 |
 | FT-019 | `indexOfName` | 夹具 `OverloadEntity`（`process(int)` / `process(String)` / `process(int, String)`） | 以 `"process"` 查询；再以不存在的方法名查询 | 前者返回 ≥ 0，且等于统一索引最小的同名重载的索引（与 `indexOfNameAndParams` 对该签名查询的结果一致）；后者返回 `-1` | 无 | P0 | `【ai-访问器规范】`§2.3 名称维度 |
-| FT-020 | `memberNameOf` | 夹具 `ResolverDeepChildEntity`（三层各声明同签名 `getValue`）与 `OverloadEntity` | 遍历统一索引逐个反查方法名，再用名称回查；对同名重载另按 `indexOfMethod` 比对 | 每个索引反查到的名称与该方法声明名一致；`indexOfName(memberNameOf(i))` 等于该名称的首个统一索引（≤ `i`）；反查不改变索引空间与调用结果 | 无 | P0 | `【ai-访问器规范】`M-INV-10 |
+| FT-020 | `memberNameOf` | 夹具 `ResolverDeepChildEntity`（三层各声明同签名 `getValue`）与 `OverloadEntity` | 遍历统一索引逐个反查方法名，再用名称回查；对同名重载另按 `indexOfMethod` 比对 | 每个索引反查到的名称与该方法声明名一致；`indexOfName(memberNameOf(i))` 等于该名称的首个统一索引（≤ `i`）；反查不改变索引空间与调用结果 | 无 | P0 | `【ai-访问器规范】`M-INV-12 |
 
 ---
 
@@ -59,7 +59,7 @@
 | EB-006 | `indexOfMethod` | 任意有效聚合层实例 | 传入 `null` | 抛 `NullPointerException` | 无 | P1 | `README`异常访问表 |
 | EB-007 | `invoke` | 夹具 `TestMethodEntity` | 以 `null` 实例调用无参方法；再以有效实例向引用类型参数传 `null` | 空实例抛 `NullPointerException`；`null` 取值按目标方法自身语义处理，不引入额外异常；异常后再次正常调用仍正确 | 按方法语义改目标实例 | P1 | `README`异常访问表 |
 | EB-008 | `indexOfName` | 任意有效聚合层实例 | 名称为 `null`；空串；另一端仅大小写不同的名称 | `null` 抛 `NullPointerException`（消息 `methodName must not be null`）；空串与大小写不符均返回 `-1`，不抛异常 | 无 | P1 | `README`异常访问表 + `【ai-访问器规范】`§2.3 |
-| EB-009 | `memberNameOf` | 方法数为 N 的聚合层实例 | 索引 `-1` 与 `N` | 均抛 `IllegalArgumentException`，消息为 `Invalid method index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`M-INV-10 |
+| EB-009 | `memberNameOf` | 方法数为 N 的聚合层实例 | 索引 `-1` 与 `N` | 均抛 `IllegalArgumentException`，消息为 `Invalid method index: <index>`；不抛 `ArrayIndexOutOfBoundsException` | 实例不变 | P1 | `【ai-访问器规范】`M-INV-12 |
 | EB-010 | `invoke` | 夹具 R 的 `boomRuntime()` 抛 `BusinessBoomException`、`boomError()` 抛 `BusinessBoomError` | 分别按统一索引调用 | 均直接抛出原异常实例，类型与消息与直接调用一致，`getCause()` 为 `null`；`Error` 不被转为 `RuntimeException` | 方法体副作用按原实现发生 | P1 | `README`异常访问表 + `【ai-访问器规范】`M-INV-06 |
 | EB-011 | `invoke` | 夹具 R 的 `boomChecked()` 声明并抛出受检异常 `BusinessCheckedException`（复用同一实例） | 按统一索引调用 | 直接抛出该 `BusinessCheckedException` 实例（与夹具暴露的实例同一），类型与消息 `checked-boom` 不改写，`getCause()` 为 `null`；不出现 `RuntimeException` 包装层 | 目标方法不返回结果 | P1 | `README`异常访问表 + `【ai-访问器规范】`M-INV-06 |
 | EB-012 | `of` / `invoke` / `intInvoke` | 夹具 `ArrayListChildMethodEntity`（继承 `ArrayList`，含自身 public 字段与方法） | 取访问器后按名查询 `size`、`get(int)`、`ownValue`，再查 `grow`、`newCapacity` | 继承的 public 方法均可调用：`size` 返回 1、`get(0)` 返回首元素、`ownValue` 返回 3；非 public 方法 `grow`、`newCapacity` 不入索引，按名查询返回 `-1` | 仅读操作 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |

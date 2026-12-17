@@ -39,7 +39,7 @@
 | `ResolverRecordEntity` | 记录类：自身覆写与分量访问器保留，`Record` 声明方法被过滤 |
 | `ResolverAbstractEntity` | `abstract` 类，构造器解析硬约束 |
 | `ResolverEnumFixture` | enum 类型，构造器解析硬约束 |
-| `ResolverSyntheticEntity`（待新增） | 非静态内部类：含 synthetic 字段 `this$0`、合成/桥接方法与合成构造器，验证「放开」口径 |
+| `ResolverSyntheticEntity` | 非静态内部类：含 synthetic 字段 `this$0`、合成/桥接方法与合成构造器，验证「放开」口径 |
 | `LargeFieldsEntity` | 大规模字段类型，验证规模边界下解析完整性（行为边界，不涉及性能结论） |
 | `ResolverDeclarationOrderEntity` | 字段声明顺序与名称字典序相反，验证 class 资源不可用 / 超限时的确定性回退 |
 | `DetachedClassLoader`、`GeneratingClassLoader`（`fixtures/loader`） | 阻断或放大 class 资源、定义测试期生成的类 |

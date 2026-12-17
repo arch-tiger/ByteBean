@@ -41,7 +41,7 @@
 | L `MethodGrandChildEntity extends C` | 三层继承链末端 | DF-001 |
 | M `ExplodingMethodEntity` | 方法体主动抛出自定义 unchecked 异常 `BusinessBoomException` | FT-045 异常原样透传、EB-055 通用入口单方法校验 |
 | N `Method400Entity` / `Method401Entity` | 不同规模的无参方法集合 | 规模边界行为 |
-| O `SpecialSignatureEntity`（待新增） | 含难以生成字节码的特殊方法签名 | 回退触发验证 |
+| O `SpecialSignatureEntity` | 含难以生成字节码的特殊方法签名 | 回退触发验证 |
 | P `SingleArityMethodsEntity` | 0～5 参方法各一个，每个参数桶均为单成员 | FT-047、EB-055 单成员直接分派的正确调用与索引校验 |
 | Q `PrimitiveZeroArgParentEntity` / `PrimitiveZeroArgChildEntity` | 父类只声明一个零参 `int` 方法，子类另声明一个当前类方法 | FT-057、EB-061 零参定长入口的跨类路由与局部索引换算 |
 | R `ExplodingVariantsEntity` | 三个方法分别抛出 `BusinessBoomException`（`RuntimeException`）、`BusinessBoomError`（`Error`）与 `BusinessCheckedException`（受检异常，复用同一实例） | FT-058 / FT-059 / EB-062 异常透出与实例身份断言 |
