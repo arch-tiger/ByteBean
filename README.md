@@ -251,8 +251,10 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | └ | `protected` | ✅ | ✅ |
 | └ | 包私有（`default`） | ✅ | ✅ |
 | └ | `private` | ✅ | ✅ |
+| └ | 与子类同名的父类字段（不构成覆盖，两份都保留） | ✅ | ✅ |
 | **修饰符** |  |  |  |
 | └ | `final` | ✅ | ❌ |
+| └ | `transient` | ✅ | ✅ |
 | └ | `static` | ❌ | ❌ |
 | └ | synthetic（编译器合成） | ✅ | ✅ |
 
