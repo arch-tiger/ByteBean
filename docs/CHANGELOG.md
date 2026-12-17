@@ -79,6 +79,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-17 | `BeanCopier#targetFactory` 的 `@SuppressWarnings` 增加 `ConstantConditions`（与既有 `unchecked` 并列）：`Holder#value()` 因 record 组件带 `@Nullable` 被判可空，而空 Holder 已由 `isEmpty()` 排除 | 仅抑制 IDE 的潜在空指针提示；运行期行为、异常与消息不变 |
 | 2026-12-17 | JPMS 模块化：新增 `extensions/module-info.java`，只导出 `extensions.copier`；复制解析内部实现（`CopyKey` / `CopyFunction` / `CopyResolver`、四个解析器、`CopyPlanBuilder` / `CopyAction` / `BeanNamingUtil` / `StrUtil`）移入未导出的 `extensions.copier.internal`，镜像测试同步迁移；`ConverterRegistry.lookup` 改为 `public` 供跨包的计划构建使用；同步 ai-BeanCopier §3.6、文档索引 | 对外公开面收敛为 `BeanCopier` / `Converter` / `ConverterKey` / `ConverterRegistry`；复制行为、缓存与异常语义不变 |
 | 2026-12-17 | extensions 解耦 core 内部：`BeanNamingUtil` 的成员枚举改为 `ReflectUtil.getMethods` 提供候选、`MethodAccessors.indexOfMethod` 返回 `-1` 判定不可用、按统一索引排序去重，删除对 `ByteBeanMemberResolver` 与 `MethodAccessMeta` 的依赖；ai-BeanCopier 新增 §3.8「与 core 的依赖边界」硬约束 | extensions 对 core 的依赖收敛为 `*Accessors` / `*Invoker` 接口 / `Holder` / `ReflectUtil` / `ExceptionCode` / `@Internal`；属性识别规则与复制行为不变，FT-001 覆盖 static 与 Object 声明排除、FT-005 覆盖协变覆写命中子类 |
 | 2026-12-17 | 包结构收敛：`copier/internal/{model,resolver,builder}` 与 `support` 合并进 `copier` 包，`CopyPlanBuilder`、`CopyAction`、四个解析器、`BeanNamingUtil`、`StrUtil` 改为包内可见；`CopyKey` / `CopyFunction` / `CopyResolver` 标 `@Internal` 供缓存与基准使用；`ConverterRegistry.lookup` 降为包内可见并移除 `@Internal`；同步 README、ai-BeanCopier §3.6、文档索引、两份用例文档的包名与基准 import | 对外公开面收敛为 `BeanCopier` / `Converter` / `ConverterKey` / `ConverterRegistry`；复制行为、缓存与异常语义不变 |

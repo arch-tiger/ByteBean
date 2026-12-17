@@ -314,7 +314,7 @@ public final class BeanCopier {
      * @return 目标实例工厂
      * @throws IllegalArgumentException 目标类不可实例化（abstract/interface/enum）、未找到任何可访问构造器，或缺少无参构造器
      */
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings({"unchecked", "ConstantConditions"})
     private static <T> Supplier<T> targetFactory(Class<T> beanClass) {
         final Holder<ConstructorAccessors> holder = ConstructorAccessors.of(beanClass);
         if (holder.isEmpty()) {
