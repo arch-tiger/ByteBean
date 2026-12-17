@@ -2,8 +2,8 @@ package io.github.archtiger.bytebean.core.internal.invoker.method;
 
 import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
+import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
-import io.github.archtiger.bytebean.core.internal.support.constant.SharedArgs;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
@@ -172,7 +172,7 @@ public final class MethodHandleInvoker implements RawMethodInvoker {
     // 调用方已完成索引校验；基本类型返回值入口复用本方法，避免重复 checkIndex
     private Object callUnchecked(int index, Object instance, Object... arguments) {
         // 接口约定 null 参数数组表示无参方法，先归一为空数组，避免读取 length 时 NPE。
-        final Object[] actualArguments = arguments == null ? SharedArgs.EMPTY : arguments;
+        final Object[] actualArguments = arguments == null ? ReflectUtil.EMPTY_PARAMS : arguments;
         try {
             return switch (actualArguments.length) {
                 case 0 -> methodHandles[index].invokeExact(instance);

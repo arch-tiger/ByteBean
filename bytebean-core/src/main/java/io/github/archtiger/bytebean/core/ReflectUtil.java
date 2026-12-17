@@ -30,6 +30,13 @@ import java.util.*;
 public final class ReflectUtil {
 
     /**
+     * 共享零长参数数组：公开接口 {@code default} 与两族实现共用的无参调用载体。
+     * <p>
+     * 零长数组不可写元素，可安全共享；集中一份避免各调用点各自分配。
+     */
+    public static final Object[] EMPTY_PARAMS = new Object[0];
+
+    /**
      * 字段原始视图缓存：目标类及父类链全部字段，子类在前、父类在后，包含 private/static/transient/synthetic。
      */
     private static final Cache<Class<?>, List<Field>> FIELDS_CACHE =
