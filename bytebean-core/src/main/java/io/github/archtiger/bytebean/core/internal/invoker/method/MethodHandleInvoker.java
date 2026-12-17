@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.core.internal.invoker.method;
 import io.github.archtiger.bytebean.core.invoker.method.AbstractRawMethodInvoker;
 import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.constant.SharedArgs;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
@@ -38,11 +39,6 @@ public final class MethodHandleInvoker extends AbstractRawMethodInvoker {
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
-
-    /**
-     * 无参调用的共享空数组；接口允许 null 参数数组表示无参，零长数组可安全共享。
-     */
-    private static final Object[] EMPTY_ARGUMENTS = new Object[0];
 
     private final MethodHandle[] methodHandles;
 
@@ -176,7 +172,7 @@ public final class MethodHandleInvoker extends AbstractRawMethodInvoker {
     // 调用方已完成索引校验；基本类型返回值入口复用本方法，避免重复 checkIndex
     private Object callUnchecked(int index, Object instance, Object... arguments) {
         // 接口约定 null 参数数组表示无参方法，先归一为空数组，避免读取 length 时 NPE。
-        final Object[] actualArguments = arguments == null ? EMPTY_ARGUMENTS : arguments;
+        final Object[] actualArguments = arguments == null ? SharedArgs.EMPTY : arguments;
         try {
             return switch (actualArguments.length) {
                 case 0 -> methodHandles[index].invokeExact(instance);

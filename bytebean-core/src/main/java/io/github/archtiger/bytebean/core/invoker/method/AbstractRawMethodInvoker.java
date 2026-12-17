@@ -1,6 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.Internal;
+import io.github.archtiger.bytebean.core.internal.support.constant.SharedArgs;
 
 /**
  * 机制层方法调用器的零参定长入口实现：转发到同一实现的变长入口，共享零长参数数组。
@@ -15,41 +16,41 @@ public abstract class AbstractRawMethodInvoker implements RawMethodInvoker {
 
     @Override
     public int intInvoke(int index, Object instance) {
-        return intInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return intInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     @Override
     public long longInvoke(int index, Object instance) {
-        return longInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return longInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     @Override
     public float floatInvoke(int index, Object instance) {
-        return floatInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return floatInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     @Override
     public double doubleInvoke(int index, Object instance) {
-        return doubleInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return doubleInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     @Override
     public boolean booleanInvoke(int index, Object instance) {
-        return booleanInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return booleanInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     @Override
     public byte byteInvoke(int index, Object instance) {
-        return byteInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return byteInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     @Override
     public short shortInvoke(int index, Object instance) {
-        return shortInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return shortInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     @Override
     public char charInvoke(int index, Object instance) {
-        return charInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return charInvoke(index, instance, SharedArgs.EMPTY);
     }
 }

@@ -17,7 +17,7 @@
 
 | 标签 | 调用形态 | 角色 |
 | :--- | :--- | :--- |
-| `FIXED` | `intInvoke(int, Object)`（接口 `default`，内部转发包内常量 `MethodInvokerArgs.EMPTY`） | 被测形态 |
+| `FIXED` | `intInvoke(int, Object)`（接口 `default`，内部转发包内常量 `SharedArgs.EMPTY`） | 被测形态 |
 | `NEW_ARRAY` | `intInvoke(int, Object, new Object[0])`（调用点每次新建零长数组） | 对照，代表未使用定长入口时的写法 |
 | `SHARED_EMPTY` | `intInvoke(int, Object, EMPTY)`（调用点复用私有静态空数组） | 对照，隔离「数组来源」这一变量 |
 

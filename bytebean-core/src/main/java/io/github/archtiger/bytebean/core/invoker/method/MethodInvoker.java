@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
+import io.github.archtiger.bytebean.core.internal.support.constant.SharedArgs;
+
 /**
  * 方法访问器接口，提供高性能的方法调用能力。
  * 提供多参数特化方法（invoke1~invoke5）减少数组开销，
@@ -194,42 +196,42 @@ public interface MethodInvoker {
      * @throws IllegalArgumentException 如果索引越界或方法返回类型不是 int
      */
     default int intInvoke(int index, Object instance) {
-        return intInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return intInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     /** 调用无参方法，返回 long 类型结果。语义同 {@link #longInvoke(int, Object, Object...)}。 */
     default long longInvoke(int index, Object instance) {
-        return longInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return longInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     /** 调用无参方法，返回 float 类型结果。语义同 {@link #floatInvoke(int, Object, Object...)}。 */
     default float floatInvoke(int index, Object instance) {
-        return floatInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return floatInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     /** 调用无参方法，返回 double 类型结果。语义同 {@link #doubleInvoke(int, Object, Object...)}。 */
     default double doubleInvoke(int index, Object instance) {
-        return doubleInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return doubleInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     /** 调用无参方法，返回 boolean 类型结果。语义同 {@link #booleanInvoke(int, Object, Object...)}。 */
     default boolean booleanInvoke(int index, Object instance) {
-        return booleanInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return booleanInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     /** 调用无参方法，返回 byte 类型结果。语义同 {@link #byteInvoke(int, Object, Object...)}。 */
     default byte byteInvoke(int index, Object instance) {
-        return byteInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return byteInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     /** 调用无参方法，返回 short 类型结果。语义同 {@link #shortInvoke(int, Object, Object...)}。 */
     default short shortInvoke(int index, Object instance) {
-        return shortInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return shortInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     /** 调用无参方法，返回 char 类型结果。语义同 {@link #charInvoke(int, Object, Object...)}。 */
     default char charInvoke(int index, Object instance) {
-        return charInvoke(index, instance, MethodInvokerArgs.EMPTY);
+        return charInvoke(index, instance, SharedArgs.EMPTY);
     }
 
     /**
