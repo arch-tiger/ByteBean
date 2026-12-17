@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 报告中的曲线与比值必须剔除这些行。
  * <p>
  * 同一规模点并列两套入口口径：定长入口 {@code getInt} / {@code setInt}（不装箱）与
- * {@code Object get} / {@code set}（含装箱，与 PF-006 原始校准口径一致）；两套口径都同时测两条路径，
+ * {@code Object get} / {@code set}（含装箱，与历史字段降级校准口径一致）；两套口径都同时测两条路径，
  * 用于判断历史拐点是否来自装箱口径而非分派结构。
  * <p>
  * 分片开关由生产侧系统属性 {@code bytebean.shard.threshold} 控制：默认走
@@ -123,7 +123,7 @@ public class FieldShardThresholdBenchmark {
         handleInvoker.setInt(targetIndex, entity, WRITE_VALUE);
     }
 
-    /** PF-019-F5：字节码路径 Object 读——与 PF-006 原始校准口径对齐（含装箱）。 */
+    /** PF-019-F5：字节码路径 Object 读——与历史字段降级校准口径对齐（含装箱）。 */
     @Benchmark
     public Object byteCodeGetObject() {
         return byteCodeInvoker == null ? null : byteCodeInvoker.get(targetIndex, entity);

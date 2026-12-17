@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.benchmarks.core.fixtures.entity;
 
 /**
- * 字段访问与方法访问同实体对照夹具（JMH 用例 PF-014）。
+ * 字段访问与方法访问同实体对照夹具（JMH 用例 PF-020）。
  * <p>
  * 同一对象上同时提供 public 字段、Object 返回 getter/setter 与 int 返回 getter/int 参 setter，
  * 使字段访问器与方法访问器指向同一份状态，避免不同夹具带来的缓存与布局差异。

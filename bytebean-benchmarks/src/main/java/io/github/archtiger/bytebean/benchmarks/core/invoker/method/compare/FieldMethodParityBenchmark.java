@@ -27,7 +27,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 同一实体上字段访问器与方法访问器的 get / set 对照基准（JMH 用例 PF-014）。
+ * 同一实体上字段访问器与方法访问器的 get / set 对照基准（JMH 用例 PF-020）。
  * <p>
  * 覆盖 Object 与基本类型返回、0 参与 1 参方法，并单列「固定 1 参入口」与「1 参变长入口」，
  * 用于判断方法路径的差距来自聚合层分发、入口形态还是装箱，而不是凭直觉优化。
@@ -144,125 +144,125 @@ public class FieldMethodParityBenchmark {
         return -1;
     }
 
-    /** PF-014-01：直接读 int 字段，理论下界。 */
+    /** PF-020-01：直接读 int 字段，理论下界。 */
     @Benchmark
     public int directGetInt() {
         return entity.intValue;
     }
 
-    /** PF-014-01：直接写 int 字段并回读，统一写路径的观测口径。 */
+    /** PF-020-01：直接写 int 字段并回读，统一写路径的观测口径。 */
     @Benchmark
     public void directSetInt(Blackhole blackhole) {
         entity.intValue = INT_WRITE_VALUE;
         blackhole.consume(entity.intValue);
     }
 
-    /** PF-014-02：FieldAccessors 读 int 字段。 */
+    /** PF-020-02：FieldAccessors 读 int 字段。 */
     @Benchmark
     public int fieldGetInt() {
         return fields.getInt(intFieldGetterIndex, entity);
     }
 
-    /** PF-014-02：FieldAccessors 写 int 字段。 */
+    /** PF-020-02：FieldAccessors 写 int 字段。 */
     @Benchmark
     public void fieldSetInt(Blackhole blackhole) {
         fields.setInt(intFieldSetterIndex, entity, INT_WRITE_VALUE);
         blackhole.consume(entity.intValue);
     }
 
-    /** PF-014-03：MethodAccessors 经零参定长入口读 int getter（无参数数组分配）。 */
+    /** PF-020-03：MethodAccessors 经零参定长入口读 int getter（无参数数组分配）。 */
     @Benchmark
     public int methodGetInt() {
         return methods.intInvoke(intMethodGetterIndex, entity);
     }
 
-    /** PF-014-04：MethodAccessors 经定长 1 参入口写 int setter（基本类型入参，无装箱）。 */
+    /** PF-020-04：MethodAccessors 经定长 1 参入口写 int setter（基本类型入参，无装箱）。 */
     @Benchmark
     public void methodSetIntTyped(Blackhole blackhole) {
         methods.invokeInt1(intMethodSetterIndex, entity, INT_WRITE_VALUE);
         blackhole.consume(entity.intValue);
     }
 
-    /** PF-014-05：MethodAccessors 经 Object 定长 1 参入口写 int setter（含装箱）。 */
+    /** PF-020-05：MethodAccessors 经 Object 定长 1 参入口写 int setter（含装箱）。 */
     @Benchmark
     public void methodSetIntBoxed(Blackhole blackhole) {
         methods.invoke1(intMethodSetterIndex, entity, INT_WRITE_VALUE);
         blackhole.consume(entity.intValue);
     }
 
-    /** PF-014-06：MethodAccessors 经 1 参变长入口写 int setter（每次调用分配 Object[1] 并装箱）。 */
+    /** PF-020-06：MethodAccessors 经 1 参变长入口写 int setter（每次调用分配 Object[1] 并装箱）。 */
     @Benchmark
     public void methodSetIntVarargs(Blackhole blackhole) {
         methods.invoke(intMethodSetterIndex, entity, INT_WRITE_VALUE);
         blackhole.consume(entity.intValue);
     }
 
-    /** PF-014-01：直接读引用字段，理论下界。 */
+    /** PF-020-01：直接读引用字段，理论下界。 */
     @Benchmark
     public Object directGetRef() {
         return entity.refValue;
     }
 
-    /** PF-014-01：直接写引用字段并回读。 */
+    /** PF-020-01：直接写引用字段并回读。 */
     @Benchmark
     public void directSetRef(Blackhole blackhole) {
         entity.refValue = REF_WRITE_VALUE;
         blackhole.consume(entity.refValue);
     }
 
-    /** PF-014-02：FieldAccessors 读引用字段。 */
+    /** PF-020-02：FieldAccessors 读引用字段。 */
     @Benchmark
     public Object fieldGetRef() {
         return fields.get(refFieldGetterIndex, entity);
     }
 
-    /** PF-014-02：FieldAccessors 写引用字段。 */
+    /** PF-020-02：FieldAccessors 写引用字段。 */
     @Benchmark
     public void fieldSetRef(Blackhole blackhole) {
         fields.set(refFieldSetterIndex, entity, REF_WRITE_VALUE);
         blackhole.consume(entity.refValue);
     }
 
-    /** PF-014-03：MethodAccessors 经零参定长入口读 Object getter（无参数数组分配）。 */
+    /** PF-020-03：MethodAccessors 经零参定长入口读 Object getter（无参数数组分配）。 */
     @Benchmark
     public Object methodGetRef() {
         return methods.invoke(refMethodGetterIndex, entity);
     }
 
-    /** PF-014-04：MethodAccessors 经定长 1 参入口写 Object setter（无参数数组分配）。 */
+    /** PF-020-04：MethodAccessors 经定长 1 参入口写 Object setter（无参数数组分配）。 */
     @Benchmark
     public void methodSetRef(Blackhole blackhole) {
         methods.invoke1(refMethodSetterIndex, entity, REF_WRITE_VALUE);
         blackhole.consume(entity.refValue);
     }
 
-    /** PF-014-06：MethodAccessors 经 1 参变长入口写 Object setter（每次调用分配 Object[1]）。 */
+    /** PF-020-06：MethodAccessors 经 1 参变长入口写 Object setter（每次调用分配 Object[1]）。 */
     @Benchmark
     public void methodSetRefVarargs(Blackhole blackhole) {
         methods.invoke(refMethodSetterIndex, entity, REF_WRITE_VALUE);
         blackhole.consume(entity.refValue);
     }
 
-    /** PF-014-08：MethodAccessors 经 Object 返回入口读 int getter（每次调用装箱）。 */
+    /** PF-020-08：MethodAccessors 经 Object 返回入口读 int getter（每次调用装箱）。 */
     @Benchmark
     public Object methodGetIntBoxed() {
         return methods.invoke(intMethodGetterIndex, entity);
     }
 
-    /** PF-014-07：MethodHandle 回退路径读 Object getter。 */
+    /** PF-020-07：MethodHandle 回退路径读 Object getter。 */
     @Benchmark
     public Object handleGetRef() {
         return handleInvoker.invoke(handleGetterIndex, entity);
     }
 
-    /** PF-014-07：MethodHandle 回退路径写 Object setter。 */
+    /** PF-020-07：MethodHandle 回退路径写 Object setter。 */
     @Benchmark
     public void handleSetRef(Blackhole blackhole) throws Throwable {
         handleInvoker.invoke1(handleSetterIndex, entity, REF_WRITE_VALUE);
         blackhole.consume(entity.refValue);
     }
 
-    /** PF-014-09：裸生成类读 Object getter，隔离聚合层路由开销。 */
+    /** PF-020-09：裸生成类读 Object getter，隔离聚合层路由开销。 */
     @Benchmark
     public Object rawGetRef() {
         return rawInvoker.invoke(rawGetterIndex, entity);

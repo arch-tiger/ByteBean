@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
  * 把约 3ns 的 VarHandle 读成本注入到全部 set，导致 directSet 虚高、set 组挤在同一区间）。
  * VarHandle 基准走 static final 持有类，拿回 JIT 编译期常量快路径。
  * <p>
- * 规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/core/性能基准/性能对照设计.md。原 450 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由 PF-006 单独覆盖。
+ * 规模按 Bean 场景统一区间选取（10 / 100 / 200 / 250），与构造器参数数、方法数（2N）共用同一字段数 N，便于三域横向对照；改动依据见 docs/core/性能基准/性能对照设计.md。原 450 / 1000 超出 JVM 254 参数槽上限，不再进入横向对照，由阈值回归校准（PF-019）覆盖。
  * 用例定义与判定标准见 {@code docs/core/性能基准/FieldInvokerJMH性能基准用例.md}。
  *
  * @author ByteBean Dev
