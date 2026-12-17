@@ -24,7 +24,7 @@
 | FT-002 | setterMap 仅收单参 setXxx | `BeanNamingUtil.setterMap(Class)` | `NamingBoundaryEntity` 含多种候选入口 | `NamingBoundaryEntity.class` | key 集合恰为 {setX, setA}；`set()`、`setB()`（0参）、`setC(String,String)`（2参）不收 | 无 | P0 |
 | FT-003 | noArgAccessorMap 不校验前缀 | `BeanNamingUtil.noArgAccessorMap(Class)` | `NamingBoundaryEntity` 含有参 / 无参入口 | `NamingBoundaryEntity.class` | 含 getX、get、isY、isZ、isW、is、set、setB 等全部 `public` 无参方法；有参方法不收 | 无 | P0 |
 | FT-004 | 继承链 getter/setter 均参与 | `getterMap` / `setterMap` | `ExtendedNameEntity extends BaseIdEntity` | `ExtendedNameEntity.class` | getterMap 含父类 getId；setterMap 含父类 setId；setData 键落在子类 String 版本 | 无 | P1 |
-| FT-005 | 协变覆写时保留子类真实声明 | `getterMap` | `ExtendedNameEntity.getData` 协变为 String；桥接入口按复制范围排除 | `ExtendedNameEntity.class` | getterMap.get("getData").getReturnType()==String.class；桥接方法不进入视图，不存在同名冲突 | 无 | P0 |
+| FT-005 | 协变覆写时保留子类真实声明 | `getterMap` | `ExtendedNameEntity.getData` 协变为 String；桥接入口按复制范围排除 | `ExtendedNameEntity.class` | getterMap.get("getData").getReturnType()==String.class；桥接方法不进入视图，不存在同名冲突；同时锁定成员枚举按统一索引排序，子类声明在前 | 无 | P0 |
 | FT-006 | 同名重载保留首个声明 | `getterMap` / `setterMap` | 来源与目标含同名不同参入口 | `OverloadedGetterSourceEntity.class` / `OverloadedSetterTargetEntity.class` | getterMap 的 getAge 为无参版本；setterMap 的 setName 为单参版本 | 无 | P0 |
 | FT-007 | Object 声明方法不收 | 三个视图 | 任一夹具 | 任一夹具类型 | 三个视图均不含 `toString` / `hashCode` / `equals` / `getClass` 中声明类为 `Object` 的键 | 无 | P1 |
 | FT-008 | Record 分量访问器视图 | 三个视图 | `SourceRecordEntity` 为 record | `SourceRecordEntity.class` | noArgAccessorMap 含 name/age/enabled/extra 且返回类型正确；getterMap 为空（分量访问器无 get/is 前缀） | 无 | P0 |

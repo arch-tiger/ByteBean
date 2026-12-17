@@ -5,9 +5,9 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Enti
 import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
 import io.github.archtiger.bytebean.extensions.copier.Converter;
 import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
-import io.github.archtiger.bytebean.extensions.copier.CopyFunction;
-import io.github.archtiger.bytebean.extensions.copier.CopyKey;
-import io.github.archtiger.bytebean.extensions.copier.CopyResolver;
+import io.github.archtiger.bytebean.extensions.copier.internal.CopyFunction;
+import io.github.archtiger.bytebean.extensions.copier.internal.CopyKey;
+import io.github.archtiger.bytebean.extensions.copier.internal.CopyResolver;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;

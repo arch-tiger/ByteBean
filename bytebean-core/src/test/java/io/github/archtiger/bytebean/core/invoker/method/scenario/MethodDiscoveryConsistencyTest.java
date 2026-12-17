@@ -7,7 +7,7 @@ import io.github.archtiger.bytebean.core.fixtures.method.DefaultMethodImplEntity
 import io.github.archtiger.bytebean.core.fixtures.method.DefaultMethodOverrideEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodGrandChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodParentEntity;
-import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.Holder;
 import io.github.archtiger.bytebean.core.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;

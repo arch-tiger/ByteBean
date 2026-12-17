@@ -89,8 +89,8 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 ### 3.6 依赖与包结构（实现约定）
 
-- core 出机制、extensions 出策略：只依赖 `bytebean-core` 公开访问器与 `support.model` 数据类，不依赖 `core.bytecode` / `core.invoker` 内部实现。
-- 公开 API 与实现细节同处 `copier/` 包：对外只承诺 `BeanCopier`、`Converter`、`ConverterKey`、`ConverterRegistry`；计划模型、解析器、构建器与命名工具为包内可见，`CopyKey` / `CopyFunction` / `CopyResolver` 标 `@Internal` 供缓存与基准使用，不承诺外部兼容。
+- core 出机制、extensions 出策略：只依赖 `bytebean-core` 的公开访问器与 `core` 包的 `Holder` / `ReflectUtil` / `ExceptionCode` / `@Internal`，不依赖 `core.bytecode` / `core.support` / `core.internal.invoker` 内部实现。
+- 公开 API 与实现细节分处两个包：`copier/` 只放对外承诺的 `BeanCopier`、`Converter`、`ConverterKey`、`ConverterRegistry`；计划模型、解析器、构建器与命名工具集中在未导出的 `copier/internal/`，其中 `CopyKey` / `CopyFunction` / `CopyResolver` 标 `@Internal` 供缓存与基准使用，不承诺外部兼容。模块只导出 `copier/`，内部包在模块路径上不可访问（边界见 `docs/工程规范.md` §4.3）。
 - 缓存依赖由 `bytebean-shaded` 提供，不向调用方传递。
 
 ### 3.7 能力缺口评估
@@ -111,6 +111,18 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 4. **与 `copyInto` 的交互**：忽略属性在就地写入时不写入，目标保留原值，与「源为 `null` 不覆盖」（§3.3）正交，需分别覆盖测试。
 
 替代方案：目标侧不提供 setter，或复制后手工置空；不如显式忽略清晰，但零 API 成本。
+
+### 3.8 与 core 的依赖边界
+
+extensions 只允许依赖 core 的公开面（定义见 `docs/core/规范/ai-访问器设计规范.md` §2.6）：三域访问器、三个调用接口、三个基础 invoker、`Holder`、`ReflectUtil`、`ExceptionCode`，以及用于标注非契约类型的 `@Internal`。
+
+禁止直接引用 core 的 `bytecode` 包（类生成器、分片骨架、生成产物）与 `support` 下的实现类型，包括 `ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`*ByteCodeInvokerGenerator`。需要新的成员能力时先在 core 提供公开入口，不得为省事直接引用内部实现。
+
+成员可用性统一以 `indexOf*` / `indexOfMethod` 返回 `-1` 判定，extensions 不复刻 core 的准入规则；枚举顺序按统一索引排序，保证子类声明在前。
+
+`bytebean-benchmarks` 是不发布的内部工程，不受本条限制。
+
+成员可用性统一以 `indexOf*` / `indexOfMethod` 返回 `-1` 判定，extensions 不复刻 core 的准入规则；枚举顺序按统一索引排序，保证子类声明在前。
 
 ## 4. 不变量
 

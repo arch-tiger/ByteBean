@@ -46,16 +46,33 @@
 
     <build>
         <plugins>
-            <!-- 尚未提供 module-info，用 Automatic-Module-Name 固定模块名，避免下游按 jar 文件名推导 -->
+            <!-- 测试代码打进 core 模块后，需要显式读取测试依赖（JUnit / Hutool / ReflectASM 在类路径）
+                 与 java.desktop（访问能力用例以 java.awt 的公开类为观察对象） -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-jar-plugin</artifactId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>--add-modules</arg>
+                                <arg>java.desktop</arg>
+                                <arg>--add-reads</arg>
+                                <arg>io.github.archtiger.bytebean.core=java.desktop</arg>
+                                <arg>--add-reads</arg>
+                                <arg>io.github.archtiger.bytebean.core=ALL-UNNAMED</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- 与测试编译同源：surefire 以 patch-module 运行测试，参数必须一致 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <archive>
-                        <manifestEntries>
-                            <Automatic-Module-Name>io.github.archtiger.bytebean.core</Automatic-Module-Name>
-                        </manifestEntries>
-                    </archive>
+                    <argLine>--add-modules java.desktop --add-reads io.github.archtiger.bytebean.core=java.desktop --add-reads io.github.archtiger.bytebean.core=ALL-UNNAMED</argLine>
                 </configuration>
             </plugin>
             <!-- 把 ASM repackage 到字节码生成器的私有命名空间后嵌入本模块 jar：
@@ -110,6 +127,29 @@
                                  install / deploy 仍会使用这份 reduced pom 作为发布 pom -->
                             <dependencyReducedPomLocation>${project.build.directory}/dependency-reduced-pom.xml</dependencyReducedPomLocation>
                             <shadedArtifactAttached>false</shadedArtifactAttached>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- shade 插件会无条件剔除 module-info.class（重定位会破坏模块封装），
+                 故在 shade 之后把源码编译出的模块描述符补回 jar；声明顺序保证本执行晚于 shade -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>restore-module-info</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <jar destfile="${project.build.directory}/${project.build.finalName}.jar" update="true">
+                                    <fileset dir="${project.build.outputDirectory}" includes="module-info.class"/>
+                                </jar>
+                            </target>
                         </configuration>
                     </execution>
                 </executions>

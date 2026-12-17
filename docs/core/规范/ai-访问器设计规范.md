@@ -29,7 +29,7 @@
 - README：索引可由调用方缓存复用；访问器按目标类缓存、条目随类卸载回收，内部依赖已封装，不向调用方传递第三方缓存依赖。实现采用 shaded Caffeine 的单层弱键弱值缓存，生成结果缓存为按目标 Class 的 `ClassValue`，小元数据同样用 `ClassValue`；不承诺跨实现或跨版本重复 `of` 返回同一实例，不向调用方提供手动失效、容量调整或过期入口。
 - 空 `Holder` 仅表示访问器最终创建失败，或按访问器规则目标类无可访问成员（README）；解析列表为空、基础路径失败且无可用回退均归入此语义。
 - README：字节码 invoker 创建失败，或降级评分超过阈值导致创建失败时，回退到等价 JDK handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。字段回退由聚合层按基础 invoker 返回值触发；方法 / 构造器同理。
-- 访问能力分档（实现约定，`support/utils/AccessCapability`）：`PRIVATE` = 取得私有访问权，全部实例成员可访问；`PUBLIC_ONLY` = 无私有访问权但声明类可公开访问，只访问 public 成员；`NONE` = primitive、数组、隐藏类与不可公开访问的非 public 类。探测结果只含 enum，用 `ClassValue` 缓存。
+- 访问能力分档（实现约定，`core.support.utils.AccessCapability`）：`PRIVATE` = 取得私有访问权，全部实例成员可访问；`PUBLIC_ONLY` = 无私有访问权但声明类可公开访问，只访问 public 成员；`NONE` = primitive、数组、隐藏类与不可公开访问的非 public 类。探测结果只含 enum，用 `ClassValue` 缓存。探测首次失败时（模块路径下 core 未读取目标模块）先由 core 调用 `Module.addReads` 补一条到目标模块的读边再重试一次；读边只补模块可见性，私有访问权仍由目标模块的 `--add-opens` 决定，可访问范围不因此扩大（§4.3 工程规范）。
 - 成员过滤与路由（实现约定）：三个聚合工厂在分配统一索引前按成员声明类的档位裁剪——`PRIVATE` 声明类全部保留，`PUBLIC_ONLY` 声明类只保留 `isUsable` 成员（字段：public 且类型可公开访问；方法 / 构造器：public、签名类型可公开访问且 `publicLookup` 能取到句柄），`NONE` 声明类全部排除；目标类整体为 `NONE` 时直接返回空 Holder。裁剪后统一索引从 0 重新连续分配，成员相对顺序不变；局部索引映射必须用同一过滤谓词重建。`PRIVATE` 声明类仍走「字节码 → `tryOf`」，`PUBLIC_ONLY` 声明类直接 `tryOf(..., true)`，不进入生成器，因此生成器不会收到未开放模块中的类。
 - 单声明类失败不中止构建（实现约定）：某声明类的基础 invoker 或其声明类内局部索引缺失时，跳过该声明类的成员并继续处理其余成员，不得抛出 `IllegalStateException`；全部成员被跳过时才返回空 Holder。这样 DTO 继承 / 实现 JDK 类型时，子类自有成员不会因某个 JDK 声明类不可用而一起丢失。
 - 聚合层与基础层不暴露可变状态；索引表、成员名表、参数类型表、invoker 数组在构建期确定，其后只读。三个聚合访问器还在构建期把「名称 → 成员槽位」建为只读哈希视图，槽位内固化类型 / 返回类型 / 统一索引（构造器域按参数个数分桶），供 §2.3 的查询入口零反射回调地完成匹配（实现约定）。
@@ -83,6 +83,21 @@
 **位置**：对外语义校验与翻译只允许出现在拥有该机制的实现内——生成类的 `default` 分支与异常工厂、句柄实现的 `catch` 与前置分支。聚合层只做保护自身路由数组访问的上界检查（§2.4），不承担对外语义校验与翻译。
 
 **登记**：新增入口或新增实现必须标注其场景归属（红线 / 核心 / 非核心），未登记的差异视为缺陷。方法域实参个数属非核心场景，当前聚合层校验与本节冲突，待移除。
+
+### 2.6 公开面边界
+
+对外承诺的类型只有：
+
+- 三域聚合访问器 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors`
+- 调用接口 `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker`
+- 基础 invoker `RawFieldInvoker` / `RawMethodInvoker` / `RawConstructorInvoker`
+- 值持有 `Holder`、反射工具 `ReflectUtil`、错误码 `ExceptionCode`、内部类型标记 `@Internal`
+
+上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。`AbstractRawMethodInvoker` 与 `MethodInvokerArgs` 属于机制层实现细节，但生成类是隐藏类、继承 / 实现它们，所在包必须导出，故与 `Raw*` 接口同包。
+
+不属于公开面：`bytecode` 包（类生成器、分片骨架、生成产物）、`core.internal.invoker.*`（两套基础实现）与 `support` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容，且所在包不导出；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
+
+新成员能力优先通过访问器索引查询表达（`indexOf*` 返回 `-1` 即不可用），不把内部类型升格为公开面。
 
 ## 3. 领域规则
 
@@ -265,7 +280,7 @@
 | 字段域反查 `fieldNameOf` | 未列入口 | 与 `getterIndexOfName` 互逆；父子同名字段各返回自身名称 | 实现约定 | 保留；README 补充同上 |
 | 构造器域 `indexOfParams()` 零参重载 | 仅列 `indexOfParams(Class<?>...)` | 等价传零长数组，未命中返回 `-1`；`BeanCopier` 无参构造器解析改走该入口 | 实现约定 | 保留；README 补充同上 |
 | `*Invoker` 接口定位 | 公共 API 表只列三个 `*Accessors` | 三接口由 core 自身实现，非 SPI；新增入口可用 `default` 提供 | 实现约定 | 保留；README 补充同上 |
-| `support.*` 可见性 | 未声明 | 整包以 `support/package-info.java` 声明为非契约；`ByteBeanMemberResolver`、`ReflectUtil` 另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |
+| `support.*` 可见性 | 未声明 | 整包以 `support/package-info.java` 声明为非契约且不导出；`ByteBeanMemberResolver` 等跨模块可见的非契约类型另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |
 
 ## 6. 测试文档
 

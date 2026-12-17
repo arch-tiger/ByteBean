@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
-import io.github.archtiger.bytebean.core.support.Internal;
+import io.github.archtiger.bytebean.core.Internal;
 
 /**
  * 机制层方法调用器的零参定长入口实现：转发到同一实现的变长入口，共享零长参数数组。

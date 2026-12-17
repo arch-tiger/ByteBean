@@ -1,8 +1,11 @@
 package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
-import io.github.archtiger.bytebean.core.support.constant.ExceptionCode;
-import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.ExceptionCode;
+import io.github.archtiger.bytebean.core.Holder;
+import io.github.archtiger.bytebean.extensions.copier.internal.CopyFunction;
+import io.github.archtiger.bytebean.extensions.copier.internal.CopyKey;
+import io.github.archtiger.bytebean.extensions.copier.internal.CopyResolver;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -29,7 +32,7 @@ import java.util.function.Supplier;
  * lambda 把 registry 作为运行期参数，执行时按当次配置查表，因此新增注册对下一次调用立即生效，
  * 不同 registry 也不会串场。
  * <p>
- * 实现说明：属性配对与计划执行收敛在 {@link CopyPlanBuilder}，
+ * 实现说明：属性配对与计划执行收敛在 {@code CopyPlanBuilder}，
  * {@link CopyResolver} 负责模型判定与分派；本类负责入口校验、registry 规范化与计划查询。
  *
  * @author ZIJIDELU

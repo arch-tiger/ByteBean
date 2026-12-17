@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.core.invoker.field.scenario;
 
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.fixtures.field.PrivateFieldEntity;
-import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import org.junit.jupiter.api.Test;
 

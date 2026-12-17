@@ -2,10 +2,10 @@ package io.github.archtiger.bytebean.core.invoker.constructor.scenario;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
-import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
+import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorByteCodeInvoker;
+import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
-import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.Holder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

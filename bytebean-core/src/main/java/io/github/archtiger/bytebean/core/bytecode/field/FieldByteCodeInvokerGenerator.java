@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.bytecode.field;
 
+import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
@@ -26,6 +27,7 @@ import java.util.List;
  *
  * @author ZIJIDELU
  */
+@Internal
 public final class FieldByteCodeInvokerGenerator {
     /** 为目标类创建 private lookup，生成 nestmate 隐藏类 */
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();

@@ -14,8 +14,7 @@ import io.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SpecialSignatureEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
-import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
-import io.github.archtiger.bytebean.core.support.model.Holder;
+import io.github.archtiger.bytebean.core.internal.invoker.method.MethodByteCodeInvoker;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
