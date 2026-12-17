@@ -8,7 +8,7 @@ module io.github.archtiger.bytebean.extensions {
 
     requires transitive io.github.archtiger.bytebean.core;
     // 计划缓存直接用 shaded Caffeine，与 core 共用同一份重定位类
-    requires io.github.archtiger.bytebean.shaded;
+    requires io.github.archtiger.bytebean.shaded.caffeine;
 
     exports io.github.archtiger.bytebean.extensions.copier;
 }

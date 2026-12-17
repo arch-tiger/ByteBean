@@ -26,7 +26,7 @@
 
 **接口定位声明**：`FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 明确由 ByteBean 自身实现，不是扩展点；新增入口可能以 `default` 方法提供。
 
-**模块化边界**：`bytebean-core` 与 `bytebean-extensions` 提供 `module-info`，模块名为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`，只导出公开访问面（core 为 `core` 与三个 `core.invoker.*` 包，extensions 为 `extensions.copier`）；`bytebean-shaded-caffeine` 仍以清单的 `Automatic-Module-Name` 固定为 `io.github.archtiger.bytebean.shaded`。类路径使用不受影响，详见 [`工程规范.md`](./工程规范.md) §4.3。
+**模块化边界**：`bytebean-core` 与 `bytebean-extensions` 提供 `module-info`，模块名为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`，只导出公开访问面（core 为 `core` 与三个 `core.invoker.*` 包，extensions 为 `extensions.copier`）；`bytebean-shaded-caffeine` 仍以清单的 `Automatic-Module-Name` 固定为 `io.github.archtiger.bytebean.shaded.caffeine`。类路径使用不受影响，详见 [`工程规范.md`](./工程规范.md) §4.3。
 
 ### extensions
 

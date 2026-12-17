@@ -6,7 +6,7 @@
  */
 module io.github.archtiger.bytebean.core {
 
-    requires io.github.archtiger.bytebean.shaded;
+    requires io.github.archtiger.bytebean.shaded.caffeine;
 
     // 仅编译期使用：ASM 在打包阶段被 relocate 进本模块，运行期不需要对应模块
     requires static org.objectweb.asm;

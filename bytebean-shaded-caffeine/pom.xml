@@ -39,7 +39,7 @@
                 <configuration>
                     <archive>
                         <manifestEntries>
-                            <Automatic-Module-Name>io.github.archtiger.bytebean.shaded</Automatic-Module-Name>
+                            <Automatic-Module-Name>io.github.archtiger.bytebean.shaded.caffeine</Automatic-Module-Name>
                         </manifestEntries>
                     </archive>
                 </configuration>
