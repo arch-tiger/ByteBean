@@ -50,6 +50,16 @@ public final class ReflectUtil {
     }
 
     /**
+     * 共享零长参数数组：无参调用的共享载体，零长不可写元素，可安全共享。
+     */
+    public static final Object[] EMPTY_PARAMS = new Object[0];
+
+    /**
+     * 共享零长参数类型数组：无参成员查询的共享载体，零长不可写元素，可安全共享。
+     */
+    public static final Class<?>[] EMPTY_PARAM_TYPES = new Class<?>[0];
+
+    /**
      * 返回目标类自身声明的字段（不含父类字段），包含 private/static/transient/synthetic。
      *
      * @param targetClass 目标类，非 null

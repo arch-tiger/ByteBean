@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.Internal;
-import io.github.archtiger.bytebean.core.internal.support.constant.SharedArgs;
+import io.github.archtiger.bytebean.core.ReflectUtil;
 
 /**
  * 机制层方法调用器：只接受声明类内的局部索引，由聚合层完成统一索引 → 局部索引的唯一映射。
@@ -46,35 +46,35 @@ public interface RawMethodInvoker {
     char charInvoke(int index, Object instance, Object... arguments);
 
     default int intInvoke(int index, Object instance) {
-        return intInvoke(index, instance, SharedArgs.EMPTY_PARAMS);
+        return intInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
     default long longInvoke(int index, Object instance) {
-        return longInvoke(index, instance, SharedArgs.EMPTY_PARAMS);
+        return longInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
     default float floatInvoke(int index, Object instance) {
-        return floatInvoke(index, instance, SharedArgs.EMPTY_PARAMS);
+        return floatInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
     default double doubleInvoke(int index, Object instance) {
-        return doubleInvoke(index, instance, SharedArgs.EMPTY_PARAMS);
+        return doubleInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
     default boolean booleanInvoke(int index, Object instance) {
-        return booleanInvoke(index, instance, SharedArgs.EMPTY_PARAMS);
+        return booleanInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
     default byte byteInvoke(int index, Object instance) {
-        return byteInvoke(index, instance, SharedArgs.EMPTY_PARAMS);
+        return byteInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
     default short shortInvoke(int index, Object instance) {
-        return shortInvoke(index, instance, SharedArgs.EMPTY_PARAMS);
+        return shortInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
     default char charInvoke(int index, Object instance) {
-        return charInvoke(index, instance, SharedArgs.EMPTY_PARAMS);
+        return charInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
     Object invokeInt1(int index, Object instance, int arg);

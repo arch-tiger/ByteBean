@@ -42,7 +42,7 @@
 - 按名 / 按签名 / 按反射对象查询未命中返回 `-1`（`ExceptionCode.INVALID_INDEX`）；入参为 `null` 抛 `NullPointerException`（README）。
 - 按名与按签名的匹配口径（实现约定）：命中统一索引顺序中首个匹配项（同名的父子声明按统一索引升序取首个，字段域 setter 维度只认可写项）；匹配只读构建期哈希视图与槽位内固化的类型信息，不回调 `Field` / `Method` / `Constructor`，也不克隆参数类型数组，因此耗时与成员总数无关，只与同名重载数有关。
 - 执行入口只接受统一索引；聚合层仅做上界检查保护自身数组访问，负数索引走 primary 分支后由基础 invoker 兜底（字节码路径由生成方法分派校验或 N=1 直接路径索引比较兜底、VarHandle 路径边界检查）。基础 invoker 只接受声明类局部索引。
-- 方法域基本类型返回值的零参定长入口（`<t>Invoke(int, Object)`）：公开接口保留转发型 `default` 作为接口自洽语义；聚合层 `MethodAccessors` 显式覆盖 8 个零参入口，直接委派基础层零参入口 `<t>Invoke(int, Object)`，不再走「公开接口默认方法 → 聚合层变长入口」的二次路径。基础层零参入口为 `RawMethodInvoker` 的 8 个 `default`，把共享零长数组 `SharedArgs.EMPTY_PARAMS`（`core.internal.support.constant`，未导出包，公开接口 `default` 与两族实现共用）交给同类型变长入口，不承载校验、不改变异常口径（实现约定，见 M-INV-09）。
+- 方法域基本类型返回值的零参定长入口（`<t>Invoke(int, Object)`）：公开接口保留转发型 `default` 作为接口自洽语义；聚合层 `MethodAccessors` 显式覆盖 8 个零参入口，直接委派基础层零参入口 `<t>Invoke(int, Object)`，不再走「公开接口默认方法 → 聚合层变长入口」的二次路径。基础层零参入口为 `RawMethodInvoker` 的 8 个 `default`，把共享零长数组 `ReflectUtil.EMPTY_PARAMS`（`core` 导出包，公开接口 `default` 与两族实现共用）交给同类型变长入口，不承载校验、不改变异常口径（实现约定，见 M-INV-09）。
 - 名称维度（实现约定）：方法域提供 `indexOfName(String)`，命中统一索引顺序中首个同名方法（不约束参数与返回类型），重载精确匹配仍用 `indexOfNameAndParams`；字段域按名查询沿用 `getterIndexOfName` / `setterIndexOfName`。索引只支持「名称 / 签名 / 反射对象 → 索引」单向解析，不提供由索引反查名称或成员信息的入口；需要成员视图的调用方按反射对象查询。
 - `*Invoker` 三接口不是 SPI（实现约定）：公开接口 `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 只由聚合 `*Accessors` 实现，机制接口 `Raw*` 只由 core 的基础 invoker 与生成的隐藏类实现，两组接口不互相继承；均不保证外部实现兼容，调用方应始终经 `*Accessors` 聚合层使用。
 - 不提供日志、指标、回退计数或诊断接口（实现约定）；新增能力先从 README 发起。
@@ -91,7 +91,7 @@
 - 基础 invoker `RawFieldInvoker` / `RawMethodInvoker` / `RawConstructorInvoker`
 - 值持有 `Holder`、反射工具 `ReflectUtil`、错误码 `ExceptionCode`、内部类型标记 `@Internal`
 
-上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。生成类是隐藏类、实现这三个 `Raw*` 接口，故其所在包必须导出。零长参数数组 `SharedArgs.EMPTY_PARAMS` 位于未导出包 `core.internal.support.constant`，零长不可写，由公开接口 `default` 与两族实现共用。
+上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。生成类是隐藏类、实现这三个 `Raw*` 接口，故其所在包必须导出。零长参数数组 `ReflectUtil.EMPTY_PARAMS` 位于导出包 `core`，零长不可写，由公开接口 `default` 与两族实现共用。
 
 不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）、`core.internal.invoker.*`（两套基础实现）与 `core.internal.support.*` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容，且所在包不导出；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
 
@@ -266,7 +266,7 @@
 | 方法校验落点 | 未声明 | 聚合层（MethodAccessors）仅做上界检查保护自身路由数组访问；`MethodByteCodeInvoker` 是纯工厂、返回生成类实例本身、无委托层，生成方法直接以局部索引分派，N>1 default 抛 `Invalid method index`，N=1 直接路径在实例强转后比较唯一合法局部索引、不等经统一工厂抛出；0 参大桶由 router 分片到私有叶子；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；非法索引的异常类型与消息不变；README 未声明非法索引与实例类型错误并存的优先级 |
 | 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，N>1 的索引越界兜底经私有静态异常工厂抛出（N=1 DirectBody 无兜底分支，不生成工厂）；`ConstructorByteCodeInvoker` 的异常构造走私有静态冷路径方法 | 实现约定 | 保留；异常类型、消息与校验顺序不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
-| 方法域零参定长入口 | 未声明零参重载 | 公开接口保留接口 `default` 转发同类型变长入口（共享 `SharedArgs.EMPTY_PARAMS`）；聚合层显式覆盖 8 个零参入口并直接委派基础层零参入口，基础层由 `RawMethodInvoker` 的 8 个 `default` 统一实现；生成方法集、分派表与 `ByteCodeBudgetScore` 不变；约定见 M-INV-09 | 实现约定 | 保留；`default` 仅为接口自洽，实际调用路径不经它 |
+| 方法域零参定长入口 | 未声明零参重载 | 公开接口保留接口 `default` 转发同类型变长入口（共享 `ReflectUtil.EMPTY_PARAMS`）；聚合层显式覆盖 8 个零参入口并直接委派基础层零参入口，基础层由 `RawMethodInvoker` 的 8 个 `default` 统一实现；生成方法集、分派表与 `ByteCodeBudgetScore` 不变；约定见 M-INV-09 | 实现约定 | 保留；`default` 仅为接口自洽，实际调用路径不经它 |
 | 公开接口与机制接口分层 | 未声明 | `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 与 `Raw*Invoker` 不互相继承，`@Internal` 标注机制接口；基础工厂返回 `Raw*`，聚合层字段与数组元素为 `Raw*` 且保持 `final`；约定见 M-INV-10 | 实现约定 | 保留；基础工厂返回类型因此由公开接口改为机制接口，属机制层源码兼容性变化 |
 | 方法域参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException` | 契约收缩 | 已落地：聚合层零校验，各自快速失败 |
 | 方法域按名维度 `indexOfName` | 已列入口：不约束参数与返回类型 | 按名命中统一索引中首个同名方法 | README 契约 | 保留 |

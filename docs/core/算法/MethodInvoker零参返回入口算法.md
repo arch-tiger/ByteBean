@@ -32,31 +32,28 @@ B 的收益只剩「省一次可内联的接口跳转」，却带来体积与异
 ### 3.1 常量落点
 
 ```java
-package io.github.archtiger.bytebean.core.internal.support.constant;
+package io.github.archtiger.bytebean.core;
 
-/** 两族实现共用的零长参数数组，零长数组不可写、可安全共享。 */
-public final class SharedArgs {
-    /** 共享零长参数数组，禁止替换为可变数组。 */
+/** 反射工具类：反射数据的收集、过滤与缓存。 */
+public final class ReflectUtil {
+    /** 共享零长参数数组：无参调用的共享载体，零长不可写元素，可安全共享。 */
     public static final Object[] EMPTY_PARAMS = new Object[0];
-
-    private SharedArgs() {
-    }
 }
 ```
 
-不放 `MethodInvoker` 里，是因为接口字段只能 `public static final`，会把实现细节抬成该接口的 API 面；放未导出的 `core.internal.support.constant`，公开接口 `default`、机制接口与句柄实现共用同一份，且不进公开面。
+不放 `MethodInvoker` 里，是因为接口字段只能 `public static final`，会把实现细节抬成该接口的 API 面；放在 `ReflectUtil`（`core` 导出包），公开接口 `default`、机制接口与句柄实现共用同一份，零长数组不可写元素、可安全共享。
 
 ### 3.2 8 个默认实现
 
 ```java
-    default int intInvoke(int index, Object instance) { return intInvoke(index, instance, SharedArgs.EMPTY_PARAMS); }
-    default long longInvoke(int index, Object instance) { return longInvoke(index, instance, SharedArgs.EMPTY_PARAMS); }
-    default float floatInvoke(int index, Object instance) { return floatInvoke(index, instance, SharedArgs.EMPTY_PARAMS); }
-    default double doubleInvoke(int index, Object instance) { return doubleInvoke(index, instance, SharedArgs.EMPTY_PARAMS); }
-    default boolean booleanInvoke(int index, Object instance) { return booleanInvoke(index, instance, SharedArgs.EMPTY_PARAMS); }
-    default byte byteInvoke(int index, Object instance) { return byteInvoke(index, instance, SharedArgs.EMPTY_PARAMS); }
-    default short shortInvoke(int index, Object instance) { return shortInvoke(index, instance, SharedArgs.EMPTY_PARAMS); }
-    default char charInvoke(int index, Object instance) { return charInvoke(index, instance, SharedArgs.EMPTY_PARAMS); }
+    default int intInvoke(int index, Object instance) { return intInvoke(index, instance, ReflectUtil.EMPTY_PARAMS); }
+    default long longInvoke(int index, Object instance) { return longInvoke(index, instance, ReflectUtil.EMPTY_PARAMS); }
+    default float floatInvoke(int index, Object instance) { return floatInvoke(index, instance, ReflectUtil.EMPTY_PARAMS); }
+    default double doubleInvoke(int index, Object instance) { return doubleInvoke(index, instance, ReflectUtil.EMPTY_PARAMS); }
+    default boolean booleanInvoke(int index, Object instance) { return booleanInvoke(index, instance, ReflectUtil.EMPTY_PARAMS); }
+    default byte byteInvoke(int index, Object instance) { return byteInvoke(index, instance, ReflectUtil.EMPTY_PARAMS); }
+    default short shortInvoke(int index, Object instance) { return shortInvoke(index, instance, ReflectUtil.EMPTY_PARAMS); }
+    default char charInvoke(int index, Object instance) { return charInvoke(index, instance, ReflectUtil.EMPTY_PARAMS); }
 ```
 
 Javadoc 口径与变长入口一致：`IllegalArgumentException` 只覆盖索引越界与返回类型不符；参数个数不符沿用变长入口现状（§4.3）。
@@ -65,9 +62,9 @@ Javadoc 口径与变长入口一致：`IllegalArgumentException` 只覆盖索引
 
 | 位置 | 改动 |
 | :--- | :--- |
-| `MethodInvoker` | 8 个 `default`；`SharedArgs.EMPTY_PARAMS` 为常量载体 |
+| `MethodInvoker` | 8 个 `default`；`ReflectUtil.EMPTY_PARAMS` 为常量载体 |
 | `MethodAccessors` | 显式覆盖 8 个零参入口，直接委派基础层零参入口（统一索引 → 局部索引只映射一次） |
-| `RawMethodInvoker` | 8 个零参入口改为 `default`，转发同类型变长入口（`SharedArgs.EMPTY_PARAMS`） |
+| `RawMethodInvoker` | 8 个零参入口改为 `default`，转发同类型变长入口（`ReflectUtil.EMPTY_PARAMS`） |
 | `MethodHandleInvoker` / 生成器 | 不再需要基类：`MethodHandleInvoker` 与生成类都只实现接口，生成类不生成新方法 |
 | `PrimitiveMethodByteCode`、索引分桶、`ByteCodeBudgetScore`、`README.md` | 不改 |
 
@@ -83,7 +80,7 @@ Javadoc 口径与变长入口一致：`IllegalArgumentException` 只覆盖索引
 
 ## 5. 验证与用例
 
-- 结构证据：`javap -c` 确认调用点由 `iconst_0; anewarray` 变为 `invokeinterface (ILjava/lang/Object;)I`，default 方法体为 `getstatic SharedArgs.EMPTY_PARAMS; invokeinterface`。
+- 结构证据：`javap -c` 确认调用点由 `iconst_0; anewarray` 变为 `invokeinterface (ILjava/lang/Object;)I`，default 方法体为 `getstatic ReflectUtil.EMPTY_PARAMS; invokeinterface`。
 - 功能用例 FT-048 ~ FT-055：8 个零参定长入口各一条，字节码与句柄两条路径同时跑；FT-056 断言与零长数组入口返回值与异常完全等价；FT-057 覆盖父类声明的零参方法经子类聚合对象调用。
 - 边界用例 EB-056 ~ EB-061：零参入口调 1 参方法（A 为 `ArrayIndexOutOfBoundsException`）、返回类型不符、无该返回类型方法、`instance == null`、负索引与越界、命中父类方法时局部索引换算。
 - 「调用点是否分配」无法单测断言，只能看 `javap` 结构证据与 JMH `-prof gc` 的 `gc.alloc.rate.norm`。
