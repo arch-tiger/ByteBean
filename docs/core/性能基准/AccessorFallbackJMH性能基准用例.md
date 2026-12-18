@@ -11,7 +11,7 @@
 | 标签 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | `BYTEBEAN` | 聚合 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 公开入口 | 实际委托字节码 invoker，作为基线 |
-| `BYTEBEAN_HANDLE` | `FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker` | 聚合层在无私有访问权时委托的同一个类，调用形态与聚合层转发一致 |
+| `BYTEBEAN_HANDLE` | `FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker` | 聚合层在字节码路径不可用时委托的同一个类，调用形态与聚合层转发一致 |
 | `REFLECT` | 基准内轻量适配器 | 反射成员 `setAccessible` 后缓存，索引 / 可写 / 类型校验与 handle 路径同构，只差取用机制 |
 | `HANDLE_CONST` | 基准内 `static final` 句柄变体 | 句柄可被常量折叠时的上限，用于归因 |
 
@@ -19,7 +19,7 @@
 
 ## 2. 路径可达性说明（与预期不符处）
 
-聚合入口对**具备私有访问权的类固定优先字节码**（`Accessors.invokerFor`），仅当声明类为 `PUBLIC_ONLY`（JDK 未开放模块）或字节码生成失败时才回退句柄。因此**同一夹具无法经聚合入口走到 handle 路径**。
+聚合入口对**具备私有访问权的类固定优先字节码**；`PUBLIC_ONLY` 类优先 public 模式字节码，仅字节码生成失败或评分超阈值时才回退句柄。因此**同一夹具无法经聚合入口走到 handle 路径**。
 
 处理方式：`BYTEBEAN_HANDLE` 组直接调用聚合层委托的同一个基础 invoker 类，入参、索引、返回形态与聚合层转发完全一致；聚合层自身的「统一索引 → 声明类 + 局部索引」路由增量已由 `PF-016` 测得约 0.25 ns，本用例不重复测量，也不把它并入差值。
 

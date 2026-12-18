@@ -118,5 +118,5 @@
 | BT-012 不支持的目标类型 | EB-005、EB-006 | `null` / 基础类型 / 数组 |
 | BT-013 按字段对象本身定位位置 | FT-017 ~ FT-019、EB-009、EB-010 | 反射对象精确匹配 |
 | BT-014 访问实现回退与最终失败 | FT-020 | 字节码失败 / 评分超阈值回退 VarHandle，最终失败空 Optional |
-| BT-016 未开放模块与 JDK 公开类的字段访问 | EB-013 ~ EB-016 | 继承 `ArrayList` 只索引子类自身字段；字段全 private 的 JDK 类返回空 Optional；JDK 公开类的 public 字段经 `publicLookup` 可读写 |
+| BT-016 未开放模块与 JDK 公开类的字段访问 | EB-013 ~ EB-016 | 继承 `ArrayList` 只索引子类自身字段；字段全 private 的 JDK 类返回空 Optional；JDK 公开类的 public 字段优先经 public 模式字节码读写，失败才回退 `publicLookup` |
 | BT-017 同一声明类型内同名不同形态字段 | FT-024 | 两个字段各占独立索引，按 `Field` 精确路由，读写不串字段 |

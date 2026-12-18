@@ -12,7 +12,7 @@
 **本基准例外登记**：
 
 - 同构单次调用：一次基准只调用一次 getter / setter，与 `PF-002` 的批量遍历形态不同；机制层只回答「一次分派调用的裸开销」，不叠加循环规模。
-- 裸类构造：`BYTEBEAN_RAW` 经 `MethodByteCodeInvokerGenerator.generateClass` 取得裸 `MethodInvoker`，不经过 `MethodAccessors` 的统一索引路由、入口归属校验与 `ClassCastException` 包装；索引在 `@Setup` 按声明类局部口径解析，不在热路径换算。`【性能对照设计 8】`
+- 裸类构造：`BYTEBEAN_RAW` 经 `MethodByteCodeInvokerGenerator.generateClass` 取得裸 `RawMethodInvoker`，不经过 `MethodAccessors` 的统一索引路由与边界检查；索引在 `@Setup` 按声明类局部口径解析，不在热路径换算。`【性能对照设计 8】`
 - 参数数组预分配：`REFLECT` 与 `REFLECTASM` 复用 `@Setup` 预分配的 `Object[]`，避免 varargs 分配计入机制差异。`【性能对照设计 4】`
 - 统一回读口径：所有 setter 路径写后用同一批预解析 `VarHandle` 回读字段交给 `Blackhole`，各路径读回开销一致。`【性能对照设计 4】`
 - 被测字段可见性：夹具字段为 public，ReflectASM 可访问；机制层不测私有字段能力（该能力属于 API 层功能，非机制开销）。`【性能对照设计 3】`
@@ -41,4 +41,4 @@
 
 ## 三、结果报告
 
-实测数据与结论不在本文档记录，见独立的性能测试报告；本文档只维护用例定义与判定标准。**机制层结果不得与 `PF-002` API 层结果直接比较**——差值即 `MethodAccessors` 的统一索引路由、入口归属校验与异常包装等生产级功能开销，须分层陈述。
+实测数据与结论不在本文档记录，见独立的性能测试报告；本文档只维护用例定义与判定标准。**机制层结果不得与 `PF-002` API 层结果直接比较**——差值即 `MethodAccessors` 的统一索引路由与边界检查等聚合层开销，须分层陈述。

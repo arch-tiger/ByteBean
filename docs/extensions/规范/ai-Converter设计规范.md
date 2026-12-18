@@ -68,7 +68,7 @@ public interface Converter<F, T> {
 
 | 阶段 | 内容 | 状态 |
 | :--- | :--- | :--- |
-| 一 | `Converter` / `ConverterKey` / `ConverterRegistry` 与四个带 Registry 的复制入口 | 已完成 |
+| 一 | `Converter` / `ConverterKey` / `ConverterRegistry` 与复制入口的 Registry 重载 | 已完成 |
 | 二 | 注册覆盖、空表单例、缓存隔离 | 已完成 |
 | 三 | 链式转换、条件转换、按字段名规则 | 候选，需重新评估是否越出“显式类型对”边界 |
 | 四 | 内置转换器集合 `ConverterRegistry.defaults()`，见 §10 | 已完成 |

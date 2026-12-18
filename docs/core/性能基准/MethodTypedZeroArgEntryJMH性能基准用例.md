@@ -21,7 +21,7 @@
 | `NEW_ARRAY` | `intInvoke(int, Object, new Object[0])`（调用点每次新建零长数组） | 对照，代表未使用定长入口时的写法 |
 | `SHARED_EMPTY` | `intInvoke(int, Object, EMPTY)`（调用点复用私有静态空数组） | 对照，隔离「数组来源」这一变量 |
 
-三条路径共用同一个裸 `MethodInvoker` 实例、同一个方法索引与同一个目标实例，一次基准只做一次调用；唯一变量是调用点的实参形态。索引在 `@Setup` 解析并校验指向被测 getter，校验失败即快速失败。
+三条路径共用同一个裸 `RawMethodInvoker` 实例、同一个方法索引与同一个目标实例，一次基准只做一次调用；唯一变量是调用点的实参形态。索引在 `@Setup` 解析并校验指向被测 getter，校验失败即快速失败。
 
 ## 二、输入与规模
 
@@ -29,7 +29,7 @@
 | :--- | :--- |
 | 被测方法 | 零参、返回 `int` 的 getter（夹具 `TypedMethodEntity#getIntValue`） |
 | 规模维度 | 无（单方法固定调用，入口形态是唯一自变量） |
-| 层次 | 机制层：`MethodByteCodeInvokerGenerator` 产出的裸 `MethodInvoker`，不经 `MethodAccessors` |
+| 层次 | 机制层：`MethodByteCodeInvokerGenerator` 产出的裸 `RawMethodInvoker`，不经 `MethodAccessors` |
 | 缓存状态 | 预热后稳定态；基准不覆盖冷启动 |
 
 ## 三、基准定义（`PF-013`）

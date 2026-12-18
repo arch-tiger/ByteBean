@@ -60,7 +60,7 @@
 ## 6. 公平性
 
 - 同一动态生成类、同一实例、同一末端索引、同一次运行内的两条路径；JMH 配置完全相同。
-- handle 侧直接调用聚合层在无私有访问权时委托的同一个基础 invoker 类（`FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`），调用形态与聚合层转发一致，口径沿用 PF-018。
+- handle 侧直接调用聚合层在字节码路径不可用时委托的同一个基础 invoker 类（`FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`），调用形态与聚合层转发一致，口径沿用 PF-018。
 - 字段与方法口径取定长入口（`getInt` / `intInvoke`），不引入 `Object[]` 与装箱差异；构造器域两条路径都要分配实例，`gc.alloc.rate.norm` 用于核对。
 - 每次调用都使用同一末端索引，覆盖最宽分派分支，不随迭代变化。
 

@@ -21,7 +21,7 @@
 
 - 三个聚合工厂入口：`FieldAccessors.of(Class<?>)`、`MethodAccessors.of(Class<?>)`、`ConstructorAccessors.of(Class<?>)`，均返回 `Optional<访问器>`；调用方以 `get()` / `orElseThrow(...)` / `orElse(...)` 取值，空结果的处理方式由调用方决定。
 - 三个聚合工厂按目标类直接持 Caffeine `Cache<Class<?>, Optional<访问器>>`（实现约定）：`weakKeys().weakValues()`，`get(key, loader)` 对同一 Class 的首次构建原子执行；条目无强引用时随 GC 回收，不阻止 Class 卸载；类卸载用例见 `../测试用例/FieldAccessors测试用例.md` EB-017。
-- 缓存实现（实现约定）：持有 `Field` / `Method` 的重对象缓存由各使用点直接持 shaded Caffeine `Cache<Class<?>, …>`，统一 `weakKeys().weakValues()`；同一 Class 的首次构建由 `cache.get(key, loader)` 原子执行，条目无强引用时随 GC 回收。`ClassValue` 用于两类：`DECLARATION_ORDER`、`AccessCapability` 等只含 `String` / `int` / `enum` 的小元数据；三个生成器的生成结果——值为生成类（或其失败标记），只被目标 Class 自身引用，随 Class 卸载回收。`ClassValue` 不保证并发首次只计算一次，重复构建的生成类被丢弃，对外「同一 Class 只定义一个生成类」仍由基础 invoker 工厂缓存的首次构建原子性保证。
+- 缓存实现（实现约定）：持有 `Field` / `Method` 的重对象缓存由各使用点直接持 shaded Caffeine `Cache<Class<?>, …>`，统一 `weakKeys().weakValues()`；同一 Class 的首次构建由 `cache.get(key, loader)` 原子执行，条目无强引用时随 GC 回收。`ClassValue` 用于两类：`AccessCapability` 等只含 `String` / `int` / `enum` 的小元数据；三个生成器的生成结果——值为生成类（或其失败标记），只被目标 Class 自身引用，随 Class 卸载回收。`ClassValue` 不保证并发首次只计算一次，重复构建的生成类被丢弃，对外「同一 Class 只定义一个生成类」仍由基础 invoker 工厂缓存的首次构建原子性保证。
 - 重建一致性（实现约定）：条目被 GC 回收后按同源规则重建，重建结果的成员集合、顺序、索引、查询结果与调用行为与旧值一致，仅对象身份不保证。
 - 基础层六个 invoker 工厂均按目标类直接持弱键弱值 Caffeine 缓存（实现约定），条目存活期间复用同一实例，弱值被回收后按需重建；返回类型为机制层接口 `Raw*`：
   - 三个字节码工厂 `FieldByteCodeInvoker.of` / `MethodByteCodeInvoker.of` / `ConstructorByteCodeInvoker.of`：返回访问器实例，生成失败返回 null，不以 `Optional` 包装；缓存中以空 `Optional` 记录失败。字段域与方法域返回生成类实例本身（工厂非访问器、无委托层），构造器域保留委托壳。
@@ -93,7 +93,7 @@
 
 上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。生成类是隐藏类、实现这三个 `Raw*` 接口，故其所在包必须导出。零长参数数组 `ReflectUtil.EMPTY_PARAMS` 位于导出包 `core`，零长不可写，由公开接口 `default` 与两族实现共用。
 
-不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）、`core.internal.invoker.*`（两套基础实现）与 `core.internal.support.*` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容，且所在包不导出；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
+不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）、`core.invoker.*` 下的两套基础实现（与 `Raw*` 接口同包、随包导出）与 `core.internal.support.*` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。`core.internal.*` 所在包不导出；其余类型即使为 public 也不承诺兼容。`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
 
 新成员能力优先通过访问器索引查询表达（`indexOf*` 返回 `-1` 即不可用），不把内部类型升格为公开面。
 
@@ -153,7 +153,7 @@
 1. 统一索引按声明类分组（子类在前），组内按参数个数分桶（0 参 → 1 参 → … → 5 参 → 其余），各桶再按类型权重排序：0 参与 2 参及以上按返回类型、视图顺序，1 参按参数类型 → 返回类型 → 视图顺序（实现约定）。同返回类型方法因此在每个桶（1 参桶在每个参数类型子组）内连续，供返回类型特化入口以多段 tableswitch 直接分派。
 2. `indexOfName` 命中统一顺序中首个同名方法（不约束参数与返回类型）；`indexOfNameAndParams` 命中统一顺序中首个匹配；`indexOfNameAndReturnType` 在名 + 参数类型上追加返回类型约束；`indexOfMethod` 按 `Method.equals` 精确匹配（返回类型按 `Class` 引用相等判定，实现约定）。
 3. 当前类方法占统一索引前缀段 `[0, C)`（`C` 为当前类方法数），该段局部索引与统一索引相同：聚合层直接用 `methodInvokers[0]` 转发当前类 invoker，不按索引查路由数组；其余索引按路由数组转发（实现约定）。
-4. 基础 invoker 在 `MethodGroup.localOf(declaringClass)`（即 `of(declaringClass).filterDeclared(declaringClass)`，按声明类缓存）上建立局部索引空间；聚合层保存每个统一索引的 `RawMethodInvoker` 与 `localIndex`，转发前先校验全局索引。统一索引 → 局部索引只在聚合层映射一次，基础层不再换算（实现约定，见 M-INV-10）。
+4. 基础 invoker 在 `MethodGroup.localOf(declaringClass)`（即 `of(declaringClass).filterDeclared(declaringClass)`，按声明类缓存）上建立局部索引空间，public 模式改用同源的 `usableLocalOf(declaringClass)`；聚合层保存每个统一索引的 `RawMethodInvoker` 与 `localIndex`，转发前先校验全局索引。统一索引 → 局部索引只在聚合层映射一次，基础层不再换算（实现约定，见 M-INV-10）。
 5. 未覆写的父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时只保留子类声明（签名去重），父类那份不占索引，需要父类签名视图时使用父类自身访问器。
 6. 所有入口直接把声明类局部索引交给生成方法，生成方法以桶首 / 段首 / 返回类型段首局部索引为 tableswitch 下界；返回类型特化入口由写入器扫描全量列表按段发多张表，`MethodByteCodeInvoker` 不做校验、换算或映射表查找。**分片决策**：N ≤ 1 不分片，ByteCode 类 N=1 时跳过 tableswitch，在实例强转后比较唯一合法局部索引（该入口唯一方法的局部索引 `sole.index()`）、不等则抛 `Invalid method index`，相等再写单 case 逻辑；单片体 ≤ `FreqInlineSize`(325) 不分片；超阈值时按域内算法动态选片宽，叶子体上限放宽到 2×325 = 650（字段域同），构造器域严格卡 325（§3.3）。分片应用于 0 参桶、1 参桶与通用 invoke 入口，其余入口（invoke2~5、基本类型返回 / 参数特化）覆盖方法子集、单片天然可内联，不分片；router 与叶子均使用原局部索引生成 default 消息。决策细节见 [`../算法/Method字节码算法.md`](../算法/Method字节码算法.md)，本文件不重复。
 
@@ -267,11 +267,11 @@
 | 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，N>1 的索引越界兜底经私有静态异常工厂抛出（N=1 DirectBody 无兜底分支，不生成工厂）；`ConstructorByteCodeInvoker` 的异常构造走私有静态冷路径方法 | 实现约定 | 保留；异常类型、消息与校验顺序不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 | 方法域零参定长入口 | 未声明零参重载 | 公开接口保留接口 `default` 转发同类型变长入口（共享 `ReflectUtil.EMPTY_PARAMS`）；聚合层显式覆盖 8 个零参入口并直接委派基础层零参入口，基础层由 `RawMethodInvoker` 的 8 个 `default` 统一实现；生成方法集、分派表与 `ByteCodeBudgetScore` 不变；约定见 M-INV-09 | 实现约定 | 保留；`default` 仅为接口自洽，实际调用路径不经它 |
-| 公开接口与机制接口分层 | 未声明 | `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 以 `sealed` 声明且仅 permits 对应聚合 `*Accessors`，与 `Raw*Invoker` 不互相继承；基础工厂返回 `Raw*`，聚合层字段与数组元素为 `Raw*` 且保持 `final`；约定见 M-INV-10 | 实现约定 | 保留；基础工厂返回类型因此由公开接口改为机制接口，属机制层源码兼容性变化；密封后外部无法再实现公开接口，属对外 API 收紧；机制接口与基础实现已移除 `@Internal`，非契约性由「机制层」措辞承担（基础实现仍位于不导出包） |
+| 公开接口与机制接口分层 | 未声明 | `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 以 `sealed` 声明且仅 permits 对应聚合 `*Accessors`，与 `Raw*Invoker` 不互相继承；基础工厂返回 `Raw*`，聚合层字段与数组元素为 `Raw*` 且保持 `final`；约定见 M-INV-10 | 实现约定 | 保留；基础工厂返回类型因此由公开接口改为机制接口，属机制层源码兼容性变化；密封后外部无法再实现公开接口，属对外 API 收紧；机制接口与基础实现已移除 `@Internal`，非契约性由「机制层」措辞承担（基础实现随 `core.invoker.*` 导出但不承诺兼容） |
 | 方法域参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException` | 契约收缩 | 已落地：聚合层零校验，各自快速失败 |
 | 方法域按名维度 `indexOfName` | 已列入口：不约束参数与返回类型 | 按名命中统一索引中首个同名方法 | README 契约 | 保留 |
 | `*Invoker` 接口定位 | 已声明三接口由 core 自身实现、不是扩展点，新增入口可用 `default` 提供 | 三接口以 `sealed` 声明、仅 permits 对应聚合入口，非 SPI；新增入口可用 `default` 提供 | README 契约 | 保留（见 M-INV-10） |
-| `core.internal.support` 可见性 | 未声明 | 整包以 `internal/support/package-info.java` 声明为非契约且不导出；`ByteBeanMemberResolver` 等跨模块可见的非契约类型另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |
+| `core.internal.support` 可见性 | 未声明 | 整包不导出，非契约性由模块边界与 `@Internal` 共同表达；`ByteBeanMemberResolver` 等跨模块可见的非契约类型另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |
 
 ## 6. 测试文档
 

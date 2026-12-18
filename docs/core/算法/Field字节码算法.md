@@ -115,7 +115,7 @@
 - **区间假设依赖「同一声明类的字段列表」。** 生成器与 `FieldAccessors.localIndexMapFor` 都按 `declaringClass` 过滤；若将来改为跨类列表，可写区与类型段的连续性都不再成立，写入器与 VarHandle 回退路径的边界判定必须同步改造。
 - **大范围一级不动。** 子类块仍整体在父类块之前，按名查询命中子类、父子同名字段各自保留的行为不变。
 - **方法域与构造器域不动。** `BeanCopier` 经方法域入口（`indexOfMethod` / `indexOfParams`）配对，不消费字段索引，不受影响。
-- **规模阈值待重新评估。** `FIELD_SHARDING_THRESHOLD_VALUE` 原本卡的是特化方法的 `4N` 表，新布局下约束来自通用 get 的 `4N+13`，是否上调需实测。
+- **规模阈值已复核。** `FIELD_SHARDING_THRESHOLD_VALUE` 取 450；`PF-019` 复测显示阈值两侧字节码仍更快，不调整。
 
 ## 七、通用 get / set 的动态分片
 
