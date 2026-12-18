@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
+import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.ReflectUtil;
 
 /**
@@ -8,11 +9,11 @@ import io.github.archtiger.bytebean.core.ReflectUtil;
  * 以及基本类型返回值特化方法避免装箱拆箱。
  * 基本类型返回值的零参定长入口为转发型 default 方法，语义等同传零长数组的变长入口。
  * <p>
- * 定位：公开调用入口，只由聚合层 {@link io.github.archtiger.bytebean.core.MethodAccessors} 实现，
+ * 定位：公开调用入口，以 {@code sealed} 声明、仅 permits 聚合层 {@link MethodAccessors}，
  * 索引语义为覆盖继承链的统一索引。基础实现只实现机制接口 {@link RawMethodInvoker}，使用声明类局部索引，
  * 两个接口不互相继承。本接口不是扩展点，不保证外部实现兼容；调用方应经聚合层使用。
  */
-public interface MethodInvoker {
+public sealed interface MethodInvoker permits MethodAccessors {
     /**
      * 调用指定索引的方法。
      *

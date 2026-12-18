@@ -369,13 +369,15 @@ class FieldAccessorsBoundaryTest {
     @Test
     void eb019PublicAndRawInterfacesAreSeparated() {
         assertTrue(FieldInvoker.class.isAssignableFrom(FieldAccessors.class));
+        assertTrue(FieldInvoker.class.isSealed());
+        assertEquals(List.of(FieldAccessors.class), List.of(FieldInvoker.class.getPermittedSubclasses()));
         assertFalse(FieldInvoker.class.isAssignableFrom(RawFieldInvoker.class));
         assertFalse(FieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
         assertTrue(RawFieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
 
         RawFieldInvoker generated = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         assertNotNull(generated);
-        assertFalse(generated instanceof FieldInvoker, "生成类只实现机制接口");
+        assertFalse(FieldInvoker.class.isAssignableFrom(generated.getClass()), "生成类只实现机制接口");
     }
 
     /**
