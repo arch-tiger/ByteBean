@@ -1,7 +1,5 @@
 package io.github.archtiger.bytebean.core.internal.support.model;
 
-import io.github.archtiger.bytebean.core.Internal;
-
 /**
  * 方法唯一标识，把 {@link MethodAccessMeta} 与全局索引绑定。
  *
@@ -9,7 +7,6 @@ import io.github.archtiger.bytebean.core.Internal;
  * @param index  方法索引
  * @author ZIJIDELU
  */
-@Internal
 public record MethodIdentify(
         MethodAccessMeta access,
         int index

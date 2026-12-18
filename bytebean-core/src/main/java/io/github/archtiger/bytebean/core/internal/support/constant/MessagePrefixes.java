@@ -1,7 +1,5 @@
 package io.github.archtiger.bytebean.core.internal.support.constant;
 
-import io.github.archtiger.bytebean.core.Internal;
-
 /**
  * 两条实现路径共用的异常消息前缀常量容器。
  * <p>
@@ -11,7 +9,6 @@ import io.github.archtiger.bytebean.core.Internal;
  *
  * @author ZIJIDELU
  */
-@Internal
 public class MessagePrefixes {
 
     /** 字段索引越界异常前缀 */

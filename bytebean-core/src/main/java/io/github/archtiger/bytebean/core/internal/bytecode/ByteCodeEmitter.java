@@ -1,14 +1,11 @@
 package io.github.archtiger.bytebean.core.internal.bytecode;
 
-import io.github.archtiger.bytebean.core.Internal;
-
 /**
  * 字节码指令写入器抽象，把 ASM 类型完全封在 core.internal.bytecode 包内。
  * 组件子包的方法体写入器只依赖本接口发出指令，不接触 ASM 类型。
  * 类型参数统一用 {@link Class} 表达，内部自行换算 ASM 内部名与描述符。
  * 指令按调用顺序原样发出，收尾由 {@link ByteCodeSkeleton} 统一处理。
  */
-@Internal
 public interface ByteCodeEmitter {
 
     /**

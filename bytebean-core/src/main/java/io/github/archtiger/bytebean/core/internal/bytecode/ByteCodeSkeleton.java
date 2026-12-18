@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.internal.bytecode;
 
-import io.github.archtiger.bytebean.core.Internal;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -11,7 +10,6 @@ import org.objectweb.asm.Type;
  * 封装 ClassWriter，组件生成器只需给出类名、父类、接口、方法签名和 {@link MethodBodyWriter}，拿回 byte[]。
  * 版本 V17，flags public final，COMPUTE_FRAMES | COMPUTE_MAXS。
  */
-@Internal
 public final class ByteCodeSkeleton {
 
     /** 生成类内部的私有静态异常工厂方法名 */

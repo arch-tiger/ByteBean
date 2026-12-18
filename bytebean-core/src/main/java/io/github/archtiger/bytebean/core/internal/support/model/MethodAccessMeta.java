@@ -1,7 +1,5 @@
 package io.github.archtiger.bytebean.core.internal.support.model;
 
-import io.github.archtiger.bytebean.core.Internal;
-
 import java.lang.reflect.Method;
 
 /**
@@ -11,6 +9,5 @@ import java.lang.reflect.Method;
  * @param invokable 是否允许调用
  * @author archtiger
  */
-@Internal
 public record MethodAccessMeta(Method method, boolean invokable) {
 }

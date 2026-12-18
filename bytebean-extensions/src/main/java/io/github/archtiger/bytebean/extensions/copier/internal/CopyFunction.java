@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.extensions.copier.internal;
 
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
 
 /**
@@ -25,7 +24,6 @@ import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
  * @param <T> 目标类型
  * @author ZIJIDELU
  */
-@Internal
 @FunctionalInterface
 public interface CopyFunction<O, T> {
 

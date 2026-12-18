@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.internal.support.resolver;
 
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodAccessMeta;
@@ -11,6 +10,7 @@ import java.util.List;
  * ByteBean 成员解析器门面。
  * <p>
  * 将原始反射数据按 ByteBean 规则解析为带稳定索引的成员元数据列表。
+ * 模块内部实现细节，不对外承诺兼容：签名与行为可随版本演进，外部调用方不应依赖。
  * 本类只提供三域统一入口，解析实现按域委托：
  * 字段 {@link FieldAccessMetaResolver}、方法 {@link MethodAccessMetaResolver}、
  * 构造器 {@link ConstructorAccessMetaResolver}。同一目标类的索引空间跨调用一致。
@@ -25,7 +25,6 @@ import java.util.List;
  *
  * @author ZIJIDELU
  */
-@Internal
 public final class ByteBeanMemberResolver {
 
     private ByteBeanMemberResolver() {
