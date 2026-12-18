@@ -320,6 +320,8 @@ class ConstructorAccessorsBoundaryTest {
     @Test
     void eb018PublicAndRawInterfacesAreSeparated() {
         assertTrue(ConstructorInvoker.class.isAssignableFrom(ConstructorAccessors.class));
+        assertTrue(ConstructorInvoker.class.isSealed());
+        assertEquals(List.of(ConstructorAccessors.class), List.of(ConstructorInvoker.class.getPermittedSubclasses()));
         assertFalse(ConstructorInvoker.class.isAssignableFrom(RawConstructorInvoker.class));
         assertFalse(ConstructorInvoker.class.isAssignableFrom(ConstructorHandleInvoker.class));
         assertFalse(ConstructorInvoker.class.isAssignableFrom(ConstructorByteCodeInvoker.class));

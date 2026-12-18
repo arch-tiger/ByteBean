@@ -10,8 +10,8 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
  * （字节码生成类 / {@code FieldVarHandleInvoker}）只接受声明类内的局部索引，二者通过机制接口
  * {@link RawFieldInvoker} 隔离，两个接口不互相继承。
  * <p>
- * 定位：公开调用入口，只由聚合层 {@link FieldAccessors} 实现；本接口不是扩展点，不保证外部实现兼容；
- * 新增入口可能以 {@code default} 方法提供。调用方应经聚合层使用，不直接实现本接口。
+ * 定位：公开调用入口，以 {@code sealed} 声明、仅 permits 聚合层 {@link FieldAccessors}；本接口不是扩展点，
+ * 不保证外部实现兼容；新增入口可能以 {@code default} 方法提供。调用方应经聚合层使用。
  * <p>
  * 所有入口的共同异常行为：
  * <ul>
@@ -23,7 +23,7 @@ import io.github.archtiger.bytebean.core.FieldAccessors;
  *       抛 {@link NullPointerException}。</li>
  * </ul>
  */
-public interface FieldInvoker {
+public sealed interface FieldInvoker permits FieldAccessors {
 
     /**
      * 读取指定索引的字段值（引用类型）。

@@ -26,6 +26,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Objects;
@@ -409,13 +410,15 @@ class MethodAccessorsBoundaryTest {
     @Test
     void eb019PublicAndRawInterfacesAreSeparated() {
         assertTrue(MethodInvoker.class.isAssignableFrom(MethodAccessors.class));
+        assertTrue(MethodInvoker.class.isSealed());
+        assertEquals(List.of(MethodAccessors.class), List.of(MethodInvoker.class.getPermittedSubclasses()));
         assertFalse(MethodInvoker.class.isAssignableFrom(RawMethodInvoker.class));
         assertFalse(MethodInvoker.class.isAssignableFrom(MethodHandleInvoker.class));
         assertTrue(RawMethodInvoker.class.isAssignableFrom(MethodHandleInvoker.class));
 
         RawMethodInvoker generated = MethodByteCodeInvoker.of(MethodEntity.class);
         assertNotNull(generated);
-        assertFalse(generated instanceof MethodInvoker, "生成类只实现机制接口");
+        assertFalse(MethodInvoker.class.isAssignableFrom(generated.getClass()), "生成类只实现机制接口");
     }
 
     /**
