@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.internal.bytecode.field.FieldByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;

@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;

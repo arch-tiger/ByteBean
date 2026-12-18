@@ -22,8 +22,8 @@ public sealed interface MethodInvoker permits MethodAccessors {
      * @param arguments 方法参数数组，可为null表示无参方法
      * @return 方法返回值，void方法返回null
      * @throws IllegalArgumentException 如果索引超出范围
-     * @throws ClassCastException      如果参数类型不匹配
-     * @throws RuntimeException        如果方法调用失败
+     * @throws ClassCastException       如果参数类型不匹配
+     * @throws RuntimeException         如果方法调用失败
      */
     Object invoke(int index, Object instance, Object... arguments);
 
@@ -200,37 +200,51 @@ public sealed interface MethodInvoker permits MethodAccessors {
         return intInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
-    /** 调用无参方法，返回 long 类型结果。语义同 {@link #longInvoke(int, Object, Object...)}。 */
+    /**
+     * 调用无参方法，返回 long 类型结果。语义同 {@link #longInvoke(int, Object, Object...)}。
+     */
     default long longInvoke(int index, Object instance) {
         return longInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
-    /** 调用无参方法，返回 float 类型结果。语义同 {@link #floatInvoke(int, Object, Object...)}。 */
+    /**
+     * 调用无参方法，返回 float 类型结果。语义同 {@link #floatInvoke(int, Object, Object...)}。
+     */
     default float floatInvoke(int index, Object instance) {
         return floatInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
-    /** 调用无参方法，返回 double 类型结果。语义同 {@link #doubleInvoke(int, Object, Object...)}。 */
+    /**
+     * 调用无参方法，返回 double 类型结果。语义同 {@link #doubleInvoke(int, Object, Object...)}。
+     */
     default double doubleInvoke(int index, Object instance) {
         return doubleInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
-    /** 调用无参方法，返回 boolean 类型结果。语义同 {@link #booleanInvoke(int, Object, Object...)}。 */
+    /**
+     * 调用无参方法，返回 boolean 类型结果。语义同 {@link #booleanInvoke(int, Object, Object...)}。
+     */
     default boolean booleanInvoke(int index, Object instance) {
         return booleanInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
-    /** 调用无参方法，返回 byte 类型结果。语义同 {@link #byteInvoke(int, Object, Object...)}。 */
+    /**
+     * 调用无参方法，返回 byte 类型结果。语义同 {@link #byteInvoke(int, Object, Object...)}。
+     */
     default byte byteInvoke(int index, Object instance) {
         return byteInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
-    /** 调用无参方法，返回 short 类型结果。语义同 {@link #shortInvoke(int, Object, Object...)}。 */
+    /**
+     * 调用无参方法，返回 short 类型结果。语义同 {@link #shortInvoke(int, Object, Object...)}。
+     */
     default short shortInvoke(int index, Object instance) {
         return shortInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }
 
-    /** 调用无参方法，返回 char 类型结果。语义同 {@link #charInvoke(int, Object, Object...)}。 */
+    /**
+     * 调用无参方法，返回 char 类型结果。语义同 {@link #charInvoke(int, Object, Object...)}。
+     */
     default char charInvoke(int index, Object instance) {
         return charInvoke(index, instance, ReflectUtil.EMPTY_PARAMS);
     }

@@ -1,10 +1,9 @@
 package io.github.archtiger.bytebean.core.invoker.constructor;
 
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
+import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
-import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
@@ -43,10 +42,14 @@ public final class ConstructorHandleInvoker implements RawConstructorInvoker {
 
     private final Class<?>[][] constructorParameterTypes;
 
-    /** 无参构造器句柄；目标类未声明无参构造器时为 {@code null} */
+    /**
+     * 无参构造器句柄；目标类未声明无参构造器时为 {@code null}
+     */
     private final MethodHandle noArgConstructorHandle;
 
-    /** 目标类全限定名，用于无参构造器缺失时的异常消息 */
+    /**
+     * 目标类全限定名，用于无参构造器缺失时的异常消息
+     */
     private final String targetClassName;
 
     private ConstructorHandleInvoker(MethodHandle[] constructorHandles,

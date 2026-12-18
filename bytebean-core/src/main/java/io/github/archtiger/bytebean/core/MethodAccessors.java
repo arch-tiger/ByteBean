@@ -1,14 +1,14 @@
 package io.github.archtiger.bytebean.core;
 
-import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
+import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -83,10 +83,10 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
      *
-     * @param methodInvokers  按声明类路由的基础访问器数组
-     * @param primaryCount    当前类声明的方法数，折叠为 primary 前缀段上界
-     * @param localIndexes    声明类内局部索引数组
-     * @param methodIndexes   反射方法对象到统一索引的映射
+     * @param methodInvokers 按声明类路由的基础访问器数组
+     * @param primaryCount   当前类声明的方法数，折叠为 primary 前缀段上界
+     * @param localIndexes   声明类内局部索引数组
+     * @param methodIndexes  反射方法对象到统一索引的映射
      */
     private MethodAccessors(RawMethodInvoker[] methodInvokers,
                             int primaryCount,

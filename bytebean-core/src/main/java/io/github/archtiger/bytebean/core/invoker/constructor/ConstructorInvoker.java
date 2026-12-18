@@ -19,7 +19,7 @@ public sealed interface ConstructorInvoker permits ConstructorAccessors {
      * @param args  构造器参数数组，可为null表示无参构造器
      * @return 新创建的对象实例
      * @throws IllegalArgumentException 如果索引超出范围或参数类型不匹配
-     * @throws RuntimeException       如果构造器调用失败
+     * @throws RuntimeException         如果构造器调用失败
      */
     Object newInstance(int index, Object... args);
 
