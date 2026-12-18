@@ -3,11 +3,11 @@ package io.github.archtiger.bytebean.core.fixtures.constructor;
 import lombok.Getter;
 
 /**
- * 夹具 F：超阈值构造器实体，声明 21 个参数类型互异的单参构造器，
- * 构造器数量超过阈值 20（{@code ByteBeanConstant.CONSTRUCTOR_SHARDING_THRESHOLD_VALUE}）。
+ * 夹具 F：分片构造器实体，声明 21 个参数类型互异的单参构造器；
+ * 单片体估算超过内联阈值 325，字节码路径进入分片。
  * <p>
- * 用于 FT-024 验证「超过阈值构造器数量下调用仍成功（底层已回退 MethodHandle，
- * 但对外行为一致）」、FT-028 验证「构造器数超阈值时聚合层回退 MethodHandle 路径」。
+ * 用于 FT-024 / FT-028 验证「构造器数量较多时索引与调用语义不变」，
+ * EB-019 / DF-001 验证分片后逐索引命中与分片叶子生成。
  * <p>
  * 构造器数量恰好 21（8 个基本类型 + 8 个包装类型 + 5 个引用类型），无辅助构造器，
  * 保证「参数类型数组 → 索引」映射按类型逐一可查。

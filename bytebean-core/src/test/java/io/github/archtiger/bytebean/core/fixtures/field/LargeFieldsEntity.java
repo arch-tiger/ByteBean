@@ -1,8 +1,8 @@
 package io.github.archtiger.bytebean.core.fixtures.field;
 
 /**
- * 夹具 I：超大字段实体（1000 个 Integer 字段，超过字节码策略阈值 465）。<p>
- * 用例 FT-040 / EB-048 依赖：FieldByteCodeInvoker.of 对本类返回 null（超阈值放弃生成），
+ * 夹具 I：超大字段实体（1000 个 Integer 字段，超过字节码策略阈值 450）。<p>
+ * 用例 FT-020 / FT-040 依赖：FieldByteCodeInvoker.of 对本类返回 null（超阈值放弃生成），
  * 工厂自动回退到 VarHandle 策略。
  * <p>
  * 共 1000 个 public Integer 字段 field1 … field1000，构造器声明为 public，供跨包测试实例化。

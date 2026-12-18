@@ -258,7 +258,7 @@ class MethodAccessorsBoundaryTest {
     }
 
     /**
-     * EB-012：继承 ArrayList 的子类经 publicLookup 回退调用继承的 public 方法，非 public 方法不进索引。
+     * EB-012：继承 ArrayList 的子类优先经 public 模式字节码调用继承的 public 方法，失败才回退 publicLookup 句柄；非 public 方法不进索引。
      */
     @Test
     void eb012JdkChildInheritedPublicMethodsUsable() {
@@ -276,7 +276,7 @@ class MethodAccessorsBoundaryTest {
     }
 
     /**
-     * EB-013：继承 HashMap 的子类可经回退完成 put / get / size，统一索引连续。
+     * EB-013：继承 HashMap 的子类优先经 public 模式字节码完成 put / get / size，失败才回退 publicLookup 句柄；统一索引连续。
      */
     @Test
     void eb013HashMapChildInheritedMethodsUsable() {
@@ -293,7 +293,7 @@ class MethodAccessorsBoundaryTest {
     }
 
     /**
-     * EB-014：继承 Thread 的子类可经回退调用继承的 public 方法与 final 方法。
+     * EB-014：继承 Thread 的子类优先经 public 模式字节码调用继承的 public 方法与 final 方法，失败才回退 publicLookup 句柄。
      */
     @Test
     void eb014ThreadChildInheritedMethodsUsable() {

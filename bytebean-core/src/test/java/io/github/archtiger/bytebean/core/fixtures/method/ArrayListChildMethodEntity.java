@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.core.fixtures.method;
 import java.util.ArrayList;
 
 /**
- * 继承 JDK 未开放模块中公开类的夹具：自身方法走字节码，继承的 public 方法走 publicLookup 回退。
+ * 继承 JDK 未开放模块中公开类的夹具：自身方法走字节码，继承的 public 方法优先走 public 模式字节码，失败才回退 publicLookup 句柄。
  */
 public class ArrayListChildMethodEntity extends ArrayList<String> {
 

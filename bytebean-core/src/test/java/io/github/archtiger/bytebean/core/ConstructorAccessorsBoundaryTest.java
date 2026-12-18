@@ -258,7 +258,7 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-014：JDK 公开类的 public 构造器经 publicLookup 回退可用，非 public 构造器不入索引。
+     * EB-014：JDK 公开类的 public 构造器优先经 public 模式字节码创建，失败才回退 publicLookup 句柄；非 public 构造器不入索引。
      */
     @Test
     void eb014JdkPublicConstructorUsable() {

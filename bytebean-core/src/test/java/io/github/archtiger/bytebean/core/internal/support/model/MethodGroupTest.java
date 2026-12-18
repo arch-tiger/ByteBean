@@ -91,7 +91,7 @@ class MethodGroupTest {
     @Test
     void testEmptyClass() {
         MethodGroup group = MethodGroup.of(Object.class);
-        // Object类有方法，所以不应该返回FAIL_METHOD_GROUP
+        // Object 声明的方法按契约不入索引，of(Object.class) 返回失败哨兵；入口仍需返回非 null
         assertNotNull(group, "MethodGroup 不应该为 null");
     }
 

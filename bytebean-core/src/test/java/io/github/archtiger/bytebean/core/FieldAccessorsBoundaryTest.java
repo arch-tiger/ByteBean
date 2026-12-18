@@ -189,7 +189,7 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-015：JDK 公开类的 public 字段经 publicLookup 回退可读写，索引只含 public 字段。
+     * EB-015：JDK 公开类的 public 字段优先经 public 模式字节码读写，失败才回退 publicLookup 句柄；索引只含 public 字段。
      */
     @Test
     void eb015JdkPublicFieldReadWriteThroughPublicLookup() {
