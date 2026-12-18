@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.extensions.copier;
 
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.ReflectUtil;
+import io.github.archtiger.bytebean.extensions.copier.internal.ConverterLookup;
 import io.github.archtiger.bytebean.extensions.copier.internal.CopyFunction;
 import io.github.archtiger.bytebean.extensions.copier.internal.CopyKey;
 import io.github.archtiger.bytebean.extensions.copier.internal.CopyResolver;
@@ -124,7 +125,7 @@ public final class BeanCopier {
         // 目标实例由计划内部创建：Bean 走已固化的无参构造器工厂，Record 走规范构造器重建，
         // 每份对象都不再查询构造器索引。
         final CopyFunction<O, T> plan = resolveCreator(origin.getClass(), targetClass);
-        return plan.copy(origin, null, null);
+        return plan.copy(origin, null, ConverterLookup.NONE);
     }
 
     /**
@@ -168,11 +169,11 @@ public final class BeanCopier {
         Objects.requireNonNull(origin, "origin must not be null");
         Objects.requireNonNull(targetClass, "targetClass must not be null");
 
-        // 规范化：null 或空 → 传 null 走快路径，避免空 registry 每次 lookup 白费。
-        final ConverterRegistry effectiveRegistry = (registry == null || registry.isEmpty()) ? null : registry;
+        // 规范化：null 或空 → 空查找走快路径，避免空 registry 每次查表白费。
+        final ConverterLookup effectiveLookup = lookupOf(registry);
 
         final CopyFunction<O, T> plan = resolveCreator(origin.getClass(), targetClass);
-        return plan.copy(origin, null, effectiveRegistry);
+        return plan.copy(origin, null, effectiveLookup);
     }
 
     // ------------------------------------------------------------------------
@@ -206,7 +207,7 @@ public final class BeanCopier {
         }
 
         final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), target.getClass());
-        return plan.copy(origin, target, null);
+        return plan.copy(origin, target, ConverterLookup.NONE);
     }
 
     /**
@@ -239,10 +240,10 @@ public final class BeanCopier {
                             + "Use BeanCopier.copy(origin, " + target.getClass().getSimpleName() + ".class) to create a new instance.");
         }
 
-        // 规范化：null 或空 → 传 null 走快路径。
-        final ConverterRegistry effectiveRegistry = (registry == null || registry.isEmpty()) ? null : registry;
+        // 规范化：null 或空 → 空查找走快路径。
+        final ConverterLookup effectiveLookup = lookupOf(registry);
         final CopyFunction<O, T> plan = resolveCopier(origin.getClass(), target.getClass());
-        return plan.copy(origin, target, effectiveRegistry);
+        return plan.copy(origin, target, effectiveLookup);
     }
 
     // ------------------------------------------------------------------------
@@ -278,6 +279,17 @@ public final class BeanCopier {
     }
 
     /**
+     * 注册表 → 查找函数：把本包内的 {@link ConverterRegistry#lookup} 转成计划可用的函数，
+     * 使 {@code copier.internal} 无需接触注册表；null 或空表归一为 {@link ConverterLookup#NONE}。
+     *
+     * @param registry 调用方传入的注册表，可为 null
+     * @return 查找函数，永不为 null
+     */
+    private static ConverterLookup lookupOf(ConverterRegistry registry) {
+        return (registry == null || registry.isEmpty()) ? ConverterLookup.NONE : registry::lookup;
+    }
+
+    /**
      * 创建入口计划：目标可创建性校验 + 就地写 / 重建计划 + 目标实例工厂。
      * <p>
      * 校验只看目标类自身声明的 public 构造器（Bean 为 public 无参、Record 为 public 规范构造器），
@@ -304,7 +316,7 @@ public final class BeanCopier {
             return copier;
         }
         final Supplier<T> targetFactory = targetFactory(targetClass);
-        return (origin, ignored, registry) -> copier.copy(origin, targetFactory.get(), registry);
+        return (origin, ignored, lookup) -> copier.copy(origin, targetFactory.get(), lookup);
     }
 
     // 目标可创建性统一判据：只看目标类自身声明的 public 构造器，与运行期模块开放度无关。

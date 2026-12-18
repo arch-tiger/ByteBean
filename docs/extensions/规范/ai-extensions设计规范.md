@@ -97,7 +97,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 5. 缓存为单层强键 + 弱值，并设 `maximumSize(2048)` 与 `expireAfterAccess(10 分钟)`：缓存键为 `CopyKey(originClass, targetClass)`，按记录值相等比较；值为 `weakValues()`。`cache.get(key, loader)` 对相等键原子执行，同一类型对的并发首次调用（含每次新建的相等键）只构建一次（实现约定）。
 6. 计划值被 GC 回收或条目访问过期后移除，键与计划对 Class 的引用随之释放；同一类型对再次调用按相等键重建。条数上限与访问过期只为封顶与自动清理，不作为语义：淘汰后重建的计划内容与行为不变。构建抛异常时不写入缓存，下次调用重新构建（实现约定）。
 7. 创建入口在类型对首次调用时（缓存未命中）完成目标可创建性校验，只判目标类自身声明的 public 构造器，不读运行期模块开放度：Bean 目标须非 primitive / 数组 / 接口 / abstract / enum，且 `ReflectUtil.getNoArgConstructor` 返回的零参构造器为 `public`；Record 目标须按 `getRecordComponents()` 的类型序列定位到 `public` 规范构造器（JLS 下 public record 必有 public 规范构造器）。校验通过后，Bean 目标由 `ConstructorAccessors.newInstance()` 创建、Record 目标由重建计划创建，后续每份对象不再校验或解析构造器。执行期仍取不到构造器访问（模块限制）时按环境兜底抛 `IllegalArgumentException`，消息不出现 core 概念。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
-8. 就地写计划在构建期固化每个属性的执行方式，`CopyAction` 保存类型码（`typedCode`）、严格匹配标记（`strictMatch`）与预构建的 `ConverterKey`：两侧类型相同且为基本类型时类型码非 0，`registry` 为空直接走 `intInvoke` / `invokeInt1` 等定长入口；`registry` 非空时逐属性 `registry.lookup(预构建键)`，未命中 converter 的基本类型属性仍走类型化入口，仅命中 converter 的属性走 `invoke` / `invoke1` 并装箱；引用类型恒走 Object 路径。执行期不再比较类型、不再构造 `ConverterKey`，计划结构不随 `registry` 变化（实现约定）。
+8. 就地写计划在构建期固化每个属性的执行方式，`CopyAction` 保存类型码（`typedCode`）、严格匹配标记（`strictMatch`）与预构建的 `ConverterKey`：两侧类型相同且为基本类型时类型码非 0，空查找（`ConverterLookup.NONE`）直接走 `intInvoke` / `invokeInt1` 等定长入口；非空查找时逐属性调用查找函数，未命中的基本类型属性仍走类型化入口，仅命中 converter 的属性走 `invoke` / `invoke1` 并装箱；引用类型恒走 Object 路径。执行期不再比较类型、不再构造 `ConverterKey`，计划结构与注册表解耦（实现约定）。
 9. `BeanCopier.clearCaches()` 清空两份计划缓存（`invalidateAll` 后 `cleanUp`），供共享 ClassLoader 场景在容器卸载前释放强键对来源 / 目标 Class 的引用；清空后下一次调用按需重建，复制结果与异常形态不变；空缓存上重复调用无副作用、不抛异常（README 复制入口表）。
 
 ### 3.5 null 与 Record 重建
@@ -109,7 +109,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 ### 3.6 依赖与包结构（实现约定）
 
 - core 出机制、extensions 出策略：只依赖 `bytebean-core` 的公开访问器与 `core` 包的 `ReflectUtil` / `ExceptionCode`，不依赖 `core.internal.bytecode` / `core.internal.support` 下的内部实现，也不直接使用基础 invoker 实现类。
-- 公开 API 与实现细节分处两个包：`copier/` 只放对外承诺的 `BeanCopier`、`Converter`、`ConverterKey`、`ConverterRegistry`；计划模型、解析器、构建器与命名工具集中在未导出的 `copier/internal/`，其中 `CopyKey` / `CopyFunction` / `CopyResolver` 供缓存与基准使用，非契约性由包不导出承担，不承诺外部兼容。模块只导出 `copier/`，内部包在模块路径上不可访问（边界见 [`docs/工程规范.md`](../../工程规范.md) §4.3）。
+- 公开 API 与实现细节分处两个包：`copier/` 只放对外承诺的 `BeanCopier`、`Converter`、`ConverterKey`、`ConverterRegistry`；计划模型、解析器、构建器与命名工具集中在未导出的 `copier/internal/`，其中 `CopyKey` / `CopyFunction` / `CopyResolver` / `ConverterLookup` 供缓存与基准使用，`ConverterRegistry` 的 `lookup` / `isEmpty` 收为包内、由 `BeanCopier` 构造 `ConverterLookup` 后跨包传递，非契约性由包不导出承担，不承诺外部兼容。模块只导出 `copier/`，内部包在模块路径上不可访问（边界见 [`docs/工程规范.md`](../../工程规范.md) §4.3）。
 - 缓存依赖由 `bytebean-shaded-caffeine` 提供，不向调用方传递。
 
 ### 3.7 与 core 的依赖边界
@@ -150,30 +150,30 @@ extensions 只允许依赖 core 的公开面（定义见 [`docs/core/规范/ai-c
 | 空表 | `static empty()` | 全局共享的空单例；在其上 `register` 抛 `UnsupportedOperationException` |
 | 注册 | `register(Converter)` | 覆盖式 `put`，同 key 后注册者胜出；返回 `this` 支持链式调用 |
 | 批量注册 | `registerAll(List<Converter>)` | 逐个委托 `register`；参数为 null 抛 `NullPointerException` |
-| 判空 | `isEmpty()` | 无任何条目时为 true |
-| 查找 | `lookup(ConverterKey)` | 精确取表，未命中返回 null |
+| 判空 | `isEmpty()`（包内） | 无任何条目时为 true；供 `BeanCopier` 归一为空查找 |
+| 查找 | `lookup(ConverterKey)`（包内） | 精确取表，未命中返回 null；跨包只经 `BeanCopier` 构造的 `ConverterLookup` 使用 |
 
 - 注册表本身可变：`new ConverterRegistry()` 创建后仍可继续 `register`，用于配置累积；只有 `empty()` 返回的单例只读。
 - `register(null)` 抛 `NullPointerException`；`getKey()` 为 null 或类型字段为 null 时抛 `IllegalArgumentException`。
-- 空表与“单次查找未命中”不同：前者 `isEmpty()` 为 true，后者只是 `lookup` 返回 null。
+- 空表与“单次查找未命中”不同：前者 `isEmpty()` 为 true，后者只是包内查表返回 null。
 
 ### 3.10 转换查找规则
 
 - **精确类型对**：仅 `(fromType, toType)` 完全相等才命中；不做 `Class.isAssignableFrom`、不追父类/接口、不做拆装箱兼容。
 - **不按名称**：转换器无法绑定到某个字段或属性；同一类型对在整次复制内通用。
-- **无全局兜底**：未注册即 `lookup` 返回 null，不回退到 `Object` 或通用转换器。
+- **无全局兜底**：未注册即查表返回 null，不回退到 `Object` 或通用转换器。
 - **无链式转换**：不尝试 A→B→C 的组合推导。
-- **不变量**：同一注册表实例在无并发注册时，`lookup(a, b)` 结果恒定；`ConcurrentHashMap` 支持并发注册与查找。
+- **不变量**：同一注册表实例在无并发注册时，同一类型对的查表结果恒定；`ConcurrentHashMap` 支持并发注册与查找。
 
 ### 3.11 转换的执行位置与边界
 
 - 转换只在复制执行期发生；配对阶段不调用 `convert`。
-- 不带 Registry 的复制不执行转换；带 Registry 的复制在写入前逐属性组装 `ConverterKey` 并 `lookup`。
+- 不带 Registry 的复制不执行转换；带 Registry 的复制在写入前逐属性用预构建 `ConverterKey` 调查找函数。
 - 就地写路径：来源值为 null 时跳过转换；转换结果为 null 时跳过 setter。
 - 重建路径：来源值为 null 时仍可进入转换，以支持 null → 默认值。
 - 未命中转换器且类型不匹配时该属性不写入；未命中但类型严格匹配时直接写入。
 - 转换器返回值的类型仍不兼容时，失败方式由复制执行路径决定。
-- 与缓存的关系：缓存键只含来源类与目标类，`Registry` 不入键；入口层把 `registry == null || isEmpty()` 归一为 null 走严格匹配，非空时同一份计划在执行期逐属性 `lookup`；计划的配对内容与缓存生命周期见 §3.4。
+- 与缓存的关系：缓存键只含来源类与目标类，`Registry` 不入键；入口层把 `registry == null || isEmpty()` 归一为 `ConverterLookup.NONE`（空查找）走严格匹配，非空时同一份计划在执行期逐属性调用查找函数；计划的配对内容与缓存生命周期见 §3.4。
 
 明确不做的事：
 

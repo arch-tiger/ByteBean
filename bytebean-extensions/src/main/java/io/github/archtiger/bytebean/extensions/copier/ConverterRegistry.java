@@ -156,27 +156,28 @@ public final class ConverterRegistry {
     // ------------------------------------------------------------------------
 
     /**
-     * 查表：按 ConverterKey 返回匹配的 converter，O(1)。找不到返回 null。
+     * 包内查表：按 {@link ConverterKey} 精确返回 converter，O(1)，未命中返回 null。
      * <p>
-     * ConverterKey 由调用方构造（一般是 new ConverterKey(getterReturnType, setterParamType)），
-     * Registry 只负责从内部 Map 取值，不做额外包装。
-     * <p>
-     * 内部 API：仅供复制计划构建使用，不属于对外契约。
+     * 只对本包可见——跨包的计划构建改用 {@code ConverterLookup} 查找函数，由 {@link BeanCopier} 统一构造，
+     * 因此本方法不是对外 API，也不承诺兼容。
      *
      * @param key 转换键，非 null
      * @return 匹配的 converter，找不到返回 null
+     * @throws NullPointerException key 为 null（{@link #empty()} 单例返回 null 而非抛异常）
      */
-    public Converter<?, ?> lookup(ConverterKey key) {
+    Converter<?, ?> lookup(ConverterKey key) {
         return registry.get(key);
     }
 
     /**
-     * Registry 是否为空（Map 无任何 converter）。
-     * BeanCopier 入口层用 {@code registry == null || registry.isEmpty()} 判断是否退化为无 Registry 的缓存快路径。
+     * 包内判空：区分「空表」与「单次查找未命中」。
+     * <p>
+     * {@link BeanCopier} 入口层用 {@code registry == null || registry.isEmpty()} 归一为空查找，
+     * 只对本包可见，不属于对外 API。
      *
      * @return true 表示无任何 converter
      */
-    public boolean isEmpty() {
+    boolean isEmpty() {
         return registry.isEmpty();
     }
 

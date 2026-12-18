@@ -5,9 +5,6 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Enti
 import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
 import io.github.archtiger.bytebean.extensions.copier.Converter;
 import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
-import io.github.archtiger.bytebean.extensions.copier.internal.CopyFunction;
-import io.github.archtiger.bytebean.extensions.copier.internal.CopyKey;
-import io.github.archtiger.bytebean.extensions.copier.internal.CopyResolver;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -31,10 +28,11 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 四条路径共用同一源实例、同一目标实例与同一批字段，写入工作量完全相同：
  * {@code CACHED} / {@code CACHED_REGISTRY} 走生产入口 {@link BeanCopier#copyInto}，命中按类型对缓存的计划；
- * {@code FRESH_PLAN} / {@code FRESH_PLAN_REGISTRY} 在基准内直接经 {@link CopyResolver#resolve} 解析计划后再执行，
+ * {@code FRESH_PLAN} / {@code FRESH_PLAN_REGISTRY} 先 {@link BeanCopier#clearCaches()} 再走生产入口，
  * 等价仿真「每份对象重建计划」的形态。两者之差即计划解析这一项的成本。
  * <p>
  * registry 只含一个与夹具类型对无关的转换器条目，保证非空规范化不退化到严格匹配快路径，同时不触发任何转换调用。
+ * 注册表的查表入口已收为包内，基准不再自行解析计划执行，统一走生产入口。
  *
  * @author ByteBean Dev
  */
@@ -56,13 +54,10 @@ public class BeanCopierPlanCacheBenchmark {
     /** 目标字段的公共回读句柄，四条路径共用。 */
     private VarHandle[] readBackHandles;
 
-    /** 计划缓存键，按类型对构造，与 {@code BeanCopier} 内部同源。 */
-    private CopyKey key;
-
     private ConverterRegistry registry;
 
     /**
-     * 一次性准备实例、回读句柄、缓存键与转换器注册表，并预热两条生产入口。
+     * 一次性准备实例、回读句柄与转换器注册表，并预热两条生产入口。
      *
      * @throws ReflectiveOperationException 实例化或字段解析失败时抛出
      */
@@ -82,7 +77,6 @@ public class BeanCopierPlanCacheBenchmark {
             readBackHandles[i].set(target, -1);
         }
 
-        key = new CopyKey(entityClass, entityClass);
         registry = new ConverterRegistry().register(
                 Converter.of(String.class, Integer.class, Integer::parseInt));
         // 预热生产入口，使四条路径都在计划已缓存的稳定态下测量
@@ -111,8 +105,8 @@ public class BeanCopierPlanCacheBenchmark {
     /** PF-014-02：等价仿真每份对象重建计划。 */
     @Benchmark
     public void freshPlan(Blackhole blackhole) {
-        final CopyFunction<Object, Object> plan = CopyResolver.resolve(key);
-        plan.copy(source, target, null);
+        BeanCopier.clearCaches();
+        BeanCopier.copyInto(source, target);
         consumeTargetFields(blackhole);
     }
 
@@ -126,8 +120,8 @@ public class BeanCopierPlanCacheBenchmark {
     /** PF-014-04：等价仿真每份对象重建计划 + 非空 registry。 */
     @Benchmark
     public void freshPlanWithRegistry(Blackhole blackhole) {
-        final CopyFunction<Object, Object> plan = CopyResolver.resolve(key);
-        plan.copy(source, target, registry);
+        BeanCopier.clearCaches();
+        BeanCopier.copyInto(source, target, registry);
         consumeTargetFields(blackhole);
     }
 
