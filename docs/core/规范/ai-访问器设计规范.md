@@ -273,7 +273,7 @@
 | 方法域参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException` | 契约收缩 | 已落地：聚合层零校验，各自快速失败 |
 | 方法域按名维度 `indexOfName` | 已列入口：不约束参数与返回类型 | 按名命中统一索引中首个同名方法 | README 契约 | 保留 |
 | `*Invoker` 接口定位 | 已声明三接口由 core 自身实现、不是扩展点，新增入口可用 `default` 提供 | 三接口由 core 自身实现，非 SPI；新增入口可用 `default` 提供 | README 契约 | 保留（见 M-INV-10） |
-| `core.internal.support` 可见性 | 未声明 | 整包以 `internal/support/package-info.java` 声明为非契约且不导出；`ByteBeanMemberResolver` 等跨模块可见的非契约类型另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |
+| `core.internal.support` 可见性 | 未声明 | 整包非契约且不导出，包内类型即使为 public 也不承诺兼容；`ByteBeanMemberResolver` 等跨模块可见的非契约类型另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |
 
 ## 6. 测试文档
 
