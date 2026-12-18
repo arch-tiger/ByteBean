@@ -77,11 +77,13 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 ## 2 PF 条目索引
 
-| PF 编号 | 条目 | 基准类 | 规模 / 对照 | 原始报告 |
-| :--- | :--- | :--- | :--- | :--- |
-| `PF-007` | DTO → 同型 DTO 就地复制，三类实现横向对比 | `BeanCopierScenarioBenchmark` | N = 10 / 100（`Integer` 字段）；`DIRECT` / `REFLECT` / `BEANCOPIER` | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-014` | 复制计划缓存命中 vs 每次重建计划 | `BeanCopierPlanCacheBenchmark` | N = 10 / 100；`CACHED` / `FRESH_PLAN` / `CACHED_REGISTRY` / `FRESH_PLAN_REGISTRY` | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-015` | 类型化入口 vs Object 路径 | `BeanCopierTypedEntryBenchmark` | 10 / 100 属性；无 registry（类型化入口） vs 非空受控 registry（Object 路径） | `docs/性能报告/0.6.0-JMH性能报告.md` |
+| PF 编号 | 条目 | 基准类 | 规模 / 对照 |
+| :--- | :--- | :--- | :--- |
+| `PF-007` | DTO → 同型 DTO 就地复制，三类实现横向对比 | `BeanCopierScenarioBenchmark` | N = 10 / 100（`Integer` 字段）；`DIRECT` / `REFLECT` / `BEANCOPIER` |
+| `PF-014` | 复制计划缓存命中 vs 每次重建计划 | `BeanCopierPlanCacheBenchmark` | N = 10 / 100；`CACHED` / `FRESH_PLAN` / `CACHED_REGISTRY` / `FRESH_PLAN_REGISTRY` |
+| `PF-015` | 类型化入口 vs Object 路径 | `BeanCopierTypedEntryBenchmark` | 10 / 100 属性；无 registry（类型化入口） vs 非空受控 registry（Object 路径） |
+
+全部 PF 的实测数据与结论统一见 `docs/性能报告/0.6.0-JMH性能报告.md`；各节只维护用例定义与判定标准。
 
 ## 3 PF-007 复制场景
 
@@ -125,16 +127,13 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 | PF-007-03 | BeanCopier 复制 | `BEANCOPIER` 调用 `BeanCopier.copyInto` | 与 `DIRECT` 结果一致 | `【用户约定】` |
 | PF-007-04 | 规模差异 | 同一基准在 N = 10 / 100 各跑一轮 | 三类路径均正常完成，无异常 | `【对照设计】` |
 
-### 3.5 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本节只维护用例定义与判定标准。
 
 ## 4 PF-014 复制计划缓存
 
 > 受控对照：复制**计划解析缓存**（`PF-014`）——`BeanCopier.copyInto` 命中按类型对缓存的计划，与「每次复制重建计划」形态的差值。与 `PF-007`（三类复制实现横向对比）分开，二者数据不得混比。
 > ⚠️ 跨版本基线变体 `BeanCopierCopyBaselineBenchmark` 已删除（2026-12-16），§4.6 与 `PF-014-06` / `PF-014-07` 仅作历史记录。
 
-目标：验证「四个入口共用按类型对缓存计划、删除 `resolveCopierFresh`」的实际收益；计划缓存的组件级设计见 `docs/extensions/规范/ai-BeanCopier设计规范.md` §3.4。
+目标：验证「四个入口共用按类型对缓存计划、删除 `resolveCopierFresh`」的实际收益；计划缓存的组件级设计见 `docs/extensions/规范/ai-extensions设计规范.md` §3.4。
 
 ### 4.1 对比方式
 
@@ -190,9 +189,6 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 `BeanCopierCopyBaselineBenchmark` 只用公共入口 `copyInto` 的两个重载，同一份源码在基线与当前实现上分别编译运行，得到真实 before/after（不依赖 `CopyResolver` 等内部类型）。基线 = 提交 `fc72397`（`resolveCopierFresh` 尚未删除的真实历史状态），未做任何代码回退。
 
-### 4.7 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本节只维护用例定义与判定标准。
 
 ## 5 PF-015 类型化入口
 

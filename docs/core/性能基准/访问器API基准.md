@@ -106,19 +106,23 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 - **Zipf 参数**：形状参数 `s = 1.0`（经典 Zipf），pattern 长度 `10000`，随机种子固定保证可复现。pattern 在 `@Setup(Level.Trial)` 一次性生成，不在 benchmark 循环内。
 - **公平性**：所有路径共用同一个 Zipf pattern 数组、同一份写入值配置；循环以 `pattern[i]` 作为索引选择成员。
 
+降级评分（`PF-004` ~ `PF-006`）的生成类为本基准专用夹具，类名带序号避免重复注入；静态夹具统一放 `fixtures/entity`。未临时放开阈值时，超阈值的 `BYTECODE` 点返回哨兵值 `-1`，表示不可测、不是性能数据，绘图与加速比计算必须剔除该值。
+
 ## 2 PF 条目索引
 
-| PF 编号 | 条目 | 基准类 | 规模 / 对照 | 原始报告 |
-| :--- | :--- | :--- | :--- | :--- |
-| `PF-001` | 字段读写（API 层） | `FieldInvoker{N}`、`FieldInvokerAll{N}`、`FieldInvokerZipf{N}` | N = 10 / 30 / 50 / 100；Integer 与 int 两套；五类对照 | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-002` | 方法 getter / setter 调用 | `MethodInvoker{N}`、`MethodInvokerSingle{N}`、`MethodInvokerZipf{N}`、`MethodInvoker100ManyParameterBenchmark` | N = 10 / 30 / 50 / 100（方法数 2N）；五类对照 + 五参数代表点 | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-003` | 构造器实例化（含无参补充点） | `ConstructorInvoker{N}`、`ConstructorOverloadInvoker{N}`、`ConstructorOverloadInvokerZipf{N}`、`ConstructorInvokerNoArgBenchmark` | N = 10 / 30 / 50 / 100；四类对照（无参补充点五类） | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-004` | 方法降级评分（交叉点校准） | `MethodInvokerDegradeScoreBenchmark`（已删除） | 动态类 `1x0` ~ `400x10`；`BYTECODE` vs `METHODHANDLE` | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-005` | 构造器降级评分（交叉点校准） | `ConstructorInvokerDegradeScoreBenchmark`（已删除） | 动态类 `1x1` ~ `20x150`；`BYTECODE` vs `METHODHANDLE` | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-006` | 字段降级评分（字段数量拐点） | `FieldInvokerDegradeScoreBenchmark`（已删除） | 动态类 1 ~ 450 个 `int` 字段（阈值临时放开至 1000 时采样至 465）；`BYTECODE` vs `VARHANDLE` | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-010` | 访问器索引查询（受控对照） | `AccessorIndexLookupBenchmark` | 单类 `Field100Entity`；`HASH` / `SCAN_CLONE` / `MAP` / `FIELD_NAME` | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-011` | 访问器构造 / 启动（受控对照） | `AccessorStartupBenchmark` | 单类 `Field100Entity`；`ACCESSORS_HIT` / `GROUP_HIT` / `RESOLVE_HIT` / `GROUP_REBUILD` | `docs/性能报告/0.6.0-JMH性能报告.md` |
-| `PF-019` | 分片阈值回归校准 | `FieldShardThresholdBenchmark`、`MethodShardThresholdBenchmark`、`ConstructorShardThresholdBenchmark`、`ShardBuildCostBenchmark` | 三个阈值两侧规模点（50 ~ 5000） | `docs/性能报告/0.6.0-JMH性能报告.md` |
+| PF 编号 | 条目 | 基准类 | 规模 / 对照 |
+| :--- | :--- | :--- | :--- |
+| `PF-001` | 字段读写（API 层） | `FieldInvoker{N}`、`FieldInvokerAll{N}`、`FieldInvokerZipf{N}` | N = 10 / 30 / 50 / 100；Integer 与 int 两套；五类对照 |
+| `PF-002` | 方法 getter / setter 调用 | `MethodInvoker{N}`、`MethodInvokerSingle{N}`、`MethodInvokerZipf{N}`、`MethodInvoker100ManyParameterBenchmark` | N = 10 / 30 / 50 / 100（方法数 2N）；五类对照 + 五参数代表点 |
+| `PF-003` | 构造器实例化（含无参补充点） | `ConstructorInvoker{N}`、`ConstructorOverloadInvoker{N}`、`ConstructorOverloadInvokerZipf{N}`、`ConstructorInvokerNoArgBenchmark` | N = 10 / 30 / 50 / 100；四类对照（无参补充点五类） |
+| `PF-004` | 方法降级评分（交叉点校准） | `MethodInvokerDegradeScoreBenchmark`（已删除） | 动态类 `1x0` ~ `400x10`；`BYTECODE` vs `METHODHANDLE` |
+| `PF-005` | 构造器降级评分（交叉点校准） | `ConstructorInvokerDegradeScoreBenchmark`（已删除） | 动态类 `1x1` ~ `20x150`；`BYTECODE` vs `METHODHANDLE` |
+| `PF-006` | 字段降级评分（字段数量拐点） | `FieldInvokerDegradeScoreBenchmark`（已删除） | 动态类 1 ~ 450 个 `int` 字段（阈值临时放开至 1000 时采样至 465）；`BYTECODE` vs `VARHANDLE` |
+| `PF-010` | 访问器索引查询（受控对照） | `AccessorIndexLookupBenchmark` | 单类 `Field100Entity`；`HASH` / `SCAN_CLONE` / `MAP` / `FIELD_NAME` |
+| `PF-011` | 访问器构造 / 启动（受控对照） | `AccessorStartupBenchmark` | 单类 `Field100Entity`；`ACCESSORS_HIT` / `GROUP_HIT` / `RESOLVE_HIT` / `GROUP_REBUILD` |
+| `PF-019` | 分片阈值回归校准 | `FieldShardThresholdBenchmark`、`MethodShardThresholdBenchmark`、`ConstructorShardThresholdBenchmark`、`ShardBuildCostBenchmark` | 三个阈值两侧规模点（50 ~ 5000） |
+
+全部 PF 的实测数据与结论统一见 `docs/性能报告/0.6.0-JMH性能报告.md`；各节只维护用例定义与判定标准。
 
 ## 3 PF-010 访问器索引查询
 
@@ -180,9 +184,6 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 基线构造：仓库最早提交 `fc72397` 已包含 P0 的哈希查询与解析缓存，故基线 = `fc72397` + 在临时目录手工回退 P0 的两项（`indexOfNameAndParams` 改回线性扫描 + 每候选 `getParameterTypes()` 克隆、`getterIndexOfName` 改回线性扫描、`resolveFields/Methods/Constructors` 与 `MethodGroup.of/localOf` 去掉缓存）。回退只发生在临时目录，不进工作区，不产生提交。
 
-### 3.7 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本小节只维护用例定义与判定标准。
 
 ## 4 PF-011 访问器构造 / 启动
 
@@ -246,9 +247,6 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 `AccessorBuildBaselineBenchmark` 只使用改造前即存在的 API，同一份源码在基线与当前实现上分别编译运行。改造前每次 `of()` 都重新解析分组，改造后命中按类缓存；基线构造方式同 §3.6（临时目录手工回退解析 / 分组缓存）。
 
-### 4.7 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本小节只维护用例定义与判定标准。
 
 ## 5 PF-003 构造器调用
 
@@ -298,9 +296,6 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 | PF-003-04 | MethodHandle 构造 | `METHODHANDLE` 用预生成的 `asSpreader` + `invokeExact` 调用 | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 | PF-003-05 | ByteBean Accessor 构造 | `BYTEBEAN` 用 `ConstructorAccessors` 按参数类型索引实例化 | 与 `DIRECT` 得到等价实例，不抛异常 | `【用户约定】` |
 
-### 5.4 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本小节只维护用例定义与判定标准。
 
 ## 6 PF-001 字段调用
 
@@ -348,9 +343,6 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 | PF-001-11 | int 字段 VarHandle 读 / 写 | `VARHANDLE` 用 `VarHandleHolder` 内的 `static final` 句柄读写 int 字段；写后同一句柄回读 | 句柄直接返回 int 基本类型；应逼近 DIRECT int 读 | `【用户约定】`、VarHandle static final |
 | PF-001-12 | int 字段 ByteBean 特化读 / 写 | `BYTEBEAN` 用 `FieldAccessors.getInt` / `setInt` 特化 API，索引由 `getterIndexOfNameAndType("primitiveField5", int.class)` 取得；写后同一访问器 `getInt` 回读 | **ByteBean int 特化应明显快于 Integer 引用路径**（省一次装箱）；且接近 DIRECT int 读 | `【用户约定】`、ByteBean 特化路径验证 |
 
-### 6.3 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本小节只维护用例定义与判定标准。
 
 ## 7 PF-002 方法调用
 
@@ -388,9 +380,6 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 | PF-002-07 | ReflectASM 方法调用 | `REFLECTASM` 在主规模基准用 `MethodAccess` 按索引遍历全部 getter / setter，setter 复用预分配参数数组并统一回读 | 与 `DIRECT` 行为一致 | `【用户约定】`、`【§1.3】` |
 | PF-002-08 | 五参数方法调用 | 规模 N = 100 的实体上调用 `setFiveFields`，五类方式共用同一 `Object[]` 入参与同一批目标字段，写后统一 `VarHandle` 回读；一次基准调用只触发一次方法调用 | 各路径写入同一状态，不抛异常 | `【用户约定】`、`【§1.3】`、`【§1.4】` |
 
-### 7.3 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本小节只维护用例定义与判定标准。
 
 ## 8 PF-006 字段降级评分
 
@@ -406,10 +395,9 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 **例外登记**：
 
-- 本基准按字段数量测试字节码性能拐点（两条实现路径与回退职责见 `docs/core/规范/ai-访问器设计规范.md` §2.2）。
+- 本基准按字段数量测试字节码性能拐点（两条实现路径与回退职责见 `docs/core/规范/ai-core设计规范.md` §2.2）。
 - 本基准只回答「字节码路径 vs VarHandle 回退路径谁更快」，不纳入直接调用 / 传统反射两类对照；它们已由 `PF-001`（§6）覆盖。`MethodHandle` 测的是方法调用路径，由 `PF-002`（§7）覆盖，不影响本基准的策略选择结论。
-- 动态生成类作为本基准专用夹具，类名带序号避免重复注入；规模点 300 同时以静态文件 `Field300Entity` 落在 `fixtures/entity`。
-- 未临时放开阈值时，超阈值的 `BYTECODE` 点返回哨兵值 `-1` 表示不可测，不是性能数据；绘图与加速比计算必须剔除该值。
+- 规模点 300 同时以静态文件 `Field300Entity` 落在 `fixtures/entity`。
 
 ### 8.1 输入与规模
 
@@ -446,9 +434,6 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 | PF-006-03 | VarHandle 回退路径读 / 写 | `VARHANDLE` 用同一索引 / 写入值执行 | 与 `BYTECODE` 同量级输出，不抛异常 | `【用户约定】` |
 | PF-006-04 | 字段数量拐点 | 对全部规模点计算 `R = BYTECODE / VARHANDLE` | 找到 `R > 1` 的最小字段数并记录两侧数据，或登记拐点下界 | `【用户约定】` |
 
-### 8.4 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本小节只维护用例定义与判定标准。
 
 ## 9 PF-004 方法降级评分
 
@@ -464,11 +449,9 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 **例外登记**：
 
-- 本基准以「方法数量 + 参数数量」计算评分，用实测交叉点校准降级阈值（策略选择与回退见 `docs/core/规范/ai-访问器设计规范.md` §2.2）。
+- 本基准以「方法数量 + 参数数量」计算评分，用实测交叉点校准降级阈值（策略选择与回退见 `docs/core/规范/ai-core设计规范.md` §2.2）。
 - 本基准只回答「字节码路径 vs 普通回退路径谁更快」，不纳入直接调用 / 传统反射两类对照；它们已由 `PF-002`（§7）覆盖，且不影响策略选择结论。
 - **历史调用点例外**：`K > 10` 的组合在历史基准中未参与测量。`MethodHandleInvoker.call()` 对不超过 10 个参数使用 `invokeExact` 特化入口，超过 10 个参数使用 `invokeWithArguments`；历史调用点未展开参数数组，把参数数组作为单个实参传入，抛 `WrongMethodTypeException`，回退基线不可用。该异常是调用点用法错误，不是 >10 参路径的设计限制；>10 参分支不在 JMH 中测量，由测试代码 `EB-052` 覆盖。剔除组合已登记在 `docs/性能报告/0.6.0-JMH性能报告.md`。
-- 动态生成类作为本基准专用夹具，类名带序号避免重复注入；静态夹具统一放 `fixtures/entity`。
-- 未临时放开阈值时，超阈值的 `BYTECODE` 点返回哨兵值 `-1`，绘图与加速比计算必须剔除该值。
 
 ### 9.1 输入与规模
 
@@ -503,9 +486,6 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 | PF-004-03 | 规模矩阵交叉点 | 对全部组合计算 `R = BYTECODE / METHODHANDLE` | 找到 `R > 1` 的最小评分点，并记录两侧数据 | `【用户约定】` |
 | PF-004-04 | 估算体积上限保护 | 跳过估算体积 > JVM 单方法 64KB 的组合 | 跳过点不参与交叉点判定，报告中登记 | `【用户约定】` |
 
-### 9.4 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本小节只维护用例定义与判定标准。
 
 ## 10 PF-005 构造器降级评分
 
@@ -521,10 +501,8 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 **例外登记**：
 
-- 本基准以「构造器数量 + 参数数量」计算评分，用实测交叉点校准降级阈值（策略选择与回退见 `docs/core/规范/ai-访问器设计规范.md` §2.2）。
+- 本基准以「构造器数量 + 参数数量」计算评分，用实测交叉点校准降级阈值（策略选择与回退见 `docs/core/规范/ai-core设计规范.md` §2.2）。
 - 本基准只回答「字节码路径 vs 普通回退路径谁更快」，不纳入直接构造 / 传统反射两类对照；它们已由 `PF-003`（§5）覆盖，且不影响策略选择结论。
-- 动态生成类作为本基准专用夹具，类名带序号避免重复注入；静态夹具统一放 `fixtures/entity`。
-- 未临时放开阈值时，超阈值的 `BYTECODE` 点返回哨兵值 `-1` 表示不可测，不是性能数据；绘图与加速比计算必须剔除该值。
 
 ### 10.1 输入与规模
 
@@ -558,9 +536,6 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 | PF-005-02 | MethodHandle 路径实例化 | `METHODHANDLE` 用同一索引 / 参数数组调用 | 不抛异常，实例被 `Blackhole` 消费 | `【用户约定】` |
 | PF-005-03 | 规模矩阵交叉点 | 对全部组合计算 `R = BYTECODE / METHODHANDLE` | 找到 `R > 1` 的最小评分点，并记录两侧数据 | `【用户约定】` |
 
-### 10.4 结论指向
-
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；本小节只维护用例定义与判定标准。
 
 ## 11 PF-019 分片阈值
 
@@ -642,7 +617,7 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 ### 11.9 关联
 
-- 阈值算法与常量：`docs/core/规范/ai-ByteCodeBudgetScore设计规范.md`
+- 阈值算法与常量：`docs/core/规范/ai-core设计规范.md`
 - 阈值原始校准：`PF-004`（§9）、`PF-005`（§10）、`PF-006`（§8）
 - 封装后路径与单次调用成本：`PF-018`，不在本文档范围
 - 对照维度与标签：§1.3、§1.5

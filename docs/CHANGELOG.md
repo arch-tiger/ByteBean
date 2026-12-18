@@ -1,5 +1,7 @@
 # 变更记录
 
+当前版本：`0.6.0`（未发布）。只保留 0.6.0 及之后条目，0.6.0 之前的版本记录已移除。
+
 按领域分组、组内按日期倒序。测试类文档不保留变更记录；废弃编号直接删除（见 [`工程规范.md`](./工程规范.md) 3.1.5）。
 
 ## core
@@ -70,27 +72,6 @@
 | 2026-12-15 | 新增 `MethodInvoker零参返回入口算法.md`：基本类型返回值特化入口补零参定长重载的两条路线（接口 `default` 转发 / 生成真实方法）、写入器零改动的槽位论证、实测体积与异常差异、验证与用例设计。索引同步 | 仅设计与实测记录，不改变现有契约、生成器与用例；路线 A 已落地 |
 | 2026-12-15 | 解析与分组结果按类缓存：`resolveFields` / `resolveMethods` / `resolveConstructors` 返回不可变列表并缓存（缓存层级后由 AUD-12 条改为两层 `ClassCache`）；`MethodGroup` 新增 `of` 全局视图与 `localOf` 局部视图的同类缓存，聚合层与两个基础 invoker 改用 `localOf`。同步解析器规范 INV-09 / §2 / §5、访问器规范 §2.2 / §3.2 | 访问器创建期全量解析由 3~7 次降为 1 次且跨子类共享；条目可随值被 GC 提前回收，不随 Class 常驻；索引空间、顺序、异常与对外的空 `Holder` 语义不变 |
 | 2026-12-15 | 索引查询去线性扫描与数组克隆：三个聚合访问器在构建期建立「名称 → 成员槽位」只读视图（方法域槽位固化参数类型 / 返回类型、构造器域按参数个数分桶），按名 / 按签名查询改为哈希命中 + 同名重载内比较。同步访问器规范 §2.2 / §2.3 | 查询由 O(成员总数) 降为 O(同名重载数)，不再产生 `getParameterTypes()` 克隆；命中值、`-1` 与 `NullPointerException` 语义不变 |
-| 2026-12-14 | 构造器域低风险微优化：`ConstructorSharding` 按真实参数类型 / 下标宽度 / tableswitch 对齐 / router 分支 / 异常工厂兜底精确估算；`unboxOrCast` 目标为 `Object` 时跳过 `checkcast`；生成类 N>1 索引越界改走共享异常工厂，`ConstructorByteCodeInvoker` 异常构造走冷路径。同步 ai- 规范、Constructor 算法 | 分片体估算更准确；热方法体更短；异常类型、消息、校验顺序与对外契约不变 |
-| 2026-12-14 | `ConstructorAccessors.newInstance(int, Object...)` 删除无参索引快路径，恢复直接透传；同步 ai- 规范 §3.3 / §5、Constructor 算法 | 热方法体积与分支减少；异常与「无参忽略多传」语义不变 |
-| 2026-12-13 | `MethodByteCodeInvoker` 降为纯工厂（对齐 `FieldByteCodeInvoker`）：`create` 返回 `Holder<MethodInvoker>`、`of` 返回 `MethodInvoker`，删委托层。同步 `MethodAccessors`、基准字段、ai- 规范、索引、算法 | 少一层委托；对外行为不变 |
-| 2026-12-13 | 方法域参数类型不符统一抛 `ClassCastException`：删字节码 23 处与句柄 7 处 CCE→IAE 包装，句柄保留 `WrongMethodTypeException`→IAE。同步 README、`MethodInvoker` Javadoc、ai-/human- 规范、算法、用例 | 少一层异常构造；README 路径差异仍仅构造器域两类；其余异常不变 |
-| 2026-12-13 | 返回类型纳入 `MethodGroup` 排序键，`PrimitiveMethodByteCode` 按同返回类型连续段串多张 tableswitch，`MethodByteCodeInvoker` 删映射表 / `checkReturnType`。同步 ai- 规范、算法、用例 / 业务分析、索引 | 跨桶同返回类型仍 O(1)；入口零校验；新增 EB-054 / BT-020；契约与评分不变 |
-| 2026-12-13 | method 多数入口按声明类局部索引直接分派：删区间校验与换算，生成器传桶首 / 段首为 tableswitch 下界；`MethodHandleInvoker` 基本返回入口去重复 `checkIndex`。同步 ai- 规范、算法、用例、索引 | 热路径少一次比较 / 减法；新增 EB-053；契约与评分不变 |
-| 2026-12-12 | 新增 `Constructor字节码算法.md`：参数数量校验从生成方法上移到 `ConstructorByteCodeInvoker`，生成类只留分派与构造调用，删数量异常工厂。同步 ai- 规范 §3.3 / §5 | 生成类省 137~1357 字节（C=1~21）；索引 / 契约 / C-INV / 评分不变 |
-| 2026-12-12 | 新增 `Method字节码算法.md`：入口归属校验与序号换算上移到 `MethodByteCodeInvoker`，生成方法只对 `0..k-1` 分派，10 个写入器统一连续表。同步 ai- 规范 §3.2 / §5 | 表体与总方法数脱钩，生成类体积下降；索引 / 契约 / 评分不变 |
-| 2026-12-12 | `ConstructorAccessors` 构建期记录无参构造器索引，`newInstance(int, Object...)` 命中时转调 `newInstance()`；同步 ai- 规范 §5 | 路径更短；异常与「无参忽略多传」语义不变 |
-| 2026-12-12 | 方法统一索引按声明类分组（子类在前），组内保留参数个数分桶；`MethodAccessors` 当前类前缀段直连 `methodInvokers[0]`，索引校验拆两段。同步 ai- 规范 §3.2 | 任意继承深度 O(1)；统一索引值随分组调整（README 未规定排序）；局部索引 / 消息 / API 不变 |
-| 2026-12-12 | 字段聚合层当前类前缀段直连 `fieldInvokers[0]`，跳过 `localIndexes` 加载，索引校验拆两段。同步 ai- 规范 §3.1 | 少一次依赖数组加载；仍 O(1)；索引 / 消息 / API 不变 |
-| 2026-12-12 | 字段索引区间校验从生成字节码上移到 `FieldByteCodeInvoker`，生成方法只留实例强转与连续段表；同步 `Field字节码算法.md` 与 ai- 规范 | MixedEntity 3,271→3,073、FinalHeavyEntity 1,322→1,105 字节；校验先于强转；契约不变 |
-| 2026-12-12 | 字段索引改为「子类在前 → 可写性 → 字段类型 → 声明顺序」，写入器按索引区间分派；新增 `Field字节码算法.md` | 特化表体 `4N+13`→`4k+13`，生成类降 30%~56%；解析器 / 访问器规范与用例同步 |
-| 2026-12-10 | 无参创建按参数个数 0 绑定构造器，缺失统一抛 IAE（`No no-arg constructor: <类名>`）；`ConstructorP0ByteCode` 改收无参构造器 | 不再依赖索引 0；README 与 ai/human 规范同步 |
-| 2026-12-10 | `newInstance()` 定为独立零参实现（C-INV-08），同步接口 Javadoc 的构造器排序口径 | 防止退化为带索引转发，保留性能 |
-| 2026-12-10 | human- 解析器 / 访问器简报对齐 README：synthetic / 桥接 / 内部类构造器准入、同类声明顺序、空 `Holder` 与权限失败口径 | 移除失效偏差描述 |
-| 2026-12-10 | 构造器句柄路径参数数量不符显式转 IAE，访问失败由聚合层返回空 `Holder` | 异常映射与回退对齐 README；ai- 规范差异表同步 |
-| 2026-12-10 | `ByteBeanMemberResolver` 放开 synthetic / 桥接 / 内部类构造器，按 class 文件成员顺序建索引 | 准入与顺序对齐 README；解析器规范差异表同步 |
-| 2026-12-10 | 按 README 重写 Resolver / 访问器 / ByteCodeBudgetScore 的 ai- 规范：修正准入、异常透传、回退与空 `Holder` 口径，登记代码偏差，实现细化集中标注 | README 为唯一契约；`human-` 调整为简报；实现与用例按差异表待修正 |
-| 2026-12-10 | 顶层 `设计规范.md` / `测试规范.md` / `工程规范.md` 合并为单一 [`工程规范.md`](./工程规范.md)，原两份删除；依赖隔离与编码约定迁入，访问器边界并入 `ai-访问器设计规范.md` | 顶层规范单一入口；领域规范与测试方法不变 |
-| 2026-12-10 | core 性能对照维度、Bean 规模映射与基准编号独立为 `core/性能基准/性能对照设计.md` | 工程规范只保留通用测试方法 |
 
 ## extensions
 
@@ -116,13 +97,9 @@
 | 2026-12-15 | 新增受控对照基准 `PF-014`（`BeanCopierPlanCacheBenchmark`）：`copyInto` 缓存命中 vs 基准内经 `CopyResolver.resolve` 每份重建计划的等价仿真，覆盖 N = 10 / 100 与带 / 不带非空 registry 四种形态。新增用例文档与 `性能报告/BeanCopierPlanCacheJMH性能报告.md`，同步索引 | 仅基准与文档：缓存命中相对每份重建低一个数量级以上；带 registry 入口命中只多一次 `isEmpty()` 规范化（数值见报告）；复制行为与契约不变 |
 | 2026-12-15 | `BeanCopier` 的带 `ConverterRegistry` 入口改用与无 Registry 入口相同的按类型对缓存计划，删除每次现解析的 `resolveCopierFresh`；计划与 registry 无关，转换仍在执行期按当次注册表逐属性查表。新增 FT-035 / FT-036 / EB-045 / EB-046，同步 ai-/human-BeanCopier 规范 §3.4 / INV-07 / §5、ai-Converter §5、用例与业务分析 BT-014、场景用例公共约定、索引 | 每份对象的完整反射配对降为每类型对一次；复制结果、null 语义、异常与转换语义不变，后注册的转换器对下一次调用立即生效 |
 | 2026-12-15 | `BeanNamingUtil` 的成员视图改为取自 core `ByteBeanMemberResolver.resolveMethods`，只保留权限与 synthetic / 桥接两项收窄；`BeanCopier` 无参构造器判定改用 core 新增的零参 `indexOfParams()`。新增 `BeanNamingUtil` FT-013，同步用例文档公共约定 | 消除与 core 两套成员准入规则漂移；视图内容、空入参消息与复制结果不变；每次 `copy` 少一次零长数组分配 |
-| 2026-12-10 | BeanCopier ai- 规范移除「extensions 自带第二套字节码生成器」的错误表述 | 与「ASM 仅 core 使用」一致 |
-| 2026-12-10 | BeanCopier 契约修正：bridge / synthetic 方法不进入复制视图，README、规范、用例、代码与 `BeanNamingUtil` 同步 | 复制范围收紧；core 访问器不受影响 |
-| 2026-12-10 | 按 README 重写 BeanCopier ai- 规范，落实复制范围表并登记桥接方法偏差 | README 为唯一契约；实现与用例按差异表待修正 |
-| 2026-12-10 | BeanCopier / Converter 规范按 README 重写，实现约定集中标注；按读者切分为 `human-` / `ai-` 两份 | `ai-` 为执行依据、`human-` 为简报；规则内容不变，README、索引与引用同步 |
 
 ## docs
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
-| 2026-12-18 | 文档体系按「一个读者任务一份文档」收敛（用户批准，79 → 18 份）：`工程规范` 改为按测试域成文（业务测试点与用例映射同文档两节）、基准按域成文（core API / core 机制 / extensions）、报告按版本成文；core 三份 `ai-` 与三份 `human-` 各合并为一份，extensions 同理；5 份算法合并为 1 份；27 份测试文档合并为 6 份域文档；20 份基准用例合并为 3 份；12 份 PF 报告合并为 `性能报告/0.6.0-JMH性能报告.md`；`RELEASE.md` 版本范围并入本文件，决策记录并入规范 | 文档入口由 79 份降为 18 份；`FT` / `EB` / `DF` / `PF` 编号一律不变，`BT` 加域前缀并在各域文档附新旧对照表；代码、测试与基准零改动；完整旧→新路径映射见 `文档索引.md` |
+| 2026-12-18 | 文档体系按「一个读者任务一份文档」收敛（用户批准，79 → 18 份）：`工程规范` 改为按测试域成文（业务测试点与用例映射同文档两节）、基准按域成文（core API / core 机制 / extensions）、报告按版本成文；core 三份 `ai-` 与三份 `human-` 各合并为一份，extensions 同理；5 份算法合并为 1 份；27 份测试文档合并为 6 份域文档；20 份基准用例合并为 3 份；12 份 PF 报告合并为 `性能报告/0.6.0-JMH性能报告.md`；`RELEASE.md` 删除、版本范围不再单独维护，本文件只保留 0.6.0 及之后；决策记录并入规范 | 文档入口由 79 份降为 18 份；`FT` / `EB` / `DF` / `PF` 编号一律不变，`BT` 加域前缀并在各域文档附新旧对照表；代码、测试与基准零改动；完整旧→新路径映射见 `文档索引.md` |
