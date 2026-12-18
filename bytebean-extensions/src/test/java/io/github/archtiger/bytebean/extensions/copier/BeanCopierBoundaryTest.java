@@ -14,6 +14,7 @@ import io.github.archtiger.bytebean.extensions.fixtures.entity.IdNameTargetEntit
 import io.github.archtiger.bytebean.extensions.fixtures.entity.IntValueSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.JdkChildArrayListSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueSourceEntity;
+import io.github.archtiger.bytebean.extensions.fixtures.entity.CountingGetterSourceEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.MismatchValueTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.NoSetterTargetEntity;
 import io.github.archtiger.bytebean.extensions.fixtures.entity.NonPublicGetterSourceEntity;
@@ -339,15 +340,11 @@ class BeanCopierBoundaryTest {
 
     /** EB-027 */
     @Test
-    void copyToBeanClass_withPrivateNoArgConstructorOnly_shouldCreateInstance() {
-        final SourceBeanEntity origin = new SourceBeanEntity();
-        origin.setName("alice");
+    void copyToBeanClass_withPrivateNoArgConstructorOnly_shouldThrowIllegalArgumentException() {
+        final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(new SourceBeanEntity(), PrivateNoArgCtorBeanEntity.class));
 
-        final PrivateNoArgCtorBeanEntity copied =
-                BeanCopier.copy(origin, PrivateNoArgCtorBeanEntity.class);
-
-        assertNotNull(copied);
-        assertEquals("alice", copied.getName());
+        assertTrue(exception.getMessage().contains("no public no-arg constructor"));
     }
 
     /** EB-028 */
@@ -797,4 +794,31 @@ class BeanCopierBoundaryTest {
         BeanCopier.copyInto(origin, third);
         assertEquals("alice", third.getName());
     }
+
+    /**
+     * EB-050：registry 非空但该属性未命中 converter 时按类型不匹配跳过，不调用来源 getter。
+     */
+    @Test
+    void copyInto_withoutMatchingConverter_shouldNotInvokeSourceGetter() {
+        final CountingGetterSourceEntity origin = new CountingGetterSourceEntity();
+        origin.setValue("42");
+
+        final MismatchValueTargetEntity first = new MismatchValueTargetEntity();
+        first.setValue(50);
+        final ConverterRegistry unrelated = new ConverterRegistry()
+                .register(Converter.of(String.class, String.class, String::trim));
+        BeanCopier.copyInto(origin, first, unrelated);
+        assertEquals(50, first.getValue(), "未命中 converter 且类型不匹配应跳过");
+        assertEquals(0, origin.getReads(), "跳过时不调用来源 getter");
+
+        final MismatchValueTargetEntity second = new MismatchValueTargetEntity();
+        second.setValue(50);
+        final ConverterRegistry matching = new ConverterRegistry()
+                .register(Converter.of(String.class, Integer.class, Integer::parseInt));
+        BeanCopier.copyInto(origin, second, matching);
+        assertEquals(42, second.getValue(), "命中 converter 时转换写入");
+        assertEquals(1, origin.getReads(), "命中 converter 时才调用来源 getter");
+    }
+
 }
+

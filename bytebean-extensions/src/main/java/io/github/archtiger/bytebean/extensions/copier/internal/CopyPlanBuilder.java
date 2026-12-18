@@ -95,18 +95,18 @@ final class CopyPlanBuilder {
                 return;
             }
 
-            // 宽松配对：不管类型是否匹配，都收入计划；类型化入口在构建期一并固化。
+            // 宽松配对：不管类型是否匹配，都收入计划；执行方式与转换键在构建期一并固化。
+            final Class<?> getterReturnType = getterMethod.getReturnType();
             actions.add(new CopyAction(originGetterIndex, targetSetterIndex,
-                    getterMethod.getReturnType(), setterParamType,
-                    typedCodeOf(getterMethod.getReturnType(), setterParamType)));
+                    typedCodeOf(getterReturnType, setterParamType),
+                    getterReturnType == setterParamType,
+                    new ConverterKey(getterReturnType, setterParamType)));
         });
 
         final CopyAction[] plan = actions.toArray(new CopyAction[0]);
 
         return (origin, target, registry) -> {
             // ── 快路径：registry == null ──────────────────────────────
-            // 宽松配对中可能包含类型 mismatch 的 action，此处先筛选掉，
-            // 只对严格匹配的字段执行写入——语义与旧缓存路径完全一致。
             if (registry == null) {
                 for (CopyAction action : plan) {
                     // ① 基本类型且两侧类型相同：走构建期固化的类型化定长入口，不做装箱。
@@ -114,11 +114,10 @@ final class CopyPlanBuilder {
                         copyPrimitive(originMethodAccessors, targetMethodAccessors, action, origin, target);
                         continue;
                     }
-                    // ② 跳过类型 mismatch：宽松配对阶段全收，快路径只处理严格匹配。
-                    if (!action.getterReturnType().equals(action.setterParamType())) continue;
-                    // ③ 按索引调用来源 getter 取值。
+                    // ② 类型不匹配的属性不写入。
+                    if (!action.strictMatch()) continue;
+                    // ③ 按索引调用来源 getter 取值，非 null 才覆盖目标（null 不覆盖契约）。
                     final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
-                    // ④ 来源值非 null 才覆盖目标（null 不覆盖契约）。
                     if (getterValue != null) {
                         targetMethodAccessors.invoke1(action.targetSetterIndex(), target, getterValue);
                     }
@@ -128,32 +127,30 @@ final class CopyPlanBuilder {
             }
 
             // ── converter 路径：registry != null ──────────────────────
-            // 宽松配对中可能包含类型 mismatch 的 action，
-            // 执行期先查表看 converter 能否救回；有 converter 则转换写入，
-            // 无 converter 但严格匹配也直接写入；都不满足则跳过。
+            // 逐属性决定执行方式：先查表（键在构建期固化，执行期无分配），命中才装箱转换；
+            // 未命中的基本类型属性仍走类型化入口，不整体降级为 Object 路径。
             for (CopyAction action : plan) {
-                // ① 按索引调用来源 getter 取值。
-                final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
-                // ② getter 返回 null → 跳过（就地写路径保持 null 不覆盖契约）。
-                if (getterValue == null) continue;
-
-                // ③ 用 action 携带的类型元数据组装 ConverterKey，查 registry。
-                //    Registry.lookup 内部就是 HashMap.get，O(1)。
-                final Converter<?, ?> converter = registry.lookup(
-                        new ConverterKey(action.getterReturnType(), action.setterParamType()));
-
+                final Converter<?, ?> converter = registry.lookup(action.converterKey());
                 if (converter != null) {
-                    // ④a 有 converter：转换后写入。converter 可覆盖严格匹配字段、可救回类型 mismatch。
-                    //    converter 返回 null → 跳过 setter（converter 明确表示不处理，保持 null 不覆盖契约）。
+                    // ① 命中 converter：取值后转换写入。来源 null 跳过（保持 null 不覆盖契约），
+                    //    converter 返回 null 同样跳过 setter。
+                    final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
+                    if (getterValue == null) continue;
                     final Object convertedValue = convertUnchecked(converter, getterValue);
                     if (convertedValue != null) {
                         targetMethodAccessors.invoke1(action.targetSetterIndex(), target, convertedValue);
                     }
-                } else if (action.getterReturnType().equals(action.setterParamType())) {
-                    // ④b 无 converter 但严格匹配：直接写入，零类型转换开销。
-                    targetMethodAccessors.invoke1(action.targetSetterIndex(), target, getterValue);
+                } else if (action.typedCode() != CopyAction.TYPE_OBJECT) {
+                    // ② 未命中且为基本类型严格匹配：走类型化入口，不装箱。
+                    copyPrimitive(originMethodAccessors, targetMethodAccessors, action, origin, target);
+                } else if (action.strictMatch()) {
+                    // ③ 未命中且引用类型严格匹配：直接写入。
+                    final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
+                    if (getterValue != null) {
+                        targetMethodAccessors.invoke1(action.targetSetterIndex(), target, getterValue);
+                    }
                 }
-                // ④c 无 converter 且类型 mismatch：跳过，目标保持原值。
+                // ④ 未命中且类型不匹配：跳过，目标保持原值。
             }
             return target;
         };
@@ -176,7 +173,7 @@ final class CopyPlanBuilder {
      * @param <O>             来源类型
      * @param <T>             目标类型
      * @return 重建执行函数（三参数：origin, target, registry）
-     * @throws IllegalStateException 规范构造器索引缺失时抛出，不做静默降级
+     * @throws IllegalArgumentException 规范构造器在当前运行时不可用时抛出，正常路径不可达
      */
     public static <O, T> CopyFunction<O, T> buildRecordRebuildCopier(
             CopyKey key,
@@ -190,8 +187,10 @@ final class CopyPlanBuilder {
         final RecordComponent[] recordComponents = targetClass.getRecordComponents();
         final int componentCount = recordComponents.length;
         final int[] getterIndexArray = new int[componentCount];
+        final boolean[] strictMatchArray = new boolean[componentCount];
+        final ConverterKey[] converterKeyArray = new ConverterKey[componentCount];
+        // 组件类型只在构建期用于定位规范构造器，执行期不再读取。
         final Class<?>[] componentTypes = new Class<?>[componentCount];
-        final Class<?>[] getterReturnTypeArray = new Class<?>[componentCount];
         for (int i = 0; i < componentCount; i++) {
             final RecordComponent component = recordComponents[i];
             componentTypes[i] = component.getType();
@@ -210,14 +209,19 @@ final class CopyPlanBuilder {
             }
 
             getterIndexArray[i] = getterIndex;
-            getterReturnTypeArray[i] = getterMethod.getReturnType();
+            final Class<?> getterReturnType = getterMethod.getReturnType();
+            strictMatchArray[i] = getterReturnType == componentTypes[i];
+            converterKeyArray[i] = new ConverterKey(getterReturnType, componentTypes[i]);
         }
 
+        // 环境兜底：目标可创建性已由创建入口按 public 规范构造器校验，此处取不到索引只可能是运行期模块限制。
         final ConstructorAccessors constructorAccessors = ConstructorAccessors.of(targetClass).orElseThrow(() ->
-                new IllegalStateException("No accessible constructor for record: " + targetClass.getName()));
+                new IllegalArgumentException("Cannot create instance of " + targetClass.getName()
+                        + ": canonical constructor is not accessible in the current runtime."));
         final int canonicalConstructorIndex = constructorAccessors.indexOfParams(componentTypes);
         if (canonicalConstructorIndex == ExceptionCode.INVALID_INDEX) {
-            throw new IllegalStateException("Canonical constructor not found for record: " + targetClass.getName());
+            throw new IllegalArgumentException("Cannot create instance of " + targetClass.getName()
+                    + ": canonical constructor is not available in the current runtime.");
         }
 
         return (origin, target, registry) -> {
@@ -225,62 +229,43 @@ final class CopyPlanBuilder {
             final Object[] args = new Object[componentCount];
 
             // ── 快路径：registry == null ──────────────────────────────
-            // 逐组件按 getterIndexArray 取值。
-            // 来源缺失位（INVALID_INDEX）和类型 mismatch 位均传 null。
             if (registry == null) {
                 for (int i = 0; i < componentCount; i++) {
-                    // ① 来源缺失（构建阶段找不到 getter）→ 传 null。
                     final int getterIndex = getterIndexArray[i];
-                    if (getterIndex == ExceptionCode.INVALID_INDEX) {
-                        args[i] = null;
-                        // ② 严格匹配才 invoke 取值。宽松配对阶段全收，快路径只处理严格匹配。
-                    } else if (getterReturnTypeArray[i].equals(componentTypes[i])) {
-                        args[i] = originMethodAccessors.invoke(getterIndex, origin);
-                        // ③ 类型 mismatch → 传 null（与就地写跳过目标保持原值等价）。
-                    } else {
-                        args[i] = null;
-                    }
+                    // ① 来源缺失或类型不匹配 → 传 null；严格匹配才取值。
+                    args[i] = (getterIndex == ExceptionCode.INVALID_INDEX || !strictMatchArray[i])
+                            ? null
+                            : originMethodAccessors.invoke(getterIndex, origin);
                 }
-                // ④ 用规范构造器重建新 Record 实例并返回。
-                @SuppressWarnings("unchecked") final T rebuilt = (T) constructorAccessors.newInstance(canonicalConstructorIndex, args);
+                @SuppressWarnings("unchecked") final T rebuilt =
+                        (T) constructorAccessors.newInstance(canonicalConstructorIndex, args);
                 return rebuilt;
             }
 
             // ── converter 路径：registry != null ──────────────────────
-            // 与就地写 converter 路径同逻辑，但重建场景有两个差异：
-            //   1. getter 返回 null 时 converter 仍被调用（重建无 target 实例可保持原值，
-            //      converter 可做 null → 默认值填充）；
-            //   2. 最终用规范构造器重建，非 setter 就地写。
+            // 重建无 target 实例可保持原值，因此 null 也要进入 converter（支持 null → 默认值）：
+            // 先取值再查表；转换键在构建期已固化，执行期无分配。
             for (int i = 0; i < componentCount; i++) {
-                // ① 来源缺失（构建阶段找不到 getter）→ 传 null，跳过后续查表。
                 final int getterIndex = getterIndexArray[i];
+                // ① 来源缺失 → 传 null；该位没有 getter 也就没有转换键，必须先跳过以避免 lookup(null)。
                 if (getterIndex == ExceptionCode.INVALID_INDEX) {
                     args[i] = null;
                     continue;
                 }
 
-                // ② 按索引调用来源 getter 取值（注意：重建路径即使 getter 返回 null 也不跳过，
-                //    converter 有机会把 null 转成默认值）。
                 final Object rawValue = originMethodAccessors.invoke(getterIndex, origin);
-
-                // ③ 组装 ConverterKey 查 registry。
-                final Converter<?, ?> converter = registry.lookup(
-                        new ConverterKey(getterReturnTypeArray[i], componentTypes[i]));
-
+                final Converter<?, ?> converter = registry.lookup(converterKeyArray[i]);
                 if (converter != null) {
-                    // ④a 有 converter：转换后赋值。converter 可覆盖严格匹配、可救回类型 mismatch、可处理 null 输入。
+                    // ② 有 converter：转换后赋值。可覆盖严格匹配、救回类型 mismatch、处理 null 输入。
                     args[i] = convertUnchecked(converter, rawValue);
-                } else if (getterReturnTypeArray[i].equals(componentTypes[i])) {
-                    // ④b 无 converter 但严格匹配：直接赋值，零类型转换开销。
-                    args[i] = rawValue;
                 } else {
-                    // ④c 无 converter 且类型 mismatch：传 null。
-                    args[i] = null;
+                    // ③ 无 converter：严格匹配直接赋值，类型不匹配传 null。
+                    args[i] = strictMatchArray[i] ? rawValue : null;
                 }
             }
 
-            // ⑤ 用规范构造器重建新 Record 实例并返回。
-            @SuppressWarnings("unchecked") final T rebuilt = (T) constructorAccessors.newInstance(canonicalConstructorIndex, args);
+            @SuppressWarnings("unchecked") final T rebuilt =
+                    (T) constructorAccessors.newInstance(canonicalConstructorIndex, args);
             return rebuilt;
         };
     }

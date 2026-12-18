@@ -61,7 +61,7 @@ public final class CopyResolver {
      * @param <O> 来源类型
      * @param <T> 目标类型
      * @return 可复用的复制函数（就地写返回原 target，重建返回新 Record 实例）
-     * @throws IllegalStateException 目标 Record 的规范构造器在 core 索引中缺失时抛出
+     * @throws IllegalArgumentException 目标 Record 的规范构造器在当前运行时不可用时抛出
      */
     public static <O, T> CopyFunction<O, T> resolve(CopyKey key) {
         final CopyModel model = CopyModel.of(key.originClass(), key.targetClass());

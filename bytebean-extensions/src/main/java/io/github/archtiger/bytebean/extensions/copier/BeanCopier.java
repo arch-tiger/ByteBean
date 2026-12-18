@@ -8,6 +8,9 @@ import io.github.archtiger.bytebean.extensions.copier.internal.CopyResolver;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.RecordComponent;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -18,7 +21,7 @@ import java.util.function.Supplier;
  * 四个公开入口：
  * <ul>
  *   <li>{@link #copy(Object, Class)}：创建入口，自动创建目标实例 + 属性填充；
- *       Bean 目标调无参构造器（可见性不限），Record 目标调规范构造器重建。</li>
+ *       Bean 目标调 public 无参构造器，Record 目标调 public 规范构造器重建。</li>
  *   <li>{@link #copyInto(Object, Object)}：就地写入口，写入已有 Bean 实例并原样返回；
  *       Record 目标直接抛异常，引导调用方改用创建入口重建新实例。</li>
  *   <li>{@link #copy(Object, Class, ConverterRegistry)}：带类型转换器的创建入口。</li>
@@ -111,7 +114,8 @@ public final class BeanCopier {
      * @param <T>         目标类型
      * @return 新建并填充好的目标实例（Bean 和 Record 均为新实例）
      * @throws NullPointerException     origin 或 targetClass 为 null
-     * @throws IllegalArgumentException Bean 目标不可实例化（abstract/interface/enum），或缺少无参构造器时抛出
+     * @throws IllegalArgumentException 目标不可创建：Bean 目标不可实例化（primitive / 数组 / interface / abstract / enum）
+     *                                  或缺少 public 无参构造器；Record 目标缺少 public 规范构造器
      */
     public static <O, T> T copy(O origin, Class<T> targetClass) {
         Objects.requireNonNull(origin, "origin must not be null");
@@ -133,7 +137,7 @@ public final class BeanCopier {
      * @param <T>    来源与目标类型
      * @return 克隆出的新实例
      * @throws NullPointerException     origin 为 null
-     * @throws IllegalArgumentException 运行时类型不可实例化（abstract / 接口 / 枚举）或缺少无参构造器
+     * @throws IllegalArgumentException 运行时类型不可创建（不可实例化或缺少 public 构造器）
      */
     @SuppressWarnings("unchecked")
     public static <T> T clone(T origin) {
@@ -158,7 +162,7 @@ public final class BeanCopier {
      * @param <T>         目标类型
      * @return 新建并填充好的目标实例
      * @throws NullPointerException     origin 或 targetClass 为 null
-     * @throws IllegalArgumentException Bean 目标不可实例化或缺少无参构造器
+     * @throws IllegalArgumentException 目标不可创建（同 {@link #copy(Object, Class)}）
      */
     public static <O, T> T copy(O origin, Class<T> targetClass, ConverterRegistry registry) {
         Objects.requireNonNull(origin, "origin must not be null");
@@ -274,58 +278,109 @@ public final class BeanCopier {
     }
 
     /**
-     * 创建入口计划：就地写 / 重建计划 + 目标实例工厂。
+     * 创建入口计划：目标可创建性校验 + 就地写 / 重建计划 + 目标实例工厂。
      * <p>
-     * Record 目标的实例由重建计划自身创建，复制函数原样复用；Bean 目标的无参构造器存在性校验
-     * 与 {@link ConstructorAccessors} 解析在这里只执行一次，后续每份对象只调用
-     * {@link ConstructorAccessors#newInstance(int, Object...)} 的零参入口。
+     * 校验只看目标类自身声明的 public 构造器（Bean 为 public 无参、Record 为 public 规范构造器），
+     * 不读运行期模块开放度，因此同一段调用在 classpath 与模块路径下结论一致。
+     * Record 目标的实例由重建计划自身创建，复制函数原样复用；Bean 目标在通过校验后解析一次
+     * {@link ConstructorAccessors}，后续每份对象只调用零参入口创建。
      * 校验只属于创建入口：{@code copyInto} 的合法目标可以没有无参构造器，不走本方法。
      *
      * @param key 复制键
      * @param <O> 来源类型
      * @param <T> 目标类型
      * @return 复制函数，{@code target} 参数被忽略
-     * @throws IllegalArgumentException Bean 目标不可实例化或缺少无参构造器
+     * @throws IllegalArgumentException 目标不可创建：Bean 目标不可实例化或缺少 public 无参构造器，
+     *                                  Record 目标缺少 public 规范构造器
      */
     @SuppressWarnings("unchecked")
     private static <O, T> CopyFunction<O, T> createPlan(CopyKey key) {
         final Class<T> targetClass = (Class<T>) key.targetClass();
-        if (targetClass.isRecord()) {
-            return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
-        }
-
-        // 先校验目标可创建，再解析配对计划：不可实例化的类型（abstract / interface / enum）
-        // 与缺无参构造器的类型在解析配对前就失败，不触发对目标继承链的方法视图构建。
-        final Supplier<T> targetFactory = targetFactory(targetClass);
+        // 先校验目标可创建，再解析配对计划：不满足前提的类型在解析配对前就失败，
+        // 不触发对目标继承链的方法视图构建。
+        requireCreatableTarget(targetClass);
         final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+        if (targetClass.isRecord()) {
+            return copier;
+        }
+        final Supplier<T> targetFactory = targetFactory(targetClass);
         return (origin, ignored, registry) -> copier.copy(origin, targetFactory.get(), registry);
     }
 
+    // 目标可创建性统一判据：只看目标类自身声明的 public 构造器，与运行期模块开放度无关。
+    private static void requireCreatableTarget(Class<?> targetClass) {
+        if (targetClass.isRecord()) {
+            requirePublicCanonicalConstructor(targetClass);
+            return;
+        }
+        final String kind = uninstantiableKind(targetClass);
+        if (kind != null) {
+            throw new IllegalArgumentException(
+                    "Cannot create instance of " + targetClass.getName() + ": " + kind + " is not instantiable.");
+        }
+        final Constructor<?> noArgConstructor = ReflectUtil.getNoArgConstructor(targetClass);
+        if (noArgConstructor == null || !Modifier.isPublic(noArgConstructor.getModifiers())) {
+            throw new IllegalArgumentException(
+                    "Cannot create instance of " + targetClass.getName()
+                            + ": no public no-arg constructor. Bean target requires a public no-arg constructor for auto-creation.");
+        }
+    }
+
+    // 按 Java 语言规则区分不可实例化的类型形态，顺序与语言定义一致：enum 可能同时带 abstract 修饰符。
+    private static String uninstantiableKind(Class<?> targetClass) {
+        if (targetClass.isPrimitive()) {
+            return "primitive type";
+        }
+        if (targetClass.isArray()) {
+            return "array type";
+        }
+        if (Enum.class.isAssignableFrom(targetClass)) {
+            return "enum";
+        }
+        if (targetClass.isInterface()) {
+            return "interface";
+        }
+        return Modifier.isAbstract(targetClass.getModifiers()) ? "abstract class" : null;
+    }
+
+    // 规范构造器按分量类型序列精确定位；JLS 保证 public record 必有 public 规范构造器。
+    private static void requirePublicCanonicalConstructor(Class<?> recordClass) {
+        final RecordComponent[] components = recordClass.getRecordComponents();
+        final Class<?>[] componentTypes = new Class<?>[components.length];
+        for (int i = 0; i < components.length; i++) {
+            componentTypes[i] = components[i].getType();
+        }
+        final Constructor<?> canonicalConstructor;
+        try {
+            canonicalConstructor = recordClass.getDeclaredConstructor(componentTypes);
+        } catch (NoSuchMethodException e) {
+            throw new IllegalArgumentException(
+                    "Cannot create instance of " + recordClass.getName() + ": no canonical constructor.", e);
+        }
+        if (!Modifier.isPublic(canonicalConstructor.getModifiers())) {
+            throw new IllegalArgumentException(
+                    "Cannot create instance of " + recordClass.getName()
+                            + ": no public canonical constructor. Record target requires a public canonical constructor.");
+        }
+    }
+
     /**
-     * 创建 Bean 目标实例的工厂：解析构造器访问器并校验无参构造器，每个类型对只执行一次。
+     * 创建 Bean 目标实例的工厂：解析构造器访问器，每个类型对只执行一次。
      * <p>
-     * 无参构造器是 Bean 自动创建的唯一途径，可见性不限：core 的构造器索引收录全部权限，
-     * 并通过受控访问执行。缺失时直接抛异常，不做反射绕过或静默降级，
-     * 让不满足创建前提的类型在调用点立即失败，而不是拖到后续 setter 填充阶段才暴露问题。
+     * 可创建性已由 {@link #requireCreatableTarget(Class)} 按 public 无参构造器判定，
+     * 此处只负责取得执行入口；执行期仍取不到访问（运行期模块限制）时按环境兜底失败，
+     * 消息不出现 core 概念。
      *
      * @param beanClass 目标 Bean 类，须为可变 Bean，不含 Record
      * @param <T>       Bean 类型
      * @return 目标实例工厂
-     * @throws IllegalArgumentException 目标类不可实例化（abstract/interface/enum）、未找到任何可访问构造器，或缺少无参构造器
+     * @throws IllegalArgumentException 运行期取不到构造器访问时抛出
      */
     @SuppressWarnings("unchecked")
     private static <T> Supplier<T> targetFactory(Class<T> beanClass) {
         final ConstructorAccessors accessors = ConstructorAccessors.of(beanClass).orElseThrow(
-                () -> new IllegalArgumentException(
-                        "Cannot create instance of " + beanClass.getName() + ": no accessible constructor found."));
-
-        // 存在性判定保留，以便区分「无可访问构造器」与「缺无参构造器」。
-        if (ReflectUtil.getNoArgConstructor(beanClass) == null) {
-            throw new IllegalArgumentException(
-                    "Cannot create instance of " + beanClass.getName()
-                            + ": no no-arg constructor. Bean target requires a no-arg constructor for auto-creation.");
-        }
-
+                () -> new IllegalArgumentException("Cannot obtain constructor access for "
+                        + beanClass.getName() + " in the current runtime."));
         return () -> (T) accessors.newInstance();
     }
 

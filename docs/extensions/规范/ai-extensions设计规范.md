@@ -15,17 +15,17 @@
 
 | 入口 | 目标创建 | 写入方式 | 依据 |
 | :--- | :--- | :--- | :--- |
-| `BeanCopier.copy(O, Class<T>)` | 创建：Bean 调无参构造器，Record 调规范构造器 | 属性填充 | README |
+| `BeanCopier.copy(O, Class<T>)` | 创建：Bean 调 public 无参构造器，Record 调 public 规范构造器 | 属性填充 | README |
 | `BeanCopier.clone(T)` | 创建：目标类型取 `origin.getClass()` | 属性填充 | README |
 | `BeanCopier.copyInto(O, T)` | 不创建，写入已有实例 | 就地写入并返回同一引用 | README |
 | `BeanCopier.copy(O, Class<T>, ConverterRegistry)` | 同 `copy` | 按注册表转换后写入 | README |
 | `BeanCopier.copyInto(O, T, ConverterRegistry)` | 同 `copyInto` | 按注册表转换后就地写入 | README |
 
 - 复制是浅拷贝：只搬运引用，不克隆可变对象（README）。
-- `clone` 等价于 `copy(origin, origin.getClass())`：运行时类型不可实例化或缺少无参构造器时抛 `IllegalArgumentException`（README + 实现约定）。
+- `clone` 等价于 `copy(origin, origin.getClass())`：运行时类型不可实例化或缺少 public 构造器时抛 `IllegalArgumentException`（README + 实现约定）。
 - `copyInto` 的 Record 目标不入索引、不可就地写（README）；实现抛 `IllegalArgumentException`（实现约定，见 §5）。
 - `origin` 为 `null`、`copy` 的 `targetClass` 为 `null`、`copyInto` 的 `target` 为 `null` 时抛 `NullPointerException`（实现约定）。
-- Bean 目标不可实例化（abstract / 接口 / enum）或缺少无参构造器时 `copy` 抛 `IllegalArgumentException`（实现约定）。
+- 目标可创建性只看目标类自身声明的 public 构造器，与运行期模块开放度无关：Bean 目标须为可实例化类型且带 public 无参构造器，Record 目标须带 public 规范构造器；不满足时 `copy` 抛 `IllegalArgumentException`（实现约定）。
 - core 抛出的访问异常由 core 抛出，extensions 不包装（实现约定）。
 - `BeanCopier.clearCaches()` 清空全部计划缓存：空缓存上重复调用无副作用、不抛异常（README 复制入口表）。
 
@@ -61,7 +61,7 @@ README「BeanCopier 复制范围说明」是唯一准入契约；下表只列实
 | Bean 目标 | `setXxx` | `protected` / 包私有 / `private` / `static` | ❌ | 同表按 public + 非 static + 单参过滤 |
 | Bean 目标 | 无 setter 的属性（`final` 字段、只读属性） | — | ❌ | 来源 / 目标配对失败即跳过 |
 | Record 来源 | 分量同名无参访问器 | `public` | ✅ | `BeanNamingUtil.noArgAccessorMap` |
-| Record 目标 | 规范构造器（按分量类型序列） | 任意权限 | ✅（仅 `copy`） | `ConstructorAccessors` 索引定位，`copyInto` 入口拦截 |
+| Record 目标 | 规范构造器（按分量类型序列） | `public` | ✅（仅 `copy`） | `ConstructorAccessors` 索引定位，`copyInto` 入口拦截 |
 | Record 目标 | 就地写入 `copyInto` | — | ❌ | 入口层拦截 |
 
 ### 3.2 配对与过滤
@@ -96,8 +96,8 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 4. 执行按计划调用 core 索引化 API；就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`，解析器不复制配对逻辑。
 5. 缓存为单层强键 + 弱值，并设 `maximumSize(2048)` 与 `expireAfterAccess(10 分钟)`：缓存键为 `CopyKey(originClass, targetClass)`，按记录值相等比较；值为 `weakValues()`。`cache.get(key, loader)` 对相等键原子执行，同一类型对的并发首次调用（含每次新建的相等键）只构建一次（实现约定）。
 6. 计划值被 GC 回收或条目访问过期后移除，键与计划对 Class 的引用随之释放；同一类型对再次调用按相等键重建。条数上限与访问过期只为封顶与自动清理，不作为语义：淘汰后重建的计划内容与行为不变。构建抛异常时不写入缓存，下次调用重新构建（实现约定）。
-7. 创建入口的目标实例创建与计划同生命周期：Bean 目标的 `ConstructorAccessors` 解析与无参构造器存在性校验在类型对首次调用时完成一次，存在性由 `ReflectUtil.getNoArgConstructor`（纯反射、不限可见性）判定，不可访问的情况由 `newInstance()` 在调用点快速失败，后续每份对象只调用 `newInstance()`；Record 目标由重建计划自身创建实例。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
-8. 就地写计划在构建期按属性类型预选类型化入口：getter 返回类型与 setter 参数类型完全相同且为基本类型时，`CopyAction` 固化类型码，快路径（`registry` 为空）直接调用 `intInvoke` / `invokeInt1` 等定长入口，跳过装箱；引用类型、类型不匹配或 `registry` 非空的调用一律走 `invoke` / `invoke1` 的 Object 路径。类型码随计划缓存，执行期不额外查找、不新增分配（实现约定）。
+7. 创建入口在类型对首次调用时（缓存未命中）完成目标可创建性校验，只判目标类自身声明的 public 构造器，不读运行期模块开放度：Bean 目标须非 primitive / 数组 / 接口 / abstract / enum，且 `ReflectUtil.getNoArgConstructor` 返回的零参构造器为 `public`；Record 目标须按 `getRecordComponents()` 的类型序列定位到 `public` 规范构造器（JLS 下 public record 必有 public 规范构造器）。校验通过后，Bean 目标由 `ConstructorAccessors.newInstance()` 创建、Record 目标由重建计划创建，后续每份对象不再校验或解析构造器。执行期仍取不到构造器访问（模块限制）时按环境兜底抛 `IllegalArgumentException`，消息不出现 core 概念。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
+8. 就地写计划在构建期固化每个属性的执行方式，`CopyAction` 保存类型码（`typedCode`）、严格匹配标记（`strictMatch`）与预构建的 `ConverterKey`：两侧类型相同且为基本类型时类型码非 0，`registry` 为空直接走 `intInvoke` / `invokeInt1` 等定长入口；`registry` 非空时逐属性 `registry.lookup(预构建键)`，未命中 converter 的基本类型属性仍走类型化入口，仅命中 converter 的属性走 `invoke` / `invoke1` 并装箱；引用类型恒走 Object 路径。执行期不再比较类型、不再构造 `ConverterKey`，计划结构不随 `registry` 变化（实现约定）。
 9. `BeanCopier.clearCaches()` 清空两份计划缓存（`invalidateAll` 后 `cleanUp`），供共享 ClassLoader 场景在容器卸载前释放强键对来源 / 目标 Class 的引用；清空后下一次调用按需重建，复制结果与异常形态不变；空缓存上重复调用无副作用、不抛异常（README 复制入口表）。
 
 ### 3.5 null 与 Record 重建
@@ -230,7 +230,7 @@ null 语义：`null` 输入直接返回 `null`——就地写路径本来就会�
 | INV-07 | 同一类型对在全部入口（含 registry 非空）命中同一份计划；Registry 配置只在执行期生效，不进入计划 |
 | INV-08 | 路径差异与失败形态按 §5 区分 README 契约与实现约定 |
 | INV-09 | 创建入口的目标实例工厂按类型对缓存，每份对象只执行一次 `newInstance()`；`copyInto` 不做无参构造器校验 |
-| INV-10 | 就地写计划为类型匹配的基本类型属性预选类型化 getter / setter 入口；执行期不改变复制结果、null 语义与异常形态 |
+| INV-10 | 就地写计划为类型匹配的基本类型属性预选类型化 getter / setter 入口；`registry` 非空但该属性未命中 converter 时仍走类型化入口；执行期不改变复制结果、null 语义与异常形态 |
 | INV-11 | 计划缓存为单层强键 + 弱值：`CopyKey` 按值相等比较，同一类型对（含新建的相等键）在计划存活期间只构建一次；值弱引用，非热计划可被回收后重建；构建失败不写入缓存 |
 
 ## 5. 实现细化与契约差异
@@ -243,7 +243,7 @@ null 语义：`null` 输入直接返回 `null`——就地写路径本来就会�
 | 名称归一算法 | 名称归一后匹配 | 去前缀后仅首字母小写，无缩写特殊规则 | 实现约定 | 保留 |
 | `copyInto` 目标为 Record | ❌，未声明异常 | 抛 `IllegalArgumentException` | 实现约定 | 保留 |
 | null 覆盖策略 | 就地写示例显示不覆盖；重建未声明 | 就地写跳过 null；重建传 null 或交 Converter | 实现约定 | 保留 |
-| Bean 目标缺少无参构造器 | 未声明 | 抛 `IllegalArgumentException`；存在性与访问器在类型对首次调用时解析一次，消息为 `no accessible constructor found` / `no no-arg constructor` | 实现约定 | 保留 |
+| Bean 目标缺少无参构造器 | 未声明 | 抛 `IllegalArgumentException`；判据为目标的 public 构造器（Bean 为 public 无参、Record 为 public 规范构造器），在类型对首次调用时校验一次，消息为 `no public no-arg constructor` / `no public canonical constructor` | 实现约定 | 保留 |
 | 入参为 null | 未声明 | 抛 `NullPointerException` | 实现约定 | 保留 |
 | 缓存与 Registry | 未声明 | 计划按类型对缓存（强键 + 弱值），与 Registry 无关；非空 Registry 只影响执行期逐属性查表 | 实现约定 | 保留 |
 | 重载冲突 | 未声明 | 同键保留子类优先的首个声明 | 实现约定 | 保留 |

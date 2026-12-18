@@ -684,18 +684,16 @@ class BeanCopierTest {
 
     /** FT-033 */
     @Test
-    void beanToRecord_shouldRebuildWithNonPublicCanonicalConstructor() throws Exception {
+    void beanToRecord_withNonPublicCanonicalConstructor_shouldThrowIllegalArgumentException() throws Exception {
         final SourceBeanEntity origin = new SourceBeanEntity();
         origin.setName("alice");
         @SuppressWarnings("unchecked") final Class<Object> targetClass =
                 (Class<Object>) Class.forName(NON_PUBLIC_RECORD_CLASS);
 
-        final Object copied = BeanCopier.copy(origin, targetClass);
+        final IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> BeanCopier.copy(origin, targetClass));
 
-        assertNotNull(copied);
-        final java.lang.reflect.Method nameAccessor = targetClass.getMethod("name");
-        nameAccessor.setAccessible(true);
-        assertEquals("alice", nameAccessor.invoke(copied));
+        assertTrue(exception.getMessage().contains("no public canonical constructor"));
     }
 
     /** FT-034 */
