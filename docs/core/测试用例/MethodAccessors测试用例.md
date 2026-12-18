@@ -46,7 +46,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-019）
+## 二、极端边界测试（EB-001 ~ EB-021）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -68,6 +68,8 @@
 | EB-017 | `of` / `invoke` / `invoke1` / `invoke2` / `intInvoke` | 夹具 `JdkChildArrayListDtoEntity`、`JdkChildHashMapDtoEntity`、`JdkChildThreadDtoEntity`（继承 JDK 公开类并含自有 `label` 字段与 getter / setter） | 分别取三者访问器；调用自有 `setLabel` / `getLabel`；调用继承的 `size` / `put` / `getName` / `setName`；按名查非 public 方法 | 三者均不抛 `IllegalStateException`；自有 getter / setter 可调用；继承的 public 方法可调用；非 public 方法（`grow`）不入索引，按名查询返回 `-1` | 无 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2、§5 |
 | EB-018 | `intInvoke` 零参入口 | 通过反射注入计数型 `RawMethodInvoker`（`Proxy` 记录调用次数，零参与变长分别计数） | 调用 `intInvoke(0, instance)` | 返回基础层返回值；基础层零参入口计数为 1，变长入口计数为 0（不经公开接口默认方法 → 聚合层变长入口的二次路径） | 无 | P1 | `【ai-访问器规范】`M-INV-09 |
 | EB-019 | 接口分层 | `MethodAccessors`、`RawMethodInvoker`、`MethodHandleInvoker`、字节码生成类 | 检查接口可赋值关系，并取 `MethodEntity` 的字节码基础 invoker | `MethodAccessors` 可赋给 `MethodInvoker`；基础实现与 `RawMethodInvoker` 均不可赋给 `MethodInvoker`；生成类只实现机制接口 | 无 | P1 | `【ai-访问器规范】`M-INV-10 |
+| EB-020 | 0 参 / 1 参 / 通用 `invoke` + 字节码基础 invoker | 夹具 `ShardedMethodEntity`（24 个 0 参方法 + 24 个 1 参方法；三个入口的单片体估算均超 `FreqInlineSize`，字节码路径必然分片） | 逐个索引调用 0 参、1 参与通用入口 | 每个索引均返回所属方法的返回值（`z0`~`z23`、`o0:`~`o23:` 前缀），跨分片不串场 | 无 | P1 | `【ai-访问器规范】`§3.2 分片 |
+| EB-021 | 字节码基础 invoker `invoke` / `invoke1` | 夹具 `ShardedMethodEntity` | 分别以 `-1`、`48` 与 0 参桶索引调用 `invoke` / `invoke1` | 均抛 `IllegalArgumentException`，消息含 `Invalid method index: <index>`；1 参入口不接受 0 参桶索引 | 无 | P1 | `【ai-访问器规范】`M-INV-01、§3.2 分片 |
 
 ---
 
@@ -76,9 +78,9 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-019 |
-| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-019；EB-048、EB-050、EB-051、EB-063 见 [`MethodInvoker测试用例.md`](./MethodInvoker测试用例.md) §3.7 |
+| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-021；EB-048、EB-050、EB-051、EB-063 见 [`MethodInvoker测试用例.md`](./MethodInvoker测试用例.md) §3.7 |
 
-夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。名称维度用例（FT-019、EB-008）复用上述 `OverloadEntity` 与 `ResolverDeepChildEntity`，不新增夹具。
+夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具，`fixtures/method/ShardedMethodEntity` 为分片夹具（EB-020、EB-021）；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。名称维度用例（FT-019、EB-008）复用上述 `OverloadEntity` 与 `ResolverDeepChildEntity`，不新增夹具。
 
 ---
 
@@ -104,9 +106,9 @@
 | BT-005 不参与方法查询落空（仅 static、根类型与记录类型声明方法） | FT-004、`MethodInvoker测试用例.md` FT-012 ~ FT-015 | 排除口径以 README 为准；覆写版本按普通方法处理 |
 | BT-006 只读 / 仅声明 / 本地实现方法调用 | FT-012 | 三类方法经统一索引收录并可调用 |
 | BT-007 基础类型专用入口调用 | FT-009 | 特化 API 经统一索引 |
-| BT-008 大规模方法集等价调用 | FT-010 | 规模边界两侧调用正确 |
+| BT-008 大规模方法集等价调用 | FT-010、EB-020 | 规模边界两侧调用正确；分片后每个索引仍命中自身方法 |
 | BT-009 同一目标类型访问器复用 | FT-002 | 缓存语义 |
-| BT-010 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006；实参个数不符见 `MethodInvoker测试用例.md` EB-063 | 索引负数 / 越界、`null` 入参、空名称；实参个数不符属非核心场景，聚合层不介入，由各实现快速失败 |
+| BT-010 非法位置编号与参数不符 | EB-001 ~ EB-004、EB-006、EB-021；实参个数不符见 `MethodInvoker测试用例.md` EB-063 | 索引负数 / 越界、`null` 入参、空名称；分片后跨桶索引同样被拒；实参个数不符属非核心场景，聚合层不介入，由各实现快速失败 |
 | BT-011 空实例与空取值处理 | EB-007、EB-010、EB-011 | 空实例拒绝、空取值按方法语义处理；目标方法自身的运行时异常、`Error` 与受检异常均原样透出 |
 | BT-012 不支持的目标类型 | EB-005 | `null` / 基础类型 / 数组 |
 | BT-013 按方法对象本身精确查询位置 | FT-013、EB-006 | 反射对象精确匹配；被子类覆写的父类方法对象返回 `-1`，需改用父类访问器 |

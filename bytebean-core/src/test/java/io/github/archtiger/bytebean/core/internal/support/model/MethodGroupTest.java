@@ -1,18 +1,22 @@
 package io.github.archtiger.bytebean.core.internal.support.model;
 
 import io.github.archtiger.bytebean.core.fixtures.model.MethodGroupEntity;
+import io.github.archtiger.bytebean.core.fixtures.model.MethodGroupOrderEntity;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@link MethodGroup} 完整功能测试（FT-001 ~ FT-007）：分桶索引回指全量清单、全量索引连续唯一、
- * 桶内连续与空目标类型可判定。
+ * {@link MethodGroup} 完整功能测试（FT-001 ~ FT-008）：分桶索引回指全量清单、全量索引连续唯一、
+ * 桶内连续、桶内类型权重排序与空目标类型可判定。
  * <p>
  */
 class MethodGroupTest {
@@ -213,5 +217,62 @@ class MethodGroupTest {
         int maxIndex = allIndices.stream().max(Integer::compare).orElse(-1);
         assertEquals(group.methodAllList().size() - 1, maxIndex,
                 "最大索引应该等于方法数量减1");
+    }
+
+    /**
+     * FT-008：同一参数个数归类内按「参数类型 → 返回类型 → 视图顺序」排序。
+     */
+    @Test
+    void testBucketTypeWeightOrder() {
+        MethodGroup group = MethodGroup.of(MethodGroupOrderEntity.class);
+        assertTrue(group.ok());
+
+        List<MethodIdentify> zeroArg = group.method0List();
+        assertBefore(zeroArg, "intFirst", "refFirst");
+        assertBefore(zeroArg, "intSecond", "refSecond");
+        assertEquals(viewNames(0, method -> method.getReturnType() == int.class),
+                names(zeroArg, method -> method.getReturnType() == int.class),
+                "0 参归类同返回类型应保持视图顺序");
+        assertEquals(viewNames(0, method -> method.getReturnType() != int.class),
+                names(zeroArg, method -> method.getReturnType() != int.class),
+                "0 参归类同返回类型应保持视图顺序");
+
+        List<MethodIdentify> oneArg = group.method1List();
+        assertBefore(oneArg, "intToLong", "intToRef");
+        assertBefore(oneArg, "intToRef", "longToRef");
+        assertBefore(oneArg, "longToRef", "stringToRef");
+
+        List<MethodIdentify> twoArg = group.method2List();
+        assertBefore(twoArg, "twoIntRef", "twoRef");
+        assertBefore(twoArg, "twoIntInt", "twoRef");
+        assertEquals(viewNames(2, method -> method.getReturnType() == int.class),
+                names(twoArg, method -> method.getReturnType() == int.class),
+                "2 参归类同返回类型应保持视图顺序");
+    }
+
+    private static List<String> names(List<MethodIdentify> list, Predicate<Method> filter) {
+        return list.stream()
+                .map(MethodIdentify::access)
+                .map(access -> access.method())
+                .filter(filter)
+                .map(Method::getName)
+                .toList();
+    }
+
+    private static List<String> viewNames(int parameterCount, Predicate<Method> filter) {
+        return Arrays.stream(MethodGroupOrderEntity.class.getDeclaredMethods())
+                .filter(method -> !Modifier.isStatic(method.getModifiers()))
+                .filter(method -> method.getParameterCount() == parameterCount)
+                .filter(filter)
+                .map(Method::getName)
+                .toList();
+    }
+
+    private static void assertBefore(List<MethodIdentify> list, String first, String second) {
+        List<String> names = list.stream().map(mi -> mi.access().method().getName()).toList();
+        int firstIndex = names.indexOf(first);
+        int secondIndex = names.indexOf(second);
+        assertTrue(firstIndex >= 0 && secondIndex >= 0, "两个方法都应位于同一归类：" + first + " / " + second);
+        assertTrue(firstIndex < secondIndex, first + " 应排在 " + second + " 之前");
     }
 }
