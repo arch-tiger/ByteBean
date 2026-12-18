@@ -15,7 +15,6 @@ import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
-import java.util.Objects;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;

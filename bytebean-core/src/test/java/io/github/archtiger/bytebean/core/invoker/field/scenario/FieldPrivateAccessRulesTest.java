@@ -6,7 +6,6 @@ import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInv
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import org.junit.jupiter.api.Test;
 
-import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
