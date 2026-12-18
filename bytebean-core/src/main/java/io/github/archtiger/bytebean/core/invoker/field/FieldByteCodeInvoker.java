@@ -7,7 +7,6 @@ import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
-import java.util.Objects;
 import java.util.Optional;
 
 /**

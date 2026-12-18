@@ -2,7 +2,6 @@ package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorChildEntity;
-import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorNoArgNotFirstEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOverThresholdEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
@@ -18,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Constructor;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;

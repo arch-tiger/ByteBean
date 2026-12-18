@@ -18,7 +18,6 @@ import org.openjdk.jmh.annotations.Warmup;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /** 单字段读写性能基准（PF-001，N=10）；五条路径固定访问 field5，写后同族回读。 */
