@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.support.model;
 
+import io.github.archtiger.bytebean.core.fixtures.model.MethodGroupDeepBucketEntity;
 import io.github.archtiger.bytebean.core.fixtures.model.MethodGroupEntity;
 import io.github.archtiger.bytebean.core.fixtures.model.MethodGroupOrderEntity;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,7 @@ import java.util.function.Predicate;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@link MethodGroup} 完整功能测试（FT-001 ~ FT-008）：分桶索引回指全量清单、全量索引连续唯一、
+ * {@link MethodGroup} 完整功能测试（FT-001 ~ FT-009）：分桶索引回指全量清单、全量索引连续唯一、
  * 桶内连续、桶内类型权重排序与空目标类型可判定。
  * <p>
  */
@@ -248,6 +249,27 @@ class MethodGroupTest {
         assertEquals(viewNames(2, method -> method.getReturnType() == int.class),
                 names(twoArg, method -> method.getReturnType() == int.class),
                 "2 参归类同返回类型应保持视图顺序");
+    }
+
+    /**
+     * FT-009：3~5 参归类与其余桶（>5 参）同样按返回类型权重排序。
+     */
+    @Test
+    void testDeepBucketTypeWeightOrder() {
+        MethodGroup group = MethodGroup.of(MethodGroupDeepBucketEntity.class);
+        assertTrue(group.ok());
+        assertBefore(group.method3List(), "threeInt", "threeRef");
+        assertBefore(group.method4List(), "fourInt", "fourRef");
+        assertBefore(group.method5List(), "fiveInt", "fiveRef");
+
+        assertTrue(group.method5List().stream()
+                        .noneMatch(identify -> identify.access().method().getParameterCount() == 6),
+                "6 参方法不应进入 0~5 参归类");
+        List<String> allNames = group.methodAllList().stream()
+                .map(identify -> identify.access().method().getName())
+                .toList();
+        assertTrue(allNames.indexOf("sixInt") < allNames.indexOf("sixRef"),
+                "其余桶应按返回类型权重排序");
     }
 
     private static List<String> names(List<MethodIdentify> list, Predicate<Method> filter) {

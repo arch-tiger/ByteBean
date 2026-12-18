@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.core.internal.support.resolver;
 
 import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.core.fixtures.field.LargeFieldsEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.FieldRankChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.FieldTypeRankEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
@@ -428,6 +429,24 @@ class ByteBeanMemberResolverTest {
                 "booleanField",
                 "charField",
                 "refField"
+        ), names);
+    }
+
+    /**
+     * FT-015：排序键优先级——声明类层级先于可写性，且 final 段内部仍按类型段位排序。
+     */
+    @Test
+    void ft015FieldOrderPrecedenceAcrossHierarchyAndFinalSegment() {
+        List<String> names = ByteBeanMemberResolver.resolveFields(FieldRankChildEntity.class).stream()
+                .map(access -> access.field().getName())
+                .toList();
+
+        assertEquals(List.of(
+                "childInt",
+                "finalInt",
+                "finalRef",
+                "parentInt",
+                "parentRef"
         ), names);
     }
 }

@@ -23,7 +23,7 @@
 
 ---
 
-## 一、完整功能测试（FT-001 ~ FT-008）
+## 一、完整功能测试（FT-001 ~ FT-009）
 
 > 全部用例以夹具 `MethodGroupEntity`（0～5 参、8 种基本返回类型、`overloaded` 重载各一）为目标类型，经单一路径 `MethodGroup.of` 断言；不存在字节码 / 句柄双路径。
 
@@ -37,6 +37,7 @@
 | FT-006 | `method0List` ~ `method5List` | 夹具目标类分组成功 | 逐个分桶检查其内部索引序列 | 分桶内索引自桶首起逐项递增 1，无跳跃；空桶与单元素桶直接判定通过；桶首不必为 0 | 无 | P0 | `【ai-访问器规范】`§3.2-6（tableswitch 连续段前提） |
 | FT-007 | `methodAllList` | 夹具目标类分组成功 | 收集全部索引构成集合 | 索引互不重复；索引数量等于方法数；最大索引等于方法数减 1 | 无 | P0 | `【ai-访问器规范】`§3.2-1 |
 | FT-008 | `method0List` ~ `method2List` | 夹具 `MethodGroupOrderEntity`（同归类内返回类型 / 参数类型权重与声明顺序相反） | 分别读取 0 参、1 参、2 参归类，比对成员相对顺序 | 0 参归类中 `int` 返回值成员先于引用返回值成员；1 参归类按入参 `int` → `long` → 引用排序，入参同类型时 `long` 返回值先于引用返回值；2 参归类中 `int` 返回值成员先于引用返回值成员；同权重成员保持视图顺序 | 无 | P1 | `【ai-访问器规范】`§3.2-1 类型权重排序、§3.2-6 |
+| FT-009 | `method3List` ~ `method5List` 与全量清单中的其余桶 | 夹具 `MethodGroupDeepBucketEntity`（3~5 参与 6 参方法的返回类型权重与声明顺序相反） | 分别读取 3/4/5 参归类与全量清单，比对成员相对顺序 | 3/4/5 参归类中 `int` 返回值成员先于引用返回值成员；6 参方法不进入 0~5 参归类，且在其余桶内 `int` 返回值成员先于引用返回值成员 | 无 | P1 | `【ai-访问器规范】`§3.2-1 类型权重排序 |
 
 ---
 
@@ -54,10 +55,10 @@
 
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
-| `MethodGroupTest` | `bytebean-core/src/test/java/.../core/internal/support/model/MethodGroupTest.java` | FT-001 ~ FT-008 |
+| `MethodGroupTest` | `bytebean-core/src/test/java/.../core/internal/support/model/MethodGroupTest.java` | FT-001 ~ FT-009 |
 | `MethodGroupConsistencyTest` | `bytebean-core/src/test/java/.../core/internal/support/model/scenario/MethodGroupConsistencyTest.java` | DF-001 ~ DF-003 |
 
-夹具归属：`MethodGroupTest` 使用 `fixtures/model/MethodGroupEntity`（0~5 参、八种基本类型返回值与重载方法）与 `fixtures/model/MethodGroupOrderEntity`（归类内类型权重与声明顺序相反，供 FT-008 锁定归类内排序）；`MethodGroupConsistencyTest` 复用 `fixtures/method/SameSignatureChildEntity`（父子同签名，DF-003 取其中未被覆写的方法）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`）。
+夹具归属：`MethodGroupTest` 使用 `fixtures/model/MethodGroupEntity`（0~5 参、八种基本类型返回值与重载方法）、`fixtures/model/MethodGroupOrderEntity`（归类内类型权重与声明顺序相反，供 FT-008 锁定 0~2 参归类内排序）与 `fixtures/model/MethodGroupDeepBucketEntity`（3~5 参与 6 参方法的返回类型权重与声明顺序相反，供 FT-009 覆盖深桶与其余桶）；`MethodGroupConsistencyTest` 复用 `fixtures/method/SameSignatureChildEntity`（父子同签名，DF-003 取其中未被覆写的方法）与 `fixtures/resolver/ResolverDeepChildEntity`（三层继承、各层同签名 `getValue`）。
 
 ---
 
@@ -70,4 +71,4 @@
 | BT-001 全量清单与声明类型清单的一致 | DF-001 | 全量视图按声明类型拆分后与声明类型清单逐项一致 |
 | BT-002 两套位置体系的换算与调用一致 | DF-002、DF-003 | 局部下标与统一位置一一对应；两条调用路径结果相同 |
 | BT-003 分桶清单与位置编号的自洽 | FT-001 ~ FT-007 | 分桶索引回指全量清单、全量索引自 0 连续且唯一、桶内连续、空目标类型可判定 |
-| BT-004 同一参数个数归类内的类型分组顺序 | FT-008 | 归类内按「参数类型 → 返回类型 → 视图顺序」排序，同权重保持原有相对顺序 |
+| BT-004 同一参数个数归类内的类型分组顺序 | FT-008、FT-009 | 归类内按「参数类型 → 返回类型 → 视图顺序」排序，同权重保持原有相对顺序；3~5 参与其余桶按返回类型排序 |
