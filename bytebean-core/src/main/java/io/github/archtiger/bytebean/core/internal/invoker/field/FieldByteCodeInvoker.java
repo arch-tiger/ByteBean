@@ -1,7 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.invoker.field;
 
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.bytecode.field.FieldByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
@@ -19,7 +18,6 @@ import java.util.Optional;
  * N=1 由直接路径索引比较），越界、写 final 与特化类型不符均抛 {@code Invalid field index}。
  * 生成失败时 {@link #of(Class)} 返回 null，上层回退 VarHandle 路径。
  */
-@Internal
 public final class FieldByteCodeInvoker {
 
     /**

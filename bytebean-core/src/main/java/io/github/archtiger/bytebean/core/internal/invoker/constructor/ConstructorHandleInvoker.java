@@ -1,7 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
@@ -24,7 +23,6 @@ import java.util.List;
  * 异常口径与字节码路径一致：{@link RuntimeException} 与 {@link Error} 原样透出，仅受检异常包装为
  * {@link RuntimeException}（构造器不能声明受检异常，该分支实际不可达）。
  */
-@Internal
 public final class ConstructorHandleInvoker implements RawConstructorInvoker {
 
     /**

@@ -1,7 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.invoker.field;
 
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
@@ -19,7 +18,6 @@ import java.util.List;
  * 当字段数量过多导致字节码生成不可行，或目标类无私有访问权时，作为回退策略使用。
  * 私有视图使用 privateLookupIn 支持私有字段访问，公开视图使用 publicLookup 只访问 public 字段。
  */
-@Internal
 public final class FieldVarHandleInvoker implements RawFieldInvoker {
 
     /**

@@ -15,7 +15,7 @@
 | 基础 invoker | 单类声明成员的读写 / 调用 / 实例化 | 仅 `declaringClass == targetClass`（构造器域即目标类自身） |
 | 聚合 `Accessors` | 统一索引、查询、路由与索引转换、策略选择、按类缓存 | 目标类 + 继承链成员（构造器域无跨类扩展） |
 
-接口分层（实现约定）：公开接口 `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 只由聚合 `Accessors` 实现，索引语义为统一索引；机制接口 `RawMethodInvoker` / `RawFieldInvoker` / `RawConstructorInvoker`（`@Internal`）只由基础 invoker 与生成的隐藏类实现，索引语义为声明类局部索引。两组接口不互相继承，`Accessors` 与基础实现互不可赋值；统一索引 → 局部索引只在聚合层映射一次。
+接口分层（实现约定）：公开接口 `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 只由聚合 `Accessors` 实现，索引语义为统一索引；机制接口 `RawMethodInvoker` / `RawFieldInvoker` / `RawConstructorInvoker` 只由基础 invoker 与生成的隐藏类实现，索引语义为声明类局部索引。两组接口不互相继承，`Accessors` 与基础实现互不可赋值；统一索引 → 局部索引只在聚合层映射一次。
 
 ### 2.2 入口与缓存
 
@@ -267,7 +267,7 @@
 | 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，N>1 的索引越界兜底经私有静态异常工厂抛出（N=1 DirectBody 无兜底分支，不生成工厂）；`ConstructorByteCodeInvoker` 的异常构造走私有静态冷路径方法 | 实现约定 | 保留；异常类型、消息与校验顺序不变，与 handle 路径同源 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 | 方法域零参定长入口 | 未声明零参重载 | 公开接口保留接口 `default` 转发同类型变长入口（共享 `ReflectUtil.EMPTY_PARAMS`）；聚合层显式覆盖 8 个零参入口并直接委派基础层零参入口，基础层由 `RawMethodInvoker` 的 8 个 `default` 统一实现；生成方法集、分派表与 `ByteCodeBudgetScore` 不变；约定见 M-INV-09 | 实现约定 | 保留；`default` 仅为接口自洽，实际调用路径不经它 |
-| 公开接口与机制接口分层 | 未声明 | `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 以 `sealed` 声明且仅 permits 对应聚合 `*Accessors`，与 `Raw*Invoker` 不互相继承，`@Internal` 标注机制接口；基础工厂返回 `Raw*`，聚合层字段与数组元素为 `Raw*` 且保持 `final`；约定见 M-INV-10 | 实现约定 | 保留；基础工厂返回类型因此由公开接口改为机制接口，属机制层源码兼容性变化；密封后外部无法再实现公开接口，属对外 API 收紧 |
+| 公开接口与机制接口分层 | 未声明 | `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 以 `sealed` 声明且仅 permits 对应聚合 `*Accessors`，与 `Raw*Invoker` 不互相继承；基础工厂返回 `Raw*`，聚合层字段与数组元素为 `Raw*` 且保持 `final`；约定见 M-INV-10 | 实现约定 | 保留；基础工厂返回类型因此由公开接口改为机制接口，属机制层源码兼容性变化；密封后外部无法再实现公开接口，属对外 API 收紧；机制接口与基础实现已移除 `@Internal`，非契约性由「机制层」措辞承担（基础实现仍位于不导出包） |
 | 方法域参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException` | 契约收缩 | 已落地：聚合层零校验，各自快速失败 |
 | 方法域按名维度 `indexOfName` | 已列入口：不约束参数与返回类型 | 按名命中统一索引中首个同名方法 | README 契约 | 保留 |
 | `*Invoker` 接口定位 | 已声明三接口由 core 自身实现、不是扩展点，新增入口可用 `default` 提供 | 三接口以 `sealed` 声明、仅 permits 对应聚合入口，非 SPI；新增入口可用 `default` 提供 | README 契约 | 保留（见 M-INV-10） |

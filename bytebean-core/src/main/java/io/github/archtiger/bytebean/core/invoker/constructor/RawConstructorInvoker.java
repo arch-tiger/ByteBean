@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.invoker.constructor;
 
-import io.github.archtiger.bytebean.core.Internal;
 
 /**
  * 机制层构造器调用器：只接受声明类内的局部索引，由聚合层完成统一索引 → 局部索引的唯一映射。
@@ -10,7 +9,6 @@ import io.github.archtiger.bytebean.core.Internal;
  *
  * @author ZIJIDELU
  */
-@Internal
 public interface RawConstructorInvoker {
 
     Object newInstance(int index, Object... args);
