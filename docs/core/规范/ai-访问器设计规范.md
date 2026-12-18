@@ -93,7 +93,9 @@
 
 上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。生成类是隐藏类、实现这三个 `Raw*` 接口，故其所在包必须导出。零长参数数组 `ReflectUtil.EMPTY_PARAMS` 位于导出包 `core`，零长不可写，由公开接口 `default` 与两族实现共用。
 
-不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）、`core.internal.invoker.*`（两套基础实现）与 `core.internal.support.*` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容，且所在包不导出；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
+不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）与 `core.internal.support.*` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型的所在包不导出，即使为 public 也不承诺兼容。
+
+两套基础实现（`FieldByteCodeInvoker` / `FieldVarHandleInvoker`、`MethodByteCodeInvoker` / `MethodHandleInvoker`、`ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`）与 `Raw*` 接口同处已导出的 `core.invoker.*`：导出按包生效、无法按类型排除，故模块路径上可访问，但标 `@Internal`、不进入本节的承诺清单。`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖上述实现类型的模块。
 
 新成员能力优先通过访问器索引查询表达（`indexOf*` 返回 `-1` 即不可用），不把内部类型升格为公开面。
 
@@ -271,7 +273,7 @@
 | 方法域参数个数不符 | 非核心场景（§2.5）：两条路径均快速失败，异常类型不承诺 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException` | 契约收缩 | 已落地：聚合层零校验，各自快速失败 |
 | 方法域按名维度 `indexOfName` | 已列入口：不约束参数与返回类型 | 按名命中统一索引中首个同名方法 | README 契约 | 保留 |
 | `*Invoker` 接口定位 | 已声明三接口由 core 自身实现、不是扩展点，新增入口可用 `default` 提供 | 三接口由 core 自身实现，非 SPI；新增入口可用 `default` 提供 | README 契约 | 保留（见 M-INV-10） |
-| `core.internal.support` 可见性 | 未声明 | 整包以 `internal/support/package-info.java` 声明为非契约且不导出；`ByteBeanMemberResolver` 等跨模块可见的非契约类型另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |
+| `core.internal.support` 可见性 | 未声明 | 整包非契约且不导出，包内类型即使为 public 也不承诺兼容；`ByteBeanMemberResolver` 等跨模块可见的非契约类型另加 `@Internal` | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |
 
 ## 6. 测试文档
 

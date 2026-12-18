@@ -4,7 +4,7 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.FieldMethodP
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.internal.invoker.method.MethodHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;

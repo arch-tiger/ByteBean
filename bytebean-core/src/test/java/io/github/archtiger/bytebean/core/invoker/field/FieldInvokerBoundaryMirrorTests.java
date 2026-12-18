@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.core.internal.invoker.field;
+package io.github.archtiger.bytebean.core.invoker.field;
 
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;

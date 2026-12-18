@@ -1,9 +1,9 @@
 package io.github.archtiger.bytebean.core.invoker.field.scenario;
 
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
-import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.internal.invoker.field.FieldVarHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.junit.jupiter.api.Test;
 
 import java.util.Objects;

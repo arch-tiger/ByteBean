@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core;
 
-import io.github.archtiger.bytebean.core.internal.invoker.method.MethodByteCodeInvoker;
-import io.github.archtiger.bytebean.core.internal.invoker.method.MethodHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
