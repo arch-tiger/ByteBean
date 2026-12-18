@@ -10,6 +10,7 @@ import io.github.archtiger.bytebean.core.fixtures.method.BusinessCheckedExceptio
 import io.github.archtiger.bytebean.core.fixtures.method.ExplodingVariantsEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.HashMapChildMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.ShardedMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ThreadChildMethodEntity;
 import io.github.archtiger.bytebean.core.internal.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.internal.invoker.method.MethodHandleInvoker;
@@ -42,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-048、EB-050、EB-051、EB-063）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-020、EB-021、EB-048、EB-050、EB-051、EB-063）。
  * <p>
  */
 class MethodAccessorsBoundaryTest {
@@ -415,6 +416,57 @@ class MethodAccessorsBoundaryTest {
         RawMethodInvoker generated = MethodByteCodeInvoker.of(MethodEntity.class);
         assertNotNull(generated);
         assertFalse(generated instanceof MethodInvoker, "生成类只实现机制接口");
+    }
+
+    /**
+     * EB-020：0 参桶、1 参桶与通用入口在分片后仍逐索引命中各自方法。
+     */
+    @Test
+    void eb020_shardedBucketsDispatchEveryIndex() {
+        assertNotNull(MethodByteCodeInvoker.of(ShardedMethodEntity.class), "48 个方法应留在字节码路径");
+        MethodAccessors accessors = MethodAccessors.of(ShardedMethodEntity.class).orElseThrow();
+        ShardedMethodEntity entity = new ShardedMethodEntity();
+
+        for (int i = 0; i < 24; i++) {
+            int index = accessors.indexOfNameAndParams("zeroArg" + i);
+            assertTrue(index >= 0, "0 参方法应进入统一索引：" + i);
+            assertEquals("z" + i, accessors.invoke(index, entity));
+            assertEquals("z" + i, accessors.invoke(index, entity, new Object[0]));
+        }
+
+        for (int i = 0; i < 24; i++) {
+            int index = accessors.indexOfNameAndParams("oneArg" + i, String.class);
+            assertTrue(index >= 0, "1 参方法应进入统一索引：" + i);
+            assertEquals("o" + i + ":v" + i, accessors.invoke1(index, entity, "v" + i));
+            assertEquals("o" + i + ":v" + i, accessors.invoke(index, entity, new Object[]{"v" + i}));
+        }
+    }
+
+    /**
+     * EB-021：分片入口对负数、超上界与跨桶索引均抛 IllegalArgumentException。
+     */
+    @Test
+    void eb021_shardedEntriesRejectInvalidAndCrossBucketIndex() {
+        RawMethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(ShardedMethodEntity.class);
+        assertNotNull(byteCodeInvoker);
+        ShardedMethodEntity entity = new ShardedMethodEntity();
+
+        assertMethodIndexRejected(() -> byteCodeInvoker.invoke(-1, entity, new Object[0]), -1);
+        assertMethodIndexRejected(() -> byteCodeInvoker.invoke(48, entity, new Object[0]), 48);
+        assertMethodIndexRejected(() -> byteCodeInvoker.invoke1(-1, entity, "x"), -1);
+        assertMethodIndexRejected(() -> byteCodeInvoker.invoke1(48, entity, "x"), 48);
+        assertMethodIndexRejected(() -> byteCodeInvoker.invoke1(0, entity, "x"), 0);
+    }
+
+    /**
+     * 断言基础 invoker 以统一前缀拒绝索引。
+     *
+     * @param action       触发调用的动作
+     * @param expectedIndex 传入的非法索引
+     */
+    private static void assertMethodIndexRejected(Executable action, int expectedIndex) {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, action);
+        assertEquals(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + expectedIndex, error.getMessage());
     }
 
     // 注入计数用基础 invoker，直接验证聚合层的路由路径

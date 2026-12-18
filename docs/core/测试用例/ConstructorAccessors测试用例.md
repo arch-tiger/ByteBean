@@ -46,7 +46,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-018）
+## 二、极端边界测试（EB-001 ~ EB-019）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -67,6 +67,7 @@
 | EB-016 | `of` | lambda 隐藏类 | 取访问器 | 返回空 Optional，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
 | EB-017 | `of` | `ResolverAbstractEntity`（abstract 类） | 连续两次取访问器 | 两次均抛 `IllegalArgumentException`，消息一致且含 `abstract class has no usable constructor`，但异常实例不同（分类结果可缓存，异常实例不复用） | 无 | P1 | `README`异常访问表（`of()` 行）+ `【ai-规范】`INV-09 |
 | EB-018 | 接口分层 | `ConstructorAccessors`、`RawConstructorInvoker`、`ConstructorHandleInvoker`、`ConstructorByteCodeInvoker` | 检查接口可赋值关系 | `ConstructorAccessors` 可赋给 `ConstructorInvoker`；两类基础实现与 `RawConstructorInvoker` 均不可赋给 `ConstructorInvoker` | 无 | P1 | `【ai-访问器规范】`M-INV-10 |
+| EB-019 | `newInstance(int, Object...)` + 字节码基础 invoker | 夹具 `ConstructorOverThresholdEntity`（21 个单参构造器；`newInstance` 单片体估算超 `FreqInlineSize`，字节码路径必然分片） | 按 21 种参数类型逐一查询索引并实例化；再以 `-1` 与 `21` 调用字节码基础 invoker | 21 个索引均实例化成功，`typeOrdinal` 等于声明序号（跨分片不串场）；越界索引抛 `IllegalArgumentException`，消息含 `Invalid constructor index: <index>` | 只创建新实例 | P1 | `【ai-访问器规范】`§3.3 分片、C-INV-04 |
 
 ---
 
@@ -75,9 +76,9 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-018 |
-| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-018 |
+| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-019 |
 
-夹具归属：复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 实体；非静态内部类构造器使用 `ConstructorOuterEntity.ConstructorInnerEntity`；FT-019 使用 `ConstructorNoArgNotFirstEntity`，EB-011 使用 `ConstructorVarargsEntity`。
+夹具归属：复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 实体；EB-019 复用 `ConstructorOverThresholdEntity` 的 21 个单参构造器作为分片夹具；非静态内部类构造器使用 `ConstructorOuterEntity.ConstructorInnerEntity`；FT-019 使用 `ConstructorNoArgNotFirstEntity`，EB-011 使用 `ConstructorVarargsEntity`。
 
 ---
 
@@ -106,9 +107,9 @@
 | BT-008 无参构造器多传参数被忽略 | FT-005、EB-007 | 无参入口不校验数量 |
 | BT-009 无参构造器的查询与创建 | FT-005、EB-007 | 无参构造器的查询与创建 |
 | BT-010 同一目标类型访问器复用 | FT-002 | 缓存语义 |
-| BT-011 非法位置编号与参数不符的拦截 | EB-001、EB-002、EB-008、EB-009、EB-012、EB-013 | 索引拦截与两路径一致的异常口径；构造器自身异常原样透出 |
+| BT-011 非法位置编号与参数不符的拦截 | EB-001、EB-002、EB-008、EB-009、EB-012、EB-013、EB-019 | 索引拦截与两路径一致的异常口径；构造器自身异常原样透出 |
 | BT-012 不支持的目标类型 | EB-005 | `null` / 基础类型 / 数组 |
 | BT-013 按构造器对象本身精确查询位置 | FT-016、EB-004 | 反射对象查询与按参数类型查询一致；声明类不同则落空 |
-| BT-014 访问实现回退与最终失败 | FT-017 | 创建失败 / 评分超阈值回退，最终失败空 Optional |
+| BT-014 访问实现回退与最终失败 | FT-007、FT-017、EB-019 | 创建失败 / 评分超阈值回退，最终失败空 Optional；构造器较多时留在字节码分片路径 |
 | BT-016 未开放模块与整体不可访问 | EB-014 ~ EB-016 | JDK 公开类只索引 public 构造器并经 `publicLookup` 回退创建；构造器全非 public 的 JDK 类与隐藏类返回空 Optional |
 | BT-017 不可构造类型的拒绝消息 | FT-009、FT-010、FT-020、EB-016 | 接口 / 抽象类 / 枚举三类目标在 `of()` 阶段被拒绝，消息按目标类实际形态给出准确类型措辞 |

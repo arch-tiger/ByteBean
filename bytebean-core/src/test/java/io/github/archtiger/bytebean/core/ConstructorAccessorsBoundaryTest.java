@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.core;
 
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorErrorEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOverThresholdEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorThrowingEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
@@ -29,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-016）。
+ * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-019）。
  * <p>
  * 同时承载 {@code } 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
@@ -322,5 +323,41 @@ class ConstructorAccessorsBoundaryTest {
         assertFalse(ConstructorInvoker.class.isAssignableFrom(ConstructorByteCodeInvoker.class));
         assertTrue(RawConstructorInvoker.class.isAssignableFrom(ConstructorHandleInvoker.class));
         assertTrue(RawConstructorInvoker.class.isAssignableFrom(ConstructorByteCodeInvoker.class));
+    }
+
+    /**
+     * EB-019：构造器分片后逐索引命中各自的构造器，越界索引被拒。
+     */
+    @Test
+    void eb019_shardedConstructorsDispatchEveryIndex() {
+        ConstructorByteCodeInvoker byteCodeInvoker =
+                ConstructorByteCodeInvoker.of(ConstructorOverThresholdEntity.class);
+        assertNotNull(byteCodeInvoker, "21 个构造器应留在字节码路径");
+        ConstructorAccessors accessors = accessorsOf(ConstructorOverThresholdEntity.class);
+
+        Class<?>[] paramTypes = {
+                int.class, long.class, float.class, double.class, boolean.class, byte.class, short.class,
+                char.class, String.class, Integer.class, Long.class, Float.class, Double.class,
+                Boolean.class, Byte.class, Short.class, Character.class, Object.class, CharSequence.class,
+                StringBuilder.class, List.class
+        };
+        Object[] values = {
+                42, 43L, 1.5f, 2.5d, true, (byte) 6, (short) 7, 'x', "s", 1, 2L, 3f, 4d,
+                true, (byte) 8, (short) 9, 'y', new Object(), new StringBuilder("q"),
+                new StringBuilder("q"), List.of()
+        };
+
+        for (int i = 0; i < paramTypes.length; i++) {
+            int index = accessors.indexOfParams(paramTypes[i]);
+            assertTrue(index >= 0, "构造器应进入统一索引：" + paramTypes[i]);
+            ConstructorOverThresholdEntity instance =
+                    (ConstructorOverThresholdEntity) accessors.newInstance(index, values[i]);
+            assertEquals(i, instance.getTypeOrdinal(), "索引应命中声明序号：" + paramTypes[i]);
+        }
+
+        IllegalArgumentException tooLarge = assertThrows(IllegalArgumentException.class,
+                () -> byteCodeInvoker.newInstance(paramTypes.length, "x"));
+        assertTrue(tooLarge.getMessage().contains("Invalid constructor index: " + paramTypes.length));
+        assertThrows(IllegalArgumentException.class, () -> byteCodeInvoker.newInstance(-1));
     }
 }

@@ -9,6 +9,7 @@ import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.FinalFieldEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.ShardedFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
 import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInvoker;
@@ -33,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-018）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-020）。
  * <p>
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
  */
@@ -374,5 +375,31 @@ class FieldAccessorsBoundaryTest {
         RawFieldInvoker generated = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         assertNotNull(generated);
         assertFalse(generated instanceof FieldInvoker, "生成类只实现机制接口");
+    }
+
+    /**
+     * EB-020：分片夹具的全部索引可读，可写段可写回，全 final 尾段写入被拒。
+     */
+    @Test
+    void eb020_shardedGetCoversAllIndicesAndSetRejectsFinalTail() {
+        assertNotNull(FieldByteCodeInvoker.of(ShardedFieldEntity.class), "40 个字段应留在字节码路径");
+        FieldAccessors accessors = FieldAccessors.of(ShardedFieldEntity.class).orElseThrow();
+        ShardedFieldEntity entity = new ShardedFieldEntity();
+
+        for (int i = 0; i < 8; i++) {
+            int index = accessors.getterIndexOfName("writable" + i);
+            assertTrue(index >= 0, "可写字段应进入统一索引：" + i);
+            accessors.set(index, entity, 100 + i);
+            assertEquals(100 + i, accessors.get(index, entity));
+        }
+
+        for (int i = 0; i < 32; i++) {
+            int index = accessors.getterIndexOfName("finalField" + i);
+            assertTrue(index >= 0, "final 字段应进入统一索引：" + i);
+            assertEquals(800 + i, accessors.get(index, entity));
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> accessors.set(index, entity, 999));
+            assertTrue(ex.getMessage().contains("Invalid field index: " + index));
+        }
     }
 }
