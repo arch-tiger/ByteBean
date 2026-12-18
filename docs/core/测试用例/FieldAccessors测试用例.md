@@ -50,7 +50,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-020）
+## 二、极端边界测试（EB-001 ~ EB-021）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -73,6 +73,7 @@
 | EB-018 | 三域 `of` | 目标 Class 存活、访问器值无强引用 | 取三域访问器后触发 GC，再重复取三次 | 重建前后成员名序列、关键索引、查询与一次读写结果一致；不承诺实例身份（`README` 不承诺实例身份，此处为弱值回收后重建数据一致的回归证据） | 无 | P2 | `【ai-访问器规范】`§2.2、M-INV-11 |
 | EB-019 | 接口分层 | `FieldAccessors`、`RawFieldInvoker`、`FieldVarHandleInvoker`、字节码生成类 | 检查接口可赋值关系，并取 `AllTypesFieldTestEntity` 的字节码基础 invoker | `FieldAccessors` 可赋给 `FieldInvoker`；基础实现与 `RawFieldInvoker` 均不可赋给 `FieldInvoker`；生成类只实现机制接口 | 无 | P1 | `【ai-访问器规范】`M-INV-10 |
 | EB-020 | `get` / `set` + 字节码基础 invoker | 夹具 `ShardedFieldEntity`（40 个 `int` 字段：8 个可写 + 32 个 final；通用 get / set 单片体估算均超 `FreqInlineSize`，字节码路径必然分片） | 对可写段索引 `set` 后 `get`；对 final 段全部索引 `get`，再以同一索引 `set` | 40 个索引 `get` 均成功，final 段读得初值；可写段写入后读回一致；final 段 `set` 抛 `IllegalArgumentException`，消息含 `Invalid field index: <index>` | 只改可写字段 | P1 | `【ai-访问器规范】`§3.1 分片、`README`final 只读 |
+| EB-021 | `get` / `set` + 字节码基础 invoker | 夹具 `AllFinalShardedFieldEntity`（30 个 final 字段、无可写字段；通用 set 单片体估算超 `FreqInlineSize` 但可写字段数为 0） | 对全部索引 `get`；再以同一索引 `set` | 全部索引 `get` 成功并读得初值；`setterIndexOfName` 均为 `-1`；任意索引 `set` 抛 `IllegalArgumentException`，消息含 `Invalid field index: <index>` | 实例不变 | P1 | `【ai-访问器规范】`§3.1 分片与无写入位置 |
 
 ---
 
@@ -81,9 +82,9 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-024 |
-| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-020 |
+| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-021 |
 
-夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具，`fixtures/field/ShardedFieldEntity` 为分片夹具（EB-020）；FT-021 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；FT-024 因 Java 源码不能声明同名字段，由 `fixtures/field/SameNameDescriptorFieldGenerator` 用 ASM 动态生成 `SameNameDescriptorBaseEntity` / `SameNameDescriptorChildEntity` 字节码并在独立类加载器中定义；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
+夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具，`fixtures/field/ShardedFieldEntity` 为分片夹具（EB-020），`fixtures/field/AllFinalShardedFieldEntity` 为全 final 分片夹具（EB-021）；FT-021 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；FT-024 因 Java 源码不能声明同名字段，由 `fixtures/field/SameNameDescriptorFieldGenerator` 用 ASM 动态生成 `SameNameDescriptorBaseEntity` / `SameNameDescriptorChildEntity` 字节码并在独立类加载器中定义；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
 
 ---
 
@@ -106,7 +107,7 @@
 | BT-002 读取与写入位置查询差异 | FT-006 ~ FT-009 | final 只读位置差异 |
 | BT-003 继承链统一位置空间 | FT-010 ~ FT-012、FT-014 | 父类字段经统一索引读写 |
 | BT-004 同名字段遮蔽后位置归属 | FT-015、FT-019、FT-021、FT-022 | 按名命中子类，父类字段对象可精确命中；三层同名时按名命中最新声明 |
-| BT-005 只读字段查询与写入拒绝 | FT-008、FT-009、EB-010、EB-020 | final setter 索引 `-1`；分片后 final 段写入被拒 |
+| BT-005 只读字段查询与写入拒绝 | FT-008、FT-009、EB-010、EB-020、EB-021 | final setter 索引 `-1`；分片后 final 段写入被拒；全 final 类无写入分支 |
 | BT-006 不参与字段查询落空（仅 static） | FT-002、FT-007 | static 不入索引、名称未命中返回 `-1` |
 | BT-007 临时字段按普通字段处理 | FT-016 | transient 进入索引且可读写 |
 | BT-008 大规模字段等价读写 | FT-004、FT-005、EB-008、EB-020 | 规模边界两侧行为等价；分片后全部索引仍可读 |

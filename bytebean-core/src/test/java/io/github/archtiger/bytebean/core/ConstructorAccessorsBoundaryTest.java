@@ -6,6 +6,7 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOverThr
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorThrowingEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargsEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
+import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorWideParamsEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
@@ -16,6 +17,7 @@ import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvok
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-019）。
+ * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-020）。
  * <p>
  * 同时承载 {@code } 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
@@ -359,5 +361,45 @@ class ConstructorAccessorsBoundaryTest {
                 () -> byteCodeInvoker.newInstance(paramTypes.length, "x"));
         assertTrue(tooLarge.getMessage().contains("Invalid constructor index: " + paramTypes.length));
         assertThrows(IllegalArgumentException.class, () -> byteCodeInvoker.newInstance(-1));
+    }
+
+    /**
+     * EB-020：高参数构造器的分片候选全部超阈值时回退单片，逐索引仍正确。
+     */
+    @Test
+    void eb020WideParameterConstructorsFallBackToSingleTable() {
+        assertNotNull(ConstructorByteCodeInvoker.of(ConstructorWideParamsEntity.class),
+                "4 个 9 参构造器应留在字节码路径");
+        ConstructorAccessors accessors = accessorsOf(ConstructorWideParamsEntity.class);
+
+        ConstructorWideParamsEntity byInt = (ConstructorWideParamsEntity) accessors.newInstance(
+                accessors.indexOfParams(repeat(int.class)), 1, 2, 3, 4, 5, 6, 7, 8, 9);
+        assertEquals(0, byInt.getKind());
+        assertEquals(45, byInt.getTotal());
+
+        ConstructorWideParamsEntity byLong = (ConstructorWideParamsEntity) accessors.newInstance(
+                accessors.indexOfParams(repeat(long.class)), 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L);
+        assertEquals(1, byLong.getKind());
+        assertEquals(45, byLong.getTotal());
+
+        ConstructorWideParamsEntity byFloat = (ConstructorWideParamsEntity) accessors.newInstance(
+                accessors.indexOfParams(repeat(float.class)), 1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f);
+        assertEquals(2, byFloat.getKind());
+        assertEquals(45, byFloat.getTotal());
+
+        ConstructorWideParamsEntity byString = (ConstructorWideParamsEntity) accessors.newInstance(
+                accessors.indexOfParams(repeat(String.class)), "a", "b", "c", "d", "e", "f", "g", "h", "i");
+        assertEquals(3, byString.getKind());
+        assertEquals(9, byString.getTotal());
+
+        IllegalArgumentException tooLarge = assertThrows(IllegalArgumentException.class,
+                () -> accessors.newInstance(4));
+        assertTrue(tooLarge.getMessage().contains("Invalid constructor index: 4"));
+    }
+
+    private static Class<?>[] repeat(Class<?> type) {
+        Class<?>[] types = new Class<?>[9];
+        Arrays.fill(types, type);
+        return types;
     }
 }

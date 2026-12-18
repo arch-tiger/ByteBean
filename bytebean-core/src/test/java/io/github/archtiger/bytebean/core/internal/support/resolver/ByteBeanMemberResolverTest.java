@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.core.internal.support.resolver;
 
 import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.core.fixtures.field.LargeFieldsEntity;
+import io.github.archtiger.bytebean.core.fixtures.resolver.FieldTypeRankEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeepChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverParentEntity;
@@ -26,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-013）。
+ * {@link ByteBeanMemberResolver} 完整功能测试（FT-001 ~ FT-014）。
  * <p>
  * 预期：字段按「子类声明在前、父类声明在后、
  * 同类内可写性 → 字段类型 → 视图顺序」入索引；方法、构造器按「子类声明在前、父类声明在后、同类内视图顺序」
@@ -406,5 +407,27 @@ class ByteBeanMemberResolverTest {
         assertFalse(fields.isEmpty());
         assertFalse(methods.isEmpty());
         assertFalse(constructors.isEmpty());
+    }
+
+    /**
+     * FT-014：同一可写段内按字段类型段位排序，声明顺序不参与。
+     */
+    @Test
+    void ft014FieldTypeRankOrderOverridesDeclarationOrder() {
+        List<String> names = ByteBeanMemberResolver.resolveFields(FieldTypeRankEntity.class).stream()
+                .map(access -> access.field().getName())
+                .toList();
+
+        assertEquals(List.of(
+                "byteField",
+                "shortField",
+                "intField",
+                "longField",
+                "floatField",
+                "doubleField",
+                "booleanField",
+                "charField",
+                "refField"
+        ), names);
     }
 }

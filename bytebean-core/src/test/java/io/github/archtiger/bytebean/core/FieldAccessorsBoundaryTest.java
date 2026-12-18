@@ -4,6 +4,7 @@ import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildArrayListDtoEnt
 import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildHashMapDtoEntity;
 import io.github.archtiger.bytebean.core.fixtures.entity.JdkChildThreadDtoEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.AllFinalShardedFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ArrayListChildFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
@@ -34,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-020）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-021）。
  * <p>
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
  */
@@ -400,6 +401,27 @@ class FieldAccessorsBoundaryTest {
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> accessors.set(index, entity, 999));
             assertTrue(ex.getMessage().contains("Invalid field index: " + index));
+        }
+    }
+
+    /**
+     * EB-021：全 final 类在 set 分片阈值以上仍无可写分支，任何索引写入都被拒。
+     */
+    @Test
+    void eb021AllFinalShardedFieldsRejectEverySet() {
+        assertNotNull(FieldByteCodeInvoker.of(AllFinalShardedFieldEntity.class),
+                "30 个 final 字段应留在字节码路径");
+        FieldAccessors accessors = FieldAccessors.of(AllFinalShardedFieldEntity.class).orElseThrow();
+        AllFinalShardedFieldEntity entity = new AllFinalShardedFieldEntity();
+
+        for (int i = 0; i < 30; i++) {
+            int getterIndex = accessors.getterIndexOfName("finalField" + i);
+            assertTrue(getterIndex >= 0, "final 字段应可读：" + i);
+            assertEquals(-1, accessors.setterIndexOfName("finalField" + i), "final 字段无写入位置：" + i);
+            assertEquals(500 + i, accessors.get(getterIndex, entity));
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> accessors.set(getterIndex, entity, 1));
+            assertTrue(ex.getMessage().contains("Invalid field index: " + getterIndex));
         }
     }
 }

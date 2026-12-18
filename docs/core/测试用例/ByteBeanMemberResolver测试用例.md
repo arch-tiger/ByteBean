@@ -42,11 +42,12 @@
 | `ResolverSyntheticEntity` | 非静态内部类：含 synthetic 字段 `this$0`、合成/桥接方法与合成构造器，验证「放开」口径 |
 | `LargeFieldsEntity` | 大规模字段类型，验证规模边界下解析完整性（行为边界，不涉及性能结论） |
 | `ResolverDeclarationOrderEntity` | 字段声明顺序与名称字典序相反，供隔离类加载器的弱缓存回收用例复用 |
+| `FieldTypeRankEntity` | 九个字段类型段位各一个实例字段，声明顺序与段位顺序相反，供字段排序用例锁定段位序列 |
 | `DetachedClassLoader`、`GeneratingClassLoader`（`fixtures/loader`） | 阻断 class 资源、定义测试期生成的类 |
 
 ---
 
-## 二、完整功能测试（FT-001 ~ FT-013）
+## 二、完整功能测试（FT-001 ~ FT-014）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -63,6 +64,7 @@
 | FT-011 | 三个 `resolveXxx` 入口的缓存 | `ResolverChildEntity`、`ResolverDeepChildEntity` | 对每个目标类连续调用同一入口两次 | 两次返回的成员序列（声明类 + 成员 + 可写 / 可调用标识）逐项相同且顺序相同；不比较列表实例身份 | 无 | P1 | `【ai-规范】`INV-09 |
 | FT-012 | 三个 `resolveXxx` 入口的条目重建 | `ResolverChildEntity` 与第二个目标类交错解析三轮 | 每轮交替调用三个入口并回读前一轮结果 | 三轮中同一目标类同一入口的成员序列完全相同；先解析的顺序不因后续解析其他目标类而改变 | 无 | P1 | `【ai-规范】`INV-08、INV-09 |
 | FT-013 | 三个 `resolveXxx` 入口的缓存隔离 | `ResolverDeepChildEntity` | 先解析方法清单，再解析字段与构造器清单，最后回读方法清单 | 回读方法清单与首次完全一致；三类清单各归各域，不因其他入口解析而改变 | 无 | P1 | `【ai-规范】`INV-09 |
+| FT-014 | `resolveFields` 的同声明类内排序 | `FieldTypeRankEntity`（九个字段类型段位各一个实例字段，源码声明顺序与段位顺序完全相反） | `resolveFields(FieldTypeRankEntity.class)` | 顺序为 `byte` → `short` → `int` → `long` → `float` → `double` → `boolean` → `char` → 引用类型；声明顺序不影响结果 | 无 | P1 | `【ai-规范】`§3.2 排序、INV-04 |
 
 ---
 
@@ -98,7 +100,7 @@
 | BT-003 构造器清单准入完整性 | FT-004、FT-005 | 全部权限、private 构造器 |
 | BT-004 同名字段并存与方法签名去重 | FT-006、FT-010 | 同名字段两份都留、同签名方法只留子类、反射对象不重复 |
 | BT-005 清单元数据语义 | FT-001、FT-002、FT-004、FT-005 | `writable` / `invokable` 随解析结果返回 |
-| BT-006 字段清单排序约定 | FT-007 | 类层级 → 同类内可写性 → 字段类型 → 视图顺序 |
+| BT-006 字段清单排序约定 | FT-007、FT-014 | 类层级 → 同类内可写性 → 字段类型段位 → 视图顺序；九个段位序列与声明顺序无关 |
 | BT-007 方法与构造器清单排序约定 | FT-008 | 同类内视图顺序 |
 | BT-008 无可用成员的目标类型 | EB-005 | 空列表稳定返回 |
 | BT-009 空引用与不支持的目标类型 | EB-001、EB-002 | `null` / primitive / void / 数组拒绝 |
