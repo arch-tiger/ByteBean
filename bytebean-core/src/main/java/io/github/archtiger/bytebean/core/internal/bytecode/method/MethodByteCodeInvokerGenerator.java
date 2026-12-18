@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.internal.bytecode.method;
 
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
@@ -30,7 +29,6 @@ import java.util.Optional;
  *
  * @author ZIJIDELU
  */
-@Internal
 public final class MethodByteCodeInvokerGenerator {
     /**
      * 为目标类创建 private lookup，生成 nestmate 隐藏类

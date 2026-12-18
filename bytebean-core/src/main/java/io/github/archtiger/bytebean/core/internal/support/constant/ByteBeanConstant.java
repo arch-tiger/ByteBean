@@ -1,13 +1,10 @@
 package io.github.archtiger.bytebean.core.internal.support.constant;
 
-import io.github.archtiger.bytebean.core.Internal;
-
 /**
  * ByteBean 核心常量定义。
  *
  * @author ZIJIDELU
  */
-@Internal
 public interface ByteBeanConstant {
     /** 调用器类名前缀。 */
     String INVOKER_NAME_PREFIX = "ByteBean";

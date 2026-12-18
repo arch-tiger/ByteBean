@@ -1,7 +1,5 @@
 package io.github.archtiger.bytebean.core.internal.support.model;
 
-import io.github.archtiger.bytebean.core.Internal;
-
 import java.lang.reflect.Field;
 
 /**
@@ -11,6 +9,5 @@ import java.lang.reflect.Field;
  * @param writable 是否允许写入
  * @author archtiger
  */
-@Internal
 public record FieldAccessMeta(Field field, boolean writable) {
 }

@@ -1,7 +1,5 @@
 package io.github.archtiger.bytebean.core.internal.support.utils;
 
-import io.github.archtiger.bytebean.core.Internal;
-
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -25,7 +23,6 @@ import java.lang.reflect.Modifier;
  *
  * @author archtiger
  */
-@Internal
 public final class AccessCapability {
 
     /**

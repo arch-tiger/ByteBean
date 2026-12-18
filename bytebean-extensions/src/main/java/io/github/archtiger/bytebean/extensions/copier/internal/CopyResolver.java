@@ -1,8 +1,5 @@
 package io.github.archtiger.bytebean.extensions.copier.internal;
 
-import io.github.archtiger.bytebean.core.Internal;
-
-
 /**
  * 复制计划解析入口：负责「模型判定 → 分派」两步，为类型对选定对应的模型解析器。
  * <p>
@@ -21,7 +18,6 @@ import io.github.archtiger.bytebean.core.Internal;
  *
  * @author ZIJIDELU
  */
-@Internal
 public final class CopyResolver {
 
     /**
