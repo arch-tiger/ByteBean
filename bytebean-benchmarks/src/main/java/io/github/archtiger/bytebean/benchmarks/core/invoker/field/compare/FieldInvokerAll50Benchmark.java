@@ -19,7 +19,6 @@ import org.openjdk.jmh.infra.Blackhole;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /** 50 字段实体批量遍历 get/set 性能对比（JMH PF-001 补充）；结构与 All10 一致。 */

@@ -19,7 +19,6 @@ import org.openjdk.jmh.infra.Blackhole;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
