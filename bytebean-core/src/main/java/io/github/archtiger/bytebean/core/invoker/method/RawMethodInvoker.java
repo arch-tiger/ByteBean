@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.ReflectUtil;
 
 /**
@@ -12,7 +11,6 @@ import io.github.archtiger.bytebean.core.ReflectUtil;
  *
  * @author ZIJIDELU
  */
-@Internal
 public interface RawMethodInvoker {
 
     Object invoke(int index, Object instance, Object... arguments);

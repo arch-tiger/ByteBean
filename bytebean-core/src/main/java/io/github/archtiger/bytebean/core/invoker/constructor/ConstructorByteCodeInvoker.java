@@ -1,7 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.internal.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
@@ -22,7 +21,6 @@ import java.util.Optional;
  * 生成方法只保留分派与构造调用，避免每个带参分支内联校验与全类异常工厂的体积开销。
  * 异常类型与消息与 MethodHandle 路径同源，索引边界校验先于数量校验。
  */
-@Internal
 public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
 
     /**

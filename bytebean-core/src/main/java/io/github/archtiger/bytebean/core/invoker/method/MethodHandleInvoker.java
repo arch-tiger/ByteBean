@@ -1,6 +1,5 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
-import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
@@ -23,7 +22,6 @@ import java.util.List;
  * 私有视图使用 privateLookupIn，公开视图使用 publicLookup 且只保留 public 方法。
  * 所有句柄适配为通用 (Object, Object...)Object 签名，便于 invokeExact 在固定参数分支上直接调用。
  */
-@Internal
 public final class MethodHandleInvoker implements RawMethodInvoker {
 
     /**

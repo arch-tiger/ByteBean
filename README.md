@@ -208,7 +208,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 - 方法域另有仅名称维度的 `indexOfName`（不约束参数与返回类型），重载精确匹配仍用 `indexOfNameAndParams`。
 - 反射对象入口的维度词取域名词：`Field` / `Method` / `Constructor`。
 - 维度叠加不超过两个；超过时不再入名，改用反射对象入口或结构化查询参数。
-- `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 是面向调用方的公开接口，以 `sealed` 声明且仅 permits 对应聚合层，不是扩展点（不是 SPI）；机制层实现使用独立的内部接口（`@Internal`），两组接口不互相继承。接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。
+- `FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 是面向调用方的公开接口，以 `sealed` 声明且仅 permits 对应聚合层，不是扩展点（不是 SPI）；机制层实现使用独立接口，两组接口不互相继承。接口新增入口可能以 `default` 方法提供，调用方应经 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors` 使用。
 
 复制入口：
 
