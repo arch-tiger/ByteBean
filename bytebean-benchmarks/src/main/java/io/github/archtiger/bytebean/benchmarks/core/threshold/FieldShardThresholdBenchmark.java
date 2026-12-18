@@ -1,8 +1,8 @@
 package io.github.archtiger.bytebean.benchmarks.core.threshold;
 
-import io.github.archtiger.bytebean.core.internal.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
-import io.github.archtiger.bytebean.core.internal.invoker.field.FieldVarHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.FieldManifestation;
 import net.bytebuddy.description.modifier.Visibility;

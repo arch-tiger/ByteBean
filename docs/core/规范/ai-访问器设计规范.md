@@ -93,7 +93,9 @@
 
 上述类型全部位于模块 `io.github.archtiger.bytebean.core` 的导出包（`core` 与 `core.invoker.*`），模块边界见 `docs/工程规范.md` §4.3。生成类是隐藏类、实现这三个 `Raw*` 接口，故其所在包必须导出。零长参数数组 `ReflectUtil.EMPTY_PARAMS` 位于导出包 `core`，零长不可写，由公开接口 `default` 与两族实现共用。
 
-不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）、`core.internal.invoker.*`（两套基础实现）与 `core.internal.support.*` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型即使为 public 也不承诺兼容，且所在包不导出；`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖它们的模块。
+不属于公开面：`core.internal.bytecode.*`（类生成器、分片骨架、生成产物）与 `core.internal.support.*` 下的实现类型（`ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`ByteCodeBudgetScore` 等）。这些类型的所在包不导出，即使为 public 也不承诺兼容。
+
+两套基础实现（`FieldByteCodeInvoker` / `FieldVarHandleInvoker`、`MethodByteCodeInvoker` / `MethodHandleInvoker`、`ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`）与 `Raw*` 接口同处已导出的 `core.invoker.*`：导出按包生效、无法按类型排除，故模块路径上可访问，但标 `@Internal`、不进入本节的承诺清单。`bytebean-benchmarks` 是不发布的内部工程，是唯一允许直接依赖上述实现类型的模块。
 
 新成员能力优先通过访问器索引查询表达（`indexOf*` 返回 `-1` 即不可用），不把内部类型升格为公开面。
 

@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.core.internal.invoker.constructor;
+package io.github.archtiger.bytebean.core.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import org.junit.jupiter.api.function.Executable;
@@ -7,25 +7,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * EB-001 ~ EB-018、EB-036、EB-037 的字节码路径镜像文件。
+ * EB-001 ~ EB-018、EB-036、EB-037 的 MethodHandle 路径镜像文件。
  * 用例方法由 {@link AbstractConstructorInvokerBoundaryTest} 提供；0.6.0 起两条路径的异常口径一致，
  * 本文件只提供本路径的 invoker 构建方式与非法索引断言。
  */
-class ConstructorByteCodeInvokerBoundaryTest extends AbstractConstructorInvokerBoundaryTest {
+class ConstructorHandleInvokerBoundaryTest extends AbstractConstructorInvokerBoundaryTest {
 
     /**
-     * 以字节码实现构建本路径的基础 invoker。
+     * 以 MethodHandle 实现构建本路径的基础 invoker。
      *
      * @param targetClass 目标类
-     * @return 字节码路径 invoker
+     * @return 句柄路径 invoker
      */
     @Override
     protected RawConstructorInvoker invokerFor(Class<?> targetClass) {
-        return ConstructorByteCodeInvoker.of(targetClass);
+        return ConstructorHandleInvoker.of(targetClass);
     }
 
     /**
-     * 非法索引断言：字节码路径统一抛 IllegalArgumentException，消息含索引值。
+     * 非法索引断言：句柄路径同样抛 IllegalArgumentException，消息含索引值。
      *
      * @param index      非法索引
      * @param invocation 触发调用的动作

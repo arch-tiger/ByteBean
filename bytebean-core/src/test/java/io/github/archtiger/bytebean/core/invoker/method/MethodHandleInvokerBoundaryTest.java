@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.core.internal.invoker.method;
+package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;

@@ -10,8 +10,8 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibil
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverAbstractEntity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
-import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorByteCodeInvoker;
-import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import org.junit.jupiter.api.Test;
 

@@ -1,4 +1,4 @@
-package io.github.archtiger.bytebean.core.internal.invoker.constructor;
+package io.github.archtiger.bytebean.core.invoker.constructor;
 
 import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.core.Internal;

@@ -4,9 +4,9 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.HandleVsRefl
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.MethodAccessors;
-import io.github.archtiger.bytebean.core.internal.invoker.constructor.ConstructorHandleInvoker;
-import io.github.archtiger.bytebean.core.internal.invoker.field.FieldVarHandleInvoker;
-import io.github.archtiger.bytebean.core.internal.invoker.method.MethodHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
