@@ -8,6 +8,7 @@
 
 | 日期 | 变更 | 影响 |
 | :--- | :--- | :--- |
+| 2026-12-18 | 删除 `core.Internal` 注解（21 处使用点：core 18、extensions 3）；非契约性改由 `module-info` 导出边界与类 Javadoc 承担。同步 `工程规范` §4.2 / §4.3、`ai-core` / `ai-extensions` 与内部机制用例文档 | 边界仍由 module exports 强制，行为无变化 |
 | 2026-12-18 | `PUBLIC_ONLY` 档补字节码路径（用户裁决，文档先行）：三域在无私有访问权时先生成只访问 public 成员的隐藏类（core 的 `lookup()` 定义、非 NESTMATE、成员按 `isUsable` 裁剪且全量发射），生成或定义失败才回退 `publicLookup` 句柄；索引空间与局部索引谓词不变。同步 README `of()` 行、ai- 访问器规范 §2.2 / §3.1 / F-INV-04 / 实现差异表、human- 访问器规范 | 对外行为不变（可访问成员集、索引、异常语义均相同），变化仅在实现路径：未开放模块中的公开类由句柄改为优先字节码；`PRIVATE` 档的「NESTMATE 字节码 → 私有句柄」顺序不变 |
 | 2026-12-18 | 移除 9 个类型的 `@Internal`（用户指示）：六个基础实现（`MethodByteCodeInvoker` / `MethodHandleInvoker` / `FieldByteCodeInvoker` / `FieldVarHandleInvoker` / `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`）与三个机制接口（`RawMethodInvoker` / `RawFieldInvoker` / `RawConstructorInvoker`）去掉注解与 import；同步 README 访问入口段、ai- 访问器规范 §2.2 接口分层与实现差异表 | 仅源码期标记移除（`SOURCE` retention，不进字节码）：无编译产物与运行期变化；机制接口与基础实现移除后不再有「非契约」标注，机制层身份改由命名与规范措辞区分；公共 API 面不变 |
 | 2026-12-18 | 三个公开访问器接口密封（用户指示）：`FieldInvoker` / `MethodInvoker` / `ConstructorInvoker` 改为 `sealed`，`permits` 仅对应聚合入口 `FieldAccessors` / `MethodAccessors` / `ConstructorAccessors`（同属 core 具名模块，跨包 permits 合法）；`Raw*Invoker`、生成器、分片逻辑与接口方法集均不变；同步 README「访问入口」段、ai- 访问器规范 M-INV-10 与实现差异表、三域接口分层用例 | 对外 API 收紧：外部代码不再能实现公开接口（本就不是扩展点）；新增入口仍走 `default`，无需改 `permits`；用例中「生成类不是公开接口」的 `instanceof` 断言改为 `isAssignableFrom`（密封后该判断为编译期事实）；core 767 / extensions 142 全绿，强制分片复跑通过 |
