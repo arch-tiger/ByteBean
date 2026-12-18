@@ -30,11 +30,12 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-021）。
+ * {@link FieldAccessors} 极端边界测试（EB-001 ~ EB-022）。
  * <p>
  * 查询空值与不支持的目标类型；完整功能用例见 {@link FieldAccessorsTest}。
  */
@@ -221,6 +222,38 @@ class FieldAccessorsBoundaryTest {
         JdkChildThreadDtoEntity threadDto = new JdkChildThreadDtoEntity();
         thread.set(thread.getterIndexOfName("label"), threadDto, "carol");
         assertEquals("carol", threadDto.getLabel());
+    }
+
+    /**
+     * EB-022：PUBLIC_ONLY 声明类优先走 public 模式字节码，局部索引与 public 句柄视图一致。
+     */
+    @Test
+    void eb022JdkPublicClassUsesPublicByteCodePath() throws ReflectiveOperationException {
+        RawFieldInvoker publicByteCode = FieldByteCodeInvoker.ofPublic(Point.class);
+        assertNotNull(publicByteCode, "Point 的 public 字段应留在 public 模式字节码路径");
+        assertTrue(publicByteCode.getClass().isHidden(), "public 模式应为隐藏类");
+
+        FieldAccessors accessors = FieldAccessors.of(Point.class).orElseThrow();
+        int xIndex = accessors.getterIndexOfName("x");
+        assertSame(publicByteCode, routedInvoker(accessors, xIndex), "聚合层应路由到 public 模式字节码实例");
+
+        // Point 只声明 x、y 两个 public 字段，统一索引与声明类局部索引一致
+        FieldVarHandleInvoker handleView = FieldVarHandleInvoker.tryOf(Point.class, true);
+        assertNotNull(handleView);
+        Point point = new Point(1, 2);
+        assertEquals(1, publicByteCode.get(xIndex, point));
+        assertEquals(1, handleView.get(xIndex, point));
+        int yIndex = accessors.getterIndexOfName("y");
+        assertEquals(2, publicByteCode.get(yIndex, point));
+        assertEquals(2, handleView.get(yIndex, point));
+    }
+
+    // 取聚合层按统一索引路由到的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
+    private static RawFieldInvoker routedInvoker(FieldAccessors accessors, int unifiedIndex)
+            throws ReflectiveOperationException {
+        Field invokers = FieldAccessors.class.getDeclaredField("fieldInvokers");
+        invokers.setAccessible(true);
+        return ((RawFieldInvoker[]) invokers.get(accessors))[unifiedIndex];
     }
 
     /**

@@ -18,6 +18,7 @@ import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -26,6 +27,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
@@ -43,7 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-020、EB-021、EB-048、EB-050、EB-051、EB-063）。
+ * {@link MethodAccessors} 极端边界测试（EB-001 ~ EB-011、EB-012 ~ EB-017、EB-020 ~ EB-022、EB-048、EB-050、EB-051、EB-063）。
  * <p>
  */
 class MethodAccessorsBoundaryTest {
@@ -363,6 +365,51 @@ class MethodAccessorsBoundaryTest {
         assertEquals("carol", thread.invoke(thread.indexOfNameAndParams("getLabel"), threadDto));
         thread.invoke1(thread.indexOfNameAndParams("setName", String.class), threadDto, "renamed");
         assertEquals("renamed", thread.invoke(thread.indexOfNameAndParams("getName"), threadDto));
+    }
+
+    /**
+     * EB-022：PUBLIC_ONLY 声明类优先走 public 模式字节码，局部索引与 public 句柄视图一致。
+     */
+    @Test
+    void eb022JdkPublicClassUsesPublicByteCodePath() throws ReflectiveOperationException {
+        RawMethodInvoker publicByteCode = MethodByteCodeInvoker.ofPublic(ArrayList.class);
+        assertNotNull(publicByteCode, "ArrayList 的 public 方法应留在 public 模式字节码路径");
+        assertTrue(publicByteCode.getClass().isHidden(), "public 模式应为隐藏类");
+
+        MethodAccessors accessors = MethodAccessors.of(ArrayList.class).orElseThrow();
+        int sizeIndex = accessors.indexOfNameAndParams("size");
+        assertSame(publicByteCode, routedInvoker(accessors, sizeIndex), "聚合层应路由到 public 模式字节码实例");
+
+        // 局部索引取自已裁剪的局部视图：非 public 方法不占位置，两条路径索引对齐
+        int sizeLocalIndex = localIndexOf(ArrayList.class, "size");
+        assertTrue(sizeLocalIndex >= 0);
+        assertEquals(-1, localIndexOf(ArrayList.class, "grow", int.class));
+
+        List<String> list = new ArrayList<>(List.of("a", "b"));
+        assertEquals(2, publicByteCode.intInvoke(sizeLocalIndex, list));
+        MethodHandleInvoker handleView = MethodHandleInvoker.tryOf(ArrayList.class, true);
+        assertNotNull(handleView);
+        assertEquals(2, handleView.intInvoke(sizeLocalIndex, list));
+        assertEquals(2, accessors.intInvoke(sizeIndex, list));
+    }
+
+    // 取聚合层按统一索引路由到的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
+    private static RawMethodInvoker routedInvoker(MethodAccessors accessors, int unifiedIndex)
+            throws ReflectiveOperationException {
+        java.lang.reflect.Field invokers = MethodAccessors.class.getDeclaredField("methodInvokers");
+        invokers.setAccessible(true);
+        return ((RawMethodInvoker[]) invokers.get(accessors))[unifiedIndex];
+    }
+
+    // 在声明类可调用方法的局部索引空间中定位方法；不存在或不可用返回 -1
+    private static int localIndexOf(Class<?> declaringClass, String name, Class<?>... parameterTypes) {
+        for (MethodIdentify identify : MethodGroup.usableLocalOf(declaringClass).methodAllList()) {
+            Method method = identify.access().method();
+            if (method.getName().equals(name) && Arrays.equals(method.getParameterTypes(), parameterTypes)) {
+                return identify.index();
+            }
+        }
+        return -1;
     }
 
     /**

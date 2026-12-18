@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.core.internal.support.model;
 import io.github.archtiger.bytebean.core.Internal;
 import io.github.archtiger.bytebean.core.MethodAccessors;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -271,5 +272,22 @@ public record MethodGroup(
      */
     public static MethodGroup localOf(Class<?> declaringClass) {
         return LOCAL_GROUP_CACHE.get(declaringClass, type -> of(type).filterDeclared(type));
+    }
+
+    /**
+     * 返回指定声明类自身声明、且在当前访问能力下可调用方法的局部视图。
+     * <p>
+     * 过滤谓词为 {@link AccessCapability#isUsable(Method)}，顺序沿用 {@link #localOf(Class)} 的局部索引序，
+     * 再按同一分桶规则重新分配 0 起连续索引。聚合层的局部索引映射与 public 模式字节码生成器
+     * 必须共用本入口，保证两者索引空间同源。
+     *
+     * @param declaringClass 声明类，非 {@code null}
+     * @return 可用方法分组；无可调用方法时返回 {@code ok=false} 的结果
+     */
+    public static MethodGroup usableLocalOf(Class<?> declaringClass) {
+        return createGroup(localOf(declaringClass).methodAllList().stream()
+                .map(MethodIdentify::access)
+                .filter(access -> AccessCapability.isUsable(access.method()))
+                .toList());
     }
 }

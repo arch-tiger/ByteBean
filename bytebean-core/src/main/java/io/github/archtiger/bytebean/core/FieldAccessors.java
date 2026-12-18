@@ -203,11 +203,14 @@ public final class FieldAccessors implements FieldInvoker {
         return Collections.unmodifiableMap(localIndexMap);
     }
 
-    // 优先 ByteCode，生成失败回退 VarHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码。
+    // 优先 ByteCode，生成失败回退 VarHandle：PRIVATE 声明类走 NESTMATE 模式，
+    // PUBLIC_ONLY 声明类走 public 模式（只发射 public 字段），失败再回退 publicLookup 句柄。
     // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的成员，不让单个 JDK 声明类拖垮整体构建
     private static RawFieldInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
-            return FieldVarHandleInvoker.tryOf(declaringClass, true);
+            final RawFieldInvoker publicByteCode = FieldByteCodeInvoker.ofPublic(declaringClass);
+            return Objects.requireNonNullElseGet(publicByteCode,
+                    () -> FieldVarHandleInvoker.tryOf(declaringClass, true));
         }
         final RawFieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));

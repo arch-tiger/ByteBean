@@ -92,9 +92,11 @@ public final class ConstructorAccessors implements ConstructorInvoker {
         }
         final Map<Constructor<?>, Integer> indexes = Collections.unmodifiableMap(constructorIndexes);
 
-        // 无私有访问权时直接用 publicLookup 句柄，不生成字节码
+        // 无私有访问权时先尝试 public 模式字节码（只发射 public 构造器），失败再回退 publicLookup 句柄
         if (level == AccessCapability.Level.PUBLIC_ONLY) {
-            final ConstructorHandleInvoker publicInvoker = ConstructorHandleInvoker.tryOf(targetClass, true);
+            final RawConstructorInvoker publicInvoker = Objects.requireNonNullElseGet(
+                    ConstructorByteCodeInvoker.ofPublic(targetClass),
+                    () -> ConstructorHandleInvoker.tryOf(targetClass, true));
             return publicInvoker == null
                     ? Optional.empty()
                     : Optional.of(new ConstructorAccessors(publicInvoker, indexes));

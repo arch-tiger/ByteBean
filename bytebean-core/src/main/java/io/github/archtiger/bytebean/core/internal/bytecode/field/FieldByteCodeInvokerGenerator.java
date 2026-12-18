@@ -8,9 +8,11 @@ import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
+import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.core.internal.support.utils.ClassNameUtil;
 
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,8 +20,9 @@ import java.util.Optional;
  * 字段访问器类的生成与缓存。
  * <p>
  * 只负责生成 {@link FieldInvoker} 实现类：通过索引和 tableswitch 直接读写字段，避免反射开销。
- * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 字段。
- * 同一目标类复用同一生成结果，缓存随目标类卸载而回收。
+ * 两种模式：具备私有访问权时定义为目标类的 nestmate 隐藏类，可访问全部实例字段；
+ * 只有 public 访问权时用 core 自身的 lookup 定义为非 NESTMATE 隐藏类，只发射 public 字段。
+ * 同一目标类按模式各复用同一生成结果，缓存随目标类卸载而回收。
  * <p>
  * 字节码管线分层与 method / constructor 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
  * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
@@ -43,6 +46,14 @@ public final class FieldByteCodeInvokerGenerator {
         }
     };
 
+    /** public 模式生成结果缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替 */
+    private static final ClassValue<Optional<Class<? extends RawFieldInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
+        @Override
+        protected Optional<Class<? extends RawFieldInvoker>> computeValue(Class<?> type) {
+            return doGeneratePublic(type);
+        }
+    };
+
     /** 八种基本类型，用于展开特化方法签名 */
     private static final Class<?>[] PRIMITIVE_TYPES = {
             byte.class, short.class, int.class, long.class,
@@ -60,6 +71,19 @@ public final class FieldByteCodeInvokerGenerator {
      */
     public static Optional<Class<? extends RawFieldInvoker>> generateClass(Class<?> targetClass) {
         return CACHE.get(targetClass);
+    }
+
+    /**
+     * 返回目标类 public 模式的字段访问器生成结果，结果按目标类缓存。
+     * <p>
+     * 生成类以 core 自身的 lookup 定义为非 NESTMATE 隐藏类，落在生成器所在包，
+     * 只引用目标类的 public 成员，故必须已按 {@code isUsable} 裁剪。
+     *
+     * @param targetClass 目标类
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
+     */
+    public static Optional<Class<? extends RawFieldInvoker>> generatePublicClass(Class<?> targetClass) {
+        return PUBLIC_CACHE.get(targetClass);
     }
 
     /**
@@ -85,20 +109,50 @@ public final class FieldByteCodeInvokerGenerator {
         }
 
         final String invokerName = ClassNameUtil.calcInvokerName(targetClass, FieldInvoker.class);
-        return createClass(targetClass, invokerName, fields);
+        return createClass(targetClass, invokerName, fields, true);
     }
 
     /**
-     * 生成 FieldInvoker 实现类的字节码，并定义为目标类的 nestmate 隐藏类。
+     * 生成 public 模式的字段访问器类，只发射目标类的 public 可访问字段。
+     * <p>
+     * 成员源与聚合层裁剪同源：同一 {@link AccessCapability#isUsable(Field)} 谓词、同一解析顺序，
+     * 发射条目数即裁剪后条目数，保证局部索引与统一索引不错位。
      *
      * @param targetClass 目标类
-     * @param invokerName 生成类的全限定名，与目标类同包
-     * @param fields      目标类的字段访问元数据列表
+     * @return 生成结果；无可访问字段、超出阈值或生成失败时为空 Optional
+     */
+    private static Optional<Class<? extends RawFieldInvoker>> doGeneratePublic(final Class<?> targetClass) {
+        final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(targetClass)
+                .stream()
+                .filter(e -> e.field().getDeclaringClass() == targetClass)
+                .filter(e -> AccessCapability.isUsable(e.field()))
+                .toList();
+        if (fields.isEmpty() || fields.size() > ByteBeanConstant.FIELD_SHARDING_THRESHOLD_VALUE) {
+            return Optional.empty();
+        }
+        // 生成类落在 core 模块，core 未读取目标模块时符号引用无法解析，交给句柄回退
+        if (!AccessCapability.canReference(targetClass)) {
+            return Optional.empty();
+        }
+
+        final String invokerName = ClassNameUtil.calcPublicInvokerName(
+                FieldByteCodeInvokerGenerator.class, targetClass, FieldInvoker.class);
+        return createClass(targetClass, invokerName, fields, false);
+    }
+
+    /**
+     * 生成 FieldInvoker 实现类的字节码并定义隐藏类。
+     *
+     * @param targetClass 目标类
+     * @param invokerName 生成类的全限定名，必须与定义所用 lookup 的宿主类同包
+     * @param fields      参与生成的字段访问元数据列表
+     * @param nestmate    true 定义为目标类的 nestmate（可访问 private 成员），false 用 core 自身 lookup 定义
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
     private static Optional<Class<? extends RawFieldInvoker>> createClass(Class<?> targetClass,
                                                                        String invokerName,
-                                                                       List<FieldAccessMeta> fields) {
+                                                                       List<FieldAccessMeta> fields,
+                                                                       boolean nestmate) {
         byte[] bytecode;
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, RawFieldInvoker.class);
@@ -135,17 +189,18 @@ public final class FieldByteCodeInvokerGenerator {
             return Optional.empty();
         }
         try {
-            MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
-            // 通过 NESTMATE 定义为目标类的隐藏类，使生成类可访问目标类的 private 成员
-            return Optional.of(
-                    privateLookup
-                            .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
-                            .lookupClass()
-                            .asSubclass(RawFieldInvoker.class));
+            // NESTMATE 模式：定义为目标类的 nestmate 隐藏类，生成类可访问目标类的 private 成员
+            final MethodHandles.Lookup defineLookup = nestmate
+                    ? MethodHandles.privateLookupIn(targetClass, LOOKUP)
+                    : LOOKUP;
+            final MethodHandles.Lookup defined = nestmate
+                    ? defineLookup.defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
+                    : defineLookup.defineHiddenClass(bytecode, true);
+            return Optional.of(defined.lookupClass().asSubclass(RawFieldInvoker.class));
         } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
-                    "Cannot define nestmate FieldInvoker for " + targetClass.getName()
-                            + ", falling back to VarHandle strategy", e);
+                    "Cannot define " + (nestmate ? "nestmate" : "public") + " FieldInvoker for "
+                            + targetClass.getName() + ", falling back to VarHandle strategy", e);
             return Optional.empty();
         }
     }

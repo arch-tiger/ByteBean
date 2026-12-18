@@ -371,7 +371,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | 调用 | 目标方法 / 构造器自身抛出异常（运行时异常、`Error`、受检异常） | 两条实现路径均原样透出；ByteBean 不做包装或转换 | 原异常消息 |
 | 构建 `of()`（构造器域） | 目标类为接口、abstract 类或 enum 类 | 抛 `IllegalArgumentException` | `ByteBean constructor resolver does not support target class: <全限定名>` 后接类型说明：接口为 `interface has no usable constructor`、abstract 类为 `abstract class has no usable constructor`、enum 类为 `enum instantiation is forbidden by JVM` |
 | 构建 `of()` | 继承链深度或单域成员数超过解析上限 | 抛 `IllegalArgumentException` | `ByteBean resolver limit exceeded: <全限定名> (hierarchy depth exceeds 128)` 或 `(member count <实际个数> exceeds 10000)` |
-| 构建 `of()` | 目标类无可访问成员，或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，直接用 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle），不生成字节码，只访问 public 成员；有私有访问权时仍优先字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Optional`（`Optional.empty()`） | — |
+| 构建 `of()` | 目标类无可访问成员，或基础 invoker 最终创建失败 | 无私有访问权但目标类可公开访问时，先生成只访问 public 成员的字节码，生成或定义失败再回退到 `publicLookup` 建句柄（字段为 VarHandle，方法 / 构造器为 MethodHandle）；有私有访问权时优先可访问全部实例成员的字节码，失败回退 handle。最终创建失败时 `of()` 返回空 `Optional`（`Optional.empty()`） | — |
 | 构建 `of()`（三域通用） | 目标类为 `null`、基本类型、`void` 或数组 | `null` 抛 `NullPointerException`；基本类型、`void` 与数组抛 `IllegalArgumentException` | `targetClass must not be null`；`ByteBean does not support target class: <目标类型名> (primitive, void or array type has no instance members)` |
 
 **一致性的边界**：两条实现路径的机制不同，错误形态无法完全一致，因此只承诺两类：

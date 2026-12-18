@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.internal.support.utils;
 
+import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link AccessCapability} 访问能力探针测试（AC-001 ~ AC-007）。
+ * {@link AccessCapability} 访问能力探针测试（AC-001 ~ AC-008）。
  * <p>
  */
 class AccessCapabilityTest {
@@ -95,6 +96,17 @@ class AccessCapabilityTest {
         Runnable lambda = () -> {
         };
         assertFalse(AccessCapability.isPubliclyAccessible(lambda.getClass()));
+    }
+
+    /** AC-008：core 已读取模块且能解析为同一个 Class 的目标可引用；隔离加载器里的副本不可引用。 */
+    @Test
+    void ac008ModuleReference() {
+        assertTrue(AccessCapability.canReference(String.class));
+        assertTrue(AccessCapability.canReference(Point.class));
+        assertTrue(AccessCapability.canReference(AccessCapability.class));
+
+        Class<?> copy = DetachedClassLoader.blockingResources().define(MethodEntity.class);
+        assertFalse(AccessCapability.canReference(copy), "core 加载器解析到的是另一份类，不得引用");
     }
 
     /** AC-007：探测结果按 Class 缓存，多次调用返回同一档位。 */

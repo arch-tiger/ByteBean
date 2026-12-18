@@ -14,7 +14,8 @@ import java.util.Optional;
 
 /**
  * 基于字节码生成实现的构造器访问器，通过 {@link ConstructorByteCodeInvokerGenerator} 获取生成类并委托。
- * 生成失败时 {@link #of(Class)} 返回 null，上层应回退到 MethodHandle 路径。
+ * 两种模式各持一份缓存：{@link #of(Class)} 为 NESTMATE 模式，{@link #ofPublic(Class)} 为只调用
+ * public 构造器的 public 模式。生成失败时两者均返回 null，上层应回退到 MethodHandle 路径。
  * <p>
  * 参数数量校验在本类完成：构造时按与生成器同源的构造器列表建立参数个数表，委托前校验索引与实参个数；
  * 生成方法只保留分派与构造调用，避免每个带参分支内联校验与全类异常工厂的体积开销。
@@ -26,6 +27,12 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
      * 访问器实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Optional 缓存。
      */
     private static final Cache<Class<?>, Optional<ConstructorByteCodeInvoker>> INVOKER_CACHE =
+            Caffeine.newBuilder().weakKeys().weakValues().build();
+
+    /**
+     * public 模式实例缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替。
+     */
+    private static final Cache<Class<?>, Optional<ConstructorByteCodeInvoker>> PUBLIC_INVOKER_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private final RawConstructorInvoker constructorInvoker;
@@ -52,22 +59,49 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
     }
 
     /**
+     * 返回目标类 public 模式的构造器访问器，只调用 public 构造器。
+     *
+     * @param targetClass 声明类
+     * @return 访问器；无可调用构造器或生成失败时为 null
+     */
+    @Nullable
+    public static ConstructorByteCodeInvoker ofPublic(Class<?> targetClass) {
+        return PUBLIC_INVOKER_CACHE.get(targetClass, ConstructorByteCodeInvoker::createPublic).orElse(null);
+    }
+
+    /**
      * 生成并实例化目标类的构造器访问器。
      *
      * @param targetClass 声明类
      * @return 访问器；生成失败时为空 `Optional`
      */
     private static Optional<ConstructorByteCodeInvoker> create(Class<?> targetClass) {
-        final Class<? extends RawConstructorInvoker> invokerClass =
-                ConstructorByteCodeInvokerGenerator.generateClass(targetClass).orElse(null);
-        if (invokerClass == null) {
+        return instantiate(ConstructorByteCodeInvokerGenerator.generateClass(targetClass),
+                ByteBeanMemberResolver.resolveConstructors(targetClass));
+    }
+
+    /**
+     * 生成并实例化目标类 public 模式的构造器访问器。
+     *
+     * @param targetClass 声明类
+     * @return 访问器；生成失败时为空 `Optional`
+     */
+    private static Optional<ConstructorByteCodeInvoker> createPublic(Class<?> targetClass) {
+        return instantiate(ConstructorByteCodeInvokerGenerator.generatePublicClass(targetClass),
+                ConstructorByteCodeInvokerGenerator.usableConstructors(targetClass));
+    }
+
+    private static Optional<ConstructorByteCodeInvoker> instantiate(
+            Optional<Class<? extends RawConstructorInvoker>> generateResult,
+            List<ConstructorAccessMeta> constructors) {
+        if (generateResult.isEmpty()) {
             return Optional.empty();
         }
 
         try {
-            final RawConstructorInvoker constructorInvoker = invokerClass.getDeclaredConstructor().newInstance();
+            final RawConstructorInvoker constructorInvoker =
+                    generateResult.get().getDeclaredConstructor().newInstance();
             // 与生成器同源：参数个数表按下标即 tableswitch 索引
-            final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass);
             final int[] parameterCounts = new int[constructors.size()];
             for (int i = 0; i < parameterCounts.length; i++) {
                 parameterCounts[i] = constructors.get(i).constructor().getParameterCount();

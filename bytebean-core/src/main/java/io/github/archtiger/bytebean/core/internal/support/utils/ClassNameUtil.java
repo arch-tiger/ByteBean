@@ -25,4 +25,21 @@ public class ClassNameUtil {
     public static String calcInvokerName(Class<?> targetClass, Class<?> invokerClass) {
         return targetClass.getName() + "$" + ByteBeanConstant.INVOKER_NAME_PREFIX + "$" + invokerClass.getSimpleName();
     }
+
+    /**
+     * 计算 public 模式调用器名称，类名必须落在锚点类所在包内。
+     * <p>
+     * 隐藏类只能定义在与 lookup 类相同的包里，public 模式不取得目标类的 lookup，
+     * 因此生成类名取锚点类（生成器自身）所在包，并以目标类简单名区分，便于排查。
+     * example: io.github.archtiger.bytebean.core.internal.bytecode.field.ByteBean$Public$FieldInvoker$User
+     *
+     * @param anchorClass  定义隐藏类所用 lookup 的宿主类
+     * @param targetClass  目标类
+     * @param invokerClass 调用器类
+     * @return 调用器名称
+     */
+    public static String calcPublicInvokerName(Class<?> anchorClass, Class<?> targetClass, Class<?> invokerClass) {
+        return anchorClass.getPackageName() + "." + ByteBeanConstant.INVOKER_NAME_PREFIX + "$Public$"
+                + invokerClass.getSimpleName() + "$" + targetClass.getSimpleName();
+    }
 }

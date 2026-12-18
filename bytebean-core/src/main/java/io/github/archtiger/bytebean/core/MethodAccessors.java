@@ -183,10 +183,10 @@ public final class MethodAccessors implements MethodInvoker {
 
     // 按 Method 对象为键建立声明类的局部索引映射；与基础 invoker 同源过滤，并按过滤后的位置重新编号
     private static Map<Method, Integer> createLocalIndexMap(Class<?> declaringClass) {
-        final List<Method> methods = MethodGroup.localOf(declaringClass).methodAllList()
+        // 与 public 模式字节码生成器同源：同取 usableLocalOf 的局部索引序
+        final List<Method> methods = MethodGroup.usableLocalOf(declaringClass).methodAllList()
                 .stream()
                 .map(identify -> identify.access().method())
-                .filter(AccessCapability::isUsable)
                 .toList();
 
         final Map<Method, Integer> localIndexMap = new LinkedHashMap<>(methods.size());
@@ -196,11 +196,14 @@ public final class MethodAccessors implements MethodInvoker {
         return localIndexMap;
     }
 
-    // 优先字节码，失败回退 MethodHandle；无私有访问权时直接用 publicLookup 句柄，不生成字节码。
+    // 优先字节码，失败回退 MethodHandle：PRIVATE 声明类走 NESTMATE 模式，
+    // PUBLIC_ONLY 声明类走 public 模式（只发射 public 可调用方法），失败再回退 publicLookup 句柄。
     // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的方法，不让单个 JDK 声明类拖垮整体构建
     private static RawMethodInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
-            return MethodHandleInvoker.tryOf(declaringClass, true);
+            final RawMethodInvoker publicByteCode = MethodByteCodeInvoker.ofPublic(declaringClass);
+            return Objects.requireNonNullElseGet(publicByteCode,
+                    () -> MethodHandleInvoker.tryOf(declaringClass, true));
         }
         final RawMethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));

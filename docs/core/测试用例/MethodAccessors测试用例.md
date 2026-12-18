@@ -46,7 +46,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-021）
+## 二、极端边界测试（EB-001 ~ EB-022）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -61,9 +61,10 @@
 | EB-010 | `invoke` | 夹具 R 的 `boomRuntime()` 抛 `BusinessBoomException`、`boomError()` 抛 `BusinessBoomError` | 分别按统一索引调用 | 均直接抛出原异常实例，类型与消息与直接调用一致，`getCause()` 为 `null`；`Error` 不被转为 `RuntimeException` | 方法体副作用按原实现发生 | P1 | `README`异常访问表 + `【ai-访问器规范】`M-INV-06 |
 | EB-011 | `invoke` | 夹具 R 的 `boomChecked()` 声明并抛出受检异常 `BusinessCheckedException`（复用同一实例） | 按统一索引调用 | 直接抛出该 `BusinessCheckedException` 实例（与夹具暴露的实例同一），类型与消息 `checked-boom` 不改写，`getCause()` 为 `null`；不出现 `RuntimeException` 包装层 | 目标方法不返回结果 | P1 | `README`异常访问表 + `【ai-访问器规范】`M-INV-06 |
 | EB-012 | `of` / `invoke` / `intInvoke` | 夹具 `ArrayListChildMethodEntity`（继承 `ArrayList`，含自身 public 字段与方法） | 取访问器后按名查询 `size`、`get(int)`、`ownValue`，再查 `grow`、`newCapacity` | 继承的 public 方法均可调用：`size` 返回 1、`get(0)` 返回首元素、`ownValue` 返回 3；非 public 方法 `grow`、`newCapacity` 不入索引，按名查询返回 `-1` | 仅读操作 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
-| EB-013 | `of` / `invoke2` / `intInvoke` | 夹具 `HashMapChildMethodEntity`（继承 `HashMap`） | `put(k,v)`、`get(k)`、`size()`、`ownTag()` | 经 `publicLookup` 回退完成读写：`put` 返回 `null`、`get` 返回 `v`、`size` 返回 1；`ownTag` 可调用 | 目标映射按调用写入 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
+| EB-013 | `of` / `invoke2` / `intInvoke` | 夹具 `HashMapChildMethodEntity`（继承 `HashMap`） | `put(k,v)`、`get(k)`、`size()`、`ownTag()` | 经 public 模式字节码（失败才回退 `publicLookup`）完成读写：`put` 返回 `null`、`get` 返回 `v`、`size` 返回 1；`ownTag` 可调用 | 目标映射按调用写入 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-014 | `of` / `invoke` / `invoke1` | 夹具 `ThreadChildMethodEntity`（继承 `Thread`） | 调用 `ownLabel()`、`getName()`、`setName(String)` | 继承的 public 方法与 `final` 方法均可调用，`setName` 后 `getName` 返回新名称 | 目标线程名称被改写 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-015 | `of` | JDK 公开类 `String`、`ArrayList`、`Runnable` | 取访问器后调用 `length()`，并查 `Runnable` 的 `toString` | 三者均返回非空 Optional（只保留 public 方法）；`length()` 返回 3；`Runnable` 的 `toString` 由 `Object` 声明，不入索引，返回 `-1` | `String` 无副作用 | P1 | `README`成员访问范围 |
+| EB-022 | `ofPublic` + `of` / `intInvoke` | JDK 公开类 `ArrayList`（含 private `grow` 等非 public 方法）；`publicLookup` 句柄视图作对照 | 取 public 模式字节码基础 invoker 与聚合访问器；核对聚合层路由到的实例；以 `size` 的声明类局部索引分别经两种实现调用；再查 `grow` 的局部索引 | public 模式字节码实例非 `null` 且为隐藏类；聚合访问器路由到同一实例；同一局部索引在两条实现上均调用 `size()` 得 2；非 public 方法 `grow` 不占局部索引（查得 `-1`） | 无 | P0 | `【ai-访问器规范】`§2.2、§3.2 |
 | EB-016 | `of` | lambda 隐藏类；普通 Bean `MethodEntity` | 对隐藏类取访问器；对普通 Bean 取字节码基础 invoker 与聚合访问器 | 隐藏类返回空 Optional，不抛访问异常；普通 Bean 的字节码基础 invoker 非 `null`，聚合访问器可查到 `getInt` | 无 | P0 | `README`异常访问表（`of()` 行）+ `【ai-访问器规范】`§5 |
 | EB-017 | `of` / `invoke` / `invoke1` / `invoke2` / `intInvoke` | 夹具 `JdkChildArrayListDtoEntity`、`JdkChildHashMapDtoEntity`、`JdkChildThreadDtoEntity`（继承 JDK 公开类并含自有 `label` 字段与 getter / setter） | 分别取三者访问器；调用自有 `setLabel` / `getLabel`；调用继承的 `size` / `put` / `getName` / `setName`；按名查非 public 方法 | 三者均不抛 `IllegalStateException`；自有 getter / setter 可调用；继承的 public 方法可调用；非 public 方法（`grow`）不入索引，按名查询返回 `-1` | 无 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2、§5 |
 | EB-018 | `intInvoke` 零参入口 | 通过反射注入计数型 `RawMethodInvoker`（`Proxy` 记录调用次数，零参与变长分别计数） | 调用 `intInvoke(0, instance)` | 返回基础层返回值；基础层零参入口计数为 1，变长入口计数为 0（不经公开接口默认方法 → 聚合层变长入口的二次路径） | 无 | P1 | `【ai-访问器规范】`M-INV-09 |
@@ -78,7 +79,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `MethodAccessorsTest` | `bytebean-core/src/test/java/.../core/MethodAccessorsTest.java` | FT-001 ~ FT-019 |
-| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-021；EB-048、EB-050、EB-051、EB-063 见 [`MethodInvoker测试用例.md`](./MethodInvoker测试用例.md) §3.7 |
+| `MethodAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-022；EB-048、EB-050、EB-051、EB-063 见 [`MethodInvoker测试用例.md`](./MethodInvoker测试用例.md) §3.7 |
 
 夹具归属：`fixtures/method/Method400Entity`、`Method401Entity` 为规模边界静态夹具，`fixtures/method/ShardedMethodEntity` 为分片夹具（EB-020、EB-021）；桥接方法使用 `BridgeEntity`；重载使用 `OverloadEntity`；三层同签名使用 `fixtures/resolver/ResolverDeepChildEntity`；其余复用 `fixtures/method/` 现有实体。名称维度用例（FT-019、EB-008）复用上述 `OverloadEntity` 与 `ResolverDeepChildEntity`，不新增夹具。
 
@@ -114,7 +115,7 @@
 | BT-013 按方法对象本身精确查询位置 | FT-013、EB-006 | 反射对象精确匹配；被子类覆写的父类方法对象返回 `-1`，需改用父类访问器 |
 | BT-014 编译器合成与桥接方法的发现与调用 | FT-014 | 桥接与真实方法各占索引、均可调用 |
 | BT-015 访问实现回退与最终失败 | FT-015 | 字节码失败 / 评分超阈值回退 MethodHandle，最终失败空 Optional |
-| BT-017 未开放模块与 JDK 公开类的回退访问 | EB-012 ~ EB-017 | 继承 `ArrayList` / `HashMap` / `Thread` 或直接以 JDK 公开类为目标时，只索引 public 方法并经 `publicLookup` 句柄调用；非 public 方法不入索引 |
+| BT-017 未开放模块与 JDK 公开类的回退访问 | EB-012 ~ EB-017、EB-022 | 继承 `ArrayList` / `HashMap` / `Thread` 或直接以 JDK 公开类为目标时，只索引 public 方法并优先经 public 模式字节码调用，失败才回退 `publicLookup` 句柄；非 public 方法不入索引 |
 | BT-018 整体不可访问的目标类型 | EB-016 | 隐藏类返回空 Optional，不抛访问异常；普通 Bean 仍走字节码路径 |
 | BT-019 访问器分层与零参直达 | EB-018、EB-019 | 公开接口与机制接口不互相继承；零参定长入口只进入基础层一次，不回落聚合层变长入口 |
 | BT-020 缓存与生命周期 | CL-001 ~ CL-005 | 无强引用后 Class、缓存值与 ClassLoader 可回收；回收后重建的数据与原来一致；并发首次构建只生成一个隐藏类（见 [`访问器缓存分层测试用例.md`](./访问器缓存分层测试用例.md)） |

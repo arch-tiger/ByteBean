@@ -30,7 +30,7 @@
 - 空 `Optional` 仅表示访问器最终创建失败，或按访问器规则目标类无可访问成员（README）；解析列表为空、基础路径失败且无可用回退均归入此语义。
 - README：字节码 invoker 创建失败，或降级评分超过阈值导致创建失败时，回退到等价 JDK handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。字段回退由聚合层按基础 invoker 返回值触发；方法 / 构造器同理。
 - 访问能力分档（实现约定，`core.internal.support.utils.AccessCapability`）：`PRIVATE` = 取得私有访问权，全部实例成员可访问；`PUBLIC_ONLY` = 无私有访问权但声明类可公开访问，只访问 public 成员；`NONE` = primitive、数组、隐藏类与不可公开访问的非 public 类。探测结果只含 enum，用 `ClassValue` 缓存。探测首次失败时（模块路径下 core 未读取目标模块）先由 core 调用 `Module.addReads` 补一条到目标模块的读边再重试一次；读边只补模块可见性，私有访问权仍由目标模块的 `--add-opens` 决定，可访问范围不因此扩大（§4.3 工程规范）。
-- 成员过滤与路由（实现约定）：三个聚合工厂在分配统一索引前按成员声明类的档位裁剪——`PRIVATE` 声明类全部保留，`PUBLIC_ONLY` 声明类只保留 `isUsable` 成员（字段：public 且类型可公开访问；方法 / 构造器：public、签名类型可公开访问且 `publicLookup` 能取到句柄），`NONE` 声明类全部排除；目标类整体为 `NONE` 时直接返回空 Optional。裁剪后统一索引从 0 重新连续分配，成员相对顺序不变；局部索引映射必须用同一过滤谓词重建。`PRIVATE` 声明类仍走「字节码 → `tryOf`」，`PUBLIC_ONLY` 声明类直接 `tryOf(..., true)`，不进入生成器，因此生成器不会收到未开放模块中的类。
+- 成员过滤与路由（实现约定）：三个聚合工厂在分配统一索引前按成员声明类的档位裁剪——`PRIVATE` 声明类全部保留，`PUBLIC_ONLY` 声明类只保留 `isUsable` 成员（字段：public 且类型可公开访问；方法 / 构造器：public、签名类型可公开访问且 `publicLookup` 能取到句柄），`NONE` 声明类全部排除；目标类整体为 `NONE` 时直接返回空 Optional。裁剪后统一索引从 0 重新连续分配，成员相对顺序不变；局部索引映射必须用同一过滤谓词重建。字节码路径按档位分两种模式：`PRIVATE` 声明类用 NESTMATE 模式（可访问全部实例成员），`PUBLIC_ONLY` 声明类用 public 模式（非 NESTMATE，只发射 `isUsable` 成员）；两种模式都先于句柄尝试，失败才回退 `tryOf`（`PRIVATE` 用私有变体、`PUBLIC_ONLY` 用 `true` 变体）。public 模式的成员源必须与聚合层、局部索引映射完全同源（同一 `isUsable` 谓词、同一解析顺序），且必须全量发射：发射条目数不等于裁剪后条目数时返回失败，不得返回缺条目的生成类。
 - 单声明类失败不中止构建（实现约定）：某声明类的基础 invoker 或其声明类内局部索引缺失时，跳过该声明类的成员并继续处理其余成员，不得抛出 `IllegalStateException`；全部成员被跳过时才返回空 Optional。这样 DTO 继承 / 实现 JDK 类型时，子类自有成员不会因某个 JDK 声明类不可用而一起丢失。
 - 聚合层与基础层不暴露可变状态；索引表、成员名表、参数类型表、invoker 数组在构建期确定，其后只读。三个聚合访问器还在构建期把「名称 → 成员槽位」建为只读哈希视图，槽位内固化类型 / 返回类型 / 统一索引（构造器域按参数个数分桶），供 §2.3 的查询入口零反射回调地完成匹配（实现约定）。
 - `MethodGroup` 的全局视图与单声明类局部视图均按类直接持弱键弱值 Caffeine 缓存（值内的 `Method` 反向强引用声明类，弱值不阻止卸载）；索引空间在条目存活期内不变，条目回收后按同源规则重建，不承诺实例身份；缓存实现下沉在 `MethodGroup` 自身，聚合层与基础层只消费返回结果（实现约定）。
@@ -51,7 +51,7 @@
 
 - 类骨架由 `ByteCodeSkeleton` 展开：public final 类、显式父类统一为 `Object`、实现对应机制接口 `Raw*`，并显式发出 public 无参构造器；生成类以 `getDeclaredConstructor().newInstance()` 实例化。方法域生成类通过 `RawMethodInvoker` 的 8 个零参定长 `default` 入口获得零参能力，生成方法集不变。
 - 方法体由 `MethodBodyWriter` 经 `ByteCodeEmitter` 发出；ASM 类型只存在于 `core.internal.bytecode` 包内的 `ByteCodeSkeleton` / `ByteCodeEmitter` / `ByteCodeLabel` / `AsmEmitter`。ASM 经 shade relocation 内嵌，栈映射帧与 maxStack / maxLocals 由 `COMPUTE_FRAMES | COMPUTE_MAXS` 计算。
-- 字节码路径通过 `privateLookupIn(targetClass, ...).defineHiddenClass(bytes, true, NESTMATE)` 取得目标类私有访问权；handle 路径通过 `privateLookupIn` 取得同等访问权。
+- 字节码路径通过 `privateLookupIn(targetClass, ...).defineHiddenClass(bytes, true, NESTMATE)` 取得目标类私有访问权；handle 路径通过 `privateLookupIn` 取得同等访问权。public 模式的字节码不在目标包内定义：用 core 自身的 `lookup()` 以非 NESTMATE 方式定义隐藏类（落在 core 包），只引用目标的 public 成员；因此其成员清单必须已按 `isUsable` 裁剪，目标类与其成员签名类型均可公开访问，且 core 已读取目标模块、core 加载器能把目标类名解析为同一个 Class（不满足时符号引用无法解析或错指另一份类，直接返回失败交句柄回退）。
 - 消息前缀集中在 `MessagePrefixes`，禁止直接手写字符串；聚合层（FieldAccessors / MethodAccessors）仅做上界检查保护自身路由数组访问。字段域与方法域的字节码入口由生成方法分派校验承担合法性：N>1 由 tableswitch default 拒绝非法索引，N=1 直接路径在实例强转后比较唯一合法局部索引、不等则经异常工厂抛出；基础 invoker 为纯工厂不校验、不换算；句柄路径与构造器域保留基础 invoker 前置校验，构造器域 N>1 的 tableswitch default 同样经私有静态异常工厂抛出（N=1 DirectBody 无分派兜底）。
 - 参数适配中引用类型目标为 `Object` 时跳过 `checkcast`（`Object[]` 元素静态类型已是 `Object`），其余引用类型与基本类型拆箱逻辑不变。
 
@@ -113,7 +113,7 @@
 4. 局部索引必须由 `resolveFields(declaringClass)` 按声明类过滤、并用与聚合层相同的 `isUsable` 谓词裁剪后同源重建，以 `Field` 对象为键显式映射；同一声明类内可能存在同名但类型描述符不同的字段，不得只以字段名为键。不得用统一列表游标推算（实现约定，防止解析口径或访问能力变化时静默读错字段）。
 5. 按名查询命中排序靠前的子类声明；按 `Field.equals` 可精确命中父类声明。
 
-**两种基础实现**（实现约定）：`FieldByteCodeInvoker` 是工厂而非访问器——生成类实现 `RawFieldInvoker` 并以 `tableswitch` 分支访问，工厂按目标类缓存生成类实例；`FieldVarHandleInvoker` 实现 `RawFieldInvoker`，持 `VarHandle[]`，并按可写字段数 W 与 `fieldTypes[]` 校验。阈值触发与生成失败时工厂返回 `null`，由聚合层回退 VarHandle。
+**两种基础实现**（实现约定）：`FieldByteCodeInvoker` 是工厂而非访问器——生成类实现 `RawFieldInvoker` 并以 `tableswitch` 分支访问，工厂按目标类缓存生成类实例；`FieldVarHandleInvoker` 实现 `RawFieldInvoker`，持 `VarHandle[]`，并按可写字段数 W 与 `fieldTypes[]` 校验。阈值触发与生成失败时工厂返回 `null`，由聚合层回退 VarHandle；`PUBLIC_ONLY` 声明类走 public 模式工厂（非 NESTMATE、只发射 public 成员），其失败同样返回 `null` 并回退 `publicLookup` 变体。
 
 **通用 get / set 的分片决策**：N ≤ 1 不分片（ByteCode 类 N=1 时跳过 tableswitch，实例强转后直接比较唯一合法局部索引、不等即抛）；单片体 ≤ `FreqInlineSize`(325) 不分片；超阈值时 getter 与 setter 独立动态选片宽，叶子体上限放宽到 2×325 = 650（方法域同，构造器域严格卡 325，见 §3.3）。仅通用 get / set 分片，特化入口覆盖字段子集、单片天然可内联。决策细节（shift 枚举、成本估算、叶子签名、兜底不分片）见 [`../算法/Field字节码算法.md`](../算法/Field字节码算法.md)，本文件不重复。
 
@@ -137,7 +137,7 @@
 | F-INV-01 | 基础 invoker 只接受 `declaringClass == targetClass` 的字段局部索引 |
 | F-INV-02 | 局部索引必须与基础 invoker 同源重建，不得用统一列表游标推算 |
 | F-INV-03 | 每个统一索引路由到其声明类对应的基础 invoker |
-| F-INV-04 | 字节码失败或评分超阈值时回退 VarHandle，调用方 API 不变 |
+| F-INV-04 | 字节码失败或评分超阈值时回退 VarHandle，调用方 API 不变；`PRIVATE` 档为「NESTMATE 字节码 → 私有 VarHandle」、`PUBLIC_ONLY` 档为「public 模式字节码 → public VarHandle」两段回退 |
 | F-INV-05 | 两条路径对同一错误使用统一消息前缀；实例类型错误与非法索引并存时，两路径均以实例类型错误优先（`ClassCastException`），字节码靠 `checkCast` 先于分派，VarHandle 靠非法出口先强转实例 |
 | F-INV-06 | getter / setter 索引按可写性分离，final 字段不产生 setter 索引 |
 | F-INV-07 | 生成方法的 tableswitch 分派区间只依赖同一声明类字段列表的排序（可写组在前、不可写组在后、组内按类型分段），VarHandle 回退路径的边界判定同源；排序口径变化必须同步写入器、回退路径与算法文档 |
@@ -253,7 +253,7 @@
 | 构造器域两条路径异常 | 两路径一致：`ClassCastException` / `NullPointerException`（含 `args == null`），构造器自身异常原样透出 | 已收敛：`ConstructorHandleInvoker` 两入口对 `RuntimeException` 与 `Error` 直接重抛、仅受检异常包装，数量校验与字节码路径同序读取 `args.length`；收敛依据见 `../算法/构造器异常收敛方案.md` | README 契约 | 已完成（0.6.0）；方法域同口径已对齐（§3.2，含受检异常） |
 | synthetic / 桥接成员准入 | 字段、方法、构造器均放开 | 解析器按普通成员收录 | README 契约 | 见 `ai-ByteBeanMemberResolver设计规范.md` §5 |
 | 同一声明类内排序 | 可写性 → 字段类型 → 视图顺序 | 最后一级沿用原始反射视图同类成员相对顺序（类加载快照，同进程稳定） | README 契约 | 见解析器规范 §5 |
-| 模块未开放 / 无反射授权 | 可访问范围随模块开放度变化；整体不可访问时空 `Optional` | 已按三档实现：`PUBLIC_ONLY` 直接用 `publicLookup` 建句柄且只保留 public 成员，`NONE` 返回空 `Optional`；不再尝试为未开放模块生成字节码 | README 契约 | 已完成；不泄漏访问异常 |
+| 模块未开放 / 无反射授权 | 可访问范围随模块开放度变化；整体不可访问时空 `Optional` | 已按三档实现：`PUBLIC_ONLY` 只保留 public 成员，优先用 public 模式字节码（定义在 core 包、非 NESTMATE），失败回退 `publicLookup` 句柄；`NONE` 返回空 `Optional`；不泄漏访问异常 | README 契约 | 已完成 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、`LinkageError`、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
 | 隐藏类目标 | 整体不可访问，空 `Optional` | `AccessCapability` 探针对 `isHidden()` 直接返回 `NONE`，聚合层早退，不进入解析与生成 | README 契约 | 已完成 |
 | 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、视图顺序无关 | README 契约 | 已修正；不再绑定索引 0 |

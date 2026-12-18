@@ -9,6 +9,7 @@ import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetSco
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.core.internal.support.utils.ClassNameUtil;
 
 import java.lang.invoke.MethodHandles;
@@ -19,8 +20,9 @@ import java.util.Optional;
  * 方法访问器类的生成与缓存。
  * <p>
  * 只负责生成 {@link MethodInvoker} 实现类：通过索引和 tableswitch 直接调用方法，避免反射开销。
- * 生成类被定义为目标类的 nestmate 隐藏类，因此可访问 private 方法。
- * 同一目标类复用同一生成结果，缓存随目标类卸载而回收。
+ * 两种模式：具备私有访问权时定义为目标类的 nestmate 隐藏类，可访问全部实例方法；
+ * 只有 public 访问权时用 core 自身的 lookup 定义为非 NESTMATE 隐藏类，只发射 public 可调用方法。
+ * 同一目标类按模式各复用同一生成结果，缓存随目标类卸载而回收。
  * <p>
  * 字节码管线分层与 field / constructor 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
  * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
@@ -51,6 +53,16 @@ public final class MethodByteCodeInvokerGenerator {
     };
 
     /**
+     * public 模式生成结果缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替
+     */
+    private static final ClassValue<Optional<Class<? extends RawMethodInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
+        @Override
+        protected Optional<Class<? extends RawMethodInvoker>> computeValue(Class<?> type) {
+            return doGeneratePublic(type);
+        }
+    };
+
+    /**
      * 八种基本类型，用于展开特化方法签名
      */
     private static final Class<?>[] PRIMITIVE_TYPES = {
@@ -72,6 +84,19 @@ public final class MethodByteCodeInvokerGenerator {
     }
 
     /**
+     * 返回目标类 public 模式的方法访问器生成结果，结果按目标类缓存。
+     * <p>
+     * 生成类以 core 自身的 lookup 定义为非 NESTMATE 隐藏类，落在生成器所在包，
+     * 只引用目标类的 public 成员，故成员清单已按 {@code isUsable} 裁剪。
+     *
+     * @param targetClass 声明类
+     * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
+     */
+    public static Optional<Class<? extends RawMethodInvoker>> generatePublicClass(Class<?> targetClass) {
+        return PUBLIC_CACHE.get(targetClass);
+    }
+
+    /**
      * 生成声明类对应的方法访问器类。
      *
      * @param targetClass 声明类，仅处理其自身声明的方法
@@ -79,7 +104,33 @@ public final class MethodByteCodeInvokerGenerator {
      */
     private static Optional<Class<? extends RawMethodInvoker>> doGenerate(final Class<?> targetClass) {
         // 基础 invoker 只处理 targetClass 自己声明的方法：直接取该类的局部视图（按声明类缓存）。
-        final MethodGroup methodGroup = MethodGroup.localOf(targetClass);
+        return generate(targetClass, MethodGroup.localOf(targetClass),
+                ClassNameUtil.calcInvokerName(targetClass, MethodInvoker.class), true);
+    }
+
+    /**
+     * 生成 public 模式的方法访问器类，只发射当前访问能力下可调用的方法。
+     * <p>
+     * 成员源与聚合层局部索引映射同源：同样取 {@link MethodGroup#usableLocalOf(Class)}，
+     * 因此局部索引与统一索引的映射不会错位。
+     *
+     * @param targetClass 声明类
+     * @return 生成结果；无可调用方法、超出预算或生成失败时为空 Optional
+     */
+    private static Optional<Class<? extends RawMethodInvoker>> doGeneratePublic(final Class<?> targetClass) {
+        // 生成类落在 core 模块，core 未读取目标模块时符号引用无法解析，交给句柄回退
+        if (!AccessCapability.canReference(targetClass)) {
+            return Optional.empty();
+        }
+        return generate(targetClass, MethodGroup.usableLocalOf(targetClass),
+                ClassNameUtil.calcPublicInvokerName(
+                        MethodByteCodeInvokerGenerator.class, targetClass, MethodInvoker.class), false);
+    }
+
+    private static Optional<Class<? extends RawMethodInvoker>> generate(Class<?> targetClass,
+                                                                       MethodGroup methodGroup,
+                                                                       String invokerName,
+                                                                       boolean nestmate) {
         // 无可访问方法时生成访问器没有意义
         if (!methodGroup.ok()) {
             return Optional.empty();
@@ -96,21 +147,22 @@ public final class MethodByteCodeInvokerGenerator {
             return Optional.empty();
         }
 
-        final String invokerName = ClassNameUtil.calcInvokerName(targetClass, MethodInvoker.class);
-        return createClass(targetClass, invokerName, methodGroup);
+        return createClass(targetClass, invokerName, methodGroup, nestmate);
     }
 
     /**
-     * 生成 MethodInvoker 实现类的字节码，并定义为目标类的 nestmate 隐藏类。
+     * 生成 MethodInvoker 实现类的字节码并定义隐藏类。
      *
      * @param targetClass 目标类
-     * @param invokerName 生成类的全限定名
-     * @param methodGroup 目标类的方法分组信息
+     * @param invokerName 生成类的全限定名，必须与定义所用 lookup 的宿主类同包
+     * @param methodGroup 参与生成的方法分组
+     * @param nestmate    true 定义为目标类的 nestmate（可访问 private 成员），false 用 core 自身 lookup 定义
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
     private static Optional<Class<? extends RawMethodInvoker>> createClass(Class<?> targetClass,
                                                                         String invokerName,
-                                                                        MethodGroup methodGroup) {
+                                                                        MethodGroup methodGroup,
+                                                                        boolean nestmate) {
         byte[] bytecode;
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName,
@@ -177,17 +229,18 @@ public final class MethodByteCodeInvokerGenerator {
             return Optional.empty();
         }
         try {
-            MethodHandles.Lookup privateLookup = MethodHandles.privateLookupIn(targetClass, LOOKUP);
-            // 通过 NESTMATE 定义为目标类的隐藏类，使生成类可访问目标类的 private 成员
-            return Optional.of(
-                    privateLookup
-                            .defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
-                            .lookupClass()
-                            .asSubclass(RawMethodInvoker.class));
+            // NESTMATE 模式：定义为目标类的 nestmate 隐藏类，生成类可访问目标类的 private 成员
+            final MethodHandles.Lookup defineLookup = nestmate
+                    ? MethodHandles.privateLookupIn(targetClass, LOOKUP)
+                    : LOOKUP;
+            final MethodHandles.Lookup defined = nestmate
+                    ? defineLookup.defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
+                    : defineLookup.defineHiddenClass(bytecode, true);
+            return Optional.of(defined.lookupClass().asSubclass(RawMethodInvoker.class));
         } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
-                    "Cannot define nestmate MethodInvoker for " + targetClass.getName()
-                            + ", falling back to MethodHandle strategy", e);
+                    "Cannot define " + (nestmate ? "nestmate" : "public") + " MethodInvoker for "
+                            + targetClass.getName() + ", falling back to MethodHandle strategy", e);
             return Optional.empty();
         }
     }

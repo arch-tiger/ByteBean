@@ -46,7 +46,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-020）
+## 二、极端边界测试（EB-001 ~ EB-021）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -62,13 +62,14 @@
 | EB-010 | `indexOfParams` | 夹具 `ConstructorAllTypesEntity` | 查询该类不存在的参数个数与参数类型组合（如 `(long, long)`、`(int, int)`） | 均返回 `-1`，不抛异常；同参数个数的其它已有构造器索引不受影响 | 无 | P1 | `【ai-访问器规范】`§3.3 |
 | EB-012 | 两条实现路径 `newInstance` / `newInstance()` | 夹具 `ConstructorThrowingEntity`（无参与 `(int)` 构造器均抛 `IllegalStateException`）、`ConstructorErrorEntity`（`(int)` 抛 `AssertionError`） | 分别经带参入口与零参入口创建 | 两路径均抛出构造器自身的 `IllegalStateException` / `AssertionError`，类型与消息不改写、不再包一层；`getCause()` 为 `null` | 无实例 | P1 | `README`异常访问表 + C-INV-06 |
 | EB-013 | 两条实现路径 `newInstance` | 夹具 `ConstructorAllTypesEntity`（含 `(int)` 构造器） | 对 `(int)` 构造器传 `null` 实参数组 `newInstance(index, (Object[]) null)` | 两路径均抛 `NullPointerException`，无实例产生 | 无实例 | P1 | `README`异常访问表 |
-| EB-014 | `of` / `indexOfParams` / `newInstance` | JDK 公开类 `String` | 取访问器后按无参与 `(String)` 参数类型查询并创建；再逐个核对非 public 构造器 | 返回非空 Optional，经 `publicLookup` 回退创建：无参得 `""`、`(String)` 得 `"abc"`；非 public 构造器均不入索引，按反射对象查询返回 `-1` | 无 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
+| EB-014 | `of` / `indexOfParams` / `newInstance` | JDK 公开类 `String` | 取访问器后按无参与 `(String)` 参数类型查询并创建；再逐个核对非 public 构造器 | 返回非空 Optional，经 public 模式字节码（失败才回退 `publicLookup`）创建：无参得 `""`、`(String)` 得 `"abc"`；非 public 构造器均不入索引，按反射对象查询返回 `-1` | 无 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-015 | `of` | JDK 公开类 `java.util.Collections`（唯一构造器为 private） | 取访问器 | 返回空 Optional，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
 | EB-016 | `of` | lambda 隐藏类 | 取访问器 | 返回空 Optional，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
 | EB-017 | `of` | `ResolverAbstractEntity`（abstract 类） | 连续两次取访问器 | 两次均抛 `IllegalArgumentException`，消息一致且含 `abstract class has no usable constructor`，但异常实例不同（分类结果可缓存，异常实例不复用） | 无 | P1 | `README`异常访问表（`of()` 行）+ `【ai-规范】`INV-09 |
 | EB-018 | 接口分层 | `ConstructorAccessors`、`RawConstructorInvoker`、`ConstructorHandleInvoker`、`ConstructorByteCodeInvoker` | 检查接口可赋值关系 | `ConstructorAccessors` 可赋给 `ConstructorInvoker`；`ConstructorInvoker` 为 `sealed` 且 permits 仅 `ConstructorAccessors`；两类基础实现与 `RawConstructorInvoker` 均不可赋给 `ConstructorInvoker` | 无 | P1 | `【ai-访问器规范】`M-INV-10 |
 | EB-019 | `newInstance(int, Object...)` + 字节码基础 invoker | 夹具 `ConstructorOverThresholdEntity`（21 个单参构造器；`newInstance` 单片体估算超 `FreqInlineSize`，字节码路径必然分片） | 按 21 种参数类型逐一查询索引并实例化；再以 `-1` 与 `21` 调用字节码基础 invoker | 21 个索引均实例化成功，`typeOrdinal` 等于声明序号（跨分片不串场）；越界索引抛 `IllegalArgumentException`，消息含 `Invalid constructor index: <index>` | 只创建新实例 | P1 | `【ai-访问器规范】`§3.3 分片、C-INV-04 |
 | EB-020 | `newInstance(int, Object...)` + 字节码基础 invoker | 夹具 `ConstructorWideParamsEntity`（4 个构造器，各 9 个参数；单片体超 `FreqInlineSize`，且任一候选片宽的叶子体仍超阈值，分片决策判定全部无效） | 按四种参数类型分别查询索引并实例化；再以索引 `4` 调用 | 四个构造器均创建成功，`kind` 与声明序一致、`total` 与入参一致；索引 `4` 抛 `IllegalArgumentException`，消息含 `Invalid constructor index: 4` | 只创建新实例 | P1 | `【ai-访问器规范】`§3.3 分片回退、C-INV-04 |
+| EB-021 | `ofPublic` + `of` / `newInstance` | JDK 公开类 `String`（含非 public 构造器）；`publicLookup` 句柄视图作对照 | 取 public 模式字节码基础 invoker 与聚合访问器；核对聚合层路由到的实例；以 `(String)` 构造器的局部索引分别经两种实现创建 | public 模式字节码实例非 `null` 且为隐藏类；聚合访问器路由到同一构造器访问器；同一局部索引在两条实现上均创建出 `"abc"` | 只创建新实例 | P0 | `【ai-访问器规范】`§2.2、§3.3 |
 
 ---
 
@@ -77,7 +78,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `ConstructorAccessorsTest` | `bytebean-core/src/test/java/.../core/ConstructorAccessorsTest.java` | FT-001 ~ FT-018 |
-| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-020 |
+| `ConstructorAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-021 |
 
 夹具归属：复用 `bytebean-core/src/test/java/.../fixtures/constructor/` 与 `fixtures/resolver/` 实体；EB-019 复用 `ConstructorOverThresholdEntity` 的 21 个单参构造器作为分片夹具，EB-020 使用 `ConstructorWideParamsEntity`（4 个 9 参构造器）作为分片回退夹具；非静态内部类构造器使用 `ConstructorOuterEntity.ConstructorInnerEntity`；FT-019 使用 `ConstructorNoArgNotFirstEntity`，EB-011 使用 `ConstructorVarargsEntity`。
 
@@ -112,5 +113,5 @@
 | BT-012 不支持的目标类型 | EB-005 | `null` / 基础类型 / 数组 |
 | BT-013 按构造器对象本身精确查询位置 | FT-016、EB-004 | 反射对象查询与按参数类型查询一致；声明类不同则落空 |
 | BT-014 访问实现回退与最终失败 | FT-007、FT-017、EB-019 | 创建失败 / 评分超阈值回退，最终失败空 Optional；构造器较多时留在字节码分片路径 |
-| BT-016 未开放模块与整体不可访问 | EB-014 ~ EB-016 | JDK 公开类只索引 public 构造器并经 `publicLookup` 回退创建；构造器全非 public 的 JDK 类与隐藏类返回空 Optional |
+| BT-016 未开放模块与整体不可访问 | EB-014 ~ EB-016、EB-021 | JDK 公开类只索引 public 构造器并优先经 public 模式字节码创建，失败才回退 `publicLookup` 句柄；构造器全非 public 的 JDK 类与隐藏类返回空 Optional |
 | BT-017 不可构造类型的拒绝消息 | FT-009、FT-010、FT-020、EB-016 | 接口 / 抽象类 / 枚举三类目标在 `of()` 阶段被拒绝，消息按目标类实际形态给出准确类型措辞 |

@@ -50,7 +50,7 @@
 
 ---
 
-## 二、极端边界测试（EB-001 ~ EB-021）
+## 二、极端边界测试（EB-001 ~ EB-022）
 
 | 编号 | 被测对象 | 前置条件 | 输入 | 预期输出 | 预期副作用 | 优先级 | 依据 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -67,13 +67,14 @@
 | EB-011 | `getterIndexOfNameAndType` / `setterIndexOfNameAndType` | 任意有效聚合层实例 | 名称或类型参数为 `null`；再以不匹配的字段类型查询 | `null` 抛 `NullPointerException`；类型不匹配返回 `-1` | 无 | P1 | `README`异常访问表 + `【ai-访问器规范】`§2.3 |
 | EB-013 | `of` / `getInt` / `setInt` / `get` | 夹具 `ArrayListChildFieldEntity`（继承 `ArrayList`，含 public `own` 与 private `hidden` 字段） | 按名读写 `own`，读 `hidden`，再按名查 `elementData`、`modCount` | 索引只含子类自身字段（`own` 可读写、`hidden` 可读）；继承的 JDK 非 public 字段不入索引，按名查询返回 `-1` | `own` 被写入 | P0 | `README`成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-014 | `of` | JDK 公开类 `String`（字段全为 private） | 取访问器 | 返回空 Optional，不抛访问异常 | 无 | P1 | `README`异常访问表（`of()` 行） |
-| EB-015 | `of` / `getInt` / `setInt` | JDK 公开类 `java.awt.Point` | 按名读取 `x`、`y`，再写入 `x` | 只索引 public 字段，经 `publicLookup` 回退读写：读得 1、2，写入后目标实例 `x` 为 9 | 目标实例被写入 | P0 | `README`成员访问范围 |
+| EB-015 | `of` / `getInt` / `setInt` | JDK 公开类 `java.awt.Point` | 按名读取 `x`、`y`，再写入 `x` | 只索引 public 字段，经 public 模式字节码读写（失败才回退 `publicLookup`）：读得 1、2，写入后目标实例 `x` 为 9 | 目标实例被写入 | P0 | `README`成员访问范围 |
 | EB-016 | `of` / `get` / `set` | 夹具 `JdkChildArrayListDtoEntity`、`JdkChildHashMapDtoEntity`、`JdkChildThreadDtoEntity`（继承 JDK 公开类并含自有 `label` 字段与 getter / setter） | 取三者的访问器；按名读写 `label`；按名查继承的 JDK 字段 | 三者均为非空 Optional，不抛 `IllegalStateException`；`label` 可读写；继承的 JDK 字段不入索引，按名查询返回 `-1` | 无 | P0 | `README` 成员访问范围 + `【ai-访问器规范】`§2.2 |
 | EB-017 | 三域 `of` 与类卸载 | 由隔离 `ClassLoader` 定义的夹具副本，建立字段 / 方法 / 构造器访问器并写入一次字段 | 丢弃全部强引用后反复触发 GC | 目标 Class 与其 `ClassLoader` 的弱引用均被清除：弱键弱值缓存、解析缓存与生成的隐藏类都不阻止卸载 | 无 | P1 | `【ai-访问器规范】`§2.2 缓存与类卸载、M-INV-11 |
 | EB-018 | 三域 `of` | 目标 Class 存活、访问器值无强引用 | 取三域访问器后触发 GC，再重复取三次 | 重建前后成员名序列、关键索引、查询与一次读写结果一致；不承诺实例身份（`README` 不承诺实例身份，此处为弱值回收后重建数据一致的回归证据） | 无 | P2 | `【ai-访问器规范】`§2.2、M-INV-11 |
 | EB-019 | 接口分层 | `FieldAccessors`、`RawFieldInvoker`、`FieldVarHandleInvoker`、字节码生成类 | 检查接口可赋值关系，并取 `AllTypesFieldTestEntity` 的字节码基础 invoker | `FieldAccessors` 可赋给 `FieldInvoker`；`FieldInvoker` 为 `sealed` 且 permits 仅 `FieldAccessors`；基础实现与 `RawFieldInvoker` 均不可赋给 `FieldInvoker`；生成类只实现机制接口 | 无 | P1 | `【ai-访问器规范】`M-INV-10 |
 | EB-020 | `get` / `set` + 字节码基础 invoker | 夹具 `ShardedFieldEntity`（40 个 `int` 字段：8 个可写 + 32 个 final；通用 get / set 单片体估算均超 `FreqInlineSize`，字节码路径必然分片） | 对可写段索引 `set` 后 `get`；对 final 段全部索引 `get`，再以同一索引 `set` | 40 个索引 `get` 均成功，final 段读得初值；可写段写入后读回一致；final 段 `set` 抛 `IllegalArgumentException`，消息含 `Invalid field index: <index>` | 只改可写字段 | P1 | `【ai-访问器规范】`§3.1 分片、`README`final 只读 |
 | EB-021 | `get` / `set` + 字节码基础 invoker | 夹具 `AllFinalShardedFieldEntity`（30 个 final 字段、无可写字段；通用 set 单片体估算超 `FreqInlineSize` 但可写字段数为 0） | 对全部索引 `get`；再以同一索引 `set` | 全部索引 `get` 成功并读得初值；`setterIndexOfName` 均为 `-1`；任意索引 `set` 抛 `IllegalArgumentException`，消息含 `Invalid field index: <index>` | 实例不变 | P1 | `【ai-访问器规范】`§3.1 分片与无写入位置 |
+| EB-022 | `ofPublic` + `of` / `get` | JDK 公开类 `java.awt.Point`；`publicLookup` 句柄视图作对照 | 取 public 模式字节码基础 invoker 与聚合访问器；核对聚合层路由到的实例；在同一局部索引上分别经两种实现读取 | public 模式字节码实例非 `null` 且为隐藏类；聚合访问器路由到同一实例；同一局部索引在 public 字节码与 public 句柄视图上读到同一字段值（`x` 得 1、`y` 得 2） | 无 | P0 | `【ai-访问器规范】`§2.2、§3.1 |
 
 ---
 
@@ -82,7 +83,7 @@
 | 测试文件 | 路径 | 承载用例 |
 | :--- | :--- | :--- |
 | `FieldAccessorsTest` | `bytebean-core/src/test/java/.../core/FieldAccessorsTest.java` | FT-001 ~ FT-024 |
-| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-021 |
+| `FieldAccessorsBoundaryTest` | 同上目录（镜像） | EB-001 ~ EB-022 |
 
 夹具归属：`fixtures/field/Field450Entity`、`Field451Entity` 为规模边界静态夹具，`fixtures/field/ShardedFieldEntity` 为分片夹具（EB-020），`fixtures/field/AllFinalShardedFieldEntity` 为全 final 分片夹具（EB-021）；FT-021 使用 `fixtures/field/SameNameDiffTypeParentEntity` / `SameNameDiffTypeChildEntity`；FT-022 复用 `fixtures/resolver/ResolverDeepChildEntity`（三层同名字段）；FT-024 因 Java 源码不能声明同名字段，由 `fixtures/field/SameNameDescriptorFieldGenerator` 用 ASM 动态生成 `SameNameDescriptorBaseEntity` / `SameNameDescriptorChildEntity` 字节码并在独立类加载器中定义；其余复用 `fixtures/field/` 现有实体，读写方法由 Lombok `@Data` / `@Getter` / `@Setter` 生成。
 

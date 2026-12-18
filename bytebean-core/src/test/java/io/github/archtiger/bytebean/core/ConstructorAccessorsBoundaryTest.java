@@ -26,11 +26,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-020）。
+ * {@link ConstructorAccessors} 极端边界测试（EB-001 ~ EB-021）。
  * <p>
  * 同时承载 {@code } 的 EB-029 ~ EB-035（属聚合层职责的查询与类级边界）。
  */
@@ -276,6 +277,34 @@ class ConstructorAccessorsBoundaryTest {
                 assertEquals(-1, accessors.indexOfConstructor(constructor), constructor.toString());
             }
         }
+    }
+
+    /**
+     * EB-021：PUBLIC_ONLY 声明类优先走 public 模式字节码，构造器索引与 public 句柄视图一致。
+     */
+    @Test
+    void eb021JdkPublicClassUsesPublicByteCodePath() throws ReflectiveOperationException {
+        ConstructorByteCodeInvoker publicByteCode = ConstructorByteCodeInvoker.ofPublic(String.class);
+        assertNotNull(publicByteCode, "String 的 public 构造器应留在 public 模式字节码路径");
+
+        ConstructorAccessors accessors = accessorsOf(String.class);
+        int index = accessors.indexOfParams(String.class);
+        assertTrue(index >= 0);
+        assertSame(publicByteCode, routedInvoker(accessors), "聚合层应路由到 public 模式字节码访问器");
+
+        assertEquals("abc", publicByteCode.newInstance(index, "abc"));
+        ConstructorHandleInvoker handleView = ConstructorHandleInvoker.tryOf(String.class, true);
+        assertNotNull(handleView);
+        assertEquals("abc", handleView.newInstance(index, "abc"));
+        assertEquals("abc", accessors.newInstance(index, "abc"));
+    }
+
+    // 取聚合层持有的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
+    private static RawConstructorInvoker routedInvoker(ConstructorAccessors accessors)
+            throws ReflectiveOperationException {
+        java.lang.reflect.Field invoker = ConstructorAccessors.class.getDeclaredField("constructorInvoker");
+        invoker.setAccessible(true);
+        return (RawConstructorInvoker) invoker.get(accessors);
     }
 
     /**

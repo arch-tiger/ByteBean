@@ -15,7 +15,7 @@ import java.lang.reflect.Modifier;
  * <ul>
  *   <li>{@link Level#PRIVATE}：{@code privateLookupIn} 成功，可访问全部实例成员，走字节码策略；</li>
  *   <li>{@link Level#PUBLIC_ONLY}：仅 public 成员可访问（如 JDK 未开放模块中的公开类），
- *       用 {@link MethodHandles#publicLookup()} 建句柄回退，不生成字节码；</li>
+ *       先生成只访问 public 成员的字节码，失败再用 {@link MethodHandles#publicLookup()} 建句柄；</li>
  *   <li>{@link Level#NONE}：整体排除，包括 primitive、数组与隐藏类。</li>
  * </ul>
  * 成员准入按声明类判定：{@code PRIVATE} 声明类的成员全部可用，{@code PUBLIC_ONLY} 声明类只保留
@@ -34,7 +34,7 @@ public final class AccessCapability {
     public enum Level {
         /** 具备私有访问权，可访问全部实例成员。 */
         PRIVATE,
-        /** 仅 public 成员可访问，句柄由 {@link MethodHandles#publicLookup()} 建立。 */
+        /** 仅 public 成员可访问，字节码只发射 public 成员，句柄由 {@link MethodHandles#publicLookup()} 建立。 */
         PUBLIC_ONLY,
         /** 无可访问成员，聚合入口直接返回空 Optional。 */
         NONE
@@ -137,6 +137,27 @@ public final class AccessCapability {
             MethodHandles.publicLookup().unreflectConstructor(constructor);
             return true;
         } catch (IllegalAccessException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * core 内定义的类能否引用目标类。
+     * <p>
+     * public 模式的生成类落在 core 模块，符号引用要求 core 已读取目标模块，且 core 自身的加载器
+     * 能把目标类名解析为同一个 Class；任一条不满足时生成类会在首次调用解析处失败或指向另一份类，
+     * 因此应在生成前判定并交给句柄回退。
+     *
+     * @param type 目标类，不能为 null
+     * @return 可引用返回 true
+     */
+    public static boolean canReference(Class<?> type) {
+        if (!AccessCapability.class.getModule().canRead(type.getModule())) {
+            return false;
+        }
+        try {
+            return Class.forName(type.getName(), false, AccessCapability.class.getClassLoader()) == type;
+        } catch (ClassNotFoundException e) {
             return false;
         }
     }
