@@ -192,7 +192,13 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 
 三个 `of()` 均返回 `Optional<...>`：空 Optional 表示目标类无可访问成员或基础 invoker 最终创建失败；取值与取空时的失败形态由调用方决定（`orElseThrow(...)` 自定义异常，`orElse(...)` 给默认值）。
 
-`Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.defaults()` 返回已注册内置转换器的新注册表（字符串与数值、布尔、字符、ISO 日期时间、`UUID` 的转换，以及数值转字符串与无损拓宽），可继续注册覆盖；复制计划的查表入口为包内实现，不对外暴露。
+`Converter`、`ConverterRegistry`、`ConverterKey` 是类型转换的公开入口；`ConverterRegistry.defaults()` 返回已注册 31 个内置类型对的新注册表，可继续注册覆盖：
+
+- `String` → `Integer` / `Long` / `Short` / `Byte` / `Double` / `Float` / `BigDecimal` / `BigInteger` / `Boolean` / `Character` / `LocalDate` / `LocalDateTime` / `LocalTime` / `Instant` / `Duration` / `UUID`；
+- `Integer` / `Long` / `Short` / `Byte` / `BigDecimal` → `String`（`Float` / `Double` / `BigInteger` → `String` 不在默认集合，未注册时按类型不匹配跳过）；
+- 无损拓宽：`Integer` / `Short` / `Byte` → `Long` / `Double` / `BigDecimal`，以及 `Long` → `BigDecimal`。
+
+以上之外的类型对不在默认集合，需自行注册；复制计划的查表入口为包内实现，不对外暴露。
 
 ### 索引查询方法命名规则
 
