@@ -146,7 +146,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-core</artifactId>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
@@ -156,7 +156,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-extensions</artifactId>
-    <version>0.6.0</version>
+    <version>0.7.0</version>
 </dependency>
 ```
 
