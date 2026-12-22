@@ -10,8 +10,6 @@ import java.io.File;
  * 管理字段包全部性能对比基准：
  * <ul>
  *   <li>单字段读 / 写 10 / 30 / 50 / 100（原有 PF-001）</li>
- *   <li>批量遍历全部字段 get / set 10 / 30 / 50 / 100（新增正交场景）</li>
- *   <li>Zipf 热点集中访问 10 / 30 / 50 / 100</li>
  * </ul>
  * 规模区间与构造器、方法域共用字段数 N。
  * <p>
@@ -27,7 +25,7 @@ public class FieldInvokerBenchmarkRunner {
     /**
      * 返回字段包全部性能对比基准的类名列表，供上层 runner 聚合。
      *
-     * @return 字段包分区基准与辅助基准的类名
+     * @return 字段包分区基准的类名
      */
     public static String[] benchmarkClasses() {
         return new String[]{
@@ -35,17 +33,7 @@ public class FieldInvokerBenchmarkRunner {
                 FieldInvoker10Benchmark.class.getName(),
                 FieldInvoker30Benchmark.class.getName(),
                 FieldInvoker50Benchmark.class.getName(),
-                FieldInvoker100Benchmark.class.getName(),
-                // 批量遍历全部字段场景（新增正交）
-                FieldInvokerAll10Benchmark.class.getName(),
-                FieldInvokerAll30Benchmark.class.getName(),
-                FieldInvokerAll50Benchmark.class.getName(),
-                FieldInvokerAll100Benchmark.class.getName(),
-                // Zipf 热点集中场景
-                FieldInvokerZipf10Benchmark.class.getName(),
-                FieldInvokerZipf30Benchmark.class.getName(),
-                FieldInvokerZipf50Benchmark.class.getName(),
-                FieldInvokerZipf100Benchmark.class.getName()
+                FieldInvoker100Benchmark.class.getName()
         };
     }
 

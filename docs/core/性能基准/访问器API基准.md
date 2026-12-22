@@ -25,12 +25,11 @@
 | 域 | 规模表达 |
 | :--- | :--- |
 | 字段域（`PF-001`） | N 个字段 |
-| 构造器域（`PF-003`） | N 个构造器参数（单构造器）或 N 个重载构造器 |
+| 构造器域（`PF-003`） | N 个构造器参数（单构造器） |
 | 方法域（`PF-002`） | 2N 个方法（N 个 getter + N 个 setter） |
 
 - 30 为中间点，覆盖构造器域单片体估算约 917 字节、方法域 0 参 getter 约 541 字节等临界规模。
 - 基准类名中的规模数字统一使用字段数 N；方法域的实际方法数 2N 只在本文用例小节标注，不进类名。
-- 构造器域存在**两个独立规模维度**不得混为一谈：参数数（`ConstructorInvoker`）与重载构造器数（`ConstructorOverloadInvoker` / Zipf 系列）。前者测「一个大参数构造器的调用开销」，后者测「多个重载构造器的 `tableswitch` 调度开销与分片效果」。两组 fixture 共用同一 N。
 - 统一区间上界受 JVM 成员参数槽上限约束，超出后该规模点不得进入横向对照；落在上界之外的策略拐点由 `PF-019`（§11）覆盖。
 
 ### 1.3 必选对照、标签与公平性
@@ -63,7 +62,7 @@
 - **`Blackhole`**：必须消费对象的**状态字段**，不得只消费对象引用，防止 JIT 将直接调用路径优化成近乎零成本。
 - **`MethodHandle`**：使用 `asSpreader` / `invokeExact` 等正常写法，不得用 `invokeWithArguments` 这类带数组解包开销的形式代表其性能。
 - **单变量**：比较两条实现时，输入、规模、JMH 配置完全相同；所有对比路径共用同一份输入数据与规模。
-- **同族回读**：写基准写入后必须用**同一族的访问方式**回读并返回结果，禁止跨族回读（会把回读成本注入被测路径）。
+- **固定回读**：单调用写基准写入后必须用同一固定回读口径消费对象状态，推荐预解析 `VarHandle`，避免不同路径的同族 getter 成本污染 setter 对比；写读闭环基准才可同族回读，并在用例名或说明中显式标注为闭环。
 - 输入由 `@State` 承载；基准方法直接返回结果交由 JMH 消费，或用 `Blackhole.consume` 消费对象状态字段。
 - 基准方法内禁止断言、日志、文件 / 网络 IO 与临时对象构造；准备与清理放 `@Setup` / `@TearDown`。
 - 被测字段 / 目标对象在 `@Setup` 中赋非 `null` / 非零初始值，所有路径共用同一份状态。
@@ -86,35 +85,15 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 **判定口径**：吞吐取 `avgt`（ns/op），只比较同一次运行内的相对关系，不与历史报告跨批次混比；分配看 `gc.alloc.rate.norm`（B/op）；短跑只判「是否存在量级差异」；实测数值写入 `docs/性能报告/0.6.0-JMH性能报告.md`，本文档不记录数字。
 
-### 1.5 场景模式：单成员 / 顺序遍历 / Zipf 热点集中
-
-微基准的访问模式默认是**顺序遍历全部成员**（`for (int i = 0; i < N; i++)`），回答「`tableswitch` 在所有分支上的平均分派开销」。真实业务场景（AOP 拦截、Spring 容器工厂、动态代理）的访问模式是**热点集中**，两者 JIT 行为不同。
-
-| 场景 | 访问模式 | 回答的问题 |
-| :--- | :--- | :--- |
-| **单成员固定调用**（Single） | 永远访问 `field5` / `getField5` | 热点路径的**上限性能**——JIT 可以把 `tableswitch` 的单一 case 彻底内联 |
-| **顺序遍历全部**（All / 主基准） | `idx = 0 → N-1` 顺序扫 | `tableswitch` 所有分支的**平均开销**——JIT 对每个 case 的编译优先级相同 |
-| **Zipf 热点集中**（Zipf） | 按 Zipf(s=1.0) 分布的预生成 pattern 数组遍历 | **真实业务模拟**——前 10% 索引约占 50% 调用量，JIT 可以单独内联热点分支 |
-
-| 域 | 单成员固定 | 顺序遍历全部 | Zipf 热点集中 |
-| :--- | :--- | :--- | :--- |
-| 字段 | `FieldInvoker{N}`（原有） | `FieldInvokerAll{N}` | `FieldInvokerZipf{N}` |
-| 方法 | `MethodInvokerSingle{N}` | `MethodInvoker{N}`（原有） | `MethodInvokerZipf{N}` |
-| 构造器 | — | `ConstructorInvoker{N}`（参数维度）、`ConstructorOverloadInvoker{N}`（重载维度） | `ConstructorOverloadInvokerZipf{N}` |
-
-- **Zipf 排除 DIRECT**：DIRECT 是编译期静态绑定，不支持运行时按索引选择不同签名的成员，不参与 Zipf 场景对照；单成员固定调用场景仍保留 DIRECT 作为理论参考标尺。
-- **Zipf 参数**：形状参数 `s = 1.0`（经典 Zipf），pattern 长度 `10000`，随机种子固定保证可复现。pattern 在 `@Setup(Level.Trial)` 一次性生成，不在 benchmark 循环内。
-- **公平性**：所有路径共用同一个 Zipf pattern 数组、同一份写入值配置；循环以 `pattern[i]` 作为索引选择成员。
-
 降级评分（`PF-004` ~ `PF-006`）的生成类为本基准专用夹具，类名带序号避免重复注入；静态夹具统一放 `fixtures/entity`。未临时放开阈值时，超阈值的 `BYTECODE` 点返回哨兵值 `-1`，表示不可测、不是性能数据，绘图与加速比计算必须剔除该值。
 
 ## 2 PF 条目索引
 
 | PF 编号 | 条目 | 基准类 | 规模 / 对照 |
 | :--- | :--- | :--- | :--- |
-| `PF-001` | 字段读写（API 层） | `FieldInvoker{N}`、`FieldInvokerAll{N}`、`FieldInvokerZipf{N}` | N = 10 / 30 / 50 / 100；Integer 与 int 两套；五类对照 |
-| `PF-002` | 方法 getter / setter 调用 | `MethodInvoker{N}`、`MethodInvokerSingle{N}`、`MethodInvokerZipf{N}`、`MethodInvoker100ManyParameterBenchmark` | N = 10 / 30 / 50 / 100（方法数 2N）；五类对照 + 五参数代表点 |
-| `PF-003` | 构造器实例化（含无参补充点） | `ConstructorInvoker{N}`、`ConstructorOverloadInvoker{N}`、`ConstructorOverloadInvokerZipf{N}`、`ConstructorInvokerNoArgBenchmark` | N = 10 / 30 / 50 / 100；四类对照（无参补充点五类） |
+| `PF-001` | 字段读写（API 层） | `FieldInvoker{N}` | N = 10 / 30 / 50 / 100；Integer 与 int 两套；五类对照 |
+| `PF-002` | 方法 getter / setter 调用 | `MethodInvoker{N}` | N = 10 / 30 / 50 / 100（方法数 2N）；五类对照 |
+| `PF-003` | 构造器实例化（含无参补充点） | `ConstructorInvoker{N}`、`ConstructorInvokerNoArgBenchmark` | N = 10 / 30 / 50 / 100；四类对照（无参补充点五类） |
 | `PF-004` | 方法降级评分（交叉点校准） | `MethodInvokerDegradeScoreBenchmark`（已删除） | 动态类 `1x0` ~ `400x10`；`BYTECODE` vs `METHODHANDLE` |
 | `PF-005` | 构造器降级评分（交叉点校准） | `ConstructorInvokerDegradeScoreBenchmark`（已删除） | 动态类 `1x1` ~ `20x150`；`BYTECODE` vs `METHODHANDLE` |
 | `PF-006` | 字段降级评分（字段数量拐点） | `FieldInvokerDegradeScoreBenchmark`（已删除） | 动态类 1 ~ 450 个 `int` 字段（阈值临时放开至 1000 时采样至 465）；`BYTECODE` vs `VARHANDLE` |
@@ -256,11 +235,8 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 - 不设 `VARHANDLE` 行：`VarHandle` 只能读写字段，不能创建实例。
 - `REFLECTASM` 适用范围：`ConstructorAccess` 只支持无参构造，故仅在无参构造补充点接入；N 参数基准（10 / 30 / 50 / 100）延续四类对照。
-- 两个规模维度不混用：`ConstructorInvoker{N}` 为 N 参数单构造器（record 场景），`ConstructorOverloadInvoker{N}` / `ConstructorOverloadInvokerZipf{N}` 为 N 个重载构造器（`tableswitch` 调度与分片）；两组共用规模点 `10 / 30 / 50 / 100`。
-- Overload / Zipf 基准经 `ConstructorAccessors` 走当前生产生成策略，不固定某一分片实现。
 - 四条路径共用同一个 `Object[] arguments`（N 个装箱 `Integer`），`DIRECT` 也逐项强转拆箱；所有路径消费实例的 `sum` 字段，避免直接调用被标量替换成近乎零成本。
 - `METHODHANDLE` 用预生成的 `asSpreader(Object[].class, N)` + `invokeExact`，不用 `invokeWithArguments`。
-- 场景到基准类见 §1.5；Zipf 排除 `DIRECT`。
 
 ### 5.1 基准定义
 
@@ -304,8 +280,8 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 **例外登记**：
 
+- 写入回读：单字段 `*Set` 用例写完字段后统一读取 `static final VarHandle`，各路径承担同一观测成本；这些行的绝对值不是纯 setter 下界，写机制差异通过同类型 `*Set` 差值判断。
 - 被测字段可见性：ReflectASM `FieldAccess` 按名取索引依赖字段可见，被测字段 `field5`（Integer）与 `primitiveField5`（int）在夹具中声明为 public，四类外部实现与直接调用读写同一字段。
-- 场景到基准类：单字段固定读 / 写 `FieldInvoker{N}`、批量遍历全部字段 `FieldInvokerAll{N}`、Zipf 热点集中 `FieldInvokerZipf{N}`；Zipf 排除 `DIRECT`，参数为形状 `s=1.0`、pattern 长度 `10000`、固定种子（见 §1.5）。
 - 规模只取代表点 `10 / 30 / 50 / 100`（10 小区、30 中区、50 临界区、100 上限）；阈值附近的回归对照由 `PF-019`（§11）单独覆盖。
 - `VARHANDLE` 句柄由 `VarHandleHolder` 内部 `static final VarHandle` 承载（`privateLookupIn` + `findVarHandle`）。
 
@@ -328,20 +304,20 @@ Integer 字段（引用类型，PF-001-01 ~ PF-001-07）：
 | 编号 | 场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
 | PF-001-01 | 单字段直接读 | `DIRECT` 调用实体 getter，返回值由 JMH 消费 | 得到字段当前值，不抛异常 | `【用户约定】` |
-| PF-001-02 | 单字段直接写 | `DIRECT` 调用实体 setter，同 getter 回读并返回 | 字段值更新，返回写入值，不抛异常 | `【用户约定】`、同族回读口径 |
-| PF-001-03 | 传统反射读 / 写 | `REFLECT` 用预热后的 `Field` 实例读写；写后同一个 `Field.get` 回读 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
-| PF-001-04 | ReflectASM 读 / 写 | `REFLECTASM` 用 `FieldAccess` 按预解析索引读写，写后同一实例回读 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】`、同族回读口径 |
+| PF-001-02 | 单字段直接写 | `DIRECT` 调用实体 setter，统一预解析 `VarHandle` 回读 | 字段值更新，返回写入值，不抛异常 | `【用户约定】`、固定回读口径 |
+| PF-001-03 | 传统反射读 / 写 | `REFLECT` 用预热后的 `Field` 实例读写；写后统一 `VarHandle` 回读 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】` |
+| PF-001-04 | ReflectASM 读 / 写 | `REFLECTASM` 用 `FieldAccess` 按预解析索引读写，写后统一 `VarHandle` 回读 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】`、固定回读口径 |
 | PF-001-05 | VarHandle 读 / 写 | `VARHANDLE` 用 `VarHandleHolder` 内的 `static final` 句柄读写，写后同一句柄回读 | 与 `DIRECT` 读到相同值，不抛异常；**VarHandle 应逼近 DIRECT，不再垫底** | `【用户约定】`、VarHandle static final |
-| PF-001-07 | ByteBean Accessor 读 / 写 | `BYTEBEAN` 用 `FieldAccessors` 按索引读写，写后同一访问器回读 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】`、同族回读口径 |
+| PF-001-07 | ByteBean Accessor 读 / 写 | `BYTEBEAN` 用 `FieldAccessors` 按索引读写，写后统一 `VarHandle` 回读 | 与 `DIRECT` 读到相同值，不抛异常 | `【用户约定】`、固定回读口径 |
 
 int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 | 编号 | 场景 | 操作步骤 | 预期结果 | 规则依据 |
 | :--- | :--- | :--- | :--- | :--- |
-| PF-001-09 | int 字段直接读 / 写 | `DIRECT` 调用实体的 `getPrimitiveField5()` / `setPrimitiveField5(int)`；写后同 getter 回读 | 与 Integer 路径的 DIRECT 同量级，int 自动装箱为 Object 返回 | `【用户约定】` |
-| PF-001-10 | int 字段传统反射读 / 写 | `REFLECT` 用预热后的 `Field` 实例对 int 字段读写；写后同一个 `Field.get` 回读（自动装箱） | 反射 `Field.get` 对 int 自动装箱为 Integer；如实记录装箱成本 | `【用户约定】` |
+| PF-001-09 | int 字段直接读 / 写 | `DIRECT` 调用实体的 `getPrimitiveField5()` / `setPrimitiveField5(int)`；写后统一 `VarHandle` 回读 | 与 Integer 路径的 DIRECT 同量级，int 自动装箱为 Object 返回 | `【用户约定】` |
+| PF-001-10 | int 字段传统反射读 / 写 | `REFLECT` 用预热后的 `Field` 实例对 int 字段读写；写后统一 `VarHandle` 回读（读回值为装箱后的 Object） | 反射 `Field.get` 对 int 自动装箱为 Integer；如实记录装箱成本 | `【用户约定】` |
 | PF-001-11 | int 字段 VarHandle 读 / 写 | `VARHANDLE` 用 `VarHandleHolder` 内的 `static final` 句柄读写 int 字段；写后同一句柄回读 | 句柄直接返回 int 基本类型；应逼近 DIRECT int 读 | `【用户约定】`、VarHandle static final |
-| PF-001-12 | int 字段 ByteBean 特化读 / 写 | `BYTEBEAN` 用 `FieldAccessors.getInt` / `setInt` 特化 API，索引由 `getterIndexOfNameAndType("primitiveField5", int.class)` 取得；写后同一访问器 `getInt` 回读 | **ByteBean int 特化应明显快于 Integer 引用路径**（省一次装箱）；且接近 DIRECT int 读 | `【用户约定】`、ByteBean 特化路径验证 |
+| PF-001-12 | int 字段 ByteBean 特化读 / 写 | `BYTEBEAN` 用 `FieldAccessors.getInt` / `setInt` 特化 API，索引由 `getterIndexOfNameAndType("primitiveField5", int.class)` 取得；写后统一 `VarHandle` 回读 | **ByteBean int 特化读应明显快于 Integer 引用路径**（省一次装箱）；set 行的写机制差异与 DIRECT 行比较 | `【用户约定】`、ByteBean 特化路径验证 |
 
 
 ## 7 PF-002 方法调用
@@ -351,9 +327,8 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 **例外登记**：
 
-- 覆盖范围：`REFLECTASM` 在 N = 10 / 50 / 100 的主规模基准中按索引遍历全部 getter / setter；N = 30 按既有登记只覆盖其余四类。多参数代表点 `MethodInvoker100ManyParameterBenchmark` 另行覆盖五参数方法调用形态。
+- 覆盖范围：`REFLECTASM` 在 N = 10 / 50 / 100 的主规模基准中按索引遍历全部 getter / setter；N = 30 按既有登记只覆盖其余四类。
 - 规模只取代表点 `10 / 30 / 50 / 100`（方法数 2N = 20 / 60 / 100 / 200）；N = 30 的单片体估算约 957 字节（50 个 0 参 getter + 50 个 1 参数 setter），阈值附近的回归对照由 `PF-019`（§11）覆盖。
-- 场景到基准类：单方法固定调用 `MethodInvokerSingle{N}`、批量遍历全部方法 `MethodInvoker{N}`、Zipf 热点集中 `MethodInvokerZipf{N}`；Zipf 排除 `DIRECT`（见 §1.5）。
 - 统一回读口径：所有 setter 路径写完后统一用预解析 `VarHandle` 列表回读全部字段交给 `Blackhole`，读回开销在各路径一致，不依赖直接 getter。
 - 参数数组预分配：`REFLECTASM` 与 `REFLECT` 的 setter 复用 `@Setup` 预分配的 `Object[]`，getter 复用共享空数组，避免 varargs 分配被计入调用机制差异。
 
@@ -378,7 +353,6 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 | PF-002-04 | 批量 MethodHandle 调用 | `METHODHANDLE` 用 `invokeExact` 遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-05 | 批量 ByteBean Accessor 调用 | `BYTEBEAN` 用 `MethodAccessors` 按索引遍历 | 与 `DIRECT` 行为一致 | `【用户约定】` |
 | PF-002-07 | ReflectASM 方法调用 | `REFLECTASM` 在主规模基准用 `MethodAccess` 按索引遍历全部 getter / setter，setter 复用预分配参数数组并统一回读 | 与 `DIRECT` 行为一致 | `【用户约定】`、`【§1.3】` |
-| PF-002-08 | 五参数方法调用 | 规模 N = 100 的实体上调用 `setFiveFields`，五类方式共用同一 `Object[]` 入参与同一批目标字段，写后统一 `VarHandle` 回读；一次基准调用只触发一次方法调用 | 各路径写入同一状态，不抛异常 | `【用户约定】`、`【§1.3】`、`【§1.4】` |
 
 
 ## 8 PF-006 字段降级评分
@@ -585,7 +559,7 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 | :--- | :--- | :--- | :--- |
 | PF-019-F1 / F2 | 字段读 / 写（字节码） | 50 / 150 / 300 / 450 / 451 / 1000 / 2000 / 5000 | `getInt` / `setInt`（末端索引） |
 | PF-019-F3 / F4 | 字段读 / 写（handle） | 同上 | 同上 |
-| PF-019-F5 ~ F8 | 字段 `Object` 口径读 / 写 | 同上 | `get` / `set` + 回读，与历史字段降级校准（§8）同型 |
+| PF-019-F5 ~ F8 | 字段 `Object` 口径读 / 写 | 同上 | `get` / `set`，写后统一 handle 回读，与历史字段降级校准（§8）同型 |
 | PF-019-M1 / M2 | 方法零参调用 | 100 / 300 / 500 / 692 / 693 / 1000 / 2000 / 5000 | `intInvoke(index, instance)`（P0 桶） |
 | PF-019-C1 / C2 | 构造器实例化 | 25 / 125 / 126 / 200 / 500 / 1000 / 2000 | `newInstance(index, args)`（三参构造器） |
 | PF-019-B1 | 字段域构建成本 | 50 / 450 / 1000 / 5000 | `SingleShotTime`：仅目标类 / +字节码访问器 / +handle 访问器 / +首次调用 |
@@ -599,6 +573,7 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 - 同一动态生成类、同一实例、同一末端索引、同一次运行内的两条路径；JMH 配置完全相同。
 - handle 侧直接调用聚合层在字节码路径不可用时委托的同一个基础 invoker 类（`FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`），调用形态与聚合层转发一致。
 - 字段与方法口径取定长入口（`getInt` / `intInvoke`），不引入 `Object[]` 与装箱差异；构造器域两条路径都要分配实例，`gc.alloc.rate.norm` 用于核对。
+- 字段写基准统一使用 `handle` 回退路径回读末端字段：字节码 `setInt` / `set` 与 handle `setInt` / `set` 的后置观测成本一致，写路径差异不再混入字节码 `getInt` / `get` 自身成本。
 - 每次调用都使用同一末端索引，覆盖最宽分派分支，不随迭代变化。
 
 ### 11.7 判定标准

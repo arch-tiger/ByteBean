@@ -11,8 +11,6 @@ import java.io.File;
  * <ul>
  *   <li>批量遍历全部 getter / setter 10 / 30 / 50 / 100（原有 PF-002，实际方法数为字段数 N 的两倍）</li>
  *   <li>多参数独立对比基准</li>
- *   <li>单方法调用 10 / 30 / 50 / 100（新增正交场景，固定调用单个 getter/setter）</li>
- *   <li>Zipf 热点集中访问 10 / 30 / 50 / 100</li>
  * </ul>
  * 规模区间与构造器、字段域共用字段数 N。
  * <p>
@@ -36,19 +34,7 @@ public class MethodInvokerBenchmarkRunner {
                 MethodInvoker10Benchmark.class.getName(),
                 MethodInvoker30Benchmark.class.getName(),
                 MethodInvoker50Benchmark.class.getName(),
-                MethodInvoker100Benchmark.class.getName(),
-                // 多参数独立对比
-                MethodInvoker100ManyParameterBenchmark.class.getName(),
-                // 单方法调用（新增正交）
-                MethodInvokerSingle10Benchmark.class.getName(),
-                MethodInvokerSingle30Benchmark.class.getName(),
-                MethodInvokerSingle50Benchmark.class.getName(),
-                MethodInvokerSingle100Benchmark.class.getName(),
-                // Zipf 热点集中场景
-                MethodInvokerZipf10Benchmark.class.getName(),
-                MethodInvokerZipf30Benchmark.class.getName(),
-                MethodInvokerZipf50Benchmark.class.getName(),
-                MethodInvokerZipf100Benchmark.class.getName()
+                MethodInvoker100Benchmark.class.getName()
         };
     }
 

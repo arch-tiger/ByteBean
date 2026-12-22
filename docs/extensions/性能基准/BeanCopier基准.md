@@ -237,4 +237,4 @@ JMH 类为 `BeanCopierTypedEntryBenchmark`；构建、短跑与判定口径见 �
 
 ### 5.5 结论指向
 
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`；入口形态设计的组件级对照见 `docs/core/性能基准/机制层与回退基准.md` §9（`PF-020`）。
+实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`。
