@@ -20,6 +20,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -101,14 +102,14 @@ public class ConstructorShardThresholdBenchmark {
 
     /** PF-019-C1：分片后字节码路径指定构造器实例化。 */
     @Benchmark
-    public Object byteCodeNewInstance() {
-        return byteCodeInvoker == null ? null : byteCodeInvoker.newInstance(targetIndex, ARGS);
+    public void byteCodeNewInstance(Blackhole blackhole) {
+        blackhole.consume(byteCodeInvoker == null ? null : byteCodeInvoker.newInstance(targetIndex, ARGS));
     }
 
     /** PF-019-C2：MethodHandle 回退路径指定构造器实例化。 */
     @Benchmark
-    public Object handleNewInstance() {
-        return handleInvoker.newInstance(targetIndex, ARGS);
+    public void handleNewInstance(Blackhole blackhole) {
+        blackhole.consume(handleInvoker.newInstance(targetIndex, ARGS));
     }
 
     /** 与 generator 同源的评分口径，仅用于打印当前规模点的 score。 */

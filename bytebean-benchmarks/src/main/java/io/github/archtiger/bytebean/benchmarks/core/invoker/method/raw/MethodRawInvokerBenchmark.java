@@ -136,8 +136,8 @@ public class MethodRawInvokerBenchmark {
 
     /** PF-009-06：直接调用 getter，理论下界。 */
     @Benchmark
-    public Object directGet() {
-        return entity.getField5();
+    public void directGet(Blackhole blackhole) {
+        blackhole.consume(entity.getField5());
     }
 
     /** PF-009-06：直接调用 setter，统一句柄回读。 */
@@ -149,8 +149,8 @@ public class MethodRawInvokerBenchmark {
 
     /** PF-009-03：传统反射读。 */
     @Benchmark
-    public Object reflectGet() throws ReflectiveOperationException {
-        return reflectGetter.invoke(entity, NO_ARGS);
+    public void reflectGet(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume(reflectGetter.invoke(entity, NO_ARGS));
     }
 
     /** PF-009-03：传统反射写。 */
@@ -162,8 +162,8 @@ public class MethodRawInvokerBenchmark {
 
     /** PF-009-04：MethodHandle 读，invokeExact 与句柄签名精确匹配。 */
     @Benchmark
-    public Object methodHandleGet() throws Throwable {
-        return getterHandle.invokeExact(entity);
+    public void methodHandleGet(Blackhole blackhole) throws Throwable {
+        blackhole.consume(getterHandle.invokeExact(entity));
     }
 
     /** PF-009-04：MethodHandle 写，invokeExact 与句柄签名精确匹配。 */
@@ -175,8 +175,8 @@ public class MethodRawInvokerBenchmark {
 
     /** PF-009-05：ReflectASM 按索引读。 */
     @Benchmark
-    public Object reflectasmGet() {
-        return reflectasmMethodAccess.invoke(entity, reflectasmGetterIndex, NO_ARGS);
+    public void reflectasmGet(Blackhole blackhole) {
+        blackhole.consume(reflectasmMethodAccess.invoke(entity, reflectasmGetterIndex, NO_ARGS));
     }
 
     /** PF-009-05：ReflectASM 按索引写，复用预分配参数数组。 */
@@ -188,8 +188,8 @@ public class MethodRawInvokerBenchmark {
 
     /** PF-009-01：ByteBean 裸生成类 0 参入口调用 getter。 */
     @Benchmark
-    public Object byteBeanRawGet() {
-        return rawMethodInvoker.invoke(rawGetterIndex, entity);
+    public void byteBeanRawGet(Blackhole blackhole) {
+        blackhole.consume(rawMethodInvoker.invoke(rawGetterIndex, entity));
     }
 
     /** PF-009-02：ByteBean 裸生成类 1 参入口调用 setter，统一句柄回读。 */

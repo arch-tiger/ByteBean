@@ -16,6 +16,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.util.List;
 
@@ -96,20 +97,20 @@ public class MethodTypedZeroArgEntryBenchmark {
 
     /** PF-013-01：定长入口，调用点不出现参数数组。 */
     @Benchmark
-    public int fixedEntry() {
-        return rawMethodInvoker.intInvoke(getterIndex, entity);
+    public void fixedEntry(Blackhole blackhole) {
+        blackhole.consume(rawMethodInvoker.intInvoke(getterIndex, entity));
     }
 
     /** PF-013-02：变长入口 + 调用点每次新建零长数组。 */
     @Benchmark
-    public int newArrayPerCall() {
-        return rawMethodInvoker.intInvoke(getterIndex, entity, new Object[0]);
+    public void newArrayPerCall(Blackhole blackhole) {
+        blackhole.consume(rawMethodInvoker.intInvoke(getterIndex, entity, new Object[0]));
     }
 
     /** PF-013-03：变长入口 + 共享空数组。 */
     @Benchmark
-    public int sharedEmpty() {
-        return rawMethodInvoker.intInvoke(getterIndex, entity, EMPTY);
+    public void sharedEmpty(Blackhole blackhole) {
+        blackhole.consume(rawMethodInvoker.intInvoke(getterIndex, entity, EMPTY));
     }
 
     public static void main(String[] args) throws Exception {

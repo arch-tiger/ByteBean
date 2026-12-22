@@ -14,13 +14,14 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
 
-/** 单字段读写性能基准（PF-001，N=10）；五条路径固定访问 field5，写后同族回读。 */
+/** 单字段读写性能基准（PF-001，N=10）；五条路径固定访问 field5，写后统一 VarHandle 回读。 */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
 @Warmup(iterations = 2, time = 1, timeUnit = TimeUnit.SECONDS)
@@ -89,119 +90,119 @@ public class FieldInvoker10Benchmark {
 
     /** PF-001-01：直接读。 */
     @Benchmark
-    public Object directGet() {
-        return entity.getField5();
+    public void directGet(Blackhole blackhole) {
+        blackhole.consume(entity.getField5());
     }
 
-    /** PF-001-02：直接写后用直接 getter 回读。 */
+    /** PF-001-02：直接写后统一 VarHandle 回读防死代码消除。 */
     @Benchmark
-    public Object directSet() {
+    public void directSet(Blackhole blackhole) {
         entity.setField5(WRITE_VALUE);
-        return entity.getField5();
+        blackhole.consume(VAR_HANDLE.get(entity));
     }
 
     /** PF-001-03：反射读。 */
     @Benchmark
-    public Object reflectGet() throws IllegalAccessException {
-        return reflectField.get(entity);
+    public void reflectGet(Blackhole blackhole) throws IllegalAccessException {
+        blackhole.consume(reflectField.get(entity));
     }
 
-    /** PF-001-03：反射写后用同一 Field 回读。 */
+    /** PF-001-03：反射写后统一 VarHandle 回读。 */
     @Benchmark
-    public Object reflectSet() throws IllegalAccessException {
+    public void reflectSet(Blackhole blackhole) throws IllegalAccessException {
         reflectField.set(entity, WRITE_VALUE);
-        return reflectField.get(entity);
+        blackhole.consume(VAR_HANDLE.get(entity));
     }
 
     /** PF-001-05：VarHandle 读。 */
     @Benchmark
-    public Object varHandleGet() {
-        return VAR_HANDLE.get(entity);
+    public void varHandleGet(Blackhole blackhole) {
+        blackhole.consume(VAR_HANDLE.get(entity));
     }
 
     /** PF-001-05：VarHandle 写后用同一句柄回读。 */
     @Benchmark
-    public Object varHandleSet() {
+    public void varHandleSet(Blackhole blackhole) {
         VAR_HANDLE.set(entity, WRITE_VALUE);
-        return VAR_HANDLE.get(entity);
+        blackhole.consume(VAR_HANDLE.get(entity));
     }
 
     /** PF-001-04：ReflectASM 按索引读。 */
     @Benchmark
-    public Object reflectasmGet() {
-        return reflectasmFieldAccess.get(entity, reflectasmFieldIndex);
+    public void reflectasmGet(Blackhole blackhole) {
+        blackhole.consume(reflectasmFieldAccess.get(entity, reflectasmFieldIndex));
     }
 
-    /** PF-001-04：ReflectASM 写后用同一访问器回读。 */
+    /** PF-001-04：ReflectASM 写后统一 VarHandle 回读。 */
     @Benchmark
-    public Object reflectasmSet() {
+    public void reflectasmSet(Blackhole blackhole) {
         reflectasmFieldAccess.set(entity, reflectasmFieldIndex, WRITE_VALUE);
-        return reflectasmFieldAccess.get(entity, reflectasmFieldIndex);
+        blackhole.consume(VAR_HANDLE.get(entity));
     }
 
     /** PF-001-07：ByteBean 按统一索引读。 */
     @Benchmark
-    public Object byteBeanGet() {
-        return fieldAccessors.get(fieldIndex, entity);
+    public void byteBeanGet(Blackhole blackhole) {
+        blackhole.consume(fieldAccessors.get(fieldIndex, entity));
     }
 
-    /** PF-001-07：ByteBean 写后用同一访问器回读。 */
+    /** PF-001-07：ByteBean 写后统一 VarHandle 回读。 */
     @Benchmark
-    public Object byteBeanSet() {
+    public void byteBeanSet(Blackhole blackhole) {
         fieldAccessors.set(setterIndex, entity, WRITE_VALUE);
-        return fieldAccessors.get(fieldIndex, entity);
+        blackhole.consume(VAR_HANDLE.get(entity));
     }
 
     /** PF-001-09：int 字段直接读。 */
     @Benchmark
-    public Object directPrimitiveGet() {
-        return entity.getPrimitiveField5();
+    public void directPrimitiveGet(Blackhole blackhole) {
+        blackhole.consume(entity.getPrimitiveField5());
     }
 
-    /** PF-001-09：int 字段直接写后同 getter 回读。 */
+    /** PF-001-09：int 字段直接写后统一 VarHandle 回读。 */
     @Benchmark
-    public Object directPrimitiveSet() {
+    public void directPrimitiveSet(Blackhole blackhole) {
         entity.setPrimitiveField5(PRIMITIVE_WRITE_VALUE);
-        return entity.getPrimitiveField5();
+        blackhole.consume(PRIMITIVE_VAR_HANDLE.get(entity));
     }
 
     /** PF-001-10：int 字段反射读，如实记录自动装箱。 */
     @Benchmark
-    public Object reflectPrimitiveGet() throws IllegalAccessException {
-        return reflectPrimitiveField.get(entity);
+    public void reflectPrimitiveGet(Blackhole blackhole) throws IllegalAccessException {
+        blackhole.consume(reflectPrimitiveField.get(entity));
     }
 
-    /** PF-001-10：int 字段反射写后同一 Field 回读。 */
+    /** PF-001-10：int 字段反射写后统一 VarHandle 回读。 */
     @Benchmark
-    public Object reflectPrimitiveSet() throws IllegalAccessException {
+    public void reflectPrimitiveSet(Blackhole blackhole) throws IllegalAccessException {
         reflectPrimitiveField.set(entity, PRIMITIVE_WRITE_VALUE);
-        return reflectPrimitiveField.get(entity);
+        blackhole.consume(PRIMITIVE_VAR_HANDLE.get(entity));
     }
 
     /** PF-001-11：int 字段 VarHandle 读。 */
     @Benchmark
-    public Object varHandlePrimitiveGet() {
-        return PRIMITIVE_VAR_HANDLE.get(entity);
+    public void varHandlePrimitiveGet(Blackhole blackhole) {
+        blackhole.consume(PRIMITIVE_VAR_HANDLE.get(entity));
     }
 
     /** PF-001-11：int 字段 VarHandle 写后同一句柄回读。 */
     @Benchmark
-    public Object varHandlePrimitiveSet() {
+    public void varHandlePrimitiveSet(Blackhole blackhole) {
         PRIMITIVE_VAR_HANDLE.set(entity, PRIMITIVE_WRITE_VALUE);
-        return PRIMITIVE_VAR_HANDLE.get(entity);
+        blackhole.consume(PRIMITIVE_VAR_HANDLE.get(entity));
     }
 
     /** PF-001-12：ByteBean int 特化读。 */
     @Benchmark
-    public Object byteBeanPrimitiveGet() {
-        return fieldAccessors.getInt(primitiveFieldIndex, entity);
+    public void byteBeanPrimitiveGet(Blackhole blackhole) {
+        blackhole.consume(fieldAccessors.getInt(primitiveFieldIndex, entity));
     }
 
-    /** PF-001-12：ByteBean int 特化写后同一访问器回读。 */
+    /** PF-001-12：ByteBean int 特化写后统一 VarHandle 回读。 */
     @Benchmark
-    public Object byteBeanPrimitiveSet() {
+    public void byteBeanPrimitiveSet(Blackhole blackhole) {
         fieldAccessors.setInt(primitiveSetterIndex, entity, PRIMITIVE_WRITE_VALUE);
-        return fieldAccessors.getInt(primitiveFieldIndex, entity);
+        blackhole.consume(PRIMITIVE_VAR_HANDLE.get(entity));
     }
 
     public static void main(String[] args) throws Exception {

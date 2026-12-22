@@ -16,6 +16,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
@@ -153,26 +154,26 @@ public class BeanCopierTypedEntryBenchmark {
 
     /** PF-015：10 属性，无 registry，走类型化定长入口。 */
     @Benchmark
-    public Object typedCopy10() {
-        return BeanCopier.copyInto(origin10, target10);
+    public void typedCopy10(Blackhole blackhole) {
+        blackhole.consume(BeanCopier.copyInto(origin10, target10));
     }
 
     /** PF-015：10 属性，非空受控 registry，强制走 Object 路径。 */
     @Benchmark
-    public Object objectCopy10() {
-        return BeanCopier.copyInto(origin10, target10, noMatchRegistry);
+    public void objectCopy10(Blackhole blackhole) {
+        blackhole.consume(BeanCopier.copyInto(origin10, target10, noMatchRegistry));
     }
 
     /** PF-015：100 属性，无 registry，走类型化定长入口。 */
     @Benchmark
-    public Object typedCopy100() {
-        return BeanCopier.copyInto(origin100, target100);
+    public void typedCopy100(Blackhole blackhole) {
+        blackhole.consume(BeanCopier.copyInto(origin100, target100));
     }
 
     /** PF-015：100 属性，非空受控 registry，强制走 Object 路径。 */
     @Benchmark
-    public Object objectCopy100() {
-        return BeanCopier.copyInto(origin100, target100, noMatchRegistry);
+    public void objectCopy100(Blackhole blackhole) {
+        blackhole.consume(BeanCopier.copyInto(origin100, target100, noMatchRegistry));
     }
 
     /**

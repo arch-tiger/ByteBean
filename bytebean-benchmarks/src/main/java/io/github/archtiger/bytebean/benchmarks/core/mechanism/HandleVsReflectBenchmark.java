@@ -175,288 +175,288 @@ public class HandleVsReflectBenchmark {
 
     /** PF-017-01：类内直读 int 字段，理论下界。 */
     @Benchmark
-    public int directReadInt() {
-        return entity.directReadInt();
+    public void directReadInt(Blackhole blackhole) {
+        blackhole.consume(entity.directReadInt());
     }
 
     /** PF-017-02：传统反射读 int 字段（{@code Field.getInt}）。 */
     @Benchmark
-    public int reflectReadInt() throws IllegalAccessException {
-        return INT_FIELD.getInt(entity);
+    public void reflectReadInt(Blackhole blackhole) throws IllegalAccessException {
+        blackhole.consume(INT_FIELD.getInt(entity));
     }
 
     /** PF-017-03：VarHandle 精确签名读 int 字段（{@code VarHandle.get}，字节码签名 {@code (LEntity;)I}）。 */
     @Benchmark
-    public int varHandleReadInt() {
-        return (int) INT_HANDLE.get(entity);
+    public void varHandleReadInt(Blackhole blackhole) {
+        blackhole.consume((int) INT_HANDLE.get(entity));
     }
 
     /** PF-017-07：MethodHandle 读 int 字段，{@code invokeExact} 精确签名（{@code (LEntity;)I}）。 */
     @Benchmark
-    public int mhExactReadInt() throws Throwable {
-        return (int) INT_GETTER.invokeExact(entity);
+    public void mhExactReadInt(Blackhole blackhole) throws Throwable {
+        blackhole.consume((int) INT_GETTER.invokeExact(entity));
     }
 
     /** PF-017-01：类内直读 long 字段，理论下界。 */
     @Benchmark
-    public long directReadLong() {
-        return entity.directReadLong();
+    public void directReadLong(Blackhole blackhole) {
+        blackhole.consume(entity.directReadLong());
     }
 
     /** PF-017-02：传统反射读 long 字段（{@code Field.getLong}）。 */
     @Benchmark
-    public long reflectReadLong() throws IllegalAccessException {
-        return LONG_FIELD.getLong(entity);
+    public void reflectReadLong(Blackhole blackhole) throws IllegalAccessException {
+        blackhole.consume(LONG_FIELD.getLong(entity));
     }
 
     /** PF-017-03：VarHandle 精确签名读 long 字段。 */
     @Benchmark
-    public long varHandleReadLong() {
-        return (long) LONG_HANDLE.get(entity);
+    public void varHandleReadLong(Blackhole blackhole) {
+        blackhole.consume((long) LONG_HANDLE.get(entity));
     }
 
     /** PF-017-01：类内直读引用字段，理论下界。 */
     @Benchmark
-    public Object directReadRef() {
-        return entity.directReadRef();
+    public void directReadRef(Blackhole blackhole) {
+        blackhole.consume(entity.directReadRef());
     }
 
     /** PF-017-02：传统反射读引用字段（{@code Field.get}，无装箱）。 */
     @Benchmark
-    public Object reflectReadRef() throws IllegalAccessException {
-        return REF_FIELD.get(entity);
+    public void reflectReadRef(Blackhole blackhole) throws IllegalAccessException {
+        blackhole.consume(REF_FIELD.get(entity));
     }
 
     /** PF-017-03：VarHandle 精确签名读引用字段。 */
     @Benchmark
-    public Object varHandleReadRef() {
-        return REF_HANDLE.get(entity);
+    public void varHandleReadRef(Blackhole blackhole) {
+        blackhole.consume(REF_HANDLE.get(entity));
     }
 
     /** PF-017-07：MethodHandle 读引用字段，{@code invokeExact} 精确签名。 */
     @Benchmark
-    public Object mhExactReadRef() throws Throwable {
-        return (Object) REF_GETTER.invokeExact(entity);
+    public void mhExactReadRef(Blackhole blackhole) throws Throwable {
+        blackhole.consume((Object) REF_GETTER.invokeExact(entity));
     }
 
     /** PF-017-07：MethodHandle 读 int 字段，{@code invokeWithArguments} 变长形态（装配 Object[]、返回装箱）。 */
     @Benchmark
-    public int mhVarargsReadInt() throws Throwable {
-        return (Integer) INT_GETTER.invokeWithArguments(entity);
+    public void mhVarargsReadInt(Blackhole blackhole) throws Throwable {
+        blackhole.consume((Integer) INT_GETTER.invokeWithArguments(entity));
     }
 
     // ===== 字段写 =====
 
-    /** PF-017-04：类内直写 int 字段并回读，理论下界。 */
+    /** PF-017-04：类内直写 int 字段，统一 VarHandle 回读。 */
     @Benchmark
     public void directWriteInt(Blackhole blackhole) {
         entity.directWriteInt(WRITE_INT);
-        blackhole.consume(entity.directReadInt());
+        blackhole.consume((int) INT_HANDLE.get(entity));
     }
 
-    /** PF-017-05：传统反射写 int 字段（{@code Field.setInt}）并回读。 */
+    /** PF-017-05：传统反射写 int 字段，统一 VarHandle 回读。 */
     @Benchmark
     public void reflectWriteInt(Blackhole blackhole) throws IllegalAccessException {
         INT_FIELD.setInt(entity, WRITE_INT);
-        blackhole.consume(entity.directReadInt());
+        blackhole.consume((int) INT_HANDLE.get(entity));
     }
 
-    /** PF-017-06：VarHandle 精确签名写 int 字段并回读。 */
+    /** PF-017-06：VarHandle 精确签名写 int 字段，统一同一 VarHandle 回读。 */
     @Benchmark
     public void varHandleWriteInt(Blackhole blackhole) {
         INT_HANDLE.set(entity, WRITE_INT);
-        blackhole.consume(entity.directReadInt());
+        blackhole.consume((int) INT_HANDLE.get(entity));
     }
 
-    /** PF-017-07：MethodHandle 写 int 字段，{@code invokeExact} 精确签名（{@code (LEntity;I)V}）并回读。 */
+    /** PF-017-07：MethodHandle 写 int 字段，{@code invokeExact} 精确签名，统一 VarHandle 回读。 */
     @Benchmark
     public void mhExactWriteInt(Blackhole blackhole) throws Throwable {
         INT_SETTER.invokeExact(entity, WRITE_INT);
-        blackhole.consume(entity.directReadInt());
+        blackhole.consume((int) INT_HANDLE.get(entity));
     }
 
-    /** PF-017-04：类内直写 long 字段并回读，理论下界。 */
+    /** PF-017-04：类内直写 long 字段，统一 VarHandle 回读。 */
     @Benchmark
     public void directWriteLong(Blackhole blackhole) {
         entity.directWriteLong(WRITE_LONG);
-        blackhole.consume(entity.directReadLong());
+        blackhole.consume((long) LONG_HANDLE.get(entity));
     }
 
-    /** PF-017-05：传统反射写 long 字段（{@code Field.setLong}）并回读。 */
+    /** PF-017-05：传统反射写 long 字段，统一 VarHandle 回读。 */
     @Benchmark
     public void reflectWriteLong(Blackhole blackhole) throws IllegalAccessException {
         LONG_FIELD.setLong(entity, WRITE_LONG);
-        blackhole.consume(entity.directReadLong());
+        blackhole.consume((long) LONG_HANDLE.get(entity));
     }
 
-    /** PF-017-06：VarHandle 精确签名写 long 字段并回读。 */
+    /** PF-017-06：VarHandle 精确签名写 long 字段，统一同一 VarHandle 回读。 */
     @Benchmark
     public void varHandleWriteLong(Blackhole blackhole) {
         LONG_HANDLE.set(entity, WRITE_LONG);
-        blackhole.consume(entity.directReadLong());
+        blackhole.consume((long) LONG_HANDLE.get(entity));
     }
 
-    /** PF-017-04：类内直写引用字段并回读，理论下界。 */
+    /** PF-017-04：类内直写引用字段，统一 VarHandle 回读。 */
     @Benchmark
     public void directWriteRef(Blackhole blackhole) {
         entity.directWriteRef(WRITE_REF);
-        blackhole.consume(entity.directReadRef());
+        blackhole.consume(REF_HANDLE.get(entity));
     }
 
-    /** PF-017-05：传统反射写引用字段（{@code Field.set}，入参已是 Object，无装箱）并回读。 */
+    /** PF-017-05：传统反射写引用字段，统一 VarHandle 回读。 */
     @Benchmark
     public void reflectWriteRef(Blackhole blackhole) throws IllegalAccessException {
         REF_FIELD.set(entity, WRITE_REF);
-        blackhole.consume(entity.directReadRef());
+        blackhole.consume(REF_HANDLE.get(entity));
     }
 
-    /** PF-017-06：VarHandle 精确签名写引用字段并回读。 */
+    /** PF-017-06：VarHandle 精确签名写引用字段，统一同一 VarHandle 回读。 */
     @Benchmark
     public void varHandleWriteRef(Blackhole blackhole) {
         REF_HANDLE.set(entity, WRITE_REF);
-        blackhole.consume(entity.directReadRef());
+        blackhole.consume(REF_HANDLE.get(entity));
     }
 
     // ===== 方法调用 =====
 
     /** PF-017-08：直接调用零参方法，理论下界。 */
     @Benchmark
-    public int directCallZeroArg() {
-        return entity.zeroArg();
+    public void directCallZeroArg(Blackhole blackhole) {
+        blackhole.consume(entity.zeroArg());
     }
 
     /** PF-017-08：直接调用一参方法，理论下界。 */
     @Benchmark
-    public int directCallOneArg() {
-        return entity.oneArg(WRITE_INT);
+    public void directCallOneArg(Blackhole blackhole) {
+        blackhole.consume(entity.oneArg(WRITE_INT));
     }
 
     /** PF-017-09：传统反射调用零参方法（{@code Method.invoke}，无参时不装配 Object[]）。 */
     @Benchmark
-    public int reflectCallZeroArg() throws ReflectiveOperationException {
-        return (Integer) ZERO_ARG_METHOD.invoke(entity);
+    public void reflectCallZeroArg(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume((Integer) ZERO_ARG_METHOD.invoke(entity));
     }
 
     /** PF-017-09：传统反射调用一参方法（每次装配 {@code Object[]}，int 入参装箱）。 */
     @Benchmark
-    public int reflectCallOneArg() throws ReflectiveOperationException {
-        return (Integer) ONE_ARG_METHOD.invoke(entity, WRITE_INT);
+    public void reflectCallOneArg(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume((Integer) ONE_ARG_METHOD.invoke(entity, WRITE_INT));
     }
 
     /** PF-017-10：MethodHandle 零参方法，{@code invokeExact} 精确签名。 */
     @Benchmark
-    public int mhExactZeroArg() throws Throwable {
-        return (int) EXACT_ZERO_ARG.invokeExact(entity);
+    public void mhExactZeroArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume((int) EXACT_ZERO_ARG.invokeExact(entity));
     }
 
     /** PF-017-10：MethodHandle 一参方法，{@code invokeExact} 精确签名。 */
     @Benchmark
-    public int mhExactOneArg() throws Throwable {
-        return (int) EXACT_ONE_ARG.invokeExact(entity, WRITE_INT);
+    public void mhExactOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume((int) EXACT_ONE_ARG.invokeExact(entity, WRITE_INT));
     }
 
     /** PF-017-11：MethodHandle 零参方法，{@code invoke} 签名多态，调用点类型与句柄一致。 */
     @Benchmark
-    public int mhInvokeZeroArg() throws Throwable {
-        return (int) INVOKE_ZERO_ARG.invoke(entity);
+    public void mhInvokeZeroArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume((int) INVOKE_ZERO_ARG.invoke(entity));
     }
 
     /** PF-017-11：MethodHandle 一参方法，{@code invoke} 签名多态，调用点类型与句柄一致。 */
     @Benchmark
-    public int mhInvokeOneArg() throws Throwable {
-        return (int) INVOKE_ONE_ARG.invoke(entity, WRITE_INT);
+    public void mhInvokeOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume((int) INVOKE_ONE_ARG.invoke(entity, WRITE_INT));
     }
 
     /** PF-017-12：MethodHandle 零参方法，{@code asType} 到 {@code (Object)Object} 的泛型形态。 */
     @Benchmark
-    public Object mhGenericZeroArg() throws Throwable {
-        return GENERIC_ZERO_ARG.invoke(entityAsObject);
+    public void mhGenericZeroArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(GENERIC_ZERO_ARG.invoke(entityAsObject));
     }
 
     /** PF-017-12：MethodHandle 一参方法，泛型形态叠加 int 入参装箱与返回值装箱。 */
     @Benchmark
-    public Object mhGenericOneArg() throws Throwable {
-        return GENERIC_ONE_ARG.invoke(entity, WRITE_INT);
+    public void mhGenericOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(GENERIC_ONE_ARG.invoke(entity, WRITE_INT));
     }
 
     /** PF-017-13：MethodHandle 零参方法，{@code invokeWithArguments} 变长形态（装配空 Object[]）。 */
     @Benchmark
-    public int mhVarargsZeroArg() throws Throwable {
-        return (Integer) EXACT_ZERO_ARG.invokeWithArguments(entity);
+    public void mhVarargsZeroArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume((Integer) EXACT_ZERO_ARG.invokeWithArguments(entity));
     }
 
     /** PF-017-13：MethodHandle 一参方法，{@code invokeWithArguments} 变长形态（装配 Object[]、入参装箱）。 */
     @Benchmark
-    public int mhVarargsOneArg() throws Throwable {
-        return (Integer) EXACT_ONE_ARG.invokeWithArguments(entity, WRITE_INT);
+    public void mhVarargsOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume((Integer) EXACT_ONE_ARG.invokeWithArguments(entity, WRITE_INT));
     }
 
     // ===== 构造器实例化 =====
 
     /** PF-017-14：直接 {@code new} 无参构造器，理论下界。 */
     @Benchmark
-    public HandleVsReflectEntity directNewNoArg() {
-        return new HandleVsReflectEntity();
+    public void directNewNoArg(Blackhole blackhole) {
+        blackhole.consume(new HandleVsReflectEntity().directReadInt());
     }
 
     /** PF-017-14：直接 {@code new} 一参构造器，理论下界。 */
     @Benchmark
-    public HandleVsReflectEntity directNewOneArg() {
-        return new HandleVsReflectEntity(WRITE_INT);
+    public void directNewOneArg(Blackhole blackhole) {
+        blackhole.consume(new HandleVsReflectEntity(WRITE_INT).directReadInt());
     }
 
     /** PF-017-15：传统反射无参构造器（{@code Constructor.newInstance}）。 */
     @Benchmark
-    public HandleVsReflectEntity reflectNewNoArg() throws ReflectiveOperationException {
-        return NO_ARG_CONSTRUCTOR.newInstance();
+    public void reflectNewNoArg(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume(((HandleVsReflectEntity) NO_ARG_CONSTRUCTOR.newInstance()).directReadInt());
     }
 
     /** PF-017-15：传统反射一参构造器（int 入参装箱）。 */
     @Benchmark
-    public HandleVsReflectEntity reflectNewOneArg() throws ReflectiveOperationException {
-        return ONE_ARG_CONSTRUCTOR.newInstance(WRITE_INT);
+    public void reflectNewOneArg(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume(((HandleVsReflectEntity) ONE_ARG_CONSTRUCTOR.newInstance(WRITE_INT)).directReadInt());
     }
 
     /** PF-017-16：MethodHandle 无参构造器，{@code invokeExact} 精确签名。 */
     @Benchmark
-    public HandleVsReflectEntity mhExactNewNoArg() throws Throwable {
-        return (HandleVsReflectEntity) EXACT_NEW_NO_ARG.invokeExact();
+    public void mhExactNewNoArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) EXACT_NEW_NO_ARG.invokeExact()).directReadInt());
     }
 
     /** PF-017-16：MethodHandle 一参构造器，{@code invokeExact} 精确签名。 */
     @Benchmark
-    public HandleVsReflectEntity mhExactNewOneArg() throws Throwable {
-        return (HandleVsReflectEntity) EXACT_NEW_ONE_ARG.invokeExact(WRITE_INT);
+    public void mhExactNewOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) EXACT_NEW_ONE_ARG.invokeExact(WRITE_INT)).directReadInt());
     }
 
     /** PF-017-17：MethodHandle 无参构造器，{@code invoke} 签名多态。 */
     @Benchmark
-    public HandleVsReflectEntity mhInvokeNewNoArg() throws Throwable {
-        return (HandleVsReflectEntity) INVOKE_NEW_NO_ARG.invoke();
+    public void mhInvokeNewNoArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) INVOKE_NEW_NO_ARG.invoke()).directReadInt());
     }
 
     /** PF-017-17：MethodHandle 一参构造器，{@code invoke} 签名多态。 */
     @Benchmark
-    public HandleVsReflectEntity mhInvokeNewOneArg() throws Throwable {
-        return (HandleVsReflectEntity) INVOKE_NEW_ONE_ARG.invoke(WRITE_INT);
+    public void mhInvokeNewOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) INVOKE_NEW_ONE_ARG.invoke(WRITE_INT)).directReadInt());
     }
 
     /** PF-017-18：MethodHandle 一参构造器，{@code asType} 到 {@code (Object)Object} 的泛型形态。 */
     @Benchmark
-    public Object mhGenericNewOneArg() throws Throwable {
-        return GENERIC_NEW_ONE_ARG.invoke(WRITE_INT);
+    public void mhGenericNewOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) GENERIC_NEW_ONE_ARG.invoke(WRITE_INT)).directReadInt());
     }
 
     /** PF-017-19：MethodHandle 无参构造器，{@code invokeWithArguments} 变长形态（装配空 Object[]）。 */
     @Benchmark
-    public Object mhVarargsNewNoArg() throws Throwable {
-        return EXACT_NEW_NO_ARG.invokeWithArguments();
+    public void mhVarargsNewNoArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) EXACT_NEW_NO_ARG.invokeWithArguments()).directReadInt());
     }
 
     /** PF-017-19：MethodHandle 一参构造器，{@code invokeWithArguments} 变长形态（入参装箱、装配 Object[]）。 */
     @Benchmark
-    public Object mhVarargsNewOneArg() throws Throwable {
-        return EXACT_NEW_ONE_ARG.invokeWithArguments(WRITE_INT);
+    public void mhVarargsNewOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) EXACT_NEW_ONE_ARG.invokeWithArguments(WRITE_INT)).directReadInt());
     }
 
     /**

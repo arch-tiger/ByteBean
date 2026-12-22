@@ -59,6 +59,20 @@ public class AccessorFallbackBenchmark {
     private static final Object WRITE_REF = "v";
     private static final int INITIAL_INT = 5;
 
+    private static final VarHandle READBACK_INT_HANDLE;
+    private static final VarHandle READBACK_REF_HANDLE;
+
+    static {
+        try {
+            final MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(
+                    HandleVsReflectEntity.class, MethodHandles.lookup());
+            READBACK_INT_HANDLE = lookup.findVarHandle(HandleVsReflectEntity.class, "intValue", int.class);
+            READBACK_REF_HANDLE = lookup.findVarHandle(HandleVsReflectEntity.class, "refValue", Object.class);
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
     private HandleVsReflectEntity entity;
 
     private FieldAccessors bytecodeFields;
@@ -162,212 +176,216 @@ public class AccessorFallbackBenchmark {
 
     /** PF-018-01：聚合入口读 int 字段（字节码 invoker），基线。 */
     @Benchmark
-    public int bytecodeGetInt() {
-        return bytecodeFields.getInt(intIndex, entity);
+    public void bytecodeGetInt(Blackhole blackhole) {
+        blackhole.consume(bytecodeFields.getInt(intIndex, entity));
     }
 
     /** PF-018-02：当前 handle 回退读 int 字段。 */
     @Benchmark
-    public int handleGetInt() {
-        return handleFields.getInt(intIndex, entity);
+    public void handleGetInt(Blackhole blackhole) {
+        blackhole.consume(handleFields.getInt(intIndex, entity));
     }
 
     /** PF-018-03：反射适配器读 int 字段。 */
     @Benchmark
-    public int reflectGetInt() throws IllegalAccessException {
-        return reflectFields.getInt(intIndex, entity);
+    public void reflectGetInt(Blackhole blackhole) throws IllegalAccessException {
+        blackhole.consume(reflectFields.getInt(intIndex, entity));
     }
 
     /** PF-018-04：常量句柄变体读 int 字段，上限参考。 */
     @Benchmark
-    public int constantGetInt() {
-        return constantFields.getInt(intIndex, entity);
+    public void constantGetInt(Blackhole blackhole) {
+        blackhole.consume(constantFields.getInt(intIndex, entity));
     }
 
     // ===== int 字段写 =====
 
-    /** PF-018-01：聚合入口写 int 字段并回读，基线。 */
+    /** PF-018-01：聚合入口写 int 字段，统一 VarHandle 回读，基线。 */
     @Benchmark
     public void bytecodeSetInt(Blackhole blackhole) {
         bytecodeFields.setInt(intIndex, entity, WRITE_INT);
-        blackhole.consume(entity.directReadInt());
+        blackhole.consume((int) READBACK_INT_HANDLE.get(entity));
     }
 
-    /** PF-018-02：当前 handle 回退回写 int 字段并回读。 */
+    /** PF-018-02：当前 handle 回退回写 int 字段，统一 VarHandle 回读。 */
     @Benchmark
     public void handleSetInt(Blackhole blackhole) {
         handleFields.setInt(intIndex, entity, WRITE_INT);
-        blackhole.consume(entity.directReadInt());
+        blackhole.consume((int) READBACK_INT_HANDLE.get(entity));
     }
 
-    /** PF-018-03：反射适配器写 int 字段并回读。 */
+    /** PF-018-03：反射适配器写 int 字段，统一 VarHandle 回读。 */
     @Benchmark
     public void reflectSetInt(Blackhole blackhole) throws IllegalAccessException {
         reflectFields.setInt(intIndex, entity, WRITE_INT);
-        blackhole.consume(entity.directReadInt());
+        blackhole.consume((int) READBACK_INT_HANDLE.get(entity));
     }
 
-    /** PF-018-04：常量句柄变体写 int 字段并回读，上限参考。 */
+    /** PF-018-04：常量句柄变体写 int 字段，统一 VarHandle 回读，上限参考。 */
     @Benchmark
     public void constantSetInt(Blackhole blackhole) {
         constantFields.setInt(intIndex, entity, WRITE_INT);
-        blackhole.consume(entity.directReadInt());
+        blackhole.consume((int) READBACK_INT_HANDLE.get(entity));
     }
 
     // ===== Object 字段读 =====
 
     /** PF-018-05：聚合入口读 Object 字段，基线。 */
     @Benchmark
-    public Object bytecodeGetRef() {
-        return bytecodeFields.get(refIndex, entity);
+    public void bytecodeGetRef(Blackhole blackhole) {
+        blackhole.consume(bytecodeFields.get(refIndex, entity));
     }
 
     /** PF-018-06：当前 handle 回退读 Object 字段。 */
     @Benchmark
-    public Object handleGetRef() {
-        return handleFields.get(refIndex, entity);
+    public void handleGetRef(Blackhole blackhole) {
+        blackhole.consume(handleFields.get(refIndex, entity));
     }
 
     /** PF-018-07：反射适配器读 Object 字段。 */
     @Benchmark
-    public Object reflectGetRef() throws IllegalAccessException {
-        return reflectFields.get(refIndex, entity);
+    public void reflectGetRef(Blackhole blackhole) throws IllegalAccessException {
+        blackhole.consume(reflectFields.get(refIndex, entity));
     }
 
     /** PF-018-08：常量句柄变体读 Object 字段，上限参考。 */
     @Benchmark
-    public Object constantGetRef() {
-        return constantFields.get(refIndex, entity);
+    public void constantGetRef(Blackhole blackhole) {
+        blackhole.consume(constantFields.get(refIndex, entity));
     }
 
     // ===== Object 字段写 =====
 
-    /** PF-018-05：聚合入口写 Object 字段并回读，基线。 */
+    /** PF-018-05：聚合入口写 Object 字段，统一 VarHandle 回读，基线。 */
     @Benchmark
     public void bytecodeSetRef(Blackhole blackhole) {
         bytecodeFields.set(refIndex, entity, WRITE_REF);
-        blackhole.consume(entity.directReadRef());
+        blackhole.consume(READBACK_REF_HANDLE.get(entity));
     }
 
-    /** PF-018-06：当前 handle 回退回写 Object 字段并回读。 */
+    /** PF-018-06：当前 handle 回退回写 Object 字段，统一 VarHandle 回读。 */
     @Benchmark
     public void handleSetRef(Blackhole blackhole) {
         handleFields.set(refIndex, entity, WRITE_REF);
-        blackhole.consume(entity.directReadRef());
+        blackhole.consume(READBACK_REF_HANDLE.get(entity));
     }
 
-    /** PF-018-07：反射适配器写 Object 字段并回读。 */
+    /** PF-018-07：反射适配器写 Object 字段，统一 VarHandle 回读。 */
     @Benchmark
     public void reflectSetRef(Blackhole blackhole) throws IllegalAccessException {
         reflectFields.set(refIndex, entity, WRITE_REF);
-        blackhole.consume(entity.directReadRef());
+        blackhole.consume(READBACK_REF_HANDLE.get(entity));
     }
 
-    /** PF-018-08：常量句柄变体写 Object 字段并回读，上限参考。 */
+    /** PF-018-08：常量句柄变体写 Object 字段，统一 VarHandle 回读，上限参考。 */
     @Benchmark
     public void constantSetRef(Blackhole blackhole) {
         constantFields.set(refIndex, entity, WRITE_REF);
-        blackhole.consume(entity.directReadRef());
+        blackhole.consume(READBACK_REF_HANDLE.get(entity));
     }
 
     // ===== 方法调用 =====
 
     /** PF-018-09：聚合入口调用零参方法，基线。 */
     @Benchmark
-    public int bytecodeZeroArg() {
-        return bytecodeMethods.intInvoke(zeroArgIndex, entity);
+    public void bytecodeZeroArg(Blackhole blackhole) {
+        blackhole.consume(bytecodeMethods.intInvoke(zeroArgIndex, entity));
     }
 
     /** PF-018-10：当前 handle 回退调用零参方法。 */
     @Benchmark
-    public int handleZeroArg() {
-        return handleMethods.intInvoke(zeroArgIndex, entity);
+    public void handleZeroArg(Blackhole blackhole) {
+        blackhole.consume(handleMethods.intInvoke(zeroArgIndex, entity));
     }
 
     /** PF-018-11：反射适配器调用零参方法。 */
     @Benchmark
-    public int reflectZeroArg() throws ReflectiveOperationException {
-        return reflectMethods.intInvoke(zeroArgIndex, entity);
+    public void reflectZeroArg(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume(reflectMethods.intInvoke(zeroArgIndex, entity));
     }
 
     /** PF-018-12：常量句柄变体调用零参方法，上限参考。 */
     @Benchmark
-    public int constantZeroArg() throws Throwable {
-        return constantMethods.intInvoke(zeroArgIndex, entity);
+    public void constantZeroArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(constantMethods.intInvoke(zeroArgIndex, entity));
     }
 
     /** PF-018-09：聚合入口调用一参方法，基线。 */
     @Benchmark
-    public Object bytecodeOneArg() {
-        return bytecodeMethods.invokeInt1(oneArgIndex, entity, WRITE_INT);
+    public void bytecodeOneArg(Blackhole blackhole) {
+        blackhole.consume(bytecodeMethods.invokeInt1(oneArgIndex, entity, WRITE_INT));
     }
 
     /** PF-018-10：当前 handle 回退调用一参方法。 */
     @Benchmark
-    public Object handleOneArg() {
-        return handleMethods.invokeInt1(oneArgIndex, entity, WRITE_INT);
+    public void handleOneArg(Blackhole blackhole) {
+        blackhole.consume(handleMethods.invokeInt1(oneArgIndex, entity, WRITE_INT));
     }
 
     /** PF-018-11：反射适配器调用一参方法。 */
     @Benchmark
-    public Object reflectOneArg() throws ReflectiveOperationException {
-        return reflectMethods.invokeInt1(oneArgIndex, entity, WRITE_INT);
+    public void reflectOneArg(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume(reflectMethods.invokeInt1(oneArgIndex, entity, WRITE_INT));
     }
 
     /** PF-018-12：常量句柄变体调用一参方法，上限参考。 */
     @Benchmark
-    public Object constantOneArg() throws Throwable {
-        return constantMethods.invokeInt1(oneArgIndex, entity, WRITE_INT);
+    public void constantOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(constantMethods.invokeInt1(oneArgIndex, entity, WRITE_INT));
     }
 
     // ===== 构造器 =====
 
     /** PF-018-13：聚合入口实例化无参构造器，基线。 */
     @Benchmark
-    public Object bytecodeNewNoArg() {
-        return bytecodeConstructors.newInstance();
+    public void bytecodeNewNoArg(Blackhole blackhole) {
+        blackhole.consume(((HandleVsReflectEntity) bytecodeConstructors.newInstance()).directReadInt());
     }
 
     /** PF-018-14：当前 handle 回退实例化无参构造器。 */
     @Benchmark
-    public Object handleNewNoArg() {
-        return handleConstructors.newInstance();
+    public void handleNewNoArg(Blackhole blackhole) {
+        blackhole.consume(((HandleVsReflectEntity) handleConstructors.newInstance()).directReadInt());
     }
 
     /** PF-018-15：反射适配器实例化无参构造器。 */
     @Benchmark
-    public Object reflectNewNoArg() throws ReflectiveOperationException {
-        return reflectConstructors.newInstance();
+    public void reflectNewNoArg(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume(((HandleVsReflectEntity) reflectConstructors.newInstance()).directReadInt());
     }
 
     /** PF-018-16：常量句柄变体实例化无参构造器，上限参考。 */
     @Benchmark
-    public Object constantNewNoArg() throws Throwable {
-        return constantConstructors.newInstance();
+    public void constantNewNoArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) constantConstructors.newInstance()).directReadInt());
     }
 
     /** PF-018-13：聚合入口实例化一参构造器，基线。 */
     @Benchmark
-    public Object bytecodeNewOneArg() {
-        return bytecodeConstructors.newInstance(oneArgConstructorIndex, WRITE_INT);
+    public void bytecodeNewOneArg(Blackhole blackhole) {
+        blackhole.consume(((HandleVsReflectEntity) bytecodeConstructors.newInstance(
+                oneArgConstructorIndex, WRITE_INT)).directReadInt());
     }
 
     /** PF-018-14：当前 handle 回退实例化一参构造器。 */
     @Benchmark
-    public Object handleNewOneArg() {
-        return handleConstructors.newInstance(oneArgConstructorIndex, WRITE_INT);
+    public void handleNewOneArg(Blackhole blackhole) {
+        blackhole.consume(((HandleVsReflectEntity) handleConstructors.newInstance(
+                oneArgConstructorIndex, WRITE_INT)).directReadInt());
     }
 
     /** PF-018-15：反射适配器实例化一参构造器。 */
     @Benchmark
-    public Object reflectNewOneArg() throws ReflectiveOperationException {
-        return reflectConstructors.newInstance(oneArgConstructorIndex, WRITE_INT);
+    public void reflectNewOneArg(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume(((HandleVsReflectEntity) reflectConstructors.newInstance(
+                oneArgConstructorIndex, WRITE_INT)).directReadInt());
     }
 
     /** PF-018-16：常量句柄变体实例化一参构造器，上限参考。 */
     @Benchmark
-    public Object constantNewOneArg() throws Throwable {
-        return constantConstructors.newInstance(oneArgConstructorIndex, WRITE_INT);
+    public void constantNewOneArg(Blackhole blackhole) throws Throwable {
+        blackhole.consume(((HandleVsReflectEntity) constantConstructors.newInstance(
+                oneArgConstructorIndex, WRITE_INT)).directReadInt());
     }
 
     /**

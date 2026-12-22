@@ -19,6 +19,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.util.concurrent.TimeUnit;
@@ -80,36 +81,36 @@ public class ShardBuildCostBenchmark {
 
     /** 仅生成目标类。 */
     @Benchmark
-    public Class<?> targetOnly() {
-        return generateFieldClass(fieldCount);
+    public void targetOnly(Blackhole blackhole) {
+        blackhole.consume(generateFieldClass(fieldCount));
     }
 
     /** 目标类 + 字节码访问器（命中阈值以上时访问器为 null）。 */
     @Benchmark
-    public RawFieldInvoker bytecodeInvoker() {
-        return FieldByteCodeInvoker.of(generateFieldClass(fieldCount));
+    public void bytecodeInvoker(Blackhole blackhole) {
+        blackhole.consume(FieldByteCodeInvoker.of(generateFieldClass(fieldCount)));
     }
 
     /** 目标类 + VarHandle 回退访问器。 */
     @Benchmark
-    public FieldVarHandleInvoker handleInvoker() {
-        return FieldVarHandleInvoker.of(generateFieldClass(fieldCount));
+    public void handleInvoker(Blackhole blackhole) {
+        blackhole.consume(FieldVarHandleInvoker.of(generateFieldClass(fieldCount)));
     }
 
     /** 字节码路径冷启动：构建后再做一次末端字段读。 */
     @Benchmark
-    public int bytecodeFirstCall() {
+    public void bytecodeFirstCall(Blackhole blackhole) {
         final Class<?> entityClass = generateFieldClass(fieldCount);
         final RawFieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
-        return invoker == null ? -1 : invoker.getInt(fieldCount - 1, newInstance(entityClass));
+        blackhole.consume(invoker == null ? -1 : invoker.getInt(fieldCount - 1, newInstance(entityClass)));
     }
 
     /** 回退路径冷启动：构建后再做一次末端字段读。 */
     @Benchmark
-    public int handleFirstCall() {
+    public void handleFirstCall(Blackhole blackhole) {
         final Class<?> entityClass = generateFieldClass(fieldCount);
         final RawFieldInvoker invoker = FieldVarHandleInvoker.of(entityClass);
-        return invoker.getInt(fieldCount - 1, newInstance(entityClass));
+        blackhole.consume(invoker.getInt(fieldCount - 1, newInstance(entityClass)));
     }
 
     /** 生成拥有 N 个 public int 字段的动态类。 */

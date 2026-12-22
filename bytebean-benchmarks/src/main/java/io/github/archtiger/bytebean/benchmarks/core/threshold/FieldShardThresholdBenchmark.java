@@ -20,6 +20,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.util.concurrent.TimeUnit;
@@ -35,7 +36,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * 同一规模点并列两套入口口径：定长入口 {@code getInt} / {@code setInt}（不装箱）与
  * {@code Object get} / {@code set}（含装箱，与历史字段降级校准口径一致）；两套口径都同时测两条路径，
- * 用于判断历史拐点是否来自装箱口径而非分派结构。
+ * 用于判断历史拐点是否来自装箱口径而非分派结构。写基准统一使用 VarHandle 回退路径回读末端字段，
+ * 避免字节码写后再接字节码读形成双调用偏置。
  * <p>
  * 分片开关由生产侧系统属性 {@code bytebean.shard.threshold} 控制：默认走
  * {@code FieldSharding} 的动态决策（N ≥ 34 起自动分片）；传入 {@code -Dbytebean.shard.threshold=100000}
@@ -98,54 +100,60 @@ public class FieldShardThresholdBenchmark {
 
     /** PF-019-F1：分片后字节码路径读末端 int 字段。 */
     @Benchmark
-    public int byteCodeGetInt() {
-        return byteCodeInvoker == null ? DEGRADED : byteCodeInvoker.getInt(targetIndex, entity);
+    public void byteCodeGetInt(Blackhole blackhole) {
+        blackhole.consume(byteCodeInvoker == null ? DEGRADED : byteCodeInvoker.getInt(targetIndex, entity));
     }
 
-    /** PF-019-F2：分片后字节码路径写末端 int 字段。 */
+    /** PF-019-F2：分片后字节码路径写末端 int 字段，统一 VarHandle 回读。 */
     @Benchmark
-    public void byteCodeSetInt() {
-        if (byteCodeInvoker != null) {
-            byteCodeInvoker.setInt(targetIndex, entity, WRITE_VALUE);
+    public void byteCodeSetInt(Blackhole blackhole) {
+        if (byteCodeInvoker == null) {
+            blackhole.consume(DEGRADED);
+            return;
         }
+        byteCodeInvoker.setInt(targetIndex, entity, WRITE_VALUE);
+        blackhole.consume(handleInvoker.getInt(targetIndex, entity));
     }
 
     /** PF-019-F3：VarHandle 回退路径读末端 int 字段。 */
     @Benchmark
-    public int handleGetInt() {
-        return handleInvoker.getInt(targetIndex, entity);
+    public void handleGetInt(Blackhole blackhole) {
+        blackhole.consume(handleInvoker.getInt(targetIndex, entity));
     }
 
-    /** PF-019-F4：VarHandle 回退路径写末端 int 字段。 */
+    /** PF-019-F4：VarHandle 回退路径写末端 int 字段，统一 VarHandle 回读。 */
     @Benchmark
-    public void handleSetInt() {
+    public void handleSetInt(Blackhole blackhole) {
         handleInvoker.setInt(targetIndex, entity, WRITE_VALUE);
+        blackhole.consume(handleInvoker.getInt(targetIndex, entity));
     }
 
     /** PF-019-F5：字节码路径 Object 读——与历史字段降级校准口径对齐（含装箱）。 */
     @Benchmark
-    public Object byteCodeGetObject() {
-        return byteCodeInvoker == null ? null : byteCodeInvoker.get(targetIndex, entity);
+    public void byteCodeGetObject(Blackhole blackhole) {
+        blackhole.consume(byteCodeInvoker == null ? null : byteCodeInvoker.get(targetIndex, entity));
     }
 
     /** PF-019-F6：VarHandle 回退路径 Object 读，口径同上。 */
     @Benchmark
-    public Object handleGetObject() {
-        return handleInvoker.get(targetIndex, entity);
+    public void handleGetObject(Blackhole blackhole) {
+        blackhole.consume(handleInvoker.get(targetIndex, entity));
     }
 
-    /** PF-019-F7：字节码路径 Object 写，口径同上。 */
+    /** PF-019-F7：字节码路径 Object 写，统一 VarHandle Object 回读。 */
     @Benchmark
-    public void byteCodeSetObject(org.openjdk.jmh.infra.Blackhole blackhole) {
-        if (byteCodeInvoker != null) {
-            byteCodeInvoker.set(targetIndex, entity, WRITE_VALUE);
-            blackhole.consume(byteCodeInvoker.get(targetIndex, entity));
+    public void byteCodeSetObject(Blackhole blackhole) {
+        if (byteCodeInvoker == null) {
+            blackhole.consume(null);
+            return;
         }
+        byteCodeInvoker.set(targetIndex, entity, WRITE_VALUE);
+        blackhole.consume(handleInvoker.get(targetIndex, entity));
     }
 
-    /** PF-019-F8：VarHandle 回退路径 Object 写，口径同上。 */
+    /** PF-019-F8：VarHandle 回退路径 Object 写，统一 VarHandle Object 回读。 */
     @Benchmark
-    public void handleSetObject(org.openjdk.jmh.infra.Blackhole blackhole) {
+    public void handleSetObject(Blackhole blackhole) {
         handleInvoker.set(targetIndex, entity, WRITE_VALUE);
         blackhole.consume(handleInvoker.get(targetIndex, entity));
     }

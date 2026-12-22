@@ -16,6 +16,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -69,25 +70,25 @@ public class AccessorStartupBenchmark {
 
     /** PF-011-01：聚合层缓存命中，用户实际调用点。 */
     @Benchmark
-    public boolean accessorsHit() {
-        return MethodAccessors.of(TARGET).isPresent();
+    public void accessorsHit(Blackhole blackhole) {
+        blackhole.consume(MethodAccessors.of(TARGET).isPresent());
     }
 
     /** PF-011-02：分组缓存命中，剥离聚合层后的命中成本。 */
     @Benchmark
-    public boolean groupHit() {
-        return MethodGroup.of(TARGET).ok();
+    public void groupHit(Blackhole blackhole) {
+        blackhole.consume(MethodGroup.of(TARGET).ok());
     }
 
     /** PF-011-03：解析结果缓存命中，最内层命中成本。 */
     @Benchmark
-    public int resolveHit() {
-        return ByteBeanMemberResolver.resolveMethods(TARGET).size();
+    public void resolveHit(Blackhole blackhole) {
+        blackhole.consume(ByteBeanMemberResolver.resolveMethods(TARGET).size());
     }
 
     /** PF-011-04：等价仿真「重新装配分组」，代表无分组缓存时每次构造需付的代价。 */
     @Benchmark
-    public int emulatedGroupRebuild() {
+    public void emulatedGroupRebuild(Blackhole blackhole) {
         final List<Method> resolvedView = ReflectUtil.getMethods(TARGET);
         final Method[] ordered = resolvedView.toArray(new Method[0]);
         Arrays.sort(ordered, ASSEMBLY_ORDER);
@@ -98,7 +99,7 @@ public class AccessorStartupBenchmark {
             }
             count++;
         }
-        return count;
+        blackhole.consume(count);
     }
 
     public static void main(String[] args) throws Exception {

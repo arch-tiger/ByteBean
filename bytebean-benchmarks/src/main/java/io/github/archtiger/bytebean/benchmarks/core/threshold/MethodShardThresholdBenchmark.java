@@ -21,6 +21,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.util.concurrent.TimeUnit;
@@ -92,14 +93,14 @@ public class MethodShardThresholdBenchmark {
 
     /** PF-019-M1：分片后字节码路径零参调用。 */
     @Benchmark
-    public int byteCodeIntInvoke() {
-        return byteCodeInvoker == null ? DEGRADED : byteCodeInvoker.intInvoke(targetIndex, entity);
+    public void byteCodeIntInvoke(Blackhole blackhole) {
+        blackhole.consume(byteCodeInvoker == null ? DEGRADED : byteCodeInvoker.intInvoke(targetIndex, entity));
     }
 
     /** PF-019-M2：MethodHandle 回退路径零参调用。 */
     @Benchmark
-    public int handleIntInvoke() {
-        return handleInvoker.intInvoke(targetIndex, entity);
+    public void handleIntInvoke(Blackhole blackhole) {
+        blackhole.consume(handleInvoker.intInvoke(targetIndex, entity));
     }
 
     /** 与 generator 同源的评分口径，仅用于打印当前规模点的 score。 */

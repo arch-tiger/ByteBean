@@ -112,8 +112,8 @@ public class FieldRawInvokerBenchmark {
 
     /** PF-008-06：直接调用 getter，理论下界。 */
     @Benchmark
-    public Object directGet() {
-        return entity.getField5();
+    public void directGet(Blackhole blackhole) {
+        blackhole.consume(entity.getField5());
     }
 
     /** PF-008-06：直接调用 setter，统一句柄回读。 */
@@ -125,8 +125,8 @@ public class FieldRawInvokerBenchmark {
 
     /** PF-008-03：传统反射读。 */
     @Benchmark
-    public Object reflectGet() throws IllegalAccessException {
-        return reflectField.get(entity);
+    public void reflectGet(Blackhole blackhole) throws IllegalAccessException {
+        blackhole.consume(reflectField.get(entity));
     }
 
     /** PF-008-03：传统反射写。 */
@@ -138,8 +138,8 @@ public class FieldRawInvokerBenchmark {
 
     /** PF-008-04：VarHandle 读。 */
     @Benchmark
-    public Object varHandleGet() {
-        return varHandle.get(entity);
+    public void varHandleGet(Blackhole blackhole) {
+        blackhole.consume(varHandle.get(entity));
     }
 
     /** PF-008-04：VarHandle 写。 */
@@ -151,8 +151,8 @@ public class FieldRawInvokerBenchmark {
 
     /** PF-008-05：ReflectASM 按索引读。 */
     @Benchmark
-    public Object reflectasmGet() {
-        return reflectasmFieldAccess.get(entity, reflectasmFieldIndex);
+    public void reflectasmGet(Blackhole blackhole) {
+        blackhole.consume(reflectasmFieldAccess.get(entity, reflectasmFieldIndex));
     }
 
     /** PF-008-05：ReflectASM 按索引写。 */
@@ -164,8 +164,8 @@ public class FieldRawInvokerBenchmark {
 
     /** PF-008-01：ByteBean 裸生成类按局部索引读。 */
     @Benchmark
-    public Object byteBeanRawGet() {
-        return rawFieldInvoker.get(rawFieldIndex, entity);
+    public void byteBeanRawGet(Blackhole blackhole) {
+        blackhole.consume(rawFieldInvoker.get(rawFieldIndex, entity));
     }
 
     /** PF-008-02：ByteBean 裸生成类按局部索引写，统一句柄回读。 */

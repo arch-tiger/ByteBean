@@ -16,6 +16,7 @@ import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
+import org.openjdk.jmh.infra.Blackhole;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -79,34 +80,36 @@ public class AccessorIndexLookupBenchmark {
 
     /** PF-010-01：方法按名 + 参数类型查询，哈希命中后只在同名重载内比较。 */
     @Benchmark
-    public int methodIndexOfNameAndParams() {
-        return methods.indexOfNameAndParams(GETTER_NAME);
+    public void methodIndexOfNameAndParams(Blackhole blackhole) {
+        blackhole.consume(methods.indexOfNameAndParams(GETTER_NAME));
     }
 
     /** PF-010-02：等价仿真「线性扫描 + 每候选取参数类型」，代表改造前形态。 */
     @Benchmark
-    public int emulatedScanWithClone() {
+    public void emulatedScanWithClone(Blackhole blackhole) {
         final Method[] localCandidates = candidates;
+        int index = -1;
         for (int i = 0; i < localCandidates.length; i++) {
             final Method candidate = localCandidates[i];
             if (GETTER_NAME.equals(candidate.getName())
                     && Arrays.equals(candidate.getParameterTypes(), NO_PARAM_TYPES)) {
-                return i;
+                index = i;
+                break;
             }
         }
-        return -1;
+        blackhole.consume(index);
     }
 
     /** PF-010-03：按反射对象查询，HashMap 命中的 O(1) 参照。 */
     @Benchmark
-    public int methodIndexOfMethod() {
-        return methods.indexOfMethod(getterMethod);
+    public void methodIndexOfMethod(Blackhole blackhole) {
+        blackhole.consume(methods.indexOfMethod(getterMethod));
     }
 
     /** PF-010-04：字段按名查询的现状量级参照。 */
     @Benchmark
-    public int fieldIndexOfName() {
-        return fields.getterIndexOfName(FIELD_NAME);
+    public void fieldIndexOfName(Blackhole blackhole) {
+        blackhole.consume(fields.getterIndexOfName(FIELD_NAME));
     }
 
     public static void main(String[] args) throws Exception {
