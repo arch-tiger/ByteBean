@@ -417,7 +417,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb020_shardedGetCoversAllIndicesAndSetRejectsFinalTail() {
-        assertNotNull(FieldByteCodeInvoker.of(ShardedFieldEntity.class), "40 个字段应留在字节码路径");
+        assertNotNull(FieldByteCodeInvoker.of(ShardedFieldEntity.class), "52 个字段应留在字节码路径");
         FieldAccessors accessors = FieldAccessors.of(ShardedFieldEntity.class).orElseThrow();
         ShardedFieldEntity entity = new ShardedFieldEntity();
 

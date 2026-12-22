@@ -5,8 +5,7 @@ import lombok.Getter;
 /**
  * EB-021 夹具：30 个 final int 字段，无可写字段。
  * <p>
- * 通用 set 单片体估算超过内联阈值、会进入分片决策，但可写字段数为 0，
- * 因此 set 入口只保留兜底分支；通用 get 仍覆盖全部索引。
+ * 可写字段数为 0，set 入口只保留兜底分支；通用 get 仍覆盖全部索引。
  */
 @Getter
 public class AllFinalShardedFieldEntity {

@@ -4,6 +4,7 @@ import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOverThresholdEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorScoreEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
+import io.github.archtiger.bytebean.core.fixtures.field.AllFinalShardedFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field450Entity;
 import io.github.archtiger.bytebean.core.fixtures.field.Field451Entity;
@@ -11,6 +12,8 @@ import io.github.archtiger.bytebean.core.fixtures.field.MixedFinalFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ShardedFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.OverloadEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.ShardedMethodEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.ShardedPrimitiveMethodEntity;
+import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
 import io.github.archtiger.bytebean.core.internal.bytecode.constructor.ConstructorByteCodeInvokerGenerator;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
@@ -20,16 +23,19 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 分片生成机理测试（DF-001 ~ DF-005）。
+ * 分片生成机理与片宽决策测试（DF-001 ~ DF-008）。
  * <p>
- * 只验证「生成类是否真的拆分出分片叶子」与「阈值处的路径选择」，防止夹具规模已超阈值但分片被静默关闭；
+ * 生成类用例只验证是否真的拆分出分片叶子与阈值处的路径选择；
+ * 片宽决策用例直接驱动 {@link ShardingSupport#decide} 的输入回调，校验成本与属性覆盖规则。
  * 分片的对外行为由三域边界用例覆盖。
  */
 class ShardingScenarioTest {
@@ -40,7 +46,7 @@ class ShardingScenarioTest {
     /** 分片叶子允许出现的前缀集合。 */
     private static final List<String> LEAF_PREFIXES = List.of(
             "bytebean$fieldget$", "bytebean$fieldset$",
-            "bytebean$p0$", "bytebean$p1$", "bytebean$gen$", "bytebean$ctor$");
+            "bytebean$p0$", "bytebean$p1$", "bytebean$gen$", "bytebean$prim$", "bytebean$ctor$");
 
     /**
      * DF-001：成员规模超内联阈值时，三域生成类都拆分出分片叶子。
@@ -72,7 +78,8 @@ class ShardingScenarioTest {
     }
 
     /**
-     * DF-003：get / set 独立决策——30 字段夹具 getter 单片体未超阈值、setter 超阈值，只生成 set 叶子。
+     * DF-003：get / set 独立决策——24 字段夹具 getter 单片体未超阈值、setter 超阈值；
+     * 30 个全 final 字段夹具 getter 超阈值分片、setter 无可写字段只留兜底。
      */
     @Test
     void df003GetterAndSetterShardIndependently() {
@@ -84,6 +91,13 @@ class ShardingScenarioTest {
                 "setter 单片体超阈值应分片，实际：" + methodNames);
         assertFalse(methodNames.stream().anyMatch(name -> name.startsWith("bytebean$fieldget$")),
                 "getter 单片体未超阈值不应分片，实际：" + methodNames);
+
+        List<String> allFinalMethodNames = declaredMethodNames(
+                generatedClass(FieldByteCodeInvoker.of(AllFinalShardedFieldEntity.class)));
+        assertTrue(allFinalMethodNames.stream().anyMatch(name -> name.startsWith("bytebean$fieldget$")),
+                "全 final 夹具 getter 单片体超阈值应分片，实际：" + allFinalMethodNames);
+        assertFalse(allFinalMethodNames.stream().anyMatch(name -> name.startsWith("bytebean$fieldset$")),
+                "全 final 夹具无可写字段不应生成 set 叶子，实际：" + allFinalMethodNames);
     }
 
     /**
@@ -103,6 +117,125 @@ class ShardingScenarioTest {
         assertTrue(ConstructorByteCodeInvokerGenerator.generateClass(ConstructorScoreEntity.class).isEmpty(),
                 "评分超阈值的构造器集合不应生成字节码");
         assertNotNull(ConstructorAccessors.of(ConstructorScoreEntity.class).orElseThrow());
+    }
+
+    /**
+     * DF-006：基本类型零参定长入口单片体超阈值时拆分出独立分片叶子。
+     */
+    @Test
+    void df006PrimitiveZeroArgEntryShardsWithOwnLeafPrefix() {
+        assertLeafPrefixes(generatedClass(MethodByteCodeInvoker.of(ShardedPrimitiveMethodEntity.class)),
+                "bytebean$p0$", "bytebean$gen$", "bytebean$prim$int$");
+    }
+
+    /**
+     * DF-007：片宽选择优先 router ≤325，其次总展开成本最小，成本相同偏好叶子更少者。
+     */
+    @Test
+    void df007ShiftSelectionPrefersRouterThenTotalCostThenFewerLeaves() {
+        String routerDomain = "df007RouterPriority";
+        String costDomain = "df007TotalCost";
+        String tieDomain = "df007LeafCountTie";
+        try {
+            disableShardOverrides(routerDomain);
+            disableShardOverrides(costDomain);
+            disableShardOverrides(tieDomain);
+
+            ShardingSupport.Decision routerPriority = ShardingSupport.decide(routerDomain, 10, () -> 400,
+                    shift -> switch (shift) {
+                        case 2 -> new ShardingSupport.LeafSummary(100, 100, 1);
+                        case 3 -> new ShardingSupport.LeafSummary(100, 500, 1);
+                        default -> new ShardingSupport.LeafSummary(400, 0, 0);
+                    },
+                    shift -> shift == 2 ? 400 : (shift == 3 ? 300 : 0));
+            assertTrue(routerPriority.shouldShard);
+            assertEquals(3, routerPriority.shift, "router 合规候选应优先于 router 超限但成本更低的候选");
+
+            ShardingSupport.Decision lowerCost = ShardingSupport.decide(costDomain, 10, () -> 400,
+                    shift -> switch (shift) {
+                        case 2 -> new ShardingSupport.LeafSummary(310, 600, 2);
+                        case 3 -> new ShardingSupport.LeafSummary(310, 700, 1);
+                        default -> new ShardingSupport.LeafSummary(400, 0, 0);
+                    },
+                    shift -> shift == 2 || shift == 3 ? 100 : 0);
+            assertTrue(lowerCost.shouldShard);
+            assertEquals(2, lowerCost.shift, "应选择 router + 叶子总和 + 叶子调用开销最小者");
+
+            ShardingSupport.Decision fewerLeaves = ShardingSupport.decide(tieDomain, 10, () -> 400,
+                    shift -> switch (shift) {
+                        case 2 -> new ShardingSupport.LeafSummary(300, 600, 2);
+                        case 3 -> new ShardingSupport.LeafSummary(300, 596, 1);
+                        default -> new ShardingSupport.LeafSummary(400, 0, 0);
+                    },
+                    shift -> shift == 2 ? 100 : (shift == 3 ? 120 : 0));
+            assertTrue(fewerLeaves.shouldShard);
+            assertEquals(3, fewerLeaves.shift, "总展开成本相同时应选择叶子更少的片宽");
+        } finally {
+            clearShardOverrides(routerDomain);
+            clearShardOverrides(costDomain);
+            clearShardOverrides(tieDomain);
+        }
+    }
+
+    /**
+     * DF-008：显式正片宽在单片体超阈值时直接生效且不评估候选；未超阈值或成员数 ≤1 时不触发分片。
+     */
+    @Test
+    void df008ExplicitShiftOverrideSkipsCandidateEvaluation() {
+        String domain = "df008ShiftOverride";
+        try {
+            System.setProperty("bytebean.shard." + domain + ".threshold", "-1");
+            System.setProperty("bytebean.shard." + domain + ".shift", "3");
+            AtomicInteger callbackCalls = new AtomicInteger();
+            ShardingSupport.Decision forced = ShardingSupport.decide(domain, 10, () -> 400,
+                    shift -> {
+                        callbackCalls.incrementAndGet();
+                        return new ShardingSupport.LeafSummary(100, 100, 1);
+                    },
+                    shift -> {
+                        callbackCalls.incrementAndGet();
+                        return 100;
+                    });
+            assertTrue(forced.shouldShard);
+            assertEquals(3, forced.shift);
+            assertEquals(0, callbackCalls.get(), "显式片宽应直接采用，不评估叶子与 router 候选");
+
+            ShardingSupport.Decision singleMember = ShardingSupport.decide(domain, 1, () -> 400,
+                    shift -> {
+                        callbackCalls.incrementAndGet();
+                        return new ShardingSupport.LeafSummary(100, 100, 1);
+                    },
+                    shift -> {
+                        callbackCalls.incrementAndGet();
+                        return 100;
+                    });
+            assertFalse(singleMember.shouldShard);
+            assertEquals(0, callbackCalls.get());
+
+            ShardingSupport.Decision belowThreshold = ShardingSupport.decide(domain, 10, () -> 300,
+                    shift -> {
+                        callbackCalls.incrementAndGet();
+                        return new ShardingSupport.LeafSummary(100, 100, 1);
+                    },
+                    shift -> {
+                        callbackCalls.incrementAndGet();
+                        return 100;
+                    });
+            assertFalse(belowThreshold.shouldShard);
+            assertEquals(0, callbackCalls.get());
+        } finally {
+            clearShardOverrides(domain);
+        }
+    }
+
+    private static void disableShardOverrides(String domain) {
+        System.setProperty("bytebean.shard." + domain + ".threshold", "-1");
+        System.setProperty("bytebean.shard." + domain + ".shift", "-1");
+    }
+
+    private static void clearShardOverrides(String domain) {
+        System.clearProperty("bytebean.shard." + domain + ".threshold");
+        System.clearProperty("bytebean.shard." + domain + ".shift");
     }
 
     private static Class<?> generatedClass(Object invoker) {

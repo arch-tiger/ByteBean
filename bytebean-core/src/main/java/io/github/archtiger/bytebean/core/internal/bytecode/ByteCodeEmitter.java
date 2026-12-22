@@ -69,6 +69,15 @@ public interface ByteCodeEmitter {
     void putField(Class<?> owner, String name, Class<?> type);
 
     /**
+     * 发出 {@code GETSTATIC}：读取静态字段，值压入栈顶。
+     *
+     * @param owner 字段声明类
+     * @param name  字段名
+     * @param type  字段类型，决定描述符
+     */
+    void getStaticField(Class<?> owner, String name, Class<?> type);
+
+    /**
      * 发出 {@code CHECKCAST}，把栈顶引用转换为目标类型。
      *
      * @param type 目标类型，非 null
@@ -122,6 +131,15 @@ public interface ByteCodeEmitter {
      * @param parameterTypes 形参类型，按声明顺序
      */
     void invokeSelfPrivate(String methodName, Class<?> returnType, Class<?>... parameterTypes);
+
+    /**
+     * 以 {@code invokevirtual} 调用当前生成类的公开方法。
+     *
+     * @param methodName     方法名
+     * @param returnType     返回类型
+     * @param parameterTypes 形参类型，按声明顺序
+     */
+    void invokeSelfPublic(String methodName, Class<?> returnType, Class<?>... parameterTypes);
 
     /**
      * 发出与方法返回类型匹配的返回指令（RETURN / IRETURN / LRETURN / FRETURN / DRETURN / ARETURN）。
@@ -196,6 +214,20 @@ public interface ByteCodeEmitter {
      * @param target 跳转目标（须已在本方法内打点或稍后打点）
      */
     void ifIntNotEqual(ByteCodeLabel target);
+
+    /**
+     * 发出 {@code IF_ICMPLT}：弹出栈顶两个 int，前者小于后者时跳转到目标标记。
+     *
+     * @param target 跳转目标
+     */
+    void ifIntLessThan(ByteCodeLabel target);
+
+    /**
+     * 发出 {@code IF_ICMPGT}：弹出栈顶两个 int，前者大于后者时跳转到目标标记。
+     *
+     * @param target 跳转目标
+     */
+    void ifIntGreaterThan(ByteCodeLabel target);
 
     /**
      * 发出 {@code INVOKESPECIAL <init>}：按参数类型拼出构造器描述符并调用目标类构造器。

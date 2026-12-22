@@ -19,6 +19,7 @@ import io.github.archtiger.bytebean.core.fixtures.method.PrimitiveZeroArgParentE
 import io.github.archtiger.bytebean.core.fixtures.method.RouteChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SameSignatureChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SingleArityMethodsEntity;
+import io.github.archtiger.bytebean.core.fixtures.method.ShardedPrimitiveMethodEntity;
 import io.github.archtiger.bytebean.core.fixtures.method.SpecialSignatureEntity;
 import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
@@ -39,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 两条基础 RawMethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-059）。
+ * 两条基础 RawMethodInvoker 实现路径共用的镜像用例集合（FT-001 ~ FT-061）。
  * <p>
  * 具体测试类只提供对应实现路径的 invoker 工厂；用例与预期以
  */
@@ -771,6 +772,39 @@ abstract class MethodInvokerMirrorTests {
         assertEquals(0, localIndex(PrimitiveZeroArgParentEntity.class, "parentIntValue"));
         assertEquals(57, accessors.intInvoke(unifiedIndex, entity));
         assertEquals(57, accessors.intInvoke(unifiedIndex, entity, new Object[0]));
+    }
+
+    /**
+     * FT-060：分片 fixture 的 int 零参定长入口按首、中、末索引调用均返回对应方法值，与变长入口一致。
+     */
+    @Test
+    void ft060ShardedPrimitiveZeroArgEntryDispatchesAcrossLeaves() {
+        RawMethodInvoker invoker = invoker(ShardedPrimitiveMethodEntity.class);
+        ShardedPrimitiveMethodEntity entity = new ShardedPrimitiveMethodEntity();
+        Object[] empty = new Object[0];
+        String[] names = {"intValue0", "intValue20", "intValue39"};
+        int[] expected = {0, 20, 39};
+        for (int i = 0; i < names.length; i++) {
+            int index = localIndex(ShardedPrimitiveMethodEntity.class, names[i]);
+            assertEquals(expected[i], invoker.intInvoke(index, entity));
+            assertEquals(expected[i], invoker.intInvoke(index, entity, empty));
+        }
+    }
+
+    /**
+     * FT-061：零参定长入口索引落在本类型零参段外时回退变长入口，异常与本路径传零长数组一致。
+     */
+    @Test
+    void ft061PrimitiveZeroArgEntryFallsBackOutsideSegment() {
+        RawMethodInvoker invoker = invoker(ShardedPrimitiveMethodEntity.class);
+        ShardedPrimitiveMethodEntity entity = new ShardedPrimitiveMethodEntity();
+        int labelIndex = localIndex(ShardedPrimitiveMethodEntity.class, "label");
+        IllegalArgumentException fixedEntry = assertThrows(IllegalArgumentException.class,
+                () -> invoker.intInvoke(labelIndex, entity));
+        IllegalArgumentException varargsEntry = assertThrows(IllegalArgumentException.class,
+                () -> invoker.intInvoke(labelIndex, entity, new Object[0]));
+        assertEquals(varargsEntry.getClass(), fixedEntry.getClass());
+        assertEquals(varargsEntry.getMessage(), fixedEntry.getMessage());
     }
 
     /**

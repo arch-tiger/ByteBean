@@ -472,11 +472,11 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb020_shardedBucketsDispatchEveryIndex() {
-        assertNotNull(MethodByteCodeInvoker.of(ShardedMethodEntity.class), "48 个方法应留在字节码路径");
+        assertNotNull(MethodByteCodeInvoker.of(ShardedMethodEntity.class), "60 个方法应留在字节码路径");
         MethodAccessors accessors = MethodAccessors.of(ShardedMethodEntity.class).orElseThrow();
         ShardedMethodEntity entity = new ShardedMethodEntity();
 
-        for (int i = 0; i < 24; i++) {
+        for (int i = 0; i < 36; i++) {
             int index = accessors.indexOfNameAndParams("zeroArg" + i);
             assertTrue(index >= 0, "0 参方法应进入统一索引：" + i);
             assertEquals("z" + i, accessors.invoke(index, entity));
@@ -501,9 +501,9 @@ class MethodAccessorsBoundaryTest {
         ShardedMethodEntity entity = new ShardedMethodEntity();
 
         assertMethodIndexRejected(() -> byteCodeInvoker.invoke(-1, entity, new Object[0]), -1);
-        assertMethodIndexRejected(() -> byteCodeInvoker.invoke(48, entity, new Object[0]), 48);
+        assertMethodIndexRejected(() -> byteCodeInvoker.invoke(60, entity, new Object[0]), 60);
         assertMethodIndexRejected(() -> byteCodeInvoker.invoke1(-1, entity, "x"), -1);
-        assertMethodIndexRejected(() -> byteCodeInvoker.invoke1(48, entity, "x"), 48);
+        assertMethodIndexRejected(() -> byteCodeInvoker.invoke1(60, entity, "x"), 60);
         assertMethodIndexRejected(() -> byteCodeInvoker.invoke1(0, entity, "x"), 0);
     }
 

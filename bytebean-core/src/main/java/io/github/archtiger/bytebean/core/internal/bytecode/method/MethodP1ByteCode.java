@@ -67,47 +67,65 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             labels[i] = e.newLabel();
         }
 
-        if (adaptedMode) {
-            // 叶子模式：slot 2 已是 TargetClass，slot 3 仍为 Object 参数，按分支 unboxOrCast
-            e.load(1, int.class); // index
-        } else {
+        int instanceSlot = 2;
+        if (!adaptedMode) {
             // 公开入口：checkcast 实例到 slot 4，参数保持在 slot 3
             e.load(2, Object.class);
             e.checkCast(targetClass);
             e.store(4, targetClass);
-            e.load(1, int.class);
+            instanceSlot = 4;
         }
 
+        Class<?> commonParamType = commonParamType(methodIdentifyList);
+        boolean hoistParam = commonParamType != null
+                && shouldHoistParam(adaptedMode, methodIdentifyList.size(), low, commonParamType);
+        boolean voidLeaf = adaptedMode && allVoid(methodIdentifyList);
+        int adaptedSlot = adaptedMode ? 4 : 5;
+
+        ByteCodeLabel guardLabel = hoistParam ? e.newLabel() : defaultLabel;
+        if (hoistParam) {
+            int high = low + methodIdentifyList.size() - 1;
+            e.load(1, int.class);
+            e.pushInt(low);
+            e.ifIntLessThan(guardLabel);
+            e.load(1, int.class);
+            e.pushInt(high);
+            e.ifIntGreaterThan(guardLabel);
+
+            e.load(instanceSlot, targetClass);
+            e.load(3, Object.class);
+            e.unboxOrCast(commonParamType);
+            e.store(adaptedSlot, commonParamType);
+        }
+
+        e.load(1, int.class);
         e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
             e.mark(labels[i]);
 
-            Class<?> paramType = method.getParameterTypes()[0];
-
-            if (adaptedMode) {
-                e.load(2, targetClass);
-                e.load(3, Object.class);
-                e.unboxOrCast(paramType);
+            if (hoistParam) {
+                e.load(instanceSlot, targetClass);
+                e.load(adaptedSlot, commonParamType);
             } else {
-                e.load(4, targetClass);
+                Class<?> paramType = method.getParameterTypes()[0];
+                e.load(instanceSlot, targetClass);
                 e.load(3, Object.class);
                 e.unboxOrCast(paramType);
             }
 
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
-
-            if (method.getReturnType() == void.class) {
-                e.pushNull();
-            } else {
-                e.box(method.getReturnType());
-            }
-            e.returnValue(Object.class);
+            writeReturn(e, method, voidLeaf);
         }
 
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+
+        if (hoistParam) {
+            e.mark(guardLabel);
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+        }
     }
 
     private void writeSingle(ByteCodeEmitter e, MethodIdentify sole, int expectedIndex) {
@@ -123,12 +141,7 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             e.load(3, Object.class);
             e.unboxOrCast(paramType);
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
-            if (method.getReturnType() == void.class) {
-                e.pushNull();
-            } else {
-                e.box(method.getReturnType());
-            }
-            e.returnValue(Object.class);
+            writeReturn(e, method, method.getReturnType() == void.class);
 
             e.mark(invalidLabel);
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
@@ -146,15 +159,78 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             e.load(3, Object.class);
             e.unboxOrCast(paramType);
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
-            if (method.getReturnType() == void.class) {
-                e.pushNull();
-            } else {
-                e.box(method.getReturnType());
-            }
-            e.returnValue(Object.class);
+            writeReturn(e, method, false);
 
             e.mark(invalidLabel);
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
         }
+    }
+
+    private static void writeReturn(ByteCodeEmitter e, Method method, boolean voidLeaf) {
+        if (voidLeaf) {
+            e.returnValue(void.class);
+            return;
+        }
+        if (method.getReturnType() == void.class) {
+            e.pushNull();
+        } else {
+            e.box(method.getReturnType());
+        }
+        e.returnValue(Object.class);
+    }
+
+    private static Class<?> commonParamType(List<MethodIdentify> methods) {
+        Class<?> first = methods.get(0).access().method().getParameterTypes()[0];
+        for (int i = 1; i < methods.size(); i++) {
+            if (methods.get(i).access().method().getParameterTypes()[0] != first) {
+                return null;
+            }
+        }
+        return first;
+    }
+
+    private static boolean allVoid(List<MethodIdentify> methods) {
+        for (MethodIdentify id : methods) {
+            if (id.access().method().getReturnType() != void.class) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean shouldHoistParam(boolean adaptedMode, int size, int low, Class<?> paramType) {
+        int high = low + size - 1;
+        int guardCost = (1 + pushIntBytes(low) + 3) + (1 + pushIntBytes(high) + 3) + 8;
+        int instanceSlot = adaptedMode ? 2 : 4;
+        int adaptedSlot = adaptedMode ? 4 : 5;
+        int castCost = unboxOrCastBytes(paramType);
+        int oldPerCase = varInsnBytes(instanceSlot) + 1 + castCost;
+        int newPerCase = varInsnBytes(instanceSlot) + varInsnBytes(adaptedSlot);
+        int adaptCost = varInsnBytes(instanceSlot) + 1 + castCost + varInsnBytes(adaptedSlot);
+        return size * (oldPerCase - newPerCase) > guardCost + adaptCost;
+    }
+
+    private static int pushIntBytes(int value) {
+        if (value >= -1 && value <= 5) {
+            return 1;
+        }
+        if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
+            return 2;
+        }
+        return 3;
+    }
+
+    private static int unboxOrCastBytes(Class<?> type) {
+        if (type.isPrimitive()) {
+            return 6;
+        }
+        return type == Object.class ? 0 : 3;
+    }
+
+    private static int varInsnBytes(int slot) {
+        if (slot > 255) {
+            return 4;
+        }
+        return slot <= 3 ? 1 : 2;
     }
 }

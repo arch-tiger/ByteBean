@@ -4,6 +4,7 @@ import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
 
@@ -14,162 +15,45 @@ import java.util.List;
  * 构造器 newInstance 的高位分片生成器。
  * <p>
  * 与 {@link io.github.archtiger.bytebean.core.internal.bytecode.field.FieldSharding} 同构：
- * 构造器单片体超 {@link #FREQ_INLINE_SIZE}(325) 时拆成「公开 router + 私有叶子」，
- * router 只做一次 tableswitch 高位选叶子，叶子内部直接 tableswitch 调用具体构造器。
- * 每个 case 字节数因构造器参数个数与类型而异，按真实分布估算。
+ * 构造器单片体按真实指令字节超过 {@link ShardingSupport#FREQ_INLINE_SIZE}(325) 时拆成
+ * 「公开 router + 私有叶子」，router 只做一次 tableswitch 高位选叶子，叶子内部直接 tableswitch 调用具体构造器。
  * <p>
- * 系统属性覆盖：{@code bytebean.shard.threshold} / {@code bytebean.shard.shift}。
+ * 属性覆盖：{@code bytebean.shard.ctor.threshold} / {@code bytebean.shard.ctor.shift}。
  */
 final class ConstructorSharding {
 
-    private static final int FREQ_INLINE_SIZE = Integer.getInteger("bytebean.inline.size", 325);
-
-    private static final int SHARD_THRESHOLD_OVERRIDE = Integer.getInteger("bytebean.shard.threshold", -1);
-    private static final int SHARD_SHIFT_OVERRIDE = Integer.getInteger("bytebean.shard.shift", -1);
-
     private static final String CONSTRUCTOR_LEAF = "bytebean$ctor$";
-
-    /** 每构造器 case 固定字节数：new(3)+dup(1)+invokespecial(3)+areturn(1) = 8。 */
-    private static final int BASE_CASE = 8;
-    /** 每参数固定字节数：aload_2(1)+aaload(1) = 2。 */
-    private static final int BASE_PER_PARAM = 2;
-    /** 基本类型拆箱：checkcast 包装类(3)+invokevirtual xxxValue(3) = 6。 */
-    private static final int PRIMITIVE_CAST_BYTES = 6;
-    /** 非 Object 引用类型强转：checkcast(3)。 */
-    private static final int REFERENCE_CAST_BYTES = 3;
-    /** 兜底分支经私有异常工厂抛出：LDC(2~3)+iload_1(1)+invokestatic(3)+athrow(1)，按上限 8 估算。 */
-    private static final int DEFAULT_THROW_BYTES = 8;
 
     private ConstructorSharding() {
     }
 
-    /** 单个构造器 case 字节数：按真实参数个数、类型与下标指令宽度精确计算。 */
-    static int caseBytesFor(ConstructorAccessMeta cm) {
-        int bytes = BASE_CASE;
-        Class<?>[] parameterTypes = cm.constructor().getParameterTypes();
-        for (int j = 0; j < parameterTypes.length; j++) {
-            bytes += BASE_PER_PARAM + pushIntBytes(j) + unboxOrCastBytes(parameterTypes[j]);
-        }
-        return bytes;
+    /** 按真实字节长度决定是否分片与片宽 shift。 */
+    static ShardingSupport.Decision decide(Class<?> targetClass, List<ConstructorAccessMeta> constructors) {
+        return ShardingSupport.decide("ctor", constructors.size(),
+                () -> ShardingSupport.measure(new ConstructorByteCode(targetClass, constructors)),
+                shift -> leafSummary(targetClass, constructors, shift),
+                shift -> ShardingSupport.measure(new RouterBody(targetClass, constructors, shift)));
     }
 
-    private static int pushIntBytes(int value) {
-        if (value >= -1 && value <= 5) {
-            return 1;
-        }
-        if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
-            return 2;
-        }
-        return 3;
-    }
-
-    private static int unboxOrCastBytes(Class<?> type) {
-        if (type.isPrimitive()) {
-            return PRIMITIVE_CAST_BYTES;
-        }
-        return type == Object.class ? 0 : REFERENCE_CAST_BYTES;
-    }
-
-    /** 单片 tableswitch 方法体：iload_1 + tableswitch + cases + default；tableswitch 后补 2 字节对齐。 */
-    private static int tableswitchBodyBytes(int count, int caseTotal) {
-        int switchBytes = 1 + 2 + 12 + 4 * count;
-        return 1 + switchBytes + caseTotal + DEFAULT_THROW_BYTES;
-    }
-
-    /** 估算未分片 newInstance(int, Object...) 方法体字节数（基于真实参数分布）。 */
-    static int estimateSingleBody(List<ConstructorAccessMeta> constructors) {
-        int count = constructors.size();
-        if (count == 0) return 0;
-        if (count == 1) return caseBytesFor(constructors.get(0));
-        int caseTotal = 0;
-        for (ConstructorAccessMeta cm : constructors) {
-            caseTotal += caseBytesFor(cm);
-        }
-        return tableswitchBodyBytes(count, caseTotal);
-    }
-
-    /** 按真实高位切片计算某 shift 下的最大 leaf 体字节数。 */
-    private static int estimateMaxLeaf(List<ConstructorAccessMeta> constructors, int shift) {
-        int shardSize = 1 << shift;
-        int maxLeaf = 0;
-        for (int from = 0; from < constructors.size(); from += shardSize) {
-            int to = Math.min(from + shardSize, constructors.size());
-            int caseTotal = 0;
-            for (int i = from; i < to; i++) {
-                caseTotal += caseBytesFor(constructors.get(i));
+    private static ShardingSupport.LeafSummary leafSummary(Class<?> targetClass,
+                                                           List<ConstructorAccessMeta> constructors, int shift) {
+        int max = 0;
+        int sum = 0;
+        int count = 0;
+        for (int from = 0; from < constructors.size(); ) {
+            int currentShard = from >>> shift;
+            int to = from + 1;
+            while (to < constructors.size() && (to >>> shift) == currentShard) {
+                to++;
             }
-            int body = tableswitchBodyBytes(to - from, caseTotal);
-            if (body > maxLeaf) maxLeaf = body;
+            List<ConstructorAccessMeta> slice = constructors.subList(from, to);
+            int bytes = ShardingSupport.measure(new LeafBody(targetClass, from, slice));
+            max = Math.max(max, bytes);
+            sum += bytes;
+            count++;
+            from = to;
         }
-        return maxLeaf;
-    }
-
-    /** router 方法体：入口移位 + tableswitch + K 个转发分支 + default。 */
-    private static int routerBodyBytes(int shift, int leafCount) {
-        int prefix = 1 + pushIntBytes(shift) + 1;
-        int padding = (4 - ((prefix + 1) % 4)) % 4;
-        int switchBytes = 1 + padding + 12 + 4 * leafCount;
-        // 每个叶子分支：aload_0(1)+iload_1(1)+aload_2(1)+invokespecial(3)+areturn(1) = 7
-        int branches = 7 * leafCount;
-        return prefix + switchBytes + branches + DEFAULT_THROW_BYTES;
-    }
-
-    /** 动态决定是否分片与片宽 shift（基于真实参数分布）。 */
-    static ShardDecision decide(List<ConstructorAccessMeta> constructors) {
-        if (SHARD_THRESHOLD_OVERRIDE > 0) {
-            if (constructors.size() > SHARD_THRESHOLD_OVERRIDE) {
-                int shift = SHARD_SHIFT_OVERRIDE > 0 ? SHARD_SHIFT_OVERRIDE : 5;
-                return new ShardDecision(true, shift);
-            }
-            return new ShardDecision(false, 0);
-        }
-
-        // N ≤ 1 时分片永远比单片贵（K=1，router 白加一层），直接不分片
-        if (constructors.size() <= 1) {
-            return new ShardDecision(false, 0);
-        }
-
-        int singleBody = estimateSingleBody(constructors);
-        if (singleBody <= FREQ_INLINE_SIZE) {
-            return new ShardDecision(false, 0);
-        }
-
-        int bestShift = 5;
-        int bestTotal = Integer.MAX_VALUE;
-        boolean anyValid = false;
-        for (int shift = 2; shift <= 7; shift++) {
-            int S = 1 << shift;
-            int K = (constructors.size() + S - 1) / S;
-            int maxLeaf = estimateMaxLeaf(constructors, shift);
-            // 构造器 leaf case 字节数大，严格卡 FREQ_INLINE_SIZE 保证 JIT 可内联
-            if (maxLeaf > FREQ_INLINE_SIZE) continue;
-            int router = routerBodyBytes(shift, K);
-            int total = router + maxLeaf;
-            if (total < bestTotal) {
-                bestTotal = total;
-                bestShift = shift;
-            }
-            anyValid = true;
-        }
-        if (!anyValid) return new ShardDecision(false, 0);
-        return new ShardDecision(true, bestShift);
-    }
-
-    static boolean shouldShard(List<ConstructorAccessMeta> constructors) {
-        return decide(constructors).shouldShard;
-    }
-
-    static int shardShiftFor(List<ConstructorAccessMeta> constructors) {
-        return decide(constructors).shardShift;
-    }
-
-    static final class ShardDecision {
-        final boolean shouldShard;
-        final int shardShift;
-        ShardDecision(boolean shouldShard, int shardShift) {
-            this.shouldShard = shouldShard;
-            this.shardShift = shardShift;
-        }
+        return new ShardingSupport.LeafSummary(max, sum, count);
     }
 
     // ======================== 生成 ========================
@@ -185,14 +69,15 @@ final class ConstructorSharding {
             return;
         }
 
-        if (!shouldShard(constructors)) {
+        ShardingSupport.Decision decision = decide(targetClass, constructors);
+        if (!decision.shouldShard) {
             skeleton.defineMethod("newInstance", Object.class,
                     new Class<?>[]{int.class, Object[].class},
                     new ConstructorByteCode(targetClass, constructors));
             return;
         }
 
-        int shift = shardShiftFor(constructors);
+        int shift = decision.shift;
         skeleton.defineMethod("newInstance", Object.class,
                 new Class<?>[]{int.class, Object[].class},
                 new RouterBody(targetClass, constructors, shift));

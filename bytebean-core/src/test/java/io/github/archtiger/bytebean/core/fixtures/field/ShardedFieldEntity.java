@@ -4,10 +4,10 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * EB-020 分片夹具：8 个可写 int 字段 + 32 个 final int 字段，共 40 个。
+ * EB-020 分片夹具：20 个可写 int 字段 + 32 个 final int 字段，共 52 个。
  * <p>
- * 解析排序把可写字段排在 final 字段之前，通用 get 覆盖全部 40 个索引，
- * 通用 set 只保留可写字段所在分片，读写均超过单片体内联阈值。
+ * 解析排序把可写字段排在 final 字段之前，通用 get 覆盖全部 52 个索引，
+ * 通用 set 只保留 20 个可写字段；按真实字节长度读写均超过单片体内联阈值。
  */
 @Getter
 @Setter
@@ -21,6 +21,18 @@ public class ShardedFieldEntity {
     private int writable5;
     private int writable6;
     private int writable7;
+    private int writable8;
+    private int writable9;
+    private int writable10;
+    private int writable11;
+    private int writable12;
+    private int writable13;
+    private int writable14;
+    private int writable15;
+    private int writable16;
+    private int writable17;
+    private int writable18;
+    private int writable19;
 
     private final int finalField0 = 800;
     private final int finalField1 = 801;

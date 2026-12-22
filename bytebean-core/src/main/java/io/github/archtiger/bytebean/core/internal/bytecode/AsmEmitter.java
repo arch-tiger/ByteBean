@@ -53,6 +53,11 @@ final class AsmEmitter implements ByteCodeEmitter {
     }
 
     @Override
+    public void getStaticField(Class<?> owner, String name, Class<?> type) {
+        mv.visitFieldInsn(Opcodes.GETSTATIC, Type.getInternalName(owner), name, Type.getDescriptor(type));
+    }
+
+    @Override
     public void checkCast(Class<?> type) {
         mv.visitTypeInsn(Opcodes.CHECKCAST, Type.getInternalName(type));
     }
@@ -108,6 +113,16 @@ final class AsmEmitter implements ByteCodeEmitter {
         }
         String descriptor = Type.getMethodDescriptor(Type.getType(returnType), asmParameterTypes);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, selfInternalName, methodName, descriptor, false);
+    }
+
+    @Override
+    public void invokeSelfPublic(String methodName, Class<?> returnType, Class<?>... parameterTypes) {
+        Type[] asmParameterTypes = new Type[parameterTypes.length];
+        for (int i = 0; i < parameterTypes.length; i++) {
+            asmParameterTypes[i] = Type.getType(parameterTypes[i]);
+        }
+        String descriptor = Type.getMethodDescriptor(Type.getType(returnType), asmParameterTypes);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, selfInternalName, methodName, descriptor, false);
     }
 
     @Override
@@ -207,6 +222,16 @@ final class AsmEmitter implements ByteCodeEmitter {
     @Override
     public void ifIntNotEqual(ByteCodeLabel target) {
         mv.visitJumpInsn(Opcodes.IF_ICMPNE, target.label);
+    }
+
+    @Override
+    public void ifIntLessThan(ByteCodeLabel target) {
+        mv.visitJumpInsn(Opcodes.IF_ICMPLT, target.label);
+    }
+
+    @Override
+    public void ifIntGreaterThan(ByteCodeLabel target) {
+        mv.visitJumpInsn(Opcodes.IF_ICMPGT, target.label);
     }
 
     @Override

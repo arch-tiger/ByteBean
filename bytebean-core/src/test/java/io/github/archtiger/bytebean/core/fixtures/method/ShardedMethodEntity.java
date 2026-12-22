@@ -1,10 +1,10 @@
 package io.github.archtiger.bytebean.core.fixtures.method;
 
 /**
- * EB-020 / EB-021 分片夹具：24 个 0 参方法与 24 个 1 参方法，共 48 个。
+ * EB-020 / EB-021 分片夹具：36 个 0 参方法与 24 个 1 参方法，共 60 个。
  * <p>
- * 0 参桶、1 参桶与通用 invoke 的单片体估算均超过内联阈值 325，字节码路径对三个入口都会走分片；
- * 局部索引按桶分配，0 参桶占据前 24 个、1 参桶占据后 24 个。
+ * 按真实指令字节，0 参桶、1 参桶与通用 invoke 的单片体均超过内联阈值 325，字节码路径对三个入口都会走分片；
+ * 局部索引按桶分配，0 参桶占据前 36 个、1 参桶占据后 24 个。
  */
 public class ShardedMethodEntity {
 
@@ -102,6 +102,54 @@ public class ShardedMethodEntity {
 
     public String zeroArg23() {
         return "z23";
+    }
+
+    public String zeroArg24() {
+        return "z24";
+    }
+
+    public String zeroArg25() {
+        return "z25";
+    }
+
+    public String zeroArg26() {
+        return "z26";
+    }
+
+    public String zeroArg27() {
+        return "z27";
+    }
+
+    public String zeroArg28() {
+        return "z28";
+    }
+
+    public String zeroArg29() {
+        return "z29";
+    }
+
+    public String zeroArg30() {
+        return "z30";
+    }
+
+    public String zeroArg31() {
+        return "z31";
+    }
+
+    public String zeroArg32() {
+        return "z32";
+    }
+
+    public String zeroArg33() {
+        return "z33";
+    }
+
+    public String zeroArg34() {
+        return "z34";
+    }
+
+    public String zeroArg35() {
+        return "z35";
     }
 
     public String oneArg0(String value) {

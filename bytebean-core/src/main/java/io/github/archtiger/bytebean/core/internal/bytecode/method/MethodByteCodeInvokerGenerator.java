@@ -177,6 +177,11 @@ public final class MethodByteCodeInvokerGenerator {
             MethodSharding.defineP0(skeleton, targetClass, methodGroup.method0List());
             // Object invoke1(int, Object, Object)
             MethodSharding.defineP1(skeleton, targetClass, methodGroup.method1List());
+            // 八种基本类型零参定长入口：<primitive> <primitive>Invoke(int, Object)
+            for (Class<?> primitiveType : PRIMITIVE_TYPES) {
+                MethodSharding.definePrimitiveP0(skeleton, targetClass,
+                        methodGroup.method0List(), primitiveType);
+            }
             // Object invoke2(int, Object, Object, Object)
             skeleton.defineMethod("invoke2", Object.class,
                     new Class<?>[]{int.class, Object.class, Object.class, Object.class},
