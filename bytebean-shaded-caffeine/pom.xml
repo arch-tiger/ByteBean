@@ -9,7 +9,6 @@
     </parent>
     <artifactId>bytebean-shaded-caffeine</artifactId>
     <name>ByteBean Shaded Caffeine</name>
-    <url>https://github.com/arch-tiger/ByteBean</url>
 
     <!-- 全局共享的 shaded 依赖宿主：承载需要跨模块复用、且不能传递给调用方的第三方依赖，
          重定位到 ByteBean 私有命名空间后发布。当前承载 Caffeine；ASM 仅 core 使用，仍在 core 内 shade。 -->

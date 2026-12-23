@@ -8,7 +8,6 @@
     </parent>
     <artifactId>bytebean-extensions</artifactId>
     <name>ByteBean Extensions</name>
-    <url>https://github.com/arch-tiger/ByteBean</url>
 
     <dependencies>
         <!-- 正常依赖 -->
