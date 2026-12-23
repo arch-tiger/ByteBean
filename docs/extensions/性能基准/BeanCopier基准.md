@@ -1,6 +1,6 @@
 # BeanCopier 基准
 
-> 依据：`README.md` 与 `docs/extensions/规范/ai-extensions设计规范.md`；运行方式见 §1.4。
+> 依据：`README.md` 与 `docs/extensions/规范/extensions设计规范.md`；运行方式见 §1.4。
 
 ## 1 对照设计
 
@@ -133,7 +133,7 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 > 受控对照：复制**计划解析缓存**（`PF-014`）——`BeanCopier.copyInto` 命中按类型对缓存的计划，与「每次复制重建计划」形态的差值。与 `PF-007`（三类复制实现横向对比）分开，二者数据不得混比。
 > ⚠️ 跨版本基线变体 `BeanCopierCopyBaselineBenchmark` 已删除（2026-12-16），§4.6 与 `PF-014-06` / `PF-014-07` 仅作历史记录。
 
-目标：验证「四个入口共用按类型对缓存计划、删除 `resolveCopierFresh`」的实际收益；计划缓存的组件级设计见 `docs/extensions/规范/ai-extensions设计规范.md` §3.4。
+目标：验证「四个入口共用按类型对缓存计划、删除 `resolveCopierFresh`」的实际收益；计划缓存的组件级设计见 `docs/extensions/规范/extensions设计规范.md` §3.4。
 
 ### 4.1 对比方式
 
