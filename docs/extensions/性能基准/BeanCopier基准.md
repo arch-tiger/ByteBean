@@ -1,6 +1,6 @@
 # BeanCopier 基准
 
-> 依据：`README.md` 与 `docs/extensions/规范/extensions设计规范.md`；运行方式见 §1.4。
+> 依据：`使用说明.md` 与 `docs/extensions/规范/extensions设计规范.md`；运行方式见 §1.4。
 
 ## 1 对照设计
 
