@@ -7,7 +7,7 @@
         <version>0.7.0</version>
     </parent>
     <artifactId>bytebean-benchmarks</artifactId>
-    <name>bytebean-benchmarks</name>
+    <name>ByteBean Benchmarks</name>
 
     <!--
         依赖说明：
