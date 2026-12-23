@@ -1,8 +1,56 @@
 # ByteBean
 
-ByteBean 是面向 JDK 17+ 的 Java Bean 成员访问库，提供字段、方法、构造器的索引化调用入口，以及基于该入口的 Bean / Record 复制能力。
+[![Version](https://img.shields.io/badge/version-0.7.0-2ea44f.svg)]()
+[![JDK](https://img.shields.io/badge/JDK-17%2B-orange.svg)]()
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](./LICENSE)
+
+ByteBean 是面向 JDK 17+ 的高性能 Java Bean 成员访问库：提供字段、方法、构造器的索引化调用入口，以及基于该入口的 Bean / Record 复制能力。
 
 仓库：[https://github.com/arch-tiger/ByteBean](https://github.com/arch-tiger/ByteBean)
+
+## 特性
+
+- **索引化调用**：`of(目标类)` 取得按类缓存的访问器，查询索引后按索引访问；索引可由调用方缓存复用。
+- **字节码优先、句柄回退**：优先生成字节码实现，不可用时自动回退 VarHandle / MethodHandle，调用方 API 不变。
+- **基础类型专用入口**：`getInt` / `setInt` / `invokeInt1` 等减少装箱，重载按参数类型精确匹配。
+- **按类弱引用缓存**：条目无强引用后可回收，重建后成员集合、顺序、索引与行为一致。
+- **Bean / Record 复制**：`BeanCopier` 支持创建、就地写入与克隆，`ConverterRegistry` 注册类型转换。
+- **JPMS 模块化**：两个 jar 提供 `module-info`，只导出公开访问面。
+
+## 模块
+
+| 模块 | 能力 |
+| :--- | :--- |
+| `bytebean-core` | 字段读写、方法调用、构造器实例化；索引查询与按索引访问 |
+| `bytebean-extensions` | Bean / Record 复制（`BeanCopier`）；类型转换（`Converter` / `ConverterRegistry`） |
+
+适用场景：ORM / 序列化的字段填充、DTO 与 VO 转换、规则引擎与报表按名取成员、框架层属性校验与审计。
+
+## 安装
+
+要求 JDK 17 或更高版本。
+
+仅使用索引化访问：
+
+```xml
+<dependency>
+    <groupId>io.github.arch-tiger</groupId>
+    <artifactId>bytebean-core</artifactId>
+    <version>0.7.0</version>
+</dependency>
+```
+
+使用 Bean / Record 复制（已传递引入 `bytebean-core`）：
+
+```xml
+<dependency>
+    <groupId>io.github.arch-tiger</groupId>
+    <artifactId>bytebean-extensions</artifactId>
+    <version>0.7.0</version>
+</dependency>
+```
+
+两个 jar 提供 `module-info`，模块名为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`（内部依赖 `io.github.archtiger.bytebean.shaded.caffeine`）。只导出公开访问面：core 为 `io.github.archtiger.bytebean.core` 与三个 `io.github.archtiger.bytebean.core.invoker.*` 包，extensions 为 `io.github.archtiger.bytebean.extensions.copier`；其余包是内部实现，模块路径上编译期不可访问，类路径使用不受影响。
 
 ## 快速上手
 
@@ -136,38 +184,8 @@ UserForm converted = BeanCopier.copy(new RawSource("alice", "20"), UserForm.clas
 // 同一注册表也可用于就地写入
 BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 ```
-## 依赖
 
-要求 JDK 17 或更高版本。
-
-仅使用索引化访问：
-
-```xml
-<dependency>
-    <groupId>io.github.arch-tiger</groupId>
-    <artifactId>bytebean-core</artifactId>
-    <version>0.7.0</version>
-</dependency>
-```
-
-使用 Bean / Record 复制（已传递引入 `bytebean-core`）：
-
-```xml
-<dependency>
-    <groupId>io.github.arch-tiger</groupId>
-    <artifactId>bytebean-extensions</artifactId>
-    <version>0.7.0</version>
-</dependency>
-```
-
-两个 jar 提供 `module-info`，模块名为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`（内部依赖 `io.github.archtiger.bytebean.shaded.caffeine`）。只导出公开访问面：core 为 `io.github.archtiger.bytebean.core` 与三个 `io.github.archtiger.bytebean.core.invoker.*` 包，extensions 为 `io.github.archtiger.bytebean.extensions.copier`；其余包是内部实现，模块路径上编译期不可访问，类路径使用不受影响。
-
-## 模块与能力
-
-| 模块 | 能力 |
-| :--- | :--- |
-| `bytebean-core` | 字段读写、方法调用、构造器实例化；索引查询与按索引访问 |
-| `bytebean-extensions` | Bean / Record 复制（`BeanCopier`）；类型转换（`Converter` / `ConverterRegistry`） |
+## 调用模型与缓存
 
 **调用模型**：`of(目标类)` 取得按类缓存的 `Optional<访问器>`，查询索引后按索引访问。索引可由调用方缓存复用；`Optional` 为空表示创建失败或目标类无可访问成员。继承链成员的路由由聚合访问器负责，基础 invoker 只处理声明类自身成员。
 
@@ -177,8 +195,6 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 - 字节码路径不可用时自动回退到等价 handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。
 
 **缓存**：访问器按目标类弱引用缓存，条目无强引用后可回收，重建后成员集合、顺序、索引与行为一致，仅对象身份不保证。热点 DTO 建议由上层按应用生命周期做有界强引用缓存；底层不保证跨调用长期命中，也不向调用方传递第三方缓存依赖。
-
-**适用场景**：ORM / 序列化的字段填充、DTO 与 VO 转换、规则引擎与报表按名取成员、框架层属性校验与审计。
 
 ## 公共 API
 
@@ -227,7 +243,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | `BeanCopier.copyInto(O, T, ConverterRegistry)` | 就地写入，按注册表执行类型转换 |
 | `BeanCopier.clearCaches()` | 清空计划缓存；供容器卸载或热部署时释放对 DTO Class 的强引用 |
 
-## ByteBean 成员访问范围说明
+## 成员访问范围
 
 - core 只负责访问实例成员，具体过滤由上层库自行决定。
 - 统一规则：除 `static` 成员外，凡是可以通过反射对象取得的实例成员均可访问。
@@ -241,7 +257,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 - 构造器不继承，父类构造器不进入索引。
 - 索引按类结构排序：子类声明在前，父类声明在后；同一声明类内可写字段在前、`final` 字段在后，各自按字段类型分组（`byte`、`short`、`int`、`long`、`float`、`double`、`boolean`、`char`、引用类型），组内按反射原始视图顺序排列（同一 JVM 进程内重建一致，字段实际与源码声明顺序一致）。
 - 解析规模有上限：继承链深度超过 128 层或单域成员数超过 10000 时拒绝解析（`IllegalArgumentException`），避免不受信类型放大内存与解析开销；正常 Bean 不会触达。
-- 调用模型见「模块与能力」。
+- 调用模型见「调用模型与缓存」。
 
 ### 字段访问范围
 
@@ -312,7 +328,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 
 接口 / abstract 类 / enum 类在 `of()` 阶段抛 `IllegalArgumentException`，消息按目标类的实际形态给出对应类型说明；父类构造器不继承。
 
-## BeanCopier 复制范围说明
+## BeanCopier 复制范围
 
 本节说明哪些成员会进入复制：Bean 按 JavaBean 的 getter / setter 视图配对，Record 按分量视图配对；配对成功且类型匹配的成员才复制，复制是浅拷贝。
 
@@ -343,7 +359,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | └ | 名称归一后不匹配；同名 `isXxx` 与 `getXxx` 并存时 `getXxx` 被遮蔽 | — | ❌ |
 | └ | 类型不完全相等且无匹配 `Converter` | — | ❌ |
 
-## 异常访问
+## 异常契约
 
 索引查询与成员访问入口的异常行为统一如下。消息中的 `<...>` 为运行时拼接值；消息列为 `—` 表示该异常由 JVM 抛出，不保证消息内容。
 
@@ -386,6 +402,17 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 - **核心校验**：索引越界、实例为 `null`、参数类型不符、同一索引指向同一成员，两条路径结果一致。
 
 其余场景（实参个数不符、参数数组为 `null`、机制自身链接失败）由各实现自处，只保证快速失败、无副作用、不泄漏实现细节，不为此给正常调用路径增加判断。
+
+## 文档
+
+| 文档 | 内容 |
+| :--- | :--- |
+| [`docs/文档索引.md`](docs/文档索引.md) | 文档地图与代码文件明细 |
+| [`docs/core/规范/core设计规范.md`](docs/core/规范/core设计规范.md) | core 三域执行规范与决策取舍 |
+| [`docs/extensions/规范/extensions设计规范.md`](docs/extensions/规范/extensions设计规范.md) | 复制与转换的执行规范与决策取舍 |
+| [`docs/core/算法/访问器字节码算法.md`](docs/core/算法/访问器字节码算法.md) | 三域字节码生成、分片路由与体积代价 |
+| [`docs/性能报告/0.7.0-JMH性能报告.md`](docs/性能报告/0.7.0-JMH性能报告.md) | 0.7.0 版本全部 JMH 实测记录 |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | 工程、设计与文档体系变更登记 |
 
 ## License
 
