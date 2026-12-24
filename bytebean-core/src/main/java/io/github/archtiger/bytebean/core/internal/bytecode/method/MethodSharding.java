@@ -8,6 +8,7 @@ import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -99,21 +100,34 @@ final class MethodSharding {
         int max = 0;
         int sum = 0;
         int count = 0;
-        for (int from = 0; from < methods.size(); ) {
-            int currentShard = methods.get(from).index() >>> shift;
-            int to = from + 1;
-            while (to < methods.size() && (methods.get(to).index() >>> shift) == currentShard) {
-                to++;
+        for (List<MethodIdentify> slice : splitShards(methods, shift)) {
+            if (slice.size() <= 1) {
+                continue;
             }
-            List<MethodIdentify> slice = methods.subList(from, to);
             int bytes = ShardingSupport.measure(
                     new MethodP0ByteCode(targetClass, slice.get(0).index(), slice, true));
             max = Math.max(max, bytes);
             sum += bytes;
             count++;
-            from = to;
         }
         return new ShardingSupport.LeafSummary(max, sum, count);
+    }
+
+    /** 按 index >>> shift 分成连续分片，高位空洞对应空列表。 */
+    private static List<List<MethodIdentify>> splitShards(List<MethodIdentify> methods, int shift) {
+        int firstShard = methods.get(0).index() >>> shift;
+        int lastShard = methods.get(methods.size() - 1).index() >>> shift;
+        List<List<MethodIdentify>> shards = new ArrayList<>(lastShard - firstShard + 1);
+        int from = 0;
+        for (int shard = firstShard; shard <= lastShard; shard++) {
+            int to = from;
+            while (to < methods.size() && (methods.get(to).index() >>> shift) == shard) {
+                to++;
+            }
+            shards.add(methods.subList(from, to));
+            from = to;
+        }
+        return shards;
     }
 
     private static ShardingSupport.LeafSummary leafSummaryP1(Class<?> targetClass,
@@ -201,18 +215,16 @@ final class MethodSharding {
         skeleton.defineMethod("invoke", Object.class, routerParams,
                 new P0RouterBody(targetClass, methods, shift));
 
-        int from = 0;
-        while (from < methods.size()) {
-            int shard = methods.get(from).index() >>> shift;
-            int to = from + 1;
-            while (to < methods.size() && (methods.get(to).index() >>> shift) == shard) {
-                to++;
+        int firstShard = methods.get(0).index() >>> shift;
+        Class<?>[] leafParams = {int.class, targetClass};
+        List<List<MethodIdentify>> shards = splitShards(methods, shift);
+        for (int i = 0; i < shards.size(); i++) {
+            List<MethodIdentify> slice = shards.get(i);
+            if (slice.size() <= 1) {
+                continue;
             }
-            List<MethodIdentify> slice = methods.subList(from, to);
-            Class<?>[] leafParams = {int.class, targetClass};
             MethodBodyWriter body = new MethodP0ByteCode(targetClass, slice.get(0).index(), slice, true);
-            skeleton.definePrivateMethod(P0_LEAF + shard, Object.class, leafParams, body);
-            from = to;
+            skeleton.definePrivateMethod(P0_LEAF + (firstShard + i), Object.class, leafParams, body);
         }
     }
 
@@ -361,15 +373,17 @@ final class MethodSharding {
 
     // ======================== Router 体 ========================
 
-    /** 0 参 router：实例 checkcast + 高位选叶子。 */
+    /** 0 参 router：实例 checkcast + 高位选叶子；单方法片直接比较唯一索引并调用目标方法。 */
     private static final class P0RouterBody implements MethodBodyWriter {
         private final Class<?> targetClass;
-        private final List<MethodIdentify> methods;
+        private final List<List<MethodIdentify>> shards;
+        private final int firstShard;
         private final int shift;
 
         P0RouterBody(Class<?> targetClass, List<MethodIdentify> methods, int shift) {
             this.targetClass = targetClass;
-            this.methods = methods;
+            this.shards = splitShards(methods, shift);
+            this.firstShard = methods.get(0).index() >>> shift;
             this.shift = shift;
         }
 
@@ -379,11 +393,12 @@ final class MethodSharding {
             e.checkCast(targetClass);
             e.store(2, targetClass);
 
-            int firstShard = methods.get(0).index() >>> shift;
-            int count = shardCount(methods, shift);
+            int count = shards.size();
             ByteCodeLabel defaultLabel = e.newLabel();
             ByteCodeLabel[] labels = new ByteCodeLabel[count];
-            for (int i = 0; i < count; i++) labels[i] = e.newLabel();
+            for (int i = 0; i < count; i++) {
+                labels[i] = shards.get(i).isEmpty() ? defaultLabel : e.newLabel();
+            }
 
             e.load(1, int.class);
             e.pushInt(shift);
@@ -391,12 +406,32 @@ final class MethodSharding {
             e.tableSwitch(firstShard, firstShard + count - 1, defaultLabel, labels);
 
             for (int i = 0; i < count; i++) {
+                List<MethodIdentify> slice = shards.get(i);
+                if (slice.isEmpty()) {
+                    continue;
+                }
                 e.mark(labels[i]);
-                e.load(0, Object.class);
-                e.load(1, int.class);
-                e.load(2, targetClass);
-                e.invokeSelfPrivate(P0_LEAF + (firstShard + i), Object.class, int.class, targetClass);
-                e.returnValue(Object.class);
+                if (slice.size() == 1) {
+                    MethodIdentify sole = slice.get(0);
+                    Method method = sole.access().method();
+                    e.load(1, int.class);
+                    e.pushInt(sole.index());
+                    e.ifIntNotEqual(defaultLabel);
+                    e.load(2, targetClass);
+                    e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
+                    if (method.getReturnType() == void.class) {
+                        e.pushNull();
+                    } else {
+                        e.box(method.getReturnType());
+                    }
+                    e.returnValue(Object.class);
+                } else {
+                    e.load(0, Object.class);
+                    e.load(1, int.class);
+                    e.load(2, targetClass);
+                    e.invokeSelfPrivate(P0_LEAF + (firstShard + i), Object.class, int.class, targetClass);
+                    e.returnValue(Object.class);
+                }
             }
 
             e.mark(defaultLabel);
