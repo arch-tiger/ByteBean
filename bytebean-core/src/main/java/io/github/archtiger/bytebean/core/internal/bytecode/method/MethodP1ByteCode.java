@@ -7,6 +7,7 @@ import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefix
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -47,6 +48,9 @@ final class MethodP1ByteCode implements MethodBodyWriter {
         this.adaptedMode = adaptedMode;
     }
 
+    /** tableswitch 指令头与对齐的最坏字节开销。 */
+    private static final int TABLE_SWITCH_HEADER_BYTES = 19;
+
     @Override
     public void write(ByteCodeEmitter e) {
         if (methodIdentifyList.isEmpty()) {
@@ -62,11 +66,6 @@ final class MethodP1ByteCode implements MethodBodyWriter {
         }
 
         ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel[] labels = new ByteCodeLabel[methodIdentifyList.size()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = e.newLabel();
-        }
-
         int instanceSlot = 2;
         if (!adaptedMode) {
             // 公开入口：checkcast 实例到 slot 4，参数保持在 slot 3
@@ -76,11 +75,128 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             instanceSlot = 4;
         }
 
+        boolean voidLeaf = adaptedMode && allVoid(methodIdentifyList);
+        int adaptedSlot = adaptedMode ? 4 : 5;
+
+        List<ParamRun> runs = splitParamRuns();
+        if (runs.size() > 1 && shouldHoistRuns(runs, adaptedSlot)) {
+            writeParamRuns(e, runs, defaultLabel, instanceSlot, adaptedSlot, voidLeaf);
+            return;
+        }
+        writeUniform(e, defaultLabel, instanceSlot, adaptedSlot, voidLeaf);
+    }
+
+    /** 参数类型相同的连续方法段。 */
+    private record ParamRun(int low, int high, int from, int to, Class<?> paramType) {
+        int size() {
+            return to - from;
+        }
+    }
+
+    private List<ParamRun> splitParamRuns() {
+        List<ParamRun> runs = new ArrayList<>();
+        int from = 0;
+        Class<?> current = methodIdentifyList.get(0).access().method().getParameterTypes()[0];
+        for (int i = 1; i <= methodIdentifyList.size(); i++) {
+            Class<?> type = i < methodIdentifyList.size()
+                    ? methodIdentifyList.get(i).access().method().getParameterTypes()[0] : null;
+            if (type != current) {
+                runs.add(new ParamRun(methodIdentifyList.get(from).index(),
+                        methodIdentifyList.get(i - 1).index(), from, i, current));
+                from = i;
+                current = type;
+            }
+        }
+        return runs;
+    }
+
+    /** 仅当按类型段分块外提的真实估算字节低于整片统一写法时启用；tableswitch 表项数两路径相同。 */
+    private static boolean shouldHoistRuns(List<ParamRun> runs, int adaptedSlot) {
+        int oldBytes = TABLE_SWITCH_HEADER_BYTES;
+        int newBytes = runs.size() * TABLE_SWITCH_HEADER_BYTES;
+        for (ParamRun run : runs) {
+            int perCase = 1 + unboxOrCastBytes(run.paramType());
+            oldBytes += run.size() * perCase;
+            newBytes += shouldHoistRun(run, adaptedSlot)
+                    ? rangeGuardBytes(run) + perCase + varInsnBytes(adaptedSlot)
+                    : run.size() * perCase;
+        }
+        return newBytes < oldBytes;
+    }
+
+    private static boolean shouldHoistRun(ParamRun run, int adaptedSlot) {
+        int perCase = 1 + unboxOrCastBytes(run.paramType());
+        return run.size() * perCase > rangeGuardBytes(run) + perCase + varInsnBytes(adaptedSlot);
+    }
+
+    private static int rangeGuardBytes(ParamRun run) {
+        return (1 + pushIntBytes(run.low()) + 3) + (1 + pushIntBytes(run.high()) + 3);
+    }
+
+    /**
+     * 按参数类型段分别分派：可外提段先用区间守卫确认索引合法再做一次参数适配，
+     * 保证索引校验先于参数适配；每段独立 tableswitch 使 adaptedSlot 在帧合并时类型确定。
+     */
+    private void writeParamRuns(ByteCodeEmitter e, List<ParamRun> runs, ByteCodeLabel defaultLabel,
+                                int instanceSlot, int adaptedSlot, boolean voidLeaf) {
+        ByteCodeLabel entryLabel = null;
+        for (int r = 0; r < runs.size(); r++) {
+            ParamRun run = runs.get(r);
+            ByteCodeLabel nextEntry = r + 1 < runs.size() ? e.newLabel() : defaultLabel;
+            if (entryLabel != null) {
+                e.mark(entryLabel);
+            }
+            boolean hoist = shouldHoistRun(run, adaptedSlot);
+            if (hoist) {
+                e.load(1, int.class);
+                e.pushInt(run.low());
+                e.ifIntLessThan(nextEntry);
+                e.load(1, int.class);
+                e.pushInt(run.high());
+                e.ifIntGreaterThan(nextEntry);
+
+                e.load(3, Object.class);
+                e.unboxOrCast(run.paramType());
+                e.store(adaptedSlot, run.paramType());
+            }
+
+            ByteCodeLabel[] labels = new ByteCodeLabel[run.size()];
+            for (int i = 0; i < labels.length; i++) {
+                labels[i] = e.newLabel();
+            }
+            e.load(1, int.class);
+            e.tableSwitch(run.low(), run.high(), defaultLabel, labels);
+
+            for (int i = 0; i < run.size(); i++) {
+                Method method = methodIdentifyList.get(run.from() + i).access().method();
+                e.mark(labels[i]);
+                e.load(instanceSlot, targetClass);
+                if (hoist) {
+                    e.load(adaptedSlot, run.paramType());
+                } else {
+                    e.load(3, Object.class);
+                    e.unboxOrCast(run.paramType());
+                }
+                e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
+                writeReturn(e, method, voidLeaf);
+            }
+            entryLabel = nextEntry;
+        }
+        e.mark(defaultLabel);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+    }
+
+    /** 整片统一分派：相同参数类型且外提收益为正时在 [low, high] 守卫内适配一次。 */
+    private void writeUniform(ByteCodeEmitter e, ByteCodeLabel defaultLabel,
+                              int instanceSlot, int adaptedSlot, boolean voidLeaf) {
+        ByteCodeLabel[] labels = new ByteCodeLabel[methodIdentifyList.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = e.newLabel();
+        }
+
         Class<?> commonParamType = commonParamType(methodIdentifyList);
         boolean hoistParam = commonParamType != null
                 && shouldHoistParam(adaptedMode, methodIdentifyList.size(), low, commonParamType);
-        boolean voidLeaf = adaptedMode && allVoid(methodIdentifyList);
-        int adaptedSlot = adaptedMode ? 4 : 5;
 
         ByteCodeLabel guardLabel = hoistParam ? e.newLabel() : defaultLabel;
         if (hoistParam) {
