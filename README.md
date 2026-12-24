@@ -196,7 +196,7 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | 能力 | 工厂入口 | 索引查询 | 执行入口 |
 | :--- | :--- | :--- | :--- |
 | 字段 | `FieldAccessors.of(Class<?>)` | `getterIndexOfName(String)` / `setterIndexOfName(String)` / `getterIndexOfNameAndType(String, Class<?>)` / `setterIndexOfNameAndType(String, Class<?>)` / `getterIndexOfField(Field)` / `setterIndexOfField(Field)` | `get` / `set` 及 `getInt` / `setInt` 等基础类型专用方法 |
-| 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)` | `invoke` / `invoke1`…`invoke5` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
+| 方法 | `MethodAccessors.of(Class<?>)` | `indexOfName(String)` / `indexOfNameAndParams(String, Class<?>...)` / `indexOfNameAndReturnType(String, Class<?>, Class<?>...)` / `indexOfMethod(Method)` | `invoke0` / `invoke1` / `invoke` 及 `intInvoke` / `invokeInt1` 等基础类型专用方法 |
 | 构造器 | `ConstructorAccessors.of(Class<?>)` | `indexOfParams(Class<?>...)` / `indexOfConstructor(Constructor<?>)` | `newInstance(int, Object...)` / `newInstance()` |
 
 三个 `of()` 均返回 `Optional<...>`；空 Optional 表示目标类无可访问成员或基础 invoker 最终创建失败。

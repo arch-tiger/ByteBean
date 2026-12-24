@@ -113,7 +113,7 @@ public class MethodRawInvokerBenchmark {
         }
         // 校验裸类入口索引确实指向被测 getter，解析错位时快速失败，避免产出误导性数据
         entity.setField5(WRITE_VALUE);
-        if (!WRITE_VALUE.equals(rawMethodInvoker.invoke(rawGetterIndex, entity))) {
+        if (!WRITE_VALUE.equals(rawMethodInvoker.invoke0(rawGetterIndex, entity))) {
             throw new IllegalStateException("Raw getter index mismatch for: " + GETTER_NAME);
         }
     }
@@ -189,7 +189,7 @@ public class MethodRawInvokerBenchmark {
     /** PF-009-01：ByteBean 裸生成类 0 参入口调用 getter。 */
     @Benchmark
     public void byteBeanRawGet(Blackhole blackhole) {
-        blackhole.consume(rawMethodInvoker.invoke(rawGetterIndex, entity));
+        blackhole.consume(rawMethodInvoker.invoke0(rawGetterIndex, entity));
     }
 
     /** PF-009-02：ByteBean 裸生成类 1 参入口调用 setter，统一句柄回读。 */

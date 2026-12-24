@@ -410,7 +410,7 @@ public class MethodInvoker50Benchmark {
     @Benchmark
     public void byteBeanGet(Blackhole blackhole) {
         for (int i = 0; i < FIELD_COUNT; i++) {
-            blackhole.consume(methodAccessors.invoke(getterIndexes[i], entity));
+            blackhole.consume(methodAccessors.invoke0(getterIndexes[i], entity));
         }
     }
 

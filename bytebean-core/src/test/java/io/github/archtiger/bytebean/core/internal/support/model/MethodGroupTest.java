@@ -43,10 +43,6 @@ class MethodGroupTest {
         // 验证所有特化列表中的方法索引与 methodAllList 一致
         verifyIndexConsistency(group.method0List(), "method0List", methodToIndexMap);
         verifyIndexConsistency(group.method1List(), "method1List", methodToIndexMap);
-        verifyIndexConsistency(group.method2List(), "method2List", methodToIndexMap);
-        verifyIndexConsistency(group.method3List(), "method3List", methodToIndexMap);
-        verifyIndexConsistency(group.method4List(), "method4List", methodToIndexMap);
-        verifyIndexConsistency(group.method5List(), "method5List", methodToIndexMap);
     }
 
     /**
@@ -110,10 +106,10 @@ class MethodGroupTest {
         assertTrue(group.method1List().size() >= 9, "至少有9个单参数方法");
 
         // 验证多参数方法
-        assertTrue(group.method2List().size() >= 1, "至少有1个双参数方法");
-        assertTrue(group.method3List().size() >= 1, "至少有1个三参数方法");
-        assertTrue(group.method4List().size() >= 1, "至少有1个四参数方法");
-        assertTrue(group.method5List().size() >= 1, "至少有1个五参数方法");
+        assertTrue(bucketOf(group, 2).size() >= 1, "至少有1个双参数方法");
+        assertTrue(bucketOf(group, 3).size() >= 1, "至少有1个三参数方法");
+        assertTrue(bucketOf(group, 4).size() >= 1, "至少有1个四参数方法");
+        assertTrue(bucketOf(group, 5).size() >= 1, "至少有1个五参数方法");
     }
 
     /**
@@ -129,9 +125,9 @@ class MethodGroupTest {
                 .findFirst()
                 .orElseThrow();
 
-        // 找到 overloaded(int, int) 方法（在 method2List 中）
-        MethodIdentify overloadedInMethod2 = group.method2List().stream()
-                .filter(mi -> mi.access().method().getName().equals("overloaded") && mi.access().method().getParameterCount() == 2)
+        // 找到 overloaded(int, int) 方法（在全量清单的 2 参分组中）
+        MethodIdentify overloadedInMethod2 = bucketOf(group, 2).stream()
+                .filter(mi -> mi.access().method().getName().equals("overloaded"))
                 .findFirst()
                 .orElseThrow();
 
@@ -152,7 +148,7 @@ class MethodGroupTest {
         assertEquals(index1, sameMethod1InIdentifyList.index(),
                 "方法在 method1List 和 methodAllList 中的索引应该一致");
         assertEquals(index2, sameMethod2InIdentifyList.index(),
-                "方法在 method2List 和 methodAllList 中的索引应该一致");
+                "方法在 2 参分组和 methodAllList 中的索引应该一致");
     }
 
     /**
@@ -162,13 +158,12 @@ class MethodGroupTest {
     void testSpecializedGroupIndexContinuity() {
         MethodGroup group = MethodGroup.of(MethodGroupEntity.class);
 
-        // 测试所有参数数量特化列表的索引是否连续
+        // 检查两个特化列表与全量清单中各参数个数分组的索引是否连续
         assertIndexContinuity(group.method0List(), "method0List");
         assertIndexContinuity(group.method1List(), "method1List");
-        assertIndexContinuity(group.method2List(), "method2List");
-        assertIndexContinuity(group.method3List(), "method3List");
-        assertIndexContinuity(group.method4List(), "method4List");
-        assertIndexContinuity(group.method5List(), "method5List");
+        for (int paramCount = 2; paramCount <= 6; paramCount++) {
+            assertIndexContinuity(bucketOf(group, paramCount), paramCount + " 参分组");
+        }
     }
 
     /**
@@ -243,7 +238,7 @@ class MethodGroupTest {
         assertBefore(oneArg, "intToRef", "longToRef");
         assertBefore(oneArg, "longToRef", "stringToRef");
 
-        List<MethodIdentify> twoArg = group.method2List();
+        List<MethodIdentify> twoArg = bucketOf(group, 2);
         assertBefore(twoArg, "twoIntRef", "twoRef");
         assertBefore(twoArg, "twoIntInt", "twoRef");
         assertEquals(viewNames(2, method -> method.getReturnType() == int.class),
@@ -252,24 +247,22 @@ class MethodGroupTest {
     }
 
     /**
-     * FT-009：3~5 参归类与其余桶（>5 参）同样按返回类型权重排序。
+     * FT-009：3 参及以上各参数个数桶同样按返回类型权重排序。
      */
     @Test
     void testDeepBucketTypeWeightOrder() {
         MethodGroup group = MethodGroup.of(MethodGroupDeepBucketEntity.class);
         assertTrue(group.ok());
-        assertBefore(group.method3List(), "threeInt", "threeRef");
-        assertBefore(group.method4List(), "fourInt", "fourRef");
-        assertBefore(group.method5List(), "fiveInt", "fiveRef");
+        assertBefore(bucketOf(group, 3), "threeInt", "threeRef");
+        assertBefore(bucketOf(group, 4), "fourInt", "fourRef");
+        assertBefore(bucketOf(group, 5), "fiveInt", "fiveRef");
+        assertBefore(bucketOf(group, 6), "sixInt", "sixRef");
+    }
 
-        assertTrue(group.method5List().stream()
-                        .noneMatch(identify -> identify.access().method().getParameterCount() == 6),
-                "6 参方法不应进入 0~5 参归类");
-        List<String> allNames = group.methodAllList().stream()
-                .map(identify -> identify.access().method().getName())
+    private static List<MethodIdentify> bucketOf(MethodGroup group, int parameterCount) {
+        return group.methodAllList().stream()
+                .filter(mi -> mi.access().method().getParameterCount() == parameterCount)
                 .toList();
-        assertTrue(allNames.indexOf("sixInt") < allNames.indexOf("sixRef"),
-                "其余桶应按返回类型权重排序");
     }
 
     private static List<String> names(List<MethodIdentify> list, Predicate<Method> filter) {

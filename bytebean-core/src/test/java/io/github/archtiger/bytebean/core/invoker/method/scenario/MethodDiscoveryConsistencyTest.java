@@ -38,14 +38,14 @@ class MethodDiscoveryConsistencyTest {
 
         MethodAccessors accessors = accessors(target);
         assertEquals("child-override-parentPublic",
-                accessors.invoke(accessors.indexOfNameAndParams("parentPublic"), new MethodGrandChildEntity()));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentPublic"), new MethodGrandChildEntity()));
 
         Method parentMethod = MethodParentEntity.class.getDeclaredMethod("parentPublic");
         assertEquals(-1, accessors.indexOfMethod(parentMethod), "父类同签名声明不入子类索引");
         int parentOwnIndex = accessors(MethodParentEntity.class).indexOfMethod(parentMethod);
         assertTrue(parentOwnIndex >= 0, "父类自身访问器应能定位其声明");
         assertEquals("child-override-parentPublic",
-                accessors(MethodParentEntity.class).invoke(parentOwnIndex, new MethodGrandChildEntity()),
+                accessors(MethodParentEntity.class).invoke0(parentOwnIndex, new MethodGrandChildEntity()),
                 "经父类访问器调用子类实例应按虚分派命中覆写实现");
         assertEquals(-1, accessors.indexOfNameAndParams("parentStatic"));
     }
@@ -60,12 +60,12 @@ class MethodDiscoveryConsistencyTest {
         }
 
         MethodAccessors inherited = accessors(DefaultMethodImplEntity.class);
-        assertEquals("default-method", inherited.invoke(
+        assertEquals("default-method", inherited.invoke0(
                 inherited.indexOfNameAndParams("defaultMethod"), new DefaultMethodImplEntity()));
 
         MethodAccessors overridden = accessors(DefaultMethodOverrideEntity.class);
         DefaultMethodOverrideEntity entity = new DefaultMethodOverrideEntity();
-        assertEquals("override-method", overridden.invoke(overridden.indexOfNameAndParams("defaultMethod"), entity));
+        assertEquals("override-method", overridden.invoke0(overridden.indexOfNameAndParams("defaultMethod"), entity));
 
         Method interfaceMethod = DefaultMethodHolderFixture.class.getDeclaredMethod("defaultMethod");
         assertEquals(-1, overridden.indexOfMethod(interfaceMethod), "接口默认方法声明按签名去重不入索引");

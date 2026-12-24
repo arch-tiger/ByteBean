@@ -55,13 +55,9 @@ class MethodAccessorsBoundaryTest {
     void eb001AllInvokeEntriesRejectNegativeIndex() {
         MethodAccessors accessors = MethodAccessors.of(MethodEntity.class).orElseThrow();
         MethodEntity entity = new MethodEntity();
-        assertIllegalIndex(() -> accessors.invoke(-1, entity));
+        assertIllegalIndex(() -> accessors.invoke0(-1, entity));
         assertIllegalIndex(() -> accessors.invoke(-1, entity, new Object[]{}));
         assertIllegalIndex(() -> accessors.invoke1(-1, entity, 1));
-        assertIllegalIndex(() -> accessors.invoke2(-1, entity, 1, 2));
-        assertIllegalIndex(() -> accessors.invoke3(-1, entity, 1, 2, 3));
-        assertIllegalIndex(() -> accessors.invoke4(-1, entity, 1, 2, 3, 4));
-        assertIllegalIndex(() -> accessors.invoke5(-1, entity, 1, 2, 3, 4, 5));
         assertIllegalIndex(() -> accessors.intInvoke(-1, entity));
         assertIllegalIndex(() -> accessors.longInvoke(-1, entity));
         assertIllegalIndex(() -> accessors.floatInvoke(-1, entity));
@@ -86,7 +82,7 @@ class MethodAccessorsBoundaryTest {
         MethodAccessors accessors = MethodAccessors.of(MethodEntity.class).orElseThrow();
         int outOfRange = MethodGroup.of(MethodEntity.class).methodAllList().size();
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> accessors.invoke(outOfRange, new MethodEntity()));
+                () -> accessors.invoke0(outOfRange, new MethodEntity()));
         assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(error));
     }
 
@@ -126,16 +122,16 @@ class MethodAccessorsBoundaryTest {
     void eb007NullInstanceAndNullArgumentHandling() {
         MethodAccessors accessors = MethodAccessors.of(MethodEntity.class).orElseThrow();
         int noArgIndex = accessors.indexOfNameAndParams("voidMethod");
-        assertThrows(NullPointerException.class, () -> accessors.invoke(noArgIndex, null));
+        assertThrows(NullPointerException.class, () -> accessors.invoke0(noArgIndex, null));
 
         MethodEntity entity = new MethodEntity();
         int setStringIndex = accessors.indexOfNameAndParams("setString", String.class);
         assertDoesNotThrow(() -> accessors.invoke(setStringIndex, entity, (Object) null));
         int getStringIndex = accessors.indexOfNameAndParams("getString");
-        assertNull(accessors.invoke(getStringIndex, entity));
+        assertNull(accessors.invoke0(getStringIndex, entity));
 
         accessors.invoke(setStringIndex, entity, "ok");
-        assertEquals("ok", accessors.invoke(getStringIndex, entity));
+        assertEquals("ok", accessors.invoke0(getStringIndex, entity));
     }
 
     /** EB-008：按名查询名称为 null 抛 NPE，空串与大小写不符均返回 -1。 */
@@ -170,9 +166,9 @@ class MethodAccessorsBoundaryTest {
     void eb051AggregateIndexOutOfRange() {
         MethodAccessors accessors = MethodAccessors.of(MethodEntity.class).orElseThrow();
         int methodCount = MethodGroup.of(MethodEntity.class).methodAllList().size();
-        assertIllegalIndex(() -> accessors.invoke(-1, new MethodEntity()));
+        assertIllegalIndex(() -> accessors.invoke0(-1, new MethodEntity()));
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> accessors.invoke(methodCount, new MethodEntity()));
+                () -> accessors.invoke0(methodCount, new MethodEntity()));
         assertFalse(ArrayIndexOutOfBoundsException.class.isInstance(error));
         assertTrue(error.getMessage() != null && error.getMessage().contains(Integer.toString(methodCount)));
     }
@@ -233,12 +229,12 @@ class MethodAccessorsBoundaryTest {
         ExplodingVariantsEntity entity = new ExplodingVariantsEntity();
 
         BusinessBoomException runtime = assertThrows(BusinessBoomException.class,
-                () -> accessors.invoke(accessors.indexOfNameAndParams("boomRuntime"), entity));
+                () -> accessors.invoke0(accessors.indexOfNameAndParams("boomRuntime"), entity));
         assertEquals("runtime-boom", runtime.getMessage());
         assertNull(runtime.getCause());
 
         BusinessBoomError error = assertThrows(BusinessBoomError.class,
-                () -> accessors.invoke(accessors.indexOfNameAndParams("boomError"), entity));
+                () -> accessors.invoke0(accessors.indexOfNameAndParams("boomError"), entity));
         assertEquals("error-boom", error.getMessage());
         assertNull(error.getCause());
     }
@@ -251,7 +247,7 @@ class MethodAccessorsBoundaryTest {
         MethodAccessors accessors = MethodAccessors.of(ExplodingVariantsEntity.class).orElseThrow();
         ExplodingVariantsEntity entity = new ExplodingVariantsEntity();
         BusinessCheckedException thrown = assertThrows(BusinessCheckedException.class,
-                () -> accessors.invoke(accessors.indexOfNameAndParams("boomChecked"), entity));
+                () -> accessors.invoke0(accessors.indexOfNameAndParams("boomChecked"), entity));
         assertSame(entity.checkedInstance(), thrown);
         assertEquals("checked-boom", thrown.getMessage());
         assertNull(thrown.getCause());
@@ -276,7 +272,7 @@ class MethodAccessorsBoundaryTest {
     }
 
     /**
-     * EB-013：继承 HashMap 的子类优先经 public 模式字节码完成 put / get / size，失败才回退 publicLookup 句柄；统一索引连续。
+     * EB-013：继承 HashMap 的子类优先经 public 模式字节码完成 put / get / size，失败才回退 publicLookup 句柄。
      */
     @Test
     void eb013HashMapChildInheritedMethodsUsable() {
@@ -284,11 +280,11 @@ class MethodAccessorsBoundaryTest {
                 MethodAccessors.of(HashMapChildMethodEntity.class).orElseThrow();
         HashMapChildMethodEntity entity = new HashMapChildMethodEntity();
 
-        assertNull(accessors.invoke2(accessors.indexOfNameAndParams("put", Object.class, Object.class),
+        assertNull(accessors.invoke(accessors.indexOfNameAndParams("put", Object.class, Object.class),
                 entity, "k", "v"));
         assertEquals("v", accessors.invoke(accessors.indexOfNameAndParams("get", Object.class), entity, "k"));
         assertEquals(1, accessors.intInvoke(accessors.indexOfNameAndParams("size"), entity));
-        assertEquals("own-tag", accessors.invoke(accessors.indexOfNameAndParams("ownTag"), entity));
+        assertEquals("own-tag", accessors.invoke0(accessors.indexOfNameAndParams("ownTag"), entity));
         assertTrue(accessors.indexOfNameAndParams("size") >= 0);
     }
 
@@ -301,8 +297,8 @@ class MethodAccessorsBoundaryTest {
                 MethodAccessors.of(ThreadChildMethodEntity.class).orElseThrow();
         ThreadChildMethodEntity entity = new ThreadChildMethodEntity();
 
-        assertEquals("own-label", accessors.invoke(accessors.indexOfNameAndParams("ownLabel"), entity));
-        assertEquals(entity.getName(), accessors.invoke(accessors.indexOfNameAndParams("getName"), entity));
+        assertEquals("own-label", accessors.invoke0(accessors.indexOfNameAndParams("ownLabel"), entity));
+        assertEquals(entity.getName(), accessors.invoke0(accessors.indexOfNameAndParams("getName"), entity));
         accessors.invoke1(accessors.indexOfNameAndParams("setName", String.class), entity, "renamed");
         assertEquals("renamed", entity.getName());
     }
@@ -337,7 +333,7 @@ class MethodAccessorsBoundaryTest {
     }
 
     /**
-     * EB-017：继承 JDK 公开类的 DTO，自有 getter / setter 与继承的 public 方法同时可用，索引连续且不抛异常。
+     * EB-017：继承 JDK 公开类的 DTO，自有 getter / setter 与继承的 public 方法同时可用且不抛异常。
      */
     @Test
     void eb017JdkChildDtoOwnAndInheritedMethodsUsable() {
@@ -345,7 +341,7 @@ class MethodAccessorsBoundaryTest {
                 MethodAccessors.of(JdkChildArrayListDtoEntity.class).orElseThrow();
         JdkChildArrayListDtoEntity arrayListDto = new JdkChildArrayListDtoEntity();
         arrayList.invoke1(arrayList.indexOfNameAndParams("setLabel", String.class), arrayListDto, "alice");
-        assertEquals("alice", arrayList.invoke(arrayList.indexOfNameAndParams("getLabel"), arrayListDto));
+        assertEquals("alice", arrayList.invoke0(arrayList.indexOfNameAndParams("getLabel"), arrayListDto));
         assertEquals(0, arrayList.intInvoke(arrayList.indexOfNameAndParams("size"), arrayListDto));
         assertTrue(arrayList.indexOfNameAndParams("grow") < 0);
 
@@ -353,8 +349,8 @@ class MethodAccessorsBoundaryTest {
                 MethodAccessors.of(JdkChildHashMapDtoEntity.class).orElseThrow();
         JdkChildHashMapDtoEntity hashMapDto = new JdkChildHashMapDtoEntity();
         hashMap.invoke1(hashMap.indexOfNameAndParams("setLabel", String.class), hashMapDto, "bob");
-        assertEquals("bob", hashMap.invoke(hashMap.indexOfNameAndParams("getLabel"), hashMapDto));
-        assertNull(hashMap.invoke2(hashMap.indexOfNameAndParams("put", Object.class, Object.class),
+        assertEquals("bob", hashMap.invoke0(hashMap.indexOfNameAndParams("getLabel"), hashMapDto));
+        assertNull(hashMap.invoke(hashMap.indexOfNameAndParams("put", Object.class, Object.class),
                 hashMapDto, "k", "v"));
         assertEquals(1, hashMap.intInvoke(hashMap.indexOfNameAndParams("size"), hashMapDto));
 
@@ -362,9 +358,9 @@ class MethodAccessorsBoundaryTest {
                 MethodAccessors.of(JdkChildThreadDtoEntity.class).orElseThrow();
         JdkChildThreadDtoEntity threadDto = new JdkChildThreadDtoEntity();
         thread.invoke1(thread.indexOfNameAndParams("setLabel", String.class), threadDto, "carol");
-        assertEquals("carol", thread.invoke(thread.indexOfNameAndParams("getLabel"), threadDto));
+        assertEquals("carol", thread.invoke0(thread.indexOfNameAndParams("getLabel"), threadDto));
         thread.invoke1(thread.indexOfNameAndParams("setName", String.class), threadDto, "renamed");
-        assertEquals("renamed", thread.invoke(thread.indexOfNameAndParams("getName"), threadDto));
+        assertEquals("renamed", thread.invoke0(thread.indexOfNameAndParams("getName"), threadDto));
     }
 
     /**
@@ -396,9 +392,11 @@ class MethodAccessorsBoundaryTest {
     // 取聚合层按统一索引路由到的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
     private static RawMethodInvoker routedInvoker(MethodAccessors accessors, int unifiedIndex)
             throws ReflectiveOperationException {
-        java.lang.reflect.Field invokers = MethodAccessors.class.getDeclaredField("methodInvokers");
+        java.lang.reflect.Field invokers = MethodAccessors.class.getDeclaredField("invokers");
         invokers.setAccessible(true);
-        return ((RawMethodInvoker[]) invokers.get(accessors))[unifiedIndex];
+        java.lang.reflect.Field shift = MethodAccessors.class.getDeclaredField("shift");
+        shift.setAccessible(true);
+        return ((RawMethodInvoker[]) invokers.get(accessors))[unifiedIndex >>> shift.getInt(accessors)];
     }
 
     // 在声明类可调用方法的局部索引空间中定位方法；不存在或不可用返回 -1
@@ -479,7 +477,7 @@ class MethodAccessorsBoundaryTest {
         for (int i = 0; i < 36; i++) {
             int index = accessors.indexOfNameAndParams("zeroArg" + i);
             assertTrue(index >= 0, "0 参方法应进入统一索引：" + i);
-            assertEquals("z" + i, accessors.invoke(index, entity));
+            assertEquals("z" + i, accessors.invoke0(index, entity));
             assertEquals("z" + i, accessors.invoke(index, entity, new Object[0]));
         }
 
@@ -523,8 +521,8 @@ class MethodAccessorsBoundaryTest {
         MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(MethodAccessors.class, MethodHandles.lookup());
         MethodHandle constructor = lookup.findConstructor(MethodAccessors.class,
                 MethodType.methodType(void.class, RawMethodInvoker[].class, int.class,
-                        int[].class, Map.class));
+                        int.class, Map.class));
         return (MethodAccessors) constructor.invokeWithArguments(
-                new RawMethodInvoker[]{base}, 1, new int[]{0}, Map.of());
+                new RawMethodInvoker[]{base}, 0, 1, Map.of());
     }
 }

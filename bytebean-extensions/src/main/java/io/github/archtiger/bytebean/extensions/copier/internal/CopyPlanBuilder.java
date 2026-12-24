@@ -116,7 +116,7 @@ final class CopyPlanBuilder {
                     // ② 类型不匹配的属性不写入。
                     if (!action.strictMatch()) continue;
                     // ③ 按索引调用来源 getter 取值，非 null 才覆盖目标（null 不覆盖契约）。
-                    final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
+                    final Object getterValue = originMethodAccessors.invoke0(action.originGetterIndex(), origin);
                     if (getterValue != null) {
                         targetMethodAccessors.invoke1(action.targetSetterIndex(), target, getterValue);
                     }
@@ -133,7 +133,7 @@ final class CopyPlanBuilder {
                 if (converter != null) {
                     // ① 命中 converter：取值后转换写入。来源 null 跳过（保持 null 不覆盖契约），
                     //    converter 返回 null 同样跳过 setter。
-                    final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
+                    final Object getterValue = originMethodAccessors.invoke0(action.originGetterIndex(), origin);
                     if (getterValue == null) continue;
                     final Object convertedValue = convertUnchecked(converter, getterValue);
                     if (convertedValue != null) {
@@ -144,7 +144,7 @@ final class CopyPlanBuilder {
                     copyPrimitive(originMethodAccessors, targetMethodAccessors, action, origin, target);
                 } else if (action.strictMatch()) {
                     // ③ 未命中且引用类型严格匹配：直接写入。
-                    final Object getterValue = originMethodAccessors.invoke(action.originGetterIndex(), origin);
+                    final Object getterValue = originMethodAccessors.invoke0(action.originGetterIndex(), origin);
                     if (getterValue != null) {
                         targetMethodAccessors.invoke1(action.targetSetterIndex(), target, getterValue);
                     }
@@ -234,7 +234,7 @@ final class CopyPlanBuilder {
                     // ① 来源缺失或类型不匹配 → 传 null；严格匹配才取值。
                     args[i] = (getterIndex == ExceptionCode.INVALID_INDEX || !strictMatchArray[i])
                             ? null
-                            : originMethodAccessors.invoke(getterIndex, origin);
+                            : originMethodAccessors.invoke0(getterIndex, origin);
                 }
                 @SuppressWarnings("unchecked") final T rebuilt =
                         (T) constructorAccessors.newInstance(canonicalConstructorIndex, args);
@@ -252,7 +252,7 @@ final class CopyPlanBuilder {
                     continue;
                 }
 
-                final Object rawValue = originMethodAccessors.invoke(getterIndex, origin);
+                final Object rawValue = originMethodAccessors.invoke0(getterIndex, origin);
                 final Converter<?, ?> converter = lookup.lookup(converterKeyArray[i]);
                 if (converter != null) {
                     // ② 有 converter：转换后赋值。可覆盖严格匹配、救回类型 mismatch、处理 null 输入。

@@ -79,9 +79,9 @@ class MethodGroupConsistencyTest {
                 .orElseThrow()
                 .index();
 
-        Object unifiedResult = accessors.invoke(accessors.indexOfNameAndParams("parentFinal"), entity);
+        Object unifiedResult = accessors.invoke0(accessors.indexOfNameAndParams("parentFinal"), entity);
         Object localResult = Objects.requireNonNull(MethodByteCodeInvoker.of(MethodParentEntity.class))
-                .invoke(parentLocalIndex, entity);
+                .invoke0(parentLocalIndex, entity);
         assertEquals(unifiedResult, localResult);
         assertEquals("parent-final", unifiedResult);
     }

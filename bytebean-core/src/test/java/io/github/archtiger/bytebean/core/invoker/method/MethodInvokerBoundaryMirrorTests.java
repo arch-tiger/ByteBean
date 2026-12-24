@@ -80,7 +80,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     void eb001NegativeIndex() {
         MethodEntity entity = new MethodEntity();
         RawMethodInvoker invoker = a();
-        assertIllegalIndex(() -> invoker.invoke(-1, entity));
+        assertIllegalIndex(() -> invoker.invoke0(-1, entity));
         assertIllegalIndex(() -> invoker.invoke(-1, entity, new Object[]{}));
         assertIllegalIndex(() -> invoker.intInvoke(-1, entity));
         assertIllegalIndex(() -> invoker.longInvoke(-1, entity));
@@ -99,36 +99,32 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertIllegalIndex(() -> invoker.invokeByte1(-1, entity, (byte) 1));
         assertIllegalIndex(() -> invoker.invokeShort1(-1, entity, (short) 1));
         assertIllegalIndex(() -> invoker.invokeChar1(-1, entity, 'A'));
-        assertIllegalIndex(() -> invoker.invoke2(-1, entity, 1, 2));
-        assertIllegalIndex(() -> invoker.invoke3(-1, entity, 1, 2, 3));
-        assertIllegalIndex(() -> invoker.invoke4(-1, entity, 1, 2, 3, 4));
-        assertIllegalIndex(() -> invoker.invoke5(-1, entity, 1, 2, 3, 4, 5));
     }
 
     /** EB-002：索引等于方法总数时越界。 */
     @Test
     void eb002IndexEqualsMethodCount() {
         int outOfRange = localCount(MethodEntity.class);
-        assertIllegalIndex(() -> a().invoke(outOfRange, new MethodEntity()));
+        assertIllegalIndex(() -> a().invoke0(outOfRange, new MethodEntity()));
     }
 
     /** EB-003：索引为 Integer.MIN_VALUE 时越界。 */
     @Test
     void eb003MinIntegerIndex() {
-        assertIllegalIndex(() -> a().invoke(Integer.MIN_VALUE, new MethodEntity()));
+        assertIllegalIndex(() -> a().invoke0(Integer.MIN_VALUE, new MethodEntity()));
     }
 
     /** EB-004：索引为 Integer.MAX_VALUE 时越界。 */
     @Test
     void eb004MaxIntegerIndex() {
-        assertIllegalIndex(() -> a().invoke(Integer.MAX_VALUE, new MethodEntity()));
+        assertIllegalIndex(() -> a().invoke0(Integer.MAX_VALUE, new MethodEntity()));
     }
 
     /** EB-005：越界异常类型不是 IndexOutOfBoundsException。 */
     @Test
     void eb005ExceptionType() {
         RuntimeException error = assertThrows(IllegalArgumentException.class,
-                () -> a().invoke(localCount(MethodEntity.class), new MethodEntity()));
+                () -> a().invoke0(localCount(MethodEntity.class), new MethodEntity()));
         assertFalse(error instanceof IndexOutOfBoundsException);
     }
 
@@ -137,7 +133,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     void eb006ExceptionMessage() {
         int outOfRange = localCount(MethodEntity.class);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> a().invoke(outOfRange, new MethodEntity()));
+                () -> a().invoke0(outOfRange, new MethodEntity()));
         assertTrue(error.getMessage().contains(Integer.toString(outOfRange)));
     }
 
@@ -230,7 +226,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     void eb021NullToReference() {
         MethodEntity entity = new MethodEntity();
         a().invoke1(idx("setString", String.class), entity, null);
-        assertNull(a().invoke(idx("getString"), entity));
+        assertNull(a().invoke0(idx("getString"), entity));
     }
 
     /** EB-022：向引用类型参数传不兼容类型抛 ClassCastException。 */
@@ -242,7 +238,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
     /** EB-023：null 实例调用无参方法抛 NPE。 */
     @Test
     void eb023NullInstanceInvoke() {
-        assertThrows(NullPointerException.class, () -> a().invoke(idx("getInt"), null));
+        assertThrows(NullPointerException.class, () -> a().invoke0(idx("getInt"), null));
     }
 
     /** EB-024：null 实例调用特化 invoke1 抛 NPE。 */
@@ -360,7 +356,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
         RawMethodInvoker invoker = a();
         for (String value : new String[]{"", " ", "\n", "\t", "\\", "\"", "中", "null"}) {
             invoker.invoke1(idx("setString", String.class), entity, value);
-            assertEquals(value, invoker.invoke(idx("getString"), entity));
+            assertEquals(value, invoker.invoke0(idx("getString"), entity));
         }
     }
 
@@ -482,7 +478,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
         RawMethodInvoker invoker = a();
         assertEquals(6, invoker.intInvoke(idx("sumArray", int[].class), entity, (Object) new int[]{1, 2, 3}));
         invoker.invokeInt1(idx("setInt", int.class), entity, 10);
-        assertArrayEquals(new int[]{10, 11, 12}, (int[]) invoker.invoke(idx("getIntArray"), entity));
+        assertArrayEquals(new int[]{10, 11, 12}, (int[]) invoker.invoke0(idx("getIntArray"), entity));
     }
 
     /** EB-047：8 参数方法全部基本类型传递。 */
@@ -569,12 +565,8 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertEquals(6, Arrays.stream(new int[]{zeroArg, oneArg, twoArg, threeArg, fourArg, fiveArg})
                 .distinct().count());
 
-        assertIllegalIndex(() -> invoker.invoke(oneArg, entity));
+        assertIllegalIndex(() -> invoker.invoke0(oneArg, entity));
         assertIllegalIndex(() -> invoker.invoke1(twoArg, entity, "value"));
-        assertIllegalIndex(() -> invoker.invoke2(threeArg, entity, "a", "b"));
-        assertIllegalIndex(() -> invoker.invoke3(fourArg, entity, "a", "b", "c"));
-        assertIllegalIndex(() -> invoker.invoke4(fiveArg, entity, "a", "b", "c", "d"));
-        assertIllegalIndex(() -> invoker.invoke5(zeroArg, entity, "a", "b", "c", "d", "e"));
 
         ExplodingMethodEntity explodingEntity = new ExplodingMethodEntity();
         RawMethodInvoker explodingInvoker = invoker(ExplodingMethodEntity.class);
@@ -659,7 +651,7 @@ abstract class MethodInvokerBoundaryMirrorTests {
         ExplodingVariantsEntity entity = new ExplodingVariantsEntity();
         BusinessCheckedException thrown = assertThrows(BusinessCheckedException.class,
                 () -> invoker(ExplodingVariantsEntity.class)
-                        .invoke(localIndex(ExplodingVariantsEntity.class, "boomChecked"), entity));
+                        .invoke0(localIndex(ExplodingVariantsEntity.class, "boomChecked"), entity));
         assertSame(entity.checkedInstance(), thrown);
         assertEquals("checked-boom", thrown.getMessage());
         assertNull(thrown.getCause());

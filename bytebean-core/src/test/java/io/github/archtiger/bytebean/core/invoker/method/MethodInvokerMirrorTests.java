@@ -110,7 +110,7 @@ abstract class MethodInvokerMirrorTests {
     void ft004CurrentClassPublicMethod() {
         MethodChildEntity entity = new MethodChildEntity();
         assertEquals("child-public", invoker(MethodChildEntity.class)
-                .invoke(localIndex(MethodChildEntity.class, "childPublic"), entity));
+                .invoke0(localIndex(MethodChildEntity.class, "childPublic"), entity));
     }
 
     /**
@@ -121,7 +121,7 @@ abstract class MethodInvokerMirrorTests {
         int index = localIndex(MethodChildEntity.class, "childPrivate");
         assertTrue(index >= 0);
         assertEquals("child-private", invoker(MethodChildEntity.class)
-                .invoke(index, new MethodChildEntity()));
+                .invoke0(index, new MethodChildEntity()));
     }
 
     /**
@@ -131,9 +131,9 @@ abstract class MethodInvokerMirrorTests {
     void ft006ParentNonPublicMethods() {
         MethodChildEntity entity = new MethodChildEntity();
         assertEquals("parent-protected", invoker(MethodParentEntity.class)
-                .invoke(localIndex(MethodParentEntity.class, "parentProtected"), entity));
+                .invoke0(localIndex(MethodParentEntity.class, "parentProtected"), entity));
         assertEquals("parent-default", invoker(MethodParentEntity.class)
-                .invoke(localIndex(MethodParentEntity.class, "parentDefault"), entity));
+                .invoke0(localIndex(MethodParentEntity.class, "parentDefault"), entity));
     }
 
     /**
@@ -144,13 +144,13 @@ abstract class MethodInvokerMirrorTests {
         MethodAccessors accessors = accessors(MethodChildEntity.class);
         MethodChildEntity entity = new MethodChildEntity();
         assertEquals("child-override-parentPublic",
-                accessors.invoke(accessors.indexOfNameAndParams("parentPublic"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentPublic"), entity));
         assertEquals("parent-protected",
-                accessors.invoke(accessors.indexOfNameAndParams("parentProtected"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentProtected"), entity));
         assertEquals("parent-default",
-                accessors.invoke(accessors.indexOfNameAndParams("parentDefault"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentDefault"), entity));
         assertEquals("parent-private",
-                accessors.invoke(accessors.indexOfNameAndParams("parentPrivate"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentPrivate"), entity));
     }
 
     /**
@@ -211,8 +211,8 @@ abstract class MethodInvokerMirrorTests {
         assertTrue(accessors.indexOfNameAndParams("toString") >= 0);
         assertTrue(accessors.indexOfNameAndParams("hashCode") >= 0);
         assertTrue(accessors.indexOfNameAndParams("equals", Object.class) >= 0);
-        assertEquals("child-toString", accessors.invoke(accessors.indexOfNameAndParams("toString"), entity));
-        assertEquals(42, accessors.invoke(accessors.indexOfNameAndParams("hashCode"), entity));
+        assertEquals("child-toString", accessors.invoke0(accessors.indexOfNameAndParams("toString"), entity));
+        assertEquals(42, accessors.invoke0(accessors.indexOfNameAndParams("hashCode"), entity));
         assertEquals(Boolean.TRUE, accessors.invoke(accessors.indexOfNameAndParams("equals", Object.class), entity, entity));
     }
 
@@ -233,19 +233,19 @@ abstract class MethodInvokerMirrorTests {
         MethodAccessors accessors = accessors(SameSignatureChildEntity.class);
         SameSignatureChildEntity entity = new SameSignatureChildEntity();
         assertEquals("child-parentPublic",
-                accessors.invoke(accessors.indexOfNameAndParams("parentPublic"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentPublic"), entity));
 
         Method childMethod = SameSignatureChildEntity.class.getDeclaredMethod("parentPublic");
         Method parentMethod = MethodParentEntity.class.getDeclaredMethod("parentPublic");
         int childIndex = accessors.indexOfMethod(childMethod);
         assertEquals(accessors.indexOfNameAndParams("parentPublic"), childIndex);
         assertEquals(-1, accessors.indexOfMethod(parentMethod), "父类同签名声明不入子类索引");
-        assertEquals("child-parentPublic", accessors.invoke(childIndex, entity));
+        assertEquals("child-parentPublic", accessors.invoke0(childIndex, entity));
 
         MethodAccessors parentAccessors = accessors(MethodParentEntity.class);
         int parentOwnIndex = parentAccessors.indexOfMethod(parentMethod);
         assertTrue(parentOwnIndex >= 0, "父类自身访问器应能定位其声明");
-        assertEquals("child-parentPublic", parentAccessors.invoke(parentOwnIndex, entity));
+        assertEquals("child-parentPublic", parentAccessors.invoke0(parentOwnIndex, entity));
     }
 
     /**
@@ -254,7 +254,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft017FinalMethod() {
         assertEquals("parent-final", invoker(MethodParentEntity.class)
-                .invoke(localIndex(MethodParentEntity.class, "parentFinal"), new MethodParentEntity()));
+                .invoke0(localIndex(MethodParentEntity.class, "parentFinal"), new MethodParentEntity()));
     }
 
     /**
@@ -264,7 +264,7 @@ abstract class MethodInvokerMirrorTests {
     void ft018AbstractMethod() {
         assertTrue(unifiedIndex(ConcreteModifierEntity.class, "abstractMethod") >= 0);
         assertEquals("concrete-abstract", invoker(ModifierMethodEntity.class)
-                .invoke(localIndex(ModifierMethodEntity.class, "abstractMethod"), new ConcreteModifierEntity()));
+                .invoke0(localIndex(ModifierMethodEntity.class, "abstractMethod"), new ConcreteModifierEntity()));
     }
 
     /**
@@ -393,7 +393,7 @@ abstract class MethodInvokerMirrorTests {
         RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invoke1(localIndex(MethodEntity.class, "setInt", int.class), entity, 42);
         int index = localIndex(MethodEntity.class, "getInt");
-        assertEquals(invoker.invoke(index, entity), invoker.intInvoke(index, entity));
+        assertEquals(invoker.invoke0(index, entity), invoker.intInvoke(index, entity));
     }
 
     /**
@@ -402,7 +402,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft030VoidInvokeReturnsNull() {
         assertNull(invoker(MethodEntity.class)
-                .invoke(localIndex(MethodEntity.class, "voidMethod"), new MethodEntity()));
+                .invoke0(localIndex(MethodEntity.class, "voidMethod"), new MethodEntity()));
     }
 
     /**
@@ -414,8 +414,8 @@ abstract class MethodInvokerMirrorTests {
         RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invoke1(localIndex(MethodEntity.class, "setString", String.class), entity, "test");
         invoker.invoke1(localIndex(MethodEntity.class, "setInteger", Integer.class), entity, 7);
-        assertEquals("test", invoker.invoke(localIndex(MethodEntity.class, "getString"), entity));
-        assertEquals(7, invoker.invoke(localIndex(MethodEntity.class, "getInteger"), entity));
+        assertEquals("test", invoker.invoke0(localIndex(MethodEntity.class, "getString"), entity));
+        assertEquals(7, invoker.invoke0(localIndex(MethodEntity.class, "getInteger"), entity));
     }
 
     /**
@@ -458,20 +458,21 @@ abstract class MethodInvokerMirrorTests {
     }
 
     /**
-     * FT-035：0~5 参方法分别使用对应特化入口。
+     * FT-035：0 参、1 参使用定长入口，2~5 参使用通用入口。
      */
     @Test
     void ft035SpecializedInvokes() {
         MethodEntity entity = new MethodEntity();
         RawMethodInvoker invoker = invoker(MethodEntity.class);
-        assertNull(invoker.invoke(localIndex(MethodEntity.class, "voidMethod"), entity));
+        assertNull(invoker.invoke0(localIndex(MethodEntity.class, "voidMethod"), entity));
         assertEquals(3, invoker.invoke1(localIndex(MethodEntity.class, "addInt", int.class), entity, 3));
-        assertEquals(30, invoker.invoke2(localIndex(MethodEntity.class, "addTwoInts", int.class, int.class), entity, 10, 20));
-        assertEquals(6.0, invoker.invoke3(localIndex(MethodEntity.class, "addThreeDoubles",
+        assertEquals(30, invoker.invoke(localIndex(MethodEntity.class, "addTwoInts", int.class, int.class),
+                entity, 10, 20));
+        assertEquals(6.0, invoker.invoke(localIndex(MethodEntity.class, "addThreeDoubles",
                 double.class, double.class, double.class), entity, 1.0, 2.0, 3.0));
-        assertEquals(10, invoker.invoke4(localIndex(MethodEntity.class, "addFourInts",
+        assertEquals(10, invoker.invoke(localIndex(MethodEntity.class, "addFourInts",
                 int.class, int.class, int.class, int.class), entity, 1, 2, 3, 4));
-        assertEquals(15, invoker.invoke5(localIndex(MethodEntity.class, "addFiveInts",
+        assertEquals(15, invoker.invoke(localIndex(MethodEntity.class, "addFiveInts",
                 int.class, int.class, int.class, int.class, int.class), entity, 1, 2, 3, 4, 5));
     }
 
@@ -504,7 +505,7 @@ abstract class MethodInvokerMirrorTests {
         RawMethodInvoker invoker = invoker(MethodEntity.class);
         invoker.invoke1(localIndex(MethodEntity.class, "setInt", int.class), entity, 42);
         int index = localIndex(MethodEntity.class, "getInt");
-        assertEquals(invoker.invoke(index, entity), invoker.invoke(index, entity, new Object[]{}));
+        assertEquals(invoker.invoke0(index, entity), invoker.invoke(index, entity, new Object[]{}));
     }
 
     /**
@@ -555,7 +556,7 @@ abstract class MethodInvokerMirrorTests {
         MethodAccessors accessors = holder.orElseThrow();
         int index = accessors.indexOfNameAndParams("m000");
         assertTrue(index >= 0);
-        assertEquals("v0", accessors.invoke(index, new SpecialSignatureEntity()));
+        assertEquals("v0", accessors.invoke0(index, new SpecialSignatureEntity()));
     }
 
     /**
@@ -573,8 +574,8 @@ abstract class MethodInvokerMirrorTests {
     void ft043ParentMethodRouting() {
         MethodAccessors accessors = accessors(RouteChildEntity.class);
         RouteChildEntity entity = new RouteChildEntity();
-        assertEquals("parent-private", accessors.invoke(accessors.indexOfNameAndParams("parentPrivate"), entity));
-        assertEquals("parent-protected", accessors.invoke(accessors.indexOfNameAndParams("parentProtected"), entity));
+        assertEquals("parent-private", accessors.invoke0(accessors.indexOfNameAndParams("parentPrivate"), entity));
+        assertEquals("parent-protected", accessors.invoke0(accessors.indexOfNameAndParams("parentProtected"), entity));
     }
 
     /**
@@ -583,7 +584,7 @@ abstract class MethodInvokerMirrorTests {
     @Test
     void ft044InterfaceDefaultMethodRouting() {
         MethodAccessors accessors = accessors(DefaultMethodImplEntity.class);
-        assertEquals("default-method", accessors.invoke(
+        assertEquals("default-method", accessors.invoke0(
                 accessors.indexOfNameAndParams("defaultMethod"), new DefaultMethodImplEntity()));
     }
 
@@ -597,12 +598,12 @@ abstract class MethodInvokerMirrorTests {
 
         BusinessBoomException basePath = assertThrows(BusinessBoomException.class,
                 () -> invoker(ExplodingMethodEntity.class)
-                        .invoke(localIndex(ExplodingMethodEntity.class, "boom"), entity));
+                        .invoke0(localIndex(ExplodingMethodEntity.class, "boom"), entity));
         assertEquals(direct.getMessage(), basePath.getMessage());
 
         MethodAccessors accessors = accessors(ExplodingMethodEntity.class);
         BusinessBoomException aggregated = assertThrows(BusinessBoomException.class,
-                () -> accessors.invoke(accessors.indexOfNameAndParams("boom"), entity));
+                () -> accessors.invoke0(accessors.indexOfNameAndParams("boom"), entity));
         assertEquals(direct.getMessage(), aggregated.getMessage());
     }
 
@@ -616,27 +617,27 @@ abstract class MethodInvokerMirrorTests {
         assertTrue(accessors.indexOfNameAndReturnType("getInt", int.class) >= 0);
     }
 
-    /** FT-047：0～5 参桶各只有一个方法时，六个直接分派入口均按原局部索引正确调用。 */
+    /** FT-047：0～5 参桶各只有一个方法时，定长与通用入口均按原局部索引正确调用。 */
     @Test
     void ft047SingleMemberParameterBucketsDispatchByIndex() {
         SingleArityMethodsEntity entity = new SingleArityMethodsEntity();
         RawMethodInvoker invoker = invoker(SingleArityMethodsEntity.class);
 
-        assertEquals("zero", invoker.invoke(
+        assertEquals("zero", invoker.invoke0(
                 localIndex(SingleArityMethodsEntity.class, "zeroArg"), entity));
         assertEquals("a", invoker.invoke1(
                 localIndex(SingleArityMethodsEntity.class, "oneArg", String.class), entity, "a"));
-        assertEquals("ab", invoker.invoke2(
+        assertEquals("ab", invoker.invoke(
                 localIndex(SingleArityMethodsEntity.class, "twoArg", String.class, String.class),
                 entity, "a", "b"));
-        assertEquals("abc", invoker.invoke3(
+        assertEquals("abc", invoker.invoke(
                 localIndex(SingleArityMethodsEntity.class, "threeArg",
                         String.class, String.class, String.class), entity, "a", "b", "c"));
-        assertEquals("abcd", invoker.invoke4(
+        assertEquals("abcd", invoker.invoke(
                 localIndex(SingleArityMethodsEntity.class, "fourArg",
                         String.class, String.class, String.class, String.class),
                 entity, "a", "b", "c", "d"));
-        assertEquals("abcde", invoker.invoke5(
+        assertEquals("abcde", invoker.invoke(
                 localIndex(SingleArityMethodsEntity.class, "fiveArg",
                         String.class, String.class, String.class, String.class, String.class),
                 entity, "a", "b", "c", "d", "e"));
@@ -817,13 +818,13 @@ abstract class MethodInvokerMirrorTests {
 
         BusinessBoomException basePath = assertThrows(BusinessBoomException.class,
                 () -> invoker(ExplodingVariantsEntity.class)
-                        .invoke(localIndex(ExplodingVariantsEntity.class, "boomRuntime"), entity));
+                        .invoke0(localIndex(ExplodingVariantsEntity.class, "boomRuntime"), entity));
         assertEquals(direct.getMessage(), basePath.getMessage());
         assertNull(basePath.getCause());
 
         MethodAccessors accessors = accessors(ExplodingVariantsEntity.class);
         BusinessBoomException aggregated = assertThrows(BusinessBoomException.class,
-                () -> accessors.invoke(accessors.indexOfNameAndParams("boomRuntime"), entity));
+                () -> accessors.invoke0(accessors.indexOfNameAndParams("boomRuntime"), entity));
         assertEquals(direct.getMessage(), aggregated.getMessage());
         assertNull(aggregated.getCause());
     }
@@ -838,13 +839,13 @@ abstract class MethodInvokerMirrorTests {
 
         BusinessBoomError basePath = assertThrows(BusinessBoomError.class,
                 () -> invoker(ExplodingVariantsEntity.class)
-                        .invoke(localIndex(ExplodingVariantsEntity.class, "boomError"), entity));
+                        .invoke0(localIndex(ExplodingVariantsEntity.class, "boomError"), entity));
         assertEquals(direct.getMessage(), basePath.getMessage());
         assertNull(basePath.getCause());
 
         MethodAccessors accessors = accessors(ExplodingVariantsEntity.class);
         BusinessBoomError aggregated = assertThrows(BusinessBoomError.class,
-                () -> accessors.invoke(accessors.indexOfNameAndParams("boomError"), entity));
+                () -> accessors.invoke0(accessors.indexOfNameAndParams("boomError"), entity));
         assertEquals(direct.getMessage(), aggregated.getMessage());
         assertNull(aggregated.getCause());
     }

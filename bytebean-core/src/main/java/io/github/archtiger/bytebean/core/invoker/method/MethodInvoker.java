@@ -5,8 +5,8 @@ import io.github.archtiger.bytebean.core.ReflectUtil;
 
 /**
  * 方法访问器接口，提供高性能的方法调用能力。
- * 提供多参数特化方法（invoke1~invoke5）减少数组开销，
- * 以及基本类型返回值特化方法避免装箱拆箱。
+ * 提供 {@code invoke0} / {@code invoke1} 零参与单参定长入口减少数组开销，
+ * 以及基本类型返回值与单参特化方法避免装箱拆箱。
  * 基本类型返回值的零参定长入口为转发型 default 方法，语义等同传零长数组的变长入口。
  * <p>
  * 定位：公开调用入口，以 {@code sealed} 声明、仅 permits 聚合层 {@link MethodAccessors}，
@@ -28,14 +28,14 @@ public sealed interface MethodInvoker permits MethodAccessors {
     Object invoke(int index, Object instance, Object... arguments);
 
     /**
-     * 调用无参方法。
+     * 调用无参方法（定长入口，避免创建参数数组）。
      *
      * @param index    方法索引
      * @param instance 目标实例，非null
      * @return 方法返回值，void方法返回null
      * @throws IllegalArgumentException 如果索引超出范围
      */
-    Object invoke(int index, Object instance);
+    Object invoke0(int index, Object instance);
 
     /**
      * 调用单参数方法（特化版本，避免创建参数数组）。
@@ -46,56 +46,6 @@ public sealed interface MethodInvoker permits MethodAccessors {
      * @return 方法返回值
      */
     Object invoke1(int index, Object instance, Object arg1);
-
-    /**
-     * 调用双参数方法（特化版本，避免创建参数数组）。
-     *
-     * @param index    方法索引
-     * @param instance 目标实例，非null
-     * @param arg1     方法参数1
-     * @param arg2     方法参数2
-     * @return 方法返回值
-     */
-    Object invoke2(int index, Object instance, Object arg1, Object arg2);
-
-    /**
-     * 调用三参数方法（特化版本，避免创建参数数组）。
-     *
-     * @param index    方法索引
-     * @param instance 目标实例，非null
-     * @param arg1     方法参数1
-     * @param arg2     方法参数2
-     * @param arg3     方法参数3
-     * @return 方法返回值
-     */
-    Object invoke3(int index, Object instance, Object arg1, Object arg2, Object arg3);
-
-    /**
-     * 调用四参数方法（特化版本，避免创建参数数组）。
-     *
-     * @param index    方法索引
-     * @param instance 目标实例，非null
-     * @param arg1     方法参数1
-     * @param arg2     方法参数2
-     * @param arg3     方法参数3
-     * @param arg4     方法参数4
-     * @return 方法返回值
-     */
-    Object invoke4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4);
-
-    /**
-     * 调用五参数方法（特化版本，避免创建参数数组）。
-     *
-     * @param index    方法索引
-     * @param instance 目标实例，非null
-     * @param arg1     方法参数1
-     * @param arg2     方法参数2
-     * @param arg3     方法参数3
-     * @param arg4     方法参数4
-     * @param arg5     方法参数5
-     * @return 方法返回值
-     */
-    Object invoke5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5);
 
     /**
      * 调用指定索引的方法，返回 int 类型结果（避免装箱拆箱）。

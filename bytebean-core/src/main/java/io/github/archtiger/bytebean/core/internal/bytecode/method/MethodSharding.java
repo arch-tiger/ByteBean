@@ -22,13 +22,13 @@ import java.util.List;
  * <h3>分片入口范围</h3>
  * 五类入口参与分片：
  * <ul>
- *   <li>0 参 {@code invoke(int, Object)}（P0 桶）</li>
+ *   <li>0 参 {@code invoke0(int, Object)}（P0 桶）</li>
  *   <li>1 参 {@code invoke1(int, Object, Object)}（P1 桶）</li>
  *   <li>通用 {@code invoke(int, Object, Object...)}（全量方法）</li>
  *   <li>8 种基本类型零参定长入口 {@code <t>Invoke(int, Object)}（按返回类型筛选的 0 参段）</li>
  *   <li>字段域通用 get / set 在 {@code FieldSharding} 独立实现，本类不涉及</li>
  * </ul>
- * 其余入口（invoke2~5、变长基本类型返回 / 参数特化）覆盖方法子集，单片体积天然可内联，不分片。
+ * 其余入口（变长基本类型返回 / 参数特化）覆盖方法子集，单片体积天然可内联，不分片。
  *
  * <h3>分片结构</h3>
  * 所有入口结构同构：
@@ -204,7 +204,7 @@ final class MethodSharding {
         ShardingSupport.Decision decision = decideP0(targetClass, methods);
         if (!decision.shouldShard) {
             int low = methods.isEmpty() ? 0 : methods.get(0).index();
-            skeleton.defineMethod("invoke", Object.class,
+            skeleton.defineMethod("invoke0", Object.class,
                     new Class<?>[]{int.class, Object.class},
                     new MethodP0ByteCode(targetClass, low, methods, false));
             return;
@@ -212,7 +212,7 @@ final class MethodSharding {
 
         int shift = decision.shift;
         Class<?>[] routerParams = {int.class, Object.class};
-        skeleton.defineMethod("invoke", Object.class, routerParams,
+        skeleton.defineMethod("invoke0", Object.class, routerParams,
                 new P0RouterBody(targetClass, methods, shift));
 
         int firstShard = methods.get(0).index() >>> shift;

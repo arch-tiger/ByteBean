@@ -15,17 +15,9 @@ public interface RawMethodInvoker {
 
     Object invoke(int index, Object instance, Object... arguments);
 
-    Object invoke(int index, Object instance);
+    Object invoke0(int index, Object instance);
 
     Object invoke1(int index, Object instance, Object arg1);
-
-    Object invoke2(int index, Object instance, Object arg1, Object arg2);
-
-    Object invoke3(int index, Object instance, Object arg1, Object arg2, Object arg3);
-
-    Object invoke4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4);
-
-    Object invoke5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5);
 
     int intInvoke(int index, Object instance, Object... arguments);
 

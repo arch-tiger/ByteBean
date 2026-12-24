@@ -237,91 +237,19 @@ public final class MethodHandleInvoker implements RawMethodInvoker {
         }
     }
 
-    private Object call2(int index, Object instance, Object arg1, Object arg2) {
-        checkIndex(index);
-        try {
-            return methodHandles[index].invokeExact(instance, arg1, arg2);
-        } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException | Error e) {
-            throw e;
-        } catch (Throwable e) {
-            throw sneakyThrow(e);
-        }
-    }
-
-    private Object call3(int index, Object instance, Object arg1, Object arg2, Object arg3) {
-        checkIndex(index);
-        try {
-            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3);
-        } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException | Error e) {
-            throw e;
-        } catch (Throwable e) {
-            throw sneakyThrow(e);
-        }
-    }
-
-    private Object call4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4) {
-        checkIndex(index);
-        try {
-            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3, arg4);
-        } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException | Error e) {
-            throw e;
-        } catch (Throwable e) {
-            throw sneakyThrow(e);
-        }
-    }
-
-    private Object call5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5) {
-        checkIndex(index);
-        try {
-            return methodHandles[index].invokeExact(instance, arg1, arg2, arg3, arg4, arg5);
-        } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
-        } catch (RuntimeException | Error e) {
-            throw e;
-        } catch (Throwable e) {
-            throw sneakyThrow(e);
-        }
-    }
-
     @Override
     public Object invoke(int index, Object instance, Object... arguments) {
         return call(index, instance, arguments);
     }
 
     @Override
-    public Object invoke(int index, Object instance) {
+    public Object invoke0(int index, Object instance) {
         return call0(index, instance);
     }
 
     @Override
     public Object invoke1(int index, Object instance, Object arg) {
         return call1(index, instance, arg);
-    }
-
-    @Override
-    public Object invoke2(int index, Object instance, Object arg1, Object arg2) {
-        return call2(index, instance, arg1, arg2);
-    }
-
-    @Override
-    public Object invoke3(int index, Object instance, Object arg1, Object arg2, Object arg3) {
-        return call3(index, instance, arg1, arg2, arg3);
-    }
-
-    @Override
-    public Object invoke4(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4) {
-        return call4(index, instance, arg1, arg2, arg3, arg4);
-    }
-
-    @Override
-    public Object invoke5(int index, Object instance, Object arg1, Object arg2, Object arg3, Object arg4, Object arg5) {
-        return call5(index, instance, arg1, arg2, arg3, arg4, arg5);
     }
 
     @Override

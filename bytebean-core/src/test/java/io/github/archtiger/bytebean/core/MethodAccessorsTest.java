@@ -49,8 +49,8 @@ class MethodAccessorsTest {
         MethodAccessors secondValue = second.orElseThrow();
         int index = firstValue.indexOfNameAndParams("add", int.class, int.class);
         assertEquals(index, secondValue.indexOfNameAndParams("add", int.class, int.class));
-        assertEquals(3, firstValue.invoke2(index, new MethodEntity(), 1, 2));
-        assertEquals(3, secondValue.invoke2(index, new MethodEntity(), 1, 2));
+        assertEquals(3, firstValue.invoke(index, new MethodEntity(), 1, 2));
+        assertEquals(3, secondValue.invoke(index, new MethodEntity(), 1, 2));
     }
 
     /** FT-003：按方法名与参数类型精确查询返回有效索引。 */
@@ -81,7 +81,7 @@ class MethodAccessorsTest {
     @Test
     void ft006InvokeCurrentClassPublicMethod() {
         MethodAccessors accessors = MethodAccessors.of(RouteChildEntity.class).orElseThrow();
-        assertEquals("child-public", accessors.invoke(
+        assertEquals("child-public", accessors.invoke0(
                 accessors.indexOfNameAndParams("childPublic"), new RouteChildEntity()));
     }
 
@@ -90,15 +90,15 @@ class MethodAccessorsTest {
     void ft007InvokeParentPrivateAndProtectedMethods() {
         MethodAccessors accessors = MethodAccessors.of(RouteChildEntity.class).orElseThrow();
         RouteChildEntity entity = new RouteChildEntity();
-        assertEquals("parent-private", accessors.invoke(accessors.indexOfNameAndParams("parentPrivate"), entity));
-        assertEquals("parent-protected", accessors.invoke(accessors.indexOfNameAndParams("parentProtected"), entity));
+        assertEquals("parent-private", accessors.invoke0(accessors.indexOfNameAndParams("parentPrivate"), entity));
+        assertEquals("parent-protected", accessors.invoke0(accessors.indexOfNameAndParams("parentProtected"), entity));
     }
 
     /** FT-008：统一索引调用接口默认方法。 */
     @Test
     void ft008InvokeInterfaceDefaultMethod() {
         MethodAccessors accessors = MethodAccessors.of(DefaultMethodImplEntity.class).orElseThrow();
-        assertEquals("default-method", accessors.invoke(
+        assertEquals("default-method", accessors.invoke0(
                 accessors.indexOfNameAndParams("defaultMethod"), new DefaultMethodImplEntity()));
     }
 
@@ -108,7 +108,7 @@ class MethodAccessorsTest {
         MethodAccessors accessors = MethodAccessors.of(MethodEntity.class).orElseThrow();
         MethodEntity entity = new MethodEntity();
         accessors.invoke1(accessors.indexOfNameAndParams("setValue", int.class), entity, 11);
-        assertEquals(11, accessors.invoke(accessors.indexOfNameAndParams("getValue"), entity));
+        assertEquals(11, accessors.invoke0(accessors.indexOfNameAndParams("getValue"), entity));
     }
 
     /** FT-010：400 / 401 个方法的规模边界两侧首末方法调用结果一致。 */
@@ -126,13 +126,13 @@ class MethodAccessorsTest {
         MethodAccessors accessors = MethodAccessors.of(SameSignatureChildEntity.class).orElseThrow();
         SameSignatureChildEntity entity = new SameSignatureChildEntity();
         assertEquals("child-parentPublic",
-                accessors.invoke(accessors.indexOfNameAndParams("parentPublic"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentPublic"), entity));
         assertEquals("child-parentProtected",
-                accessors.invoke(accessors.indexOfNameAndParams("parentProtected"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentProtected"), entity));
         assertEquals("child-parentDefault",
-                accessors.invoke(accessors.indexOfNameAndParams("parentDefault"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentDefault"), entity));
         assertEquals("child-parentPrivate",
-                accessors.invoke(accessors.indexOfNameAndParams("parentPrivate"), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("parentPrivate"), entity));
     }
 
     /** FT-012：final / abstract / native 方法均进入索引，调用语义与直接调用一致。 */
@@ -144,8 +144,8 @@ class MethodAccessorsTest {
         int abstractIndex = accessors.indexOfNameAndParams("abstractMethod");
         int nativeIndex = accessors.indexOfNameAndParams("nativeMethod");
         assertTrue(finalIndex >= 0 && abstractIndex >= 0 && nativeIndex >= 0);
-        assertEquals("final", accessors.invoke(finalIndex, entity));
-        assertEquals("concrete-abstract", accessors.invoke(abstractIndex, entity));
+        assertEquals("final", accessors.invoke0(finalIndex, entity));
+        assertEquals("concrete-abstract", accessors.invoke0(abstractIndex, entity));
     }
 
     /** FT-013：子类方法对象命中按名索引，父类同签名方法对象返回 -1，父类访问器中可查到。 */
@@ -183,7 +183,7 @@ class MethodAccessorsTest {
         MethodAccessors accessors = holder.orElseThrow();
         int index = accessors.indexOfNameAndParams("m000");
         assertTrue(index >= 0);
-        assertEquals("v0", accessors.invoke(index, new SpecialSignatureEntity()));
+        assertEquals("v0", accessors.invoke0(index, new SpecialSignatureEntity()));
         assertTrue(MethodAccessors.of(NoMethodEntity.class).isEmpty());
     }
 
@@ -207,9 +207,9 @@ class MethodAccessorsTest {
      */
     private static void verifyScale(MethodAccessors accessors, Class<?> entityClass, int methodCount) throws Exception {
         Object entity = entityClass.getDeclaredConstructor().newInstance();
-        assertEquals("v0", accessors.invoke(accessors.indexOfNameAndParams("method0"), entity));
+        assertEquals("v0", accessors.invoke0(accessors.indexOfNameAndParams("method0"), entity));
         assertEquals("v" + (methodCount - 1),
-                accessors.invoke(accessors.indexOfNameAndParams("method" + (methodCount - 1)), entity));
+                accessors.invoke0(accessors.indexOfNameAndParams("method" + (methodCount - 1)), entity));
     }
 
     /** FT-017：同名重载按参数类型精确命中，三个索引互不相同且各自返回对应结果。 */
@@ -245,7 +245,7 @@ class MethodAccessorsTest {
         assertEquals(byName, childIndex, "按名应命中最新声明");
         assertEquals(-1, middleIndex, "中间层同签名声明不入索引");
         assertEquals(-1, topIndex, "顶层同签名声明不入索引");
-        assertEquals("deep-child", accessors.invoke(byName, new ResolverDeepChildEntity()));
+        assertEquals("deep-child", accessors.invoke0(byName, new ResolverDeepChildEntity()));
     }
 
     /** FT-019：按名查询命中统一索引中首个同名重载，未命中返回 -1。 */

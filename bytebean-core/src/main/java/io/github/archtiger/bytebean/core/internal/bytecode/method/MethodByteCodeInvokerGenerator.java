@@ -173,7 +173,7 @@ public final class MethodByteCodeInvokerGenerator {
 
             // Object invoke(int, Object, Object...)
             MethodSharding.defineGeneral(skeleton, targetClass, methodGroup.methodAllList());
-            // Object invoke(int, Object)
+            // Object invoke0(int, Object)
             MethodSharding.defineP0(skeleton, targetClass, methodGroup.method0List());
             // Object invoke1(int, Object, Object)
             MethodSharding.defineP1(skeleton, targetClass, methodGroup.method1List());
@@ -182,27 +182,6 @@ public final class MethodByteCodeInvokerGenerator {
                 MethodSharding.definePrimitiveP0(skeleton, targetClass,
                         methodGroup.method0List(), primitiveType);
             }
-            // Object invoke2(int, Object, Object, Object)
-            skeleton.defineMethod("invoke2", Object.class,
-                    new Class<?>[]{int.class, Object.class, Object.class, Object.class},
-                    new MethodP2ByteCode(targetClass, firstLocalIndex(methodGroup.method2List()),
-                            methodGroup.method2List()));
-            // Object invoke3(int, Object, Object, Object, Object)
-            skeleton.defineMethod("invoke3", Object.class,
-                    new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class},
-                    new MethodP3ByteCode(targetClass, firstLocalIndex(methodGroup.method3List()),
-                            methodGroup.method3List()));
-            // Object invoke4(int, Object, Object, Object, Object, Object)
-            skeleton.defineMethod("invoke4", Object.class,
-                    new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class, Object.class},
-                    new MethodP4ByteCode(targetClass, firstLocalIndex(methodGroup.method4List()),
-                            methodGroup.method4List()));
-            // Object invoke5(int, Object, Object, Object, Object, Object, Object)
-            skeleton.defineMethod("invoke5", Object.class,
-                    new Class<?>[]{int.class, Object.class, Object.class, Object.class, Object.class, Object.class, Object.class},
-                    new MethodP5ByteCode(targetClass, firstLocalIndex(methodGroup.method5List()),
-                            methodGroup.method5List()));
-
             // 八种基本类型返回值特化：<primitive> <primitive>Invoke(int, Object, Object...)
             // 传全量方法列表，写入器按 MethodGroup 排序扫描该返回类型的连续段，直接以原局部索引分派
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
