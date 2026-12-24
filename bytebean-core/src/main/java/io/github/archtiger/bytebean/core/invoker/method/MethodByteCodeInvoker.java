@@ -26,13 +26,13 @@ public final class MethodByteCodeInvoker {
     /**
      * 生成类实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Optional 缓存。
      */
-    private static final Cache<Class<?>, Optional<RawMethodInvoker>> INVOKER_CACHE =
+    private static final Cache<Class<?>, Optional<MethodInvoker>> INVOKER_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * public 模式实例缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替。
      */
-    private static final Cache<Class<?>, Optional<RawMethodInvoker>> PUBLIC_INVOKER_CACHE =
+    private static final Cache<Class<?>, Optional<MethodInvoker>> PUBLIC_INVOKER_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private MethodByteCodeInvoker() {
@@ -45,7 +45,7 @@ public final class MethodByteCodeInvoker {
      * @return 生成类实例；生成失败时为 null
      */
     @Nullable
-    public static RawMethodInvoker of(Class<?> targetClass) {
+    public static MethodInvoker of(Class<?> targetClass) {
         return INVOKER_CACHE.get(targetClass, MethodByteCodeInvoker::create).orElse(null);
     }
 
@@ -56,7 +56,7 @@ public final class MethodByteCodeInvoker {
      * @return 生成类实例；无可调用方法或生成失败时为 null
      */
     @Nullable
-    public static RawMethodInvoker ofPublic(Class<?> targetClass) {
+    public static MethodInvoker ofPublic(Class<?> targetClass) {
         return PUBLIC_INVOKER_CACHE.get(targetClass, MethodByteCodeInvoker::createPublic).orElse(null);
     }
 
@@ -66,7 +66,7 @@ public final class MethodByteCodeInvoker {
      * @param targetClass 声明类
      * @return 生成类实例；生成失败时为空 `Optional`
      */
-    private static Optional<RawMethodInvoker> create(Class<?> targetClass) {
+    private static Optional<MethodInvoker> create(Class<?> targetClass) {
         return instantiate(MethodByteCodeInvokerGenerator.generateClass(targetClass));
     }
 
@@ -76,12 +76,12 @@ public final class MethodByteCodeInvoker {
      * @param targetClass 声明类
      * @return 生成类实例；生成失败时为空 `Optional`
      */
-    private static Optional<RawMethodInvoker> createPublic(Class<?> targetClass) {
+    private static Optional<MethodInvoker> createPublic(Class<?> targetClass) {
         return instantiate(MethodByteCodeInvokerGenerator.generatePublicClass(targetClass));
     }
 
-    private static Optional<RawMethodInvoker> instantiate(
-            Optional<Class<? extends RawMethodInvoker>> generateResult) {
+    private static Optional<MethodInvoker> instantiate(
+            Optional<Class<? extends MethodInvoker>> generateResult) {
         if (generateResult.isEmpty()) {
             return Optional.empty();
         }

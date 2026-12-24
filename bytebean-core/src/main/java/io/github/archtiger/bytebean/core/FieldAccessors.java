@@ -5,9 +5,8 @@ import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -16,7 +15,7 @@ import java.util.*;
 
 /**
  * 字段访问器集合，聚合目标类及其父类的所有可访问字段，
- * 维护统一索引空间并委托给对应声明类的 {@link RawFieldInvoker} 执行读写。
+ * 维护统一索引空间并委托给对应声明类的 {@link FieldInvoker} 执行读写。
  * <p>
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
  * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
@@ -32,7 +31,7 @@ import java.util.*;
  *
  * @author archtiger
  */
-public final class FieldAccessors implements FieldInvoker {
+public final class FieldAccessors {
 
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
@@ -43,7 +42,7 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 按声明类段号排列的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
      */
-    private final RawFieldInvoker[] invokers;
+    private final FieldInvoker[] invokers;
 
     /**
      * 统一索引低位宽度，取所有声明类局部索引最大值的二进制位数；局部索引占 {@code 1 << shift} 个槽位。
@@ -58,7 +57,7 @@ public final class FieldAccessors implements FieldInvoker {
     /**
      * 0 号段专用 invoker（当前类有字段时即当前类 invoker），用固定偏移的 getfield 替代数组下标访问。
      */
-    private final RawFieldInvoker primaryInvoker;
+    private final FieldInvoker primaryInvoker;
 
     /**
      * 当前类段的统一索引上界，等于 {@code 1 << shift}（当前类无字段时为 0）。
@@ -91,7 +90,7 @@ public final class FieldAccessors implements FieldInvoker {
      * @param writable     字段可写标记数组，按打包统一索引为下标
      * @param fieldIndexes 反射字段对象到统一索引的映射
      */
-    private FieldAccessors(RawFieldInvoker[] invokers,
+    private FieldAccessors(FieldInvoker[] invokers,
                            int shift,
                            int primaryCount,
                            boolean[] writable,
@@ -110,7 +109,7 @@ public final class FieldAccessors implements FieldInvoker {
      * 为目标类创建 FieldAccessors 实例（有缓存）。
      * <p>
      * 解析目标类及其父类的全部可访问字段，分配统一索引空间；
-     * 按字段的声明类路由到对应的基础 {@link RawFieldInvoker}，记录每个统一索引在该声明类内的局部索引。
+     * 按字段的声明类路由到对应的基础 {@link FieldInvoker}，记录每个统一索引在该声明类内的局部索引。
      * 某个声明类建立不了基础 invoker 时跳过该声明类的字段，其余成员仍可用且索引保持连续。
      *
      * @param targetClass 目标类，不能为 null
@@ -135,7 +134,7 @@ public final class FieldAccessors implements FieldInvoker {
         }
 
         // 声明类建立不了基础 invoker 时跳过其成员，避免单个 JDK 声明类的失败拖垮整个访问器
-        final Map<Class<?>, RawFieldInvoker> invokersByClass = new LinkedHashMap<>();
+        final Map<Class<?>, FieldInvoker> invokersByClass = new LinkedHashMap<>();
         final Map<Class<?>, Map<Field, Integer>> localIndexMaps = new LinkedHashMap<>();
         final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
         int maxLocalCount = 0;
@@ -164,7 +163,7 @@ public final class FieldAccessors implements FieldInvoker {
         // 段宽取所有声明类局部索引最大值的位数，保证 localIndex < (1 << shift)
         final int shift = 32 - Integer.numberOfLeadingZeros(maxLocalCount - 1);
         final int segmentSlots = 1 << shift;
-        final List<RawFieldInvoker> invokerList = new ArrayList<>(invokersByClass.size());
+        final List<FieldInvoker> invokerList = new ArrayList<>(invokersByClass.size());
         final Map<Class<?>, Integer> segmentByClass = new HashMap<>();
         final boolean[] writable = new boolean[invokersByClass.size() * segmentSlots];
         final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
@@ -189,7 +188,7 @@ public final class FieldAccessors implements FieldInvoker {
             }
         }
 
-        return Optional.of(new FieldAccessors(invokerList.toArray(new RawFieldInvoker[0]),
+        return Optional.of(new FieldAccessors(invokerList.toArray(new FieldInvoker[0]),
                 shift, primaryCount, writable, Collections.unmodifiableMap(fieldIndexes)));
     }
 
@@ -211,13 +210,13 @@ public final class FieldAccessors implements FieldInvoker {
     // 优先 ByteCode，生成失败回退 VarHandle：PRIVATE 声明类走 NESTMATE 模式，
     // PUBLIC_ONLY 声明类走 public 模式（只发射 public 字段），失败再回退 publicLookup 句柄。
     // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的成员，不让单个 JDK 声明类拖垮整体构建
-    private static RawFieldInvoker invokerFor(Class<?> declaringClass) {
+    private static FieldInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
-            final RawFieldInvoker publicByteCode = FieldByteCodeInvoker.ofPublic(declaringClass);
+            final FieldInvoker publicByteCode = FieldByteCodeInvoker.ofPublic(declaringClass);
             return Objects.requireNonNullElseGet(publicByteCode,
                     () -> FieldVarHandleInvoker.tryOf(declaringClass, true));
         }
-        final RawFieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
+        final FieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));
     }
 
@@ -373,7 +372,7 @@ public final class FieldAccessors implements FieldInvoker {
 
     // 非 primary 段路由：段号越界由数组访问自身的边界检查拦截，在异常路径翻译为统一异常；
     // catch 只覆盖数组下标读取，不包住 invoke，避免误吞基础 invoker 对非法局部索引抛出的同类异常
-    private RawFieldInvoker invokerAt(int index) {
+    private FieldInvoker invokerAt(int index) {
         try {
             return invokers[index >>> shift];
         } catch (ArrayIndexOutOfBoundsException e) {
@@ -386,7 +385,6 @@ public final class FieldAccessors implements FieldInvoker {
         return new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
     }
 
-    @Override
     public Object get(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.get(index, instance);
@@ -394,7 +392,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).get(index & mask, instance);
     }
 
-    @Override
     public void set(int index, Object instance, Object value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.set(index, instance, value);
@@ -403,7 +400,6 @@ public final class FieldAccessors implements FieldInvoker {
         invokerAt(index).set(index & mask, instance, value);
     }
 
-    @Override
     public byte getByte(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.getByte(index, instance);
@@ -411,7 +407,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).getByte(index & mask, instance);
     }
 
-    @Override
     public short getShort(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.getShort(index, instance);
@@ -419,7 +414,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).getShort(index & mask, instance);
     }
 
-    @Override
     public int getInt(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.getInt(index, instance);
@@ -427,7 +421,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).getInt(index & mask, instance);
     }
 
-    @Override
     public long getLong(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.getLong(index, instance);
@@ -435,7 +428,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).getLong(index & mask, instance);
     }
 
-    @Override
     public float getFloat(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.getFloat(index, instance);
@@ -443,7 +435,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).getFloat(index & mask, instance);
     }
 
-    @Override
     public double getDouble(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.getDouble(index, instance);
@@ -451,7 +442,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).getDouble(index & mask, instance);
     }
 
-    @Override
     public boolean getBoolean(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.getBoolean(index, instance);
@@ -459,7 +449,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).getBoolean(index & mask, instance);
     }
 
-    @Override
     public char getChar(int index, Object instance) {
         if (isPrimaryIndex(index)) {
             return primaryInvoker.getChar(index, instance);
@@ -467,7 +456,6 @@ public final class FieldAccessors implements FieldInvoker {
         return invokerAt(index).getChar(index & mask, instance);
     }
 
-    @Override
     public void setByte(int index, Object instance, byte value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.setByte(index, instance, value);
@@ -476,7 +464,6 @@ public final class FieldAccessors implements FieldInvoker {
         invokerAt(index).setByte(index & mask, instance, value);
     }
 
-    @Override
     public void setShort(int index, Object instance, short value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.setShort(index, instance, value);
@@ -485,7 +472,6 @@ public final class FieldAccessors implements FieldInvoker {
         invokerAt(index).setShort(index & mask, instance, value);
     }
 
-    @Override
     public void setInt(int index, Object instance, int value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.setInt(index, instance, value);
@@ -494,7 +480,6 @@ public final class FieldAccessors implements FieldInvoker {
         invokerAt(index).setInt(index & mask, instance, value);
     }
 
-    @Override
     public void setLong(int index, Object instance, long value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.setLong(index, instance, value);
@@ -503,7 +488,6 @@ public final class FieldAccessors implements FieldInvoker {
         invokerAt(index).setLong(index & mask, instance, value);
     }
 
-    @Override
     public void setFloat(int index, Object instance, float value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.setFloat(index, instance, value);
@@ -512,7 +496,6 @@ public final class FieldAccessors implements FieldInvoker {
         invokerAt(index).setFloat(index & mask, instance, value);
     }
 
-    @Override
     public void setDouble(int index, Object instance, double value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.setDouble(index, instance, value);
@@ -521,7 +504,6 @@ public final class FieldAccessors implements FieldInvoker {
         invokerAt(index).setDouble(index & mask, instance, value);
     }
 
-    @Override
     public void setBoolean(int index, Object instance, boolean value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.setBoolean(index, instance, value);
@@ -530,7 +512,6 @@ public final class FieldAccessors implements FieldInvoker {
         invokerAt(index).setBoolean(index & mask, instance, value);
     }
 
-    @Override
     public void setChar(int index, Object instance, char value) {
         if (isPrimaryIndex(index)) {
             primaryInvoker.setChar(index, instance, value);

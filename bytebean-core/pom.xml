@@ -45,8 +45,10 @@
 
     <build>
         <plugins>
-            <!-- 测试代码打进 core 模块后，需要显式读取测试依赖（JUnit / Hutool / ReflectASM 在类路径）
-                 与 java.desktop（访问能力用例以 java.awt 的公开类为观察对象） -->
+            <!-- 测试代码位于 core 模块 src/test/java，以 patch-module 模式编译与运行，
+                 需显式读取测试依赖（JUnit / Hutool / ReflectASM 在类路径）
+                 与 java.desktop（访问能力用例以 java.awt 的公开类为观察对象）；
+                 测试代码只进入 test-classes，不进入生产 jar -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

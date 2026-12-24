@@ -6,7 +6,6 @@ import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -15,7 +14,7 @@ import java.util.*;
 
 /**
  * 构造器访问器集合，聚合目标类的全部可访问构造器，
- * 维护构造器对象 → 索引的映射并委托给底层 {@link RawConstructorInvoker} 执行实例化。
+ * 维护构造器对象 → 索引的映射并委托给底层 {@link ConstructorInvoker} 执行实例化。
  * <p>
  * 构造器不涉及继承链路由，整个目标类共享一个底层 invoker；
  * 优先字节码生成策略，失败时自动回退 MethodHandle。
@@ -23,7 +22,7 @@ import java.util.*;
  *
  * @author ZIJIDELU
  */
-public final class ConstructorAccessors implements ConstructorInvoker {
+public final class ConstructorAccessors {
 
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
@@ -34,7 +33,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
     /**
      * 底层构造器调用器，优先字节码实现，失败回退 MethodHandle。
      */
-    private final RawConstructorInvoker constructorInvoker;
+    private final ConstructorInvoker constructorInvoker;
 
     /**
      * 反射构造器对象到索引的精确映射，键为 Constructor.equals 语义。
@@ -53,7 +52,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
      * @param constructorInvoker 底层构造器调用器
      * @param constructorIndexes 反射构造器对象到索引的映射
      */
-    private ConstructorAccessors(RawConstructorInvoker constructorInvoker,
+    private ConstructorAccessors(ConstructorInvoker constructorInvoker,
                                  Map<Constructor<?>, Integer> constructorIndexes) {
         this.constructorInvoker = constructorInvoker;
         this.constructorIndexes = constructorIndexes;
@@ -95,7 +94,7 @@ public final class ConstructorAccessors implements ConstructorInvoker {
         // 无私有访问权时先尝试 public 模式字节码（只发射 public 构造器），失败再回退 publicLookup 句柄；
         // 两条路径都拿不到访问权时返回空 Optional，不泄漏访问异常
         if (level == AccessCapability.Level.PUBLIC_ONLY) {
-            final Optional<RawConstructorInvoker> publicByteCode =
+            final Optional<ConstructorInvoker> publicByteCode =
                     Optional.ofNullable(ConstructorByteCodeInvoker.ofPublic(targetClass));
             return publicByteCode
                     .or(() -> Optional.ofNullable(ConstructorHandleInvoker.tryOf(targetClass, true)))
@@ -171,12 +170,10 @@ public final class ConstructorAccessors implements ConstructorInvoker {
         return index == null ? ExceptionCode.INVALID_INDEX : index;
     }
 
-    @Override
     public Object newInstance(int index, Object... args) {
         return constructorInvoker.newInstance(index, args);
     }
 
-    @Override
     public Object newInstance() {
         return constructorInvoker.newInstance();
     }

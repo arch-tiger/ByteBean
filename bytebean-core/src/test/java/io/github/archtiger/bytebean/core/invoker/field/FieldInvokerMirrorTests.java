@@ -12,7 +12,7 @@ import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.PrivateFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateParentEntity;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +44,7 @@ abstract class FieldInvokerMirrorTests {
     private AllTypesFieldTestEntity entity;
 
     /** 由镜像文件提供基础 invoker 创建方式。 */
-    protected abstract RawFieldInvoker createInvoker(Class<?> targetClass);
+    protected abstract FieldInvoker createInvoker(Class<?> targetClass);
 
     /** 每个用例前重建夹具实例。 */
     @BeforeEach
@@ -95,7 +95,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft008CurrentClassPublicFieldIsReadableAndWritable() {
-        RawFieldInvoker invoker = invokerFor(ChildEntity.class);
+        FieldInvoker invoker = invokerFor(ChildEntity.class);
         int index = localIndexOf(ChildEntity.class, "publicField");
         ChildEntity child = new ChildEntity();
         assertEquals("child-public", invoker.get(index, child));
@@ -108,7 +108,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft009CurrentClassProtectedFieldIsReadableAndWritable() {
-        RawFieldInvoker invoker = invokerFor(ParentEntity.class);
+        FieldInvoker invoker = invokerFor(ParentEntity.class);
         int index = localIndexOf(ParentEntity.class, "protectedField");
         ParentEntity parent = new ParentEntity();
         assertEquals(10, invoker.getInt(index, parent));
@@ -121,7 +121,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft010CurrentClassPackagePrivateFieldIsReadableAndWritable() {
-        RawFieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
+        FieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
         int index = localIndexOf(AllTypesFieldTestEntity.class, "intField");
         invoker.setInt(index, entity, 33);
         assertEquals(33, invoker.getInt(index, entity));
@@ -133,7 +133,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft011CurrentClassPrivateFieldsAreReadableAndWritable() {
-        RawFieldInvoker invoker = invokerFor(PrivateFieldEntity.class);
+        FieldInvoker invoker = invokerFor(PrivateFieldEntity.class);
         int nameIndex = localIndexOf(PrivateFieldEntity.class, "name");
         int ageIndex = localIndexOf(PrivateFieldEntity.class, "age");
         PrivateFieldEntity privateEntity = new PrivateFieldEntity();
@@ -148,7 +148,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft012ParentPublicFieldViaDeclaringInvoker() {
-        RawFieldInvoker invoker = invokerFor(ParentEntity.class);
+        FieldInvoker invoker = invokerFor(ParentEntity.class);
         int index = localIndexOf(ParentEntity.class, "publicOnly");
         ParentEntity parent = new ParentEntity();
         assertEquals("parent-public-only", invoker.get(index, parent));
@@ -161,7 +161,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft013ParentProtectedFieldViaDeclaringInvoker() {
-        RawFieldInvoker invoker = invokerFor(ParentEntity.class);
+        FieldInvoker invoker = invokerFor(ParentEntity.class);
         int index = localIndexOf(ParentEntity.class, "protectedField");
         ChildEntity child = new ChildEntity();
         assertEquals(10, invoker.getInt(index, child));
@@ -174,7 +174,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft014ParentPackagePrivateFieldViaDeclaringInvoker() {
-        RawFieldInvoker invoker = invokerFor(ParentEntity.class);
+        FieldInvoker invoker = invokerFor(ParentEntity.class);
         int index = localIndexOf(ParentEntity.class, "defaultField");
         ChildEntity child = new ChildEntity();
         assertEquals("parent-default", invoker.get(index, child));
@@ -233,9 +233,9 @@ abstract class FieldInvokerMirrorTests {
         assertNotEquals(byName, parentIndex);
 
         ShadowPrivateChildEntity entity = new ShadowPrivateChildEntity();
-        RawFieldInvoker childInvoker = invokerFor(ShadowPrivateChildEntity.class);
+        FieldInvoker childInvoker = invokerFor(ShadowPrivateChildEntity.class);
         childInvoker.setInt(localIndexOf(ShadowPrivateChildEntity.class, "dupPrivate"), entity, 9);
-        RawFieldInvoker parentInvoker = invokerFor(ShadowPrivateParentEntity.class);
+        FieldInvoker parentInvoker = invokerFor(ShadowPrivateParentEntity.class);
         parentInvoker.set(localIndexOf(ShadowPrivateParentEntity.class, "dupPrivate"), entity, "parent-modified");
 
         assertEquals(9, accessors.getInt(byName, entity));
@@ -290,7 +290,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft024FinalFieldIsReadable() {
-        RawFieldInvoker invoker = invokerFor(FinalFieldEntity.class);
+        FieldInvoker invoker = invokerFor(FinalFieldEntity.class);
         int index = localIndexOf(FinalFieldEntity.class, "finalField");
         assertEquals(100, invoker.getInt(index, new FinalFieldEntity()));
     }
@@ -323,8 +323,8 @@ abstract class FieldInvokerMirrorTests {
     @Test
     void ft027BothPathsRejectFinalFieldWriteWithSameMessage() {
         int index = localIndexOf(FinalFieldEntity.class, "finalField");
-        RawFieldInvoker byteCode = Objects.requireNonNull(FieldByteCodeInvoker.of(FinalFieldEntity.class));
-        RawFieldInvoker varHandle = FieldVarHandleInvoker.of(FinalFieldEntity.class);
+        FieldInvoker byteCode = Objects.requireNonNull(FieldByteCodeInvoker.of(FinalFieldEntity.class));
+        FieldInvoker varHandle = FieldVarHandleInvoker.of(FinalFieldEntity.class);
         FinalFieldEntity first = new FinalFieldEntity();
         FinalFieldEntity second = new FinalFieldEntity();
         IllegalArgumentException fromByteCode = assertThrows(IllegalArgumentException.class,
@@ -341,7 +341,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft028ParentFinalFieldIsReadOnly() {
-        RawFieldInvoker invoker = invokerFor(ParentEntity.class);
+        FieldInvoker invoker = invokerFor(ParentEntity.class);
         int index = localIndexOf(ParentEntity.class, "finalField");
         ChildEntity child = new ChildEntity();
         assertEquals(42, invoker.getInt(index, child));
@@ -437,7 +437,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft029PrimitiveSpecializedApisRoundTrip() {
-        RawFieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
+        FieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
         invoker.setByte(localIndexOf(AllTypesFieldTestEntity.class, "byteField"), entity, (byte) 12);
         invoker.setShort(localIndexOf(AllTypesFieldTestEntity.class, "shortField"), entity, (short) 1234);
         invoker.setInt(localIndexOf(AllTypesFieldTestEntity.class, "intField"), entity, 123456);
@@ -462,7 +462,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft030GenericApiBoxesPrimitiveValue() {
-        RawFieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
+        FieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
         int index = localIndexOf(AllTypesFieldTestEntity.class, "intField");
         invoker.set(index, entity, 77);
         assertEquals(77, invoker.get(index, entity));
@@ -473,7 +473,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft031GenericAndSpecializedApisAgree() {
-        RawFieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
+        FieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
         int index = localIndexOf(AllTypesFieldTestEntity.class, "intField");
         invoker.set(index, entity, 88);
         assertEquals(88, invoker.getInt(index, entity));
@@ -486,7 +486,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft032AllFieldsRoundTripInAscendingIndexOrder() {
-        RawFieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
+        FieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
         Object[] values = {(byte) 1, (short) 2, 3, 4L, 5.5f, 6.5d, true, 'Z', "seven", 8};
         for (int index = 0; index < values.length; index++) {
             invoker.set(index, entity, values[index]);
@@ -501,7 +501,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft033GenericApiReadsAndWritesReferenceField() {
-        RawFieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
+        FieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
         int index = localIndexOf(AllTypesFieldTestEntity.class, "stringField");
         invoker.set(index, entity, "reference");
         assertEquals("reference", invoker.get(index, entity));
@@ -513,7 +513,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft034ReferenceFieldAcceptsNullThenNewValue() {
-        RawFieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
+        FieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
         int index = localIndexOf(AllTypesFieldTestEntity.class, "stringField");
         invoker.set(index, entity, null);
         assertEquals(null, invoker.get(index, entity));
@@ -526,7 +526,7 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft035BoxedFieldRoundTripKeepsIntegerType() {
-        RawFieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
+        FieldInvoker invoker = invokerFor(AllTypesFieldTestEntity.class);
         int index = localIndexOf(AllTypesFieldTestEntity.class, "integerField");
         for (Integer value : new Integer[]{-1, 0, 17, Integer.MAX_VALUE}) {
             invoker.set(index, entity, value);
@@ -565,8 +565,8 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft041BothPathsReadAndWriteSameFields() {
-        RawFieldInvoker byteCode = Objects.requireNonNull(FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class));
-        RawFieldInvoker varHandle = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
+        FieldInvoker byteCode = Objects.requireNonNull(FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class));
+        FieldInvoker varHandle = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
         AllTypesFieldTestEntity first = new AllTypesFieldTestEntity();
         AllTypesFieldTestEntity second = new AllTypesFieldTestEntity();
         int intIndex = localIndexOf(AllTypesFieldTestEntity.class, "intField");
@@ -619,8 +619,8 @@ abstract class FieldInvokerMirrorTests {
     }
 
     /** 创建当前镜像路径的基础 invoker，并断言创建成功。 */
-    private RawFieldInvoker invokerFor(Class<?> targetClass) {
-        RawFieldInvoker invoker = createInvoker(targetClass);
+    private FieldInvoker invokerFor(Class<?> targetClass) {
+        FieldInvoker invoker = createInvoker(targetClass);
         assertNotNull(invoker, targetClass.getName() + " 应能创建基础 invoker");
         return invoker;
     }

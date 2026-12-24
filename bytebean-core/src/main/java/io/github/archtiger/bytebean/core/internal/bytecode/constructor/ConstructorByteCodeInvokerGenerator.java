@@ -3,7 +3,6 @@ package io.github.archtiger.bytebean.core.internal.bytecode.constructor;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
@@ -41,9 +40,9 @@ public final class ConstructorByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，同一 Class 复用同一结果，条目随目标 Class 卸载回收
      */
-    private static final ClassValue<Optional<Class<? extends RawConstructorInvoker>>> CACHE = new ClassValue<>() {
+    private static final ClassValue<Optional<Class<? extends ConstructorInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends RawConstructorInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends ConstructorInvoker>> computeValue(Class<?> type) {
             return doGenerate(type);
         }
     };
@@ -51,9 +50,9 @@ public final class ConstructorByteCodeInvokerGenerator {
     /**
      * public 模式生成结果缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替
      */
-    private static final ClassValue<Optional<Class<? extends RawConstructorInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
+    private static final ClassValue<Optional<Class<? extends ConstructorInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends RawConstructorInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends ConstructorInvoker>> computeValue(Class<?> type) {
             return doGeneratePublic(type);
         }
     };
@@ -67,7 +66,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    public static Optional<Class<? extends RawConstructorInvoker>> generateClass(Class<?> targetClass) {
+    public static Optional<Class<? extends ConstructorInvoker>> generateClass(Class<?> targetClass) {
         return CACHE.get(targetClass);
     }
 
@@ -80,7 +79,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    public static Optional<Class<? extends RawConstructorInvoker>> generatePublicClass(Class<?> targetClass) {
+    public static Optional<Class<? extends ConstructorInvoker>> generatePublicClass(Class<?> targetClass) {
         return PUBLIC_CACHE.get(targetClass);
     }
 
@@ -105,7 +104,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawConstructorInvoker>> doGenerate(final Class<?> targetClass) {
+    private static Optional<Class<? extends ConstructorInvoker>> doGenerate(final Class<?> targetClass) {
         return generate(targetClass, ByteBeanMemberResolver.resolveConstructors(targetClass),
                 ClassNameUtil.calcInvokerName(targetClass, ConstructorInvoker.class), true);
     }
@@ -116,7 +115,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；无可调用构造器、超出预算或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawConstructorInvoker>> doGeneratePublic(final Class<?> targetClass) {
+    private static Optional<Class<? extends ConstructorInvoker>> doGeneratePublic(final Class<?> targetClass) {
         // 生成类落在 core 模块，core 未读取目标模块时符号引用无法解析，交给句柄回退
         if (!AccessCapability.canReference(targetClass)) {
             return Optional.empty();
@@ -126,7 +125,7 @@ public final class ConstructorByteCodeInvokerGenerator {
                         ConstructorByteCodeInvokerGenerator.class, targetClass, ConstructorInvoker.class), false);
     }
 
-    private static Optional<Class<? extends RawConstructorInvoker>> generate(Class<?> targetClass,
+    private static Optional<Class<? extends ConstructorInvoker>> generate(Class<?> targetClass,
                                                                             List<ConstructorAccessMeta> constructors,
                                                                             String invokerName,
                                                                             boolean nestmate) {
@@ -157,13 +156,13 @@ public final class ConstructorByteCodeInvokerGenerator {
      * @param nestmate     true 定义为目标类的 nestmate（可访问 private 成员），false 用 core 自身 lookup 定义
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawConstructorInvoker>> createClass(Class<?> targetClass,
+    private static Optional<Class<? extends ConstructorInvoker>> createClass(Class<?> targetClass,
                                                                              String invokerName,
                                                                              List<ConstructorAccessMeta> constructors,
                                                                              boolean nestmate) {
         byte[] bytecode;
         try {
-            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, RawConstructorInvoker.class);
+            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, ConstructorInvoker.class);
 
             skeleton.defineDefaultConstructor();
 
@@ -201,7 +200,7 @@ public final class ConstructorByteCodeInvokerGenerator {
             final MethodHandles.Lookup defined = nestmate
                     ? defineLookup.defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                     : defineLookup.defineHiddenClass(bytecode, true);
-            return Optional.of(defined.lookupClass().asSubclass(RawConstructorInvoker.class));
+            return Optional.of(defined.lookupClass().asSubclass(ConstructorInvoker.class));
         } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define " + (nestmate ? "nestmate" : "public") + " ConstructorInvoker for "

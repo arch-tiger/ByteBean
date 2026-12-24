@@ -1,207 +1,230 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
-import io.github.archtiger.bytebean.core.FieldAccessors;
-
 /**
- * 字段访问器接口，提供高性能的字段读写能力。
- * 实现类通过字节码生成或 VarHandle 技术优化访问性能。
+ * 机制层字段访问器：只接受声明类内的局部索引，由聚合层完成统一索引 → 局部索引的唯一映射。
  * <p>
- * 索引分层：聚合层 {@link FieldAccessors} 对外暴露覆盖继承链的统一索引，基础层实现
- * （字节码生成类 / {@code FieldVarHandleInvoker}）只接受声明类内的局部索引，二者通过机制接口
- * {@link RawFieldInvoker} 隔离，两个接口不互相继承。
- * <p>
- * 定位：公开调用入口，以 {@code sealed} 声明、仅 permits 聚合层 {@link FieldAccessors}；本接口不是扩展点，
- * 不保证外部实现兼容；新增入口可能以 {@code default} 方法提供。调用方应经聚合层使用。
- * <p>
- * 所有入口的共同异常行为：
- * <ul>
- *   <li>{@code instance} 为 {@code null} 抛 {@link NullPointerException}。</li>
- *   <li>{@code instance} 的类型与索引所属声明类不符抛 {@link ClassCastException}。</li>
- *   <li>索引越界、写入不可写字段、特化入口类型不符统一抛 {@link IllegalArgumentException}。</li>
- *   <li>通用入口 {@code get / set} 不做值类型校验，类型不符由 JVM 的
- *       {@link ClassCastException} 兜底；写入基本类型字段时 {@code value} 为 {@code null}
- *       抛 {@link NullPointerException}。</li>
- * </ul>
+ * 与公开接口 {@link FieldInvoker} 不互相继承：基础实现（生成类 / {@code FieldVarHandleInvoker}）
+ * 只实现本接口，聚合层 {@code FieldAccessors} 只实现公开接口。方法全部为抽象。
+ * 所有入口的共同异常行为：索引越界、写入不可写字段、特化入口类型不符抛 {@link IllegalArgumentException}；
+ * 实例类型与索引所属声明类不符抛 {@link ClassCastException}；实例为 {@code null} 或向基本类型字段写入 {@code null}
+ * 抛 {@link NullPointerException}；通用入口 {@code get / set} 不做值类型校验，写入类型不兼容由 JVM 抛出
+ * {@link ClassCastException}。
  */
-public sealed interface FieldInvoker permits FieldAccessors {
+public interface FieldInvoker {
 
     /**
-     * 读取指定索引的字段值（引用类型）。
+     * 按声明类局部索引读取引用类型字段。
      *
-     * @param index    字段索引，由 {@link FieldAccessors#getterIndexOfName(String)} 查询
-     * @param instance 目标对象实例，非null
-     * @return 字段值，如果字段为null则返回null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
+     * @return 字段值，字段为null时返回null
      * @throws IllegalArgumentException 如果索引超出范围
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     Object get(int index, Object instance);
 
     /**
-     * 设置指定索引的字段值（引用类型）。
+     * 按声明类局部索引写入引用类型字段。
      *
-     * @param index    字段索引，由 {@link FieldAccessors#setterIndexOfName(String)} 查询
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的值，可为null
      * @throws IllegalArgumentException 如果索引超出范围或字段不可写
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符，或值与字段类型不兼容
+     * @throws NullPointerException     如果实例为null
      */
     void set(int index, Object instance, Object value);
 
     /**
-     * 读取指定索引的 byte 类型字段值。
+     * 按声明类局部索引读取 byte 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @return byte 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 byte
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     byte getByte(int index, Object instance);
 
     /**
-     * 读取指定索引的 short 类型字段值。
+     * 按声明类局部索引读取 short 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @return short 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 short
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     short getShort(int index, Object instance);
 
     /**
-     * 读取指定索引的 int 类型字段值。
+     * 按声明类局部索引读取 int 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @return int 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 int
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     int getInt(int index, Object instance);
 
     /**
-     * 读取指定索引的 long 类型字段值。
+     * 按声明类局部索引读取 long 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @return long 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 long
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     long getLong(int index, Object instance);
 
     /**
-     * 读取指定索引的 float 类型字段值。
+     * 按声明类局部索引读取 float 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @return float 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 float
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     float getFloat(int index, Object instance);
 
     /**
-     * 读取指定索引的 double 类型字段值。
+     * 按声明类局部索引读取 double 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @return double 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 double
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     double getDouble(int index, Object instance);
 
     /**
-     * 读取指定索引的 boolean 类型字段值。
+     * 按声明类局部索引读取 boolean 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @return boolean 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 boolean
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     boolean getBoolean(int index, Object instance);
 
     /**
-     * 读取指定索引的 char 类型字段值。
+     * 按声明类局部索引读取 char 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @return char 类型字段值
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 char
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     char getChar(int index, Object instance);
 
     /**
-     * 设置指定索引的 byte 类型字段值。
+     * 按声明类局部索引写入 byte 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的 byte 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 byte
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     void setByte(int index, Object instance, byte value);
 
     /**
-     * 设置指定索引的 short 类型字段值。
+     * 按声明类局部索引写入 short 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的 short 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 short
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     void setShort(int index, Object instance, short value);
 
     /**
-     * 设置指定索引的 int 类型字段值。
+     * 按声明类局部索引写入 int 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的 int 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 int
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     void setInt(int index, Object instance, int value);
 
     /**
-     * 设置指定索引的 long 类型字段值。
+     * 按声明类局部索引写入 long 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的 long 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 long
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     void setLong(int index, Object instance, long value);
 
     /**
-     * 设置指定索引的 float 类型字段值。
+     * 按声明类局部索引写入 float 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的 float 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 float
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     void setFloat(int index, Object instance, float value);
 
     /**
-     * 设置指定索引的 double 类型字段值。
+     * 按声明类局部索引写入 double 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的 double 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 double
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     void setDouble(int index, Object instance, double value);
 
     /**
-     * 设置指定索引的 boolean 类型字段值。
+     * 按声明类局部索引写入 boolean 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的 boolean 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 boolean
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     void setBoolean(int index, Object instance, boolean value);
 
     /**
-     * 设置指定索引的 char 类型字段值。
+     * 按声明类局部索引写入 char 类型字段。
      *
-     * @param index    字段索引
-     * @param instance 目标对象实例，非null
+     * @param index    声明类内局部字段索引
+     * @param instance 目标实例，非null
      * @param value    要设置的 char 值
      * @throws IllegalArgumentException 如果索引超出范围、字段为final或字段类型不是 char
+     * @throws ClassCastException       如果实例类型与索引所属声明类不符
+     * @throws NullPointerException     如果实例为null
      */
     void setChar(int index, Object instance, char value);
 }

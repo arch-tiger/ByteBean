@@ -6,7 +6,7 @@ import io.github.archtiger.bytebean.core.fixtures.field.ParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ShadowPrivateParentEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
@@ -105,7 +105,7 @@ class FieldInheritanceRulesTest {
     void df003_byteCodeAndVarHandlePathsAgreeOnDeclaredFields() {
         final ChildEntity child = new ChildEntity();
 
-        final RawFieldInvoker byteCodeChildInvoker = FieldByteCodeInvoker.of(ChildEntity.class);
+        final FieldInvoker byteCodeChildInvoker = FieldByteCodeInvoker.of(ChildEntity.class);
         final FieldVarHandleInvoker varHandleChildInvoker = FieldVarHandleInvoker.of(ChildEntity.class);
         assertNotNull(byteCodeChildInvoker, "夹具 C 应能生成字节码访问器");
         assertNotNull(varHandleChildInvoker, "夹具 C 应能创建 Handle 访问器");
@@ -115,7 +115,7 @@ class FieldInheritanceRulesTest {
         assertEquals("via-bytecode", varHandleChildInvoker.get(childFieldIndex, child),
                 "两条路径应读取同一个子类字段值");
 
-        final RawFieldInvoker byteCodeParentInvoker = FieldByteCodeInvoker.of(ParentEntity.class);
+        final FieldInvoker byteCodeParentInvoker = FieldByteCodeInvoker.of(ParentEntity.class);
         final FieldVarHandleInvoker varHandleParentInvoker = FieldVarHandleInvoker.of(ParentEntity.class);
         assertNotNull(byteCodeParentInvoker, "夹具 B 应能生成字节码访问器");
         assertNotNull(varHandleParentInvoker, "夹具 B 应能创建 Handle 访问器");

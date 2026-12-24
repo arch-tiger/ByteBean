@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 /**
  * {@link FieldVarHandleInvoker} 极端边界测试（Handle 路径镜像文件）。
  * <p>
@@ -9,7 +9,7 @@ import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 class FieldVarHandleInvokerBoundaryTest extends FieldInvokerBoundaryMirrorTests {
 
     @Override
-    protected RawFieldInvoker createInvoker(Class<?> targetClass) {
+    protected FieldInvoker createInvoker(Class<?> targetClass) {
         return FieldVarHandleInvoker.of(targetClass);
     }
 }

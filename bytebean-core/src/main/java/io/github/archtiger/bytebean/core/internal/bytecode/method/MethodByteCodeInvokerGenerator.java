@@ -3,7 +3,6 @@ package io.github.archtiger.bytebean.core.internal.bytecode.method;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
@@ -39,9 +38,9 @@ public final class MethodByteCodeInvokerGenerator {
     /**
      * 按目标类缓存生成结果，同一 Class 复用同一结果，条目随目标 Class 卸载回收
      */
-    private static final ClassValue<Optional<Class<? extends RawMethodInvoker>>> CACHE = new ClassValue<>() {
+    private static final ClassValue<Optional<Class<? extends MethodInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends RawMethodInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends MethodInvoker>> computeValue(Class<?> type) {
             return doGenerate(type);
         }
     };
@@ -49,9 +48,9 @@ public final class MethodByteCodeInvokerGenerator {
     /**
      * public 模式生成结果缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替
      */
-    private static final ClassValue<Optional<Class<? extends RawMethodInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
+    private static final ClassValue<Optional<Class<? extends MethodInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends RawMethodInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends MethodInvoker>> computeValue(Class<?> type) {
             return doGeneratePublic(type);
         }
     };
@@ -73,7 +72,7 @@ public final class MethodByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    public static Optional<Class<? extends RawMethodInvoker>> generateClass(Class<?> targetClass) {
+    public static Optional<Class<? extends MethodInvoker>> generateClass(Class<?> targetClass) {
         return CACHE.get(targetClass);
     }
 
@@ -86,7 +85,7 @@ public final class MethodByteCodeInvokerGenerator {
      * @param targetClass 声明类
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    public static Optional<Class<? extends RawMethodInvoker>> generatePublicClass(Class<?> targetClass) {
+    public static Optional<Class<? extends MethodInvoker>> generatePublicClass(Class<?> targetClass) {
         return PUBLIC_CACHE.get(targetClass);
     }
 
@@ -96,7 +95,7 @@ public final class MethodByteCodeInvokerGenerator {
      * @param targetClass 声明类，仅处理其自身声明的方法
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawMethodInvoker>> doGenerate(final Class<?> targetClass) {
+    private static Optional<Class<? extends MethodInvoker>> doGenerate(final Class<?> targetClass) {
         // 基础 invoker 只处理 targetClass 自己声明的方法：直接取该类的局部视图（按声明类缓存）。
         return generate(targetClass, MethodGroup.localOf(targetClass),
                 ClassNameUtil.calcInvokerName(targetClass, MethodInvoker.class), true);
@@ -111,7 +110,7 @@ public final class MethodByteCodeInvokerGenerator {
      * @param targetClass 声明类
      * @return 生成结果；无可调用方法、超出预算或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawMethodInvoker>> doGeneratePublic(final Class<?> targetClass) {
+    private static Optional<Class<? extends MethodInvoker>> doGeneratePublic(final Class<?> targetClass) {
         // 生成类落在 core 模块，core 未读取目标模块时符号引用无法解析，交给句柄回退
         if (!AccessCapability.canReference(targetClass)) {
             return Optional.empty();
@@ -121,7 +120,7 @@ public final class MethodByteCodeInvokerGenerator {
                         MethodByteCodeInvokerGenerator.class, targetClass, MethodInvoker.class), false);
     }
 
-    private static Optional<Class<? extends RawMethodInvoker>> generate(Class<?> targetClass,
+    private static Optional<Class<? extends MethodInvoker>> generate(Class<?> targetClass,
                                                                        MethodGroup methodGroup,
                                                                        String invokerName,
                                                                        boolean nestmate) {
@@ -153,14 +152,14 @@ public final class MethodByteCodeInvokerGenerator {
      * @param nestmate    true 定义为目标类的 nestmate（可访问 private 成员），false 用 core 自身 lookup 定义
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawMethodInvoker>> createClass(Class<?> targetClass,
+    private static Optional<Class<? extends MethodInvoker>> createClass(Class<?> targetClass,
                                                                         String invokerName,
                                                                         MethodGroup methodGroup,
                                                                         boolean nestmate) {
         byte[] bytecode;
         try {
             ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName,
-                    Object.class, RawMethodInvoker.class);
+                    Object.class, MethodInvoker.class);
 
             skeleton.defineDefaultConstructor();
 
@@ -208,7 +207,7 @@ public final class MethodByteCodeInvokerGenerator {
             final MethodHandles.Lookup defined = nestmate
                     ? defineLookup.defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                     : defineLookup.defineHiddenClass(bytecode, true);
-            return Optional.of(defined.lookupClass().asSubclass(RawMethodInvoker.class));
+            return Optional.of(defined.lookupClass().asSubclass(MethodInvoker.class));
         } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define " + (nestmate ? "nestmate" : "public") + " MethodInvoker for "

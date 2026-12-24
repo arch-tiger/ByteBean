@@ -3,7 +3,6 @@ package io.github.archtiger.bytebean.core.internal.bytecode.field;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
@@ -33,17 +32,17 @@ public final class FieldByteCodeInvokerGenerator {
     private static final System.Logger LOG = System.getLogger(FieldByteCodeInvokerGenerator.class.getName());
 
     /** 按目标类缓存生成结果；同一 Class 复用同一结果，条目随目标 Class 卸载回收 */
-    private static final ClassValue<Optional<Class<? extends RawFieldInvoker>>> CACHE = new ClassValue<>() {
+    private static final ClassValue<Optional<Class<? extends FieldInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends RawFieldInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends FieldInvoker>> computeValue(Class<?> type) {
             return doGenerate(type);
         }
     };
 
     /** public 模式生成结果缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替 */
-    private static final ClassValue<Optional<Class<? extends RawFieldInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
+    private static final ClassValue<Optional<Class<? extends FieldInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends RawFieldInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends FieldInvoker>> computeValue(Class<?> type) {
             return doGeneratePublic(type);
         }
     };
@@ -63,7 +62,7 @@ public final class FieldByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    public static Optional<Class<? extends RawFieldInvoker>> generateClass(Class<?> targetClass) {
+    public static Optional<Class<? extends FieldInvoker>> generateClass(Class<?> targetClass) {
         return CACHE.get(targetClass);
     }
 
@@ -76,7 +75,7 @@ public final class FieldByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    public static Optional<Class<? extends RawFieldInvoker>> generatePublicClass(Class<?> targetClass) {
+    public static Optional<Class<? extends FieldInvoker>> generatePublicClass(Class<?> targetClass) {
         return PUBLIC_CACHE.get(targetClass);
     }
 
@@ -86,7 +85,7 @@ public final class FieldByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawFieldInvoker>> doGenerate(final Class<?> targetClass) {
+    private static Optional<Class<? extends FieldInvoker>> doGenerate(final Class<?> targetClass) {
         // FieldInvoker 只允许访问目标类定义的字段
         final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(targetClass)
                 .stream()
@@ -115,7 +114,7 @@ public final class FieldByteCodeInvokerGenerator {
      * @param targetClass 目标类
      * @return 生成结果；无可访问字段、超出阈值或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawFieldInvoker>> doGeneratePublic(final Class<?> targetClass) {
+    private static Optional<Class<? extends FieldInvoker>> doGeneratePublic(final Class<?> targetClass) {
         final List<FieldAccessMeta> fields = ByteBeanMemberResolver.resolveFields(targetClass)
                 .stream()
                 .filter(e -> e.field().getDeclaringClass() == targetClass)
@@ -143,13 +142,13 @@ public final class FieldByteCodeInvokerGenerator {
      * @param nestmate    true 定义为目标类的 nestmate（可访问 private 成员），false 用 core 自身 lookup 定义
      * @return 生成结果；字节码策略不适用或生成失败时为空 Optional
      */
-    private static Optional<Class<? extends RawFieldInvoker>> createClass(Class<?> targetClass,
+    private static Optional<Class<? extends FieldInvoker>> createClass(Class<?> targetClass,
                                                                        String invokerName,
                                                                        List<FieldAccessMeta> fields,
                                                                        boolean nestmate) {
         byte[] bytecode;
         try {
-            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, RawFieldInvoker.class);
+            ByteCodeSkeleton skeleton = new ByteCodeSkeleton(invokerName, Object.class, FieldInvoker.class);
 
             skeleton.defineDefaultConstructor();
 
@@ -187,7 +186,7 @@ public final class FieldByteCodeInvokerGenerator {
             final MethodHandles.Lookup defined = nestmate
                     ? defineLookup.defineHiddenClass(bytecode, true, MethodHandles.Lookup.ClassOption.NESTMATE)
                     : defineLookup.defineHiddenClass(bytecode, true);
-            return Optional.of(defined.lookupClass().asSubclass(RawFieldInvoker.class));
+            return Optional.of(defined.lookupClass().asSubclass(FieldInvoker.class));
         } catch (IllegalAccessException | LinkageError e) {
             LOG.log(System.Logger.Level.DEBUG,
                     "Cannot define " + (nestmate ? "nestmate" : "public") + " FieldInvoker for "

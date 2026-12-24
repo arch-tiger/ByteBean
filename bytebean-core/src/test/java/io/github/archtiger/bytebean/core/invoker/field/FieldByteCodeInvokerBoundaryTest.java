@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
 import io.github.archtiger.bytebean.core.fixtures.field.ConcurrentFirstUseEntity;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FieldByteCodeInvokerBoundaryTest extends FieldInvokerBoundaryMirrorTests {
 
     @Override
-    protected RawFieldInvoker createInvoker(Class<?> targetClass) {
+    protected FieldInvoker createInvoker(Class<?> targetClass) {
         return FieldByteCodeInvoker.of(targetClass);
     }
 
@@ -47,7 +47,7 @@ class FieldByteCodeInvokerBoundaryTest extends FieldInvokerBoundaryMirrorTests {
                 pool.execute(() -> {
                     try {
                         ready.await();
-                        RawFieldInvoker invoker = FieldByteCodeInvoker.of(ConcurrentFirstUseEntity.class);
+                        FieldInvoker invoker = FieldByteCodeInvoker.of(ConcurrentFirstUseEntity.class);
                         assertNotNull(invoker, "并发首次使用应取得访问器");
                         generatedClasses.add(invoker.getClass());
                     } catch (Throwable t) {

@@ -11,7 +11,7 @@ import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverEnumFixture;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfaceFixture;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
@@ -119,7 +119,7 @@ class ConstructorAccessorsTest {
     @Test
     void ft006_commonScaleInstantiationKeepsApi() {
         ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
-        RawConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(ConstructorAllTypesEntity.class);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(ConstructorAllTypesEntity.class);
         assertNotNull(handleInvoker);
 
         int index = accessors.indexOfParams(int.class, long.class);
@@ -270,8 +270,8 @@ class ConstructorAccessorsTest {
         assertTrue(index >= 0);
 
         Object outer = new ConstructorOuterEntity(1);
-        RawConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(innerClass);
-        RawConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(innerClass);
+        ConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(innerClass);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(innerClass);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 

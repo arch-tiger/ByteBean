@@ -8,7 +8,6 @@ import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -17,7 +16,7 @@ import java.util.*;
 
 /**
  * 方法访问器集合，聚合目标类及其继承链上的全部可访问方法，
- * 维护统一索引空间并委托给对应声明类的 {@link RawMethodInvoker} 执行调用。
+ * 维护统一索引空间并委托给对应声明类的 {@link MethodInvoker} 执行调用。
  * <p>
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
  * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
@@ -31,7 +30,7 @@ import java.util.*;
  *
  * @author archtiger
  */
-public final class MethodAccessors implements MethodInvoker {
+public final class MethodAccessors {
 
     /**
      * 全局缓存，按目标类索引。弱键弱值，不阻止目标 Class 卸载。
@@ -42,7 +41,7 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 按声明类段号排列的基础访问器数组，同一声明类的方法共享同一个 invoker 实例。
      */
-    private final RawMethodInvoker[] invokers;
+    private final MethodInvoker[] invokers;
 
     /**
      * 统一索引低位宽度，取所有声明类局部索引最大值的二进制位数；局部索引占 {@code 1 << shift} 个槽位。
@@ -57,7 +56,7 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 0 号段专用 invoker（当前类有方法时即当前类 invoker），用固定偏移的 getfield 替代数组下标访问。
      */
-    private final RawMethodInvoker primaryInvoker;
+    private final MethodInvoker primaryInvoker;
 
     /**
      * 当前类段的统一索引上界，等于 {@code 1 << shift}（当前类无方法时为 0）。
@@ -84,7 +83,7 @@ public final class MethodAccessors implements MethodInvoker {
      * @param primaryCount  当前类声明的方法数，为 0 时关闭 0 号段快路径
      * @param methodIndexes 反射方法对象到统一索引的映射
      */
-    private MethodAccessors(RawMethodInvoker[] invokers,
+    private MethodAccessors(MethodInvoker[] invokers,
                             int shift,
                             int primaryCount,
                             Map<Method, Integer> methodIndexes) {
@@ -128,7 +127,7 @@ public final class MethodAccessors implements MethodInvoker {
         }
 
         // 声明类建立不了基础 invoker 时跳过其方法，避免单个 JDK 声明类的失败拖垮整个访问器
-        final Map<Class<?>, RawMethodInvoker> invokersByClass = new LinkedHashMap<>();
+        final Map<Class<?>, MethodInvoker> invokersByClass = new LinkedHashMap<>();
         final Map<Class<?>, Map<Method, Integer>> localIndexMaps = new LinkedHashMap<>();
         final List<MethodIdentify> methods = new ArrayList<>(resolved.size());
         int maxLocalCount = 0;
@@ -156,7 +155,7 @@ public final class MethodAccessors implements MethodInvoker {
 
         // 段宽取所有声明类局部索引最大值的位数，保证 localIndex < (1 << shift)
         final int shift = 32 - Integer.numberOfLeadingZeros(maxLocalCount - 1);
-        final List<RawMethodInvoker> invokerList = new ArrayList<>(invokersByClass.size());
+        final List<MethodInvoker> invokerList = new ArrayList<>(invokersByClass.size());
         final Map<Class<?>, Integer> segmentByClass = new HashMap<>();
         final Map<Method, Integer> methodIndexes = new LinkedHashMap<>(methodCount);
 
@@ -178,7 +177,7 @@ public final class MethodAccessors implements MethodInvoker {
             }
         }
 
-        return Optional.of(new MethodAccessors(invokerList.toArray(new RawMethodInvoker[0]),
+        return Optional.of(new MethodAccessors(invokerList.toArray(new MethodInvoker[0]),
                 shift, primaryCount, Collections.unmodifiableMap(methodIndexes)));
     }
 
@@ -200,19 +199,19 @@ public final class MethodAccessors implements MethodInvoker {
     // 优先字节码，失败回退 MethodHandle：PRIVATE 声明类走 NESTMATE 模式，
     // PUBLIC_ONLY 声明类走 public 模式（只发射 public 可调用方法），失败再回退 publicLookup 句柄。
     // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的方法，不让单个 JDK 声明类拖垮整体构建
-    private static RawMethodInvoker invokerFor(Class<?> declaringClass) {
+    private static MethodInvoker invokerFor(Class<?> declaringClass) {
         if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
-            final RawMethodInvoker publicByteCode = MethodByteCodeInvoker.ofPublic(declaringClass);
+            final MethodInvoker publicByteCode = MethodByteCodeInvoker.ofPublic(declaringClass);
             return Objects.requireNonNullElseGet(publicByteCode,
                     () -> MethodHandleInvoker.tryOf(declaringClass, true));
         }
-        final RawMethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
+        final MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 
     // 仅非 0 号段进入；段号越界由数组访问自身的边界检查拦截，在异常路径翻译为统一异常；
     // catch 只覆盖数组下标读取，不包住 invoke，避免误吞实参个数不符抛出的同类异常
-    private RawMethodInvoker invokerAt(int index) {
+    private MethodInvoker invokerAt(int index) {
         try {
             return invokers[index >>> shift];
         } catch (ArrayIndexOutOfBoundsException e) {
@@ -336,7 +335,6 @@ public final class MethodAccessors implements MethodInvoker {
         return index == null ? ExceptionCode.INVALID_INDEX : index;
     }
 
-    @Override
     public Object invoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.invoke(index, instance, args);
@@ -344,7 +342,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invoke(index & mask, instance, args);
     }
 
-    @Override
     public Object invoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.invoke0(index, instance);
@@ -352,7 +349,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invoke0(index & mask, instance);
     }
 
-    @Override
     public Object invoke1(int index, Object instance, Object arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invoke1(index, instance, arg0);
@@ -361,8 +357,7 @@ public final class MethodAccessors implements MethodInvoker {
     }
 
     // 零参定长入口一次性映射到基础层零参入口：不走公开接口默认方法 → 本类变长入口的二次路径，
-    // 未生成对应入口时沿用 RawMethodInvoker 的 default 共享零长数组，调用点不分配参数数组
-    @Override
+    // 未生成对应入口时沿用 MethodInvoker 的 default 共享零长数组，调用点不分配参数数组
     public int intInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.intInvoke0(index, instance);
@@ -370,7 +365,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).intInvoke0(index & mask, instance);
     }
 
-    @Override
     public long longInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.longInvoke0(index, instance);
@@ -378,7 +372,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).longInvoke0(index & mask, instance);
     }
 
-    @Override
     public float floatInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.floatInvoke0(index, instance);
@@ -386,7 +379,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).floatInvoke0(index & mask, instance);
     }
 
-    @Override
     public double doubleInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.doubleInvoke0(index, instance);
@@ -394,7 +386,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).doubleInvoke0(index & mask, instance);
     }
 
-    @Override
     public boolean booleanInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.booleanInvoke0(index, instance);
@@ -402,7 +393,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).booleanInvoke0(index & mask, instance);
     }
 
-    @Override
     public byte byteInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.byteInvoke0(index, instance);
@@ -410,7 +400,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).byteInvoke0(index & mask, instance);
     }
 
-    @Override
     public short shortInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.shortInvoke0(index, instance);
@@ -418,7 +407,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).shortInvoke0(index & mask, instance);
     }
 
-    @Override
     public char charInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
             return primaryInvoker.charInvoke0(index, instance);
@@ -426,7 +414,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).charInvoke0(index & mask, instance);
     }
 
-    @Override
     public int intInvoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.intInvoke(index, instance, args);
@@ -434,7 +421,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).intInvoke(index & mask, instance, args);
     }
 
-    @Override
     public long longInvoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.longInvoke(index, instance, args);
@@ -442,7 +428,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).longInvoke(index & mask, instance, args);
     }
 
-    @Override
     public float floatInvoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.floatInvoke(index, instance, args);
@@ -450,7 +435,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).floatInvoke(index & mask, instance, args);
     }
 
-    @Override
     public double doubleInvoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.doubleInvoke(index, instance, args);
@@ -458,7 +442,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).doubleInvoke(index & mask, instance, args);
     }
 
-    @Override
     public boolean booleanInvoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.booleanInvoke(index, instance, args);
@@ -466,7 +449,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).booleanInvoke(index & mask, instance, args);
     }
 
-    @Override
     public byte byteInvoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.byteInvoke(index, instance, args);
@@ -474,7 +456,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).byteInvoke(index & mask, instance, args);
     }
 
-    @Override
     public short shortInvoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.shortInvoke(index, instance, args);
@@ -482,7 +463,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).shortInvoke(index & mask, instance, args);
     }
 
-    @Override
     public char charInvoke(int index, Object instance, Object... args) {
         if (index < primaryLimit) {
             return primaryInvoker.charInvoke(index, instance, args);
@@ -490,7 +470,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).charInvoke(index & mask, instance, args);
     }
 
-    @Override
     public Object invokeInt1(int index, Object instance, int arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invokeInt1(index, instance, arg0);
@@ -498,7 +477,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invokeInt1(index & mask, instance, arg0);
     }
 
-    @Override
     public Object invokeLong1(int index, Object instance, long arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invokeLong1(index, instance, arg0);
@@ -506,7 +484,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invokeLong1(index & mask, instance, arg0);
     }
 
-    @Override
     public Object invokeFloat1(int index, Object instance, float arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invokeFloat1(index, instance, arg0);
@@ -514,7 +491,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invokeFloat1(index & mask, instance, arg0);
     }
 
-    @Override
     public Object invokeDouble1(int index, Object instance, double arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invokeDouble1(index, instance, arg0);
@@ -522,7 +498,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invokeDouble1(index & mask, instance, arg0);
     }
 
-    @Override
     public Object invokeBoolean1(int index, Object instance, boolean arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invokeBoolean1(index, instance, arg0);
@@ -530,7 +505,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invokeBoolean1(index & mask, instance, arg0);
     }
 
-    @Override
     public Object invokeByte1(int index, Object instance, byte arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invokeByte1(index, instance, arg0);
@@ -538,7 +512,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invokeByte1(index & mask, instance, arg0);
     }
 
-    @Override
     public Object invokeShort1(int index, Object instance, short arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invokeShort1(index, instance, arg0);
@@ -546,7 +519,6 @@ public final class MethodAccessors implements MethodInvoker {
         return invokerAt(index).invokeShort1(index & mask, instance, arg0);
     }
 
-    @Override
     public Object invokeChar1(int index, Object instance, char arg0) {
         if (index < primaryLimit) {
             return primaryInvoker.invokeChar1(index, instance, arg0);

@@ -21,7 +21,7 @@ import java.util.Optional;
  * 生成方法只保留分派与构造调用，避免每个带参分支内联校验与全类异常工厂的体积开销。
  * 异常类型与消息与 MethodHandle 路径同源，索引边界校验先于数量校验。
  */
-public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
+public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
 
     /**
      * 访问器实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Optional 缓存。
@@ -35,14 +35,14 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
     private static final Cache<Class<?>, Optional<ConstructorByteCodeInvoker>> PUBLIC_INVOKER_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
-    private final RawConstructorInvoker constructorInvoker;
+    private final ConstructorInvoker constructorInvoker;
 
     /**
      * 局部索引 → 该构造器的参数个数，与生成类 tableswitch 下标同源
      */
     private final int[] parameterCounts;
 
-    private ConstructorByteCodeInvoker(RawConstructorInvoker constructorInvoker, int[] parameterCounts) {
+    private ConstructorByteCodeInvoker(ConstructorInvoker constructorInvoker, int[] parameterCounts) {
         this.constructorInvoker = constructorInvoker;
         this.parameterCounts = parameterCounts;
     }
@@ -92,14 +92,14 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
     }
 
     private static Optional<ConstructorByteCodeInvoker> instantiate(
-            Optional<Class<? extends RawConstructorInvoker>> generateResult,
+            Optional<Class<? extends ConstructorInvoker>> generateResult,
             List<ConstructorAccessMeta> constructors) {
         if (generateResult.isEmpty()) {
             return Optional.empty();
         }
 
         try {
-            final RawConstructorInvoker constructorInvoker =
+            final ConstructorInvoker constructorInvoker =
                     generateResult.get().getDeclaredConstructor().newInstance();
             final int[] parameterCounts = new int[constructors.size()];
             for (int i = 0; i < parameterCounts.length; i++) {

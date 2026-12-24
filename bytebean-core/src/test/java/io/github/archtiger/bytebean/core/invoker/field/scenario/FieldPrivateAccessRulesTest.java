@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.core.invoker.field.scenario;
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.fixtures.field.PrivateFieldEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import org.junit.jupiter.api.Test;
 
 
@@ -26,8 +26,8 @@ class FieldPrivateAccessRulesTest {
      */
     @Test
     void df004_repeatedPrivateFieldAccessorsShareState() {
-        final RawFieldInvoker first = FieldByteCodeInvoker.of(PrivateFieldEntity.class);
-        final RawFieldInvoker second = FieldByteCodeInvoker.of(PrivateFieldEntity.class);
+        final FieldInvoker first = FieldByteCodeInvoker.of(PrivateFieldEntity.class);
+        final FieldInvoker second = FieldByteCodeInvoker.of(PrivateFieldEntity.class);
         assertNotNull(first, "第一次创建应成功");
         assertNotNull(second, "第二次创建应成功");
 

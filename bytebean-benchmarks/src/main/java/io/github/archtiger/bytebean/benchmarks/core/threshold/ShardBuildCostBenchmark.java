@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.benchmarks.core.threshold;
 
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.FieldManifestation;
@@ -66,7 +66,7 @@ public class ShardBuildCostBenchmark {
     @Setup
     public void setup() {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final RawFieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
+        final FieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
         int leaves = 0;
         if (invoker != null) {
             for (Method method : invoker.getClass().getDeclaredMethods()) {
@@ -101,7 +101,7 @@ public class ShardBuildCostBenchmark {
     @Benchmark
     public void bytecodeFirstCall(Blackhole blackhole) {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final RawFieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
+        final FieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
         blackhole.consume(invoker == null ? -1 : invoker.getInt(fieldCount - 1, newInstance(entityClass)));
     }
 
@@ -109,7 +109,7 @@ public class ShardBuildCostBenchmark {
     @Benchmark
     public void handleFirstCall(Blackhole blackhole) {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final RawFieldInvoker invoker = FieldVarHandleInvoker.of(entityClass);
+        final FieldInvoker invoker = FieldVarHandleInvoker.of(entityClass);
         blackhole.consume(invoker.getInt(fieldCount - 1, newInstance(entityClass)));
     }
 

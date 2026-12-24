@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
-import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import java.util.Objects;
 
 /**
@@ -11,7 +11,7 @@ import java.util.Objects;
 class MethodByteCodeInvokerTest extends MethodInvokerMirrorTests {
 
     @Override
-    protected RawMethodInvoker invoker(Class<?> declaringClass) {
+    protected MethodInvoker invoker(Class<?> declaringClass) {
         return Objects.requireNonNull(MethodByteCodeInvoker.of(declaringClass));
     }
 }

@@ -23,13 +23,13 @@ public final class FieldByteCodeInvoker {
     /**
      * 生成类实例缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Optional 缓存。
      */
-    private static final Cache<Class<?>, Optional<RawFieldInvoker>> INVOKER_CACHE =
+    private static final Cache<Class<?>, Optional<FieldInvoker>> INVOKER_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
      * public 模式实例缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替。
      */
-    private static final Cache<Class<?>, Optional<RawFieldInvoker>> PUBLIC_INVOKER_CACHE =
+    private static final Cache<Class<?>, Optional<FieldInvoker>> PUBLIC_INVOKER_CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private FieldByteCodeInvoker() {
@@ -42,7 +42,7 @@ public final class FieldByteCodeInvoker {
      * @return 生成类实例；生成失败时为 null
      */
     @Nullable
-    public static RawFieldInvoker of(Class<?> targetClass) {
+    public static FieldInvoker of(Class<?> targetClass) {
         return INVOKER_CACHE.get(targetClass, FieldByteCodeInvoker::create).orElse(null);
     }
 
@@ -53,7 +53,7 @@ public final class FieldByteCodeInvoker {
      * @return 生成类实例；无可访问字段或生成失败时为 null
      */
     @Nullable
-    public static RawFieldInvoker ofPublic(Class<?> targetClass) {
+    public static FieldInvoker ofPublic(Class<?> targetClass) {
         return PUBLIC_INVOKER_CACHE.get(targetClass, FieldByteCodeInvoker::createPublic).orElse(null);
     }
 
@@ -63,7 +63,7 @@ public final class FieldByteCodeInvoker {
      * @param targetClass 目标类
      * @return 生成类实例；生成失败时为空 `Optional`
      */
-    private static Optional<RawFieldInvoker> create(Class<?> targetClass) {
+    private static Optional<FieldInvoker> create(Class<?> targetClass) {
         return instantiate(FieldByteCodeInvokerGenerator.generateClass(targetClass));
     }
 
@@ -73,12 +73,12 @@ public final class FieldByteCodeInvoker {
      * @param targetClass 目标类
      * @return 生成类实例；生成失败时为空 `Optional`
      */
-    private static Optional<RawFieldInvoker> createPublic(Class<?> targetClass) {
+    private static Optional<FieldInvoker> createPublic(Class<?> targetClass) {
         return instantiate(FieldByteCodeInvokerGenerator.generatePublicClass(targetClass));
     }
 
-    private static Optional<RawFieldInvoker> instantiate(
-            Optional<Class<? extends RawFieldInvoker>> generateResult) {
+    private static Optional<FieldInvoker> instantiate(
+            Optional<Class<? extends FieldInvoker>> generateResult) {
         if (generateResult.isEmpty()) {
             return Optional.empty();
         }

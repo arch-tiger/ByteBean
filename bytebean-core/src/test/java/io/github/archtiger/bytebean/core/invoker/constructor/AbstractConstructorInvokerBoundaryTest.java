@@ -5,7 +5,7 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllType
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorErrorEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorOuterEntity;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorThrowingEntity;
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 abstract class AbstractConstructorInvokerBoundaryTest {
 
-    private RawConstructorInvoker invoker;
+    private ConstructorInvoker invoker;
 
     @BeforeEach
     void setUp() {
@@ -36,7 +36,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
     }
 
     /** 由镜像文件提供本路径的基础 invoker 构建方式。 */
-    protected abstract RawConstructorInvoker invokerFor(Class<?> targetClass);
+    protected abstract ConstructorInvoker invokerFor(Class<?> targetClass);
 
  /** 由镜像文件按明列的路径差异断言非法索引。 */
     protected abstract void assertInvalidIndexRejected(int index, Executable invocation);
@@ -236,7 +236,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
         int index = constructorIndexOf(innerClass, ConstructorOuterEntity.class, int.class);
         assertTrue(index >= 0, "内部类构造器应可索引");
 
-        RawConstructorInvoker innerInvoker = invokerFor(innerClass);
+        ConstructorInvoker innerInvoker = invokerFor(innerClass);
         assertNotNull(innerInvoker);
         Object outer = new ConstructorOuterEntity(1);
         Object instance = innerInvoker.newInstance(index, outer, 7);
@@ -371,7 +371,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      */
     @Test
     void eb036_constructorThrownRuntimeExceptionRethrown() {
-        RawConstructorInvoker throwingInvoker = invokerFor(ConstructorThrowingEntity.class);
+        ConstructorInvoker throwingInvoker = invokerFor(ConstructorThrowingEntity.class);
         assertNotNull(throwingInvoker);
         int index = constructorIndexOf(ConstructorThrowingEntity.class, int.class);
         assertTrue(index >= 0);
@@ -392,7 +392,7 @@ abstract class AbstractConstructorInvokerBoundaryTest {
      */
     @Test
     void eb037_constructorThrownErrorRethrown() {
-        RawConstructorInvoker errorInvoker = invokerFor(ConstructorErrorEntity.class);
+        ConstructorInvoker errorInvoker = invokerFor(ConstructorErrorEntity.class);
         assertNotNull(errorInvoker);
         int index = constructorIndexOf(ConstructorErrorEntity.class, int.class);
         assertTrue(index >= 0);

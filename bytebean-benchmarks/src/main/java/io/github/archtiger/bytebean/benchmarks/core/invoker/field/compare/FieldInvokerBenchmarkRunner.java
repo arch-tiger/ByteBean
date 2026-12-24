@@ -5,7 +5,7 @@ import io.github.archtiger.bytebean.benchmarks.core.BenchmarkChartGenerator;
 import java.io.File;
 
 /**
- * RawFieldInvoker JMH 基准统一启动器。
+ * FieldInvoker JMH 基准统一启动器。
  * <p>
  * 管理字段包全部性能对比基准：
  * <ul>

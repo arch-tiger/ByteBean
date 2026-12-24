@@ -4,7 +4,7 @@ import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorAllTypesEntity;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ConstructorInvokerScenarioTest {
 
     private ConstructorAccessors accessors;
-    private RawConstructorInvoker byteCodeInvoker;
-    private RawConstructorInvoker handleInvoker;
+    private ConstructorInvoker byteCodeInvoker;
+    private ConstructorInvoker handleInvoker;
 
     @BeforeEach
     void setUp() {

@@ -9,7 +9,7 @@ import io.github.archtiger.bytebean.core.fixtures.field.OuterEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeChildEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.SameNameDiffTypeParentEntity;
 import io.github.archtiger.bytebean.core.fixtures.field.ThresholdFieldsEntity;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +45,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
     private AllTypesFieldTestEntity entity;
 
     /** 当前镜像路径的基础 invoker。 */
-    private RawFieldInvoker invoker;
+    private FieldInvoker invoker;
 
     private int booleanFieldIndex;
     private int byteFieldIndex;
@@ -59,7 +59,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
     private int stringFieldIndex;
 
     /** 由镜像文件提供基础 invoker 创建方式。 */
-    protected abstract RawFieldInvoker createInvoker(Class<?> targetClass);
+    protected abstract FieldInvoker createInvoker(Class<?> targetClass);
 
     /** 每个用例前重建夹具、访问器与局部索引。 */
     @BeforeEach
@@ -242,7 +242,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
      */
     @Test
     void eb056NotWritableReportsInvalidFieldIndex() {
-        RawFieldInvoker finalInvoker = Objects.requireNonNull(createInvoker(FinalFieldEntity.class));
+        FieldInvoker finalInvoker = Objects.requireNonNull(createInvoker(FinalFieldEntity.class));
         int index = localIndexOf(FinalFieldEntity.class, "finalField");
         FinalFieldEntity finalEntity = new FinalFieldEntity();
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
@@ -671,7 +671,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
     @Test
     void eb051EmptyClassAggregateAndBaseBehavior() {
         assertTrue(FieldAccessors.of(EmptyFieldEntity.class).isEmpty());
-        RawFieldInvoker emptyInvoker = FieldVarHandleInvoker.of(EmptyFieldEntity.class);
+        FieldInvoker emptyInvoker = FieldVarHandleInvoker.of(EmptyFieldEntity.class);
         assertNotNull(emptyInvoker);
         assertInvalidFieldIndex(() -> emptyInvoker.get(0, new EmptyFieldEntity()), 0);
     }
@@ -716,7 +716,7 @@ abstract class FieldInvokerBoundaryMirrorTests {
     /** EB-057：单声明字段的直接读写路径拒绝其他索引，失败写入不改变字段值。 */
     @Test
     void eb057SingleFieldDispatchRejectsOtherIndices() {
-        RawFieldInvoker singleFieldInvoker = Objects.requireNonNull(createInvoker(SameNameDiffTypeChildEntity.class));
+        FieldInvoker singleFieldInvoker = Objects.requireNonNull(createInvoker(SameNameDiffTypeChildEntity.class));
         SameNameDiffTypeChildEntity singleFieldEntity = new SameNameDiffTypeChildEntity();
         int validIndex = localIndexOf(SameNameDiffTypeChildEntity.class, "dup");
         int invalidIndex = validIndex + 1;

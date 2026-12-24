@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class MethodByteCodeInvokerBoundaryTest extends MethodInvokerBoundaryMirrorTests {
 
     @Override
-    protected RawMethodInvoker invoker(Class<?> declaringClass) {
+    protected MethodInvoker invoker(Class<?> declaringClass) {
         return Objects.requireNonNull(MethodByteCodeInvoker.of(declaringClass));
     }
 
@@ -50,7 +50,7 @@ class MethodByteCodeInvokerBoundaryTest extends MethodInvokerBoundaryMirrorTests
                 declaredPrimitiveZeroArgEntries(invoker(SingleArityMethodsEntity.class)));
     }
 
-    private static Set<String> declaredPrimitiveZeroArgEntries(RawMethodInvoker invoker) {
+    private static Set<String> declaredPrimitiveZeroArgEntries(MethodInvoker invoker) {
         return Arrays.stream(invoker.getClass().getDeclaredMethods())
                 .filter(method -> method.getName().endsWith("Invoke0")
                         && method.getParameterCount() == 2

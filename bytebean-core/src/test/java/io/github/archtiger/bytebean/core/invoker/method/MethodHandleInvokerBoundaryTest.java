@@ -1,7 +1,7 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
 import io.github.archtiger.bytebean.core.fixtures.method.MethodEntity;
-import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class MethodHandleInvokerBoundaryTest extends MethodInvokerBoundaryMirrorTests {
 
     @Override
-    protected RawMethodInvoker invoker(Class<?> declaringClass) {
+    protected MethodInvoker invoker(Class<?> declaringClass) {
         return MethodHandleInvoker.of(declaringClass);
     }
 

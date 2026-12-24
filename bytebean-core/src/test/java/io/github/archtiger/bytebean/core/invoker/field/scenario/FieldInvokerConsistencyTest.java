@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.core.invoker.field.scenario;
 
 import io.github.archtiger.bytebean.core.fixtures.field.AllTypesFieldTestEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +22,7 @@ class FieldInvokerConsistencyTest {
      */
     @Test
     void df009_typeMismatchTakesPrecedenceOverInvalidIndexOnBothPaths() {
-        final RawFieldInvoker byteCodeInvoker =
+        final FieldInvoker byteCodeInvoker =
                 Objects.requireNonNull(FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class));
         final FieldVarHandleInvoker varHandleInvoker =
                 FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);

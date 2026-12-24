@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.field;
 
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 /**
  * {@link FieldByteCodeInvoker} 完整功能测试（字节码路径镜像文件）。
  * <p>
@@ -10,7 +10,7 @@ import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
 class FieldByteCodeInvokerTest extends FieldInvokerMirrorTests {
 
     @Override
-    protected RawFieldInvoker createInvoker(Class<?> targetClass) {
+    protected FieldInvoker createInvoker(Class<?> targetClass) {
         return FieldByteCodeInvoker.of(targetClass);
     }
 }

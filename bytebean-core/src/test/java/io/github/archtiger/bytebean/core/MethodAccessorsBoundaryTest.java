@@ -15,7 +15,6 @@ import io.github.archtiger.bytebean.core.fixtures.method.ThreadChildMethodEntity
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
-import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
@@ -368,7 +367,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb022JdkPublicClassUsesPublicByteCodePath() throws ReflectiveOperationException {
-        RawMethodInvoker publicByteCode = MethodByteCodeInvoker.ofPublic(ArrayList.class);
+        MethodInvoker publicByteCode = MethodByteCodeInvoker.ofPublic(ArrayList.class);
         assertNotNull(publicByteCode, "ArrayList 的 public 方法应留在 public 模式字节码路径");
         assertTrue(publicByteCode.getClass().isHidden(), "public 模式应为隐藏类");
 
@@ -390,13 +389,13 @@ class MethodAccessorsBoundaryTest {
     }
 
     // 取聚合层按统一索引路由到的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
-    private static RawMethodInvoker routedInvoker(MethodAccessors accessors, int unifiedIndex)
+    private static MethodInvoker routedInvoker(MethodAccessors accessors, int unifiedIndex)
             throws ReflectiveOperationException {
         java.lang.reflect.Field invokers = MethodAccessors.class.getDeclaredField("invokers");
         invokers.setAccessible(true);
         java.lang.reflect.Field shift = MethodAccessors.class.getDeclaredField("shift");
         shift.setAccessible(true);
-        return ((RawMethodInvoker[]) invokers.get(accessors))[unifiedIndex >>> shift.getInt(accessors)];
+        return ((MethodInvoker[]) invokers.get(accessors))[unifiedIndex >>> shift.getInt(accessors)];
     }
 
     // 在声明类可调用方法的局部索引空间中定位方法；不存在或不可用返回 -1
@@ -427,9 +426,9 @@ class MethodAccessorsBoundaryTest {
     void eb018ZeroArgEntryDelegatesToBaseOnce() throws Throwable {
         AtomicInteger zeroArgCalls = new AtomicInteger();
         AtomicInteger varargsCalls = new AtomicInteger();
-        RawMethodInvoker base = (RawMethodInvoker) Proxy.newProxyInstance(
-                RawMethodInvoker.class.getClassLoader(),
-                new Class<?>[]{RawMethodInvoker.class},
+        MethodInvoker base = (MethodInvoker) Proxy.newProxyInstance(
+                MethodInvoker.class.getClassLoader(),
+                new Class<?>[]{MethodInvoker.class},
                 (proxy, method, args) -> {
                     if ("intInvoke0".equals(method.getName()) && args.length == 2) {
                         zeroArgCalls.incrementAndGet();
@@ -449,20 +448,17 @@ class MethodAccessorsBoundaryTest {
     }
 
     /**
-     * EB-019：公开接口与机制接口不互相继承，基础实现不可赋给公开接口。
+     * EB-019：聚合类为 final、不实现机制接口；基础实现与生成类只实现机制接口。
      */
     @Test
     void eb019PublicAndRawInterfacesAreSeparated() {
-        assertTrue(MethodInvoker.class.isAssignableFrom(MethodAccessors.class));
-        assertTrue(MethodInvoker.class.isSealed());
-        assertEquals(List.of(MethodAccessors.class), List.of(MethodInvoker.class.getPermittedSubclasses()));
-        assertFalse(MethodInvoker.class.isAssignableFrom(RawMethodInvoker.class));
-        assertFalse(MethodInvoker.class.isAssignableFrom(MethodHandleInvoker.class));
-        assertTrue(RawMethodInvoker.class.isAssignableFrom(MethodHandleInvoker.class));
+        assertTrue(java.lang.reflect.Modifier.isFinal(MethodAccessors.class.getModifiers()));
+        assertFalse(MethodInvoker.class.isAssignableFrom(MethodAccessors.class));
+        assertTrue(MethodInvoker.class.isAssignableFrom(MethodHandleInvoker.class));
 
-        RawMethodInvoker generated = MethodByteCodeInvoker.of(MethodEntity.class);
+        MethodInvoker generated = MethodByteCodeInvoker.of(MethodEntity.class);
         assertNotNull(generated);
-        assertFalse(MethodInvoker.class.isAssignableFrom(generated.getClass()), "生成类只实现机制接口");
+        assertTrue(MethodInvoker.class.isAssignableFrom(generated.getClass()), "生成类只实现机制接口");
     }
 
     /**
@@ -494,7 +490,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb021_shardedEntriesRejectInvalidAndCrossBucketIndex() {
-        RawMethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(ShardedMethodEntity.class);
+        MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(ShardedMethodEntity.class);
         assertNotNull(byteCodeInvoker);
         ShardedMethodEntity entity = new ShardedMethodEntity();
 
@@ -517,11 +513,11 @@ class MethodAccessorsBoundaryTest {
     }
 
     // 注入计数用基础 invoker，直接验证聚合层的路由路径
-    private static MethodAccessors newAccessors(RawMethodInvoker base) throws Throwable {
+    private static MethodAccessors newAccessors(MethodInvoker base) throws Throwable {
         MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(MethodAccessors.class, MethodHandles.lookup());
         MethodHandle constructor = lookup.findConstructor(MethodAccessors.class,
-                MethodType.methodType(void.class, RawMethodInvoker[].class, int.class, int.class, Map.class));
+                MethodType.methodType(void.class, MethodInvoker[].class, int.class, int.class, Map.class));
         return (MethodAccessors) constructor.invokeWithArguments(
-                new RawMethodInvoker[]{base}, 0, 0, Map.of());
+                new MethodInvoker[]{base}, 0, 0, Map.of());
     }
 }

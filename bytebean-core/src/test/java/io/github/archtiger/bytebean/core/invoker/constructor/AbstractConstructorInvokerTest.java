@@ -11,7 +11,7 @@ import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVarargs
 import io.github.archtiger.bytebean.core.fixtures.constructor.ConstructorVisibilityEntity;
 import io.github.archtiger.bytebean.core.fixtures.entity.Constructor100Entity;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverPrivateConstructorOnlyEntity;
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 abstract class AbstractConstructorInvokerTest {
 
-    private RawConstructorInvoker invoker;
+    private ConstructorInvoker invoker;
 
     @BeforeEach
     void setUp() {
@@ -48,7 +48,7 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /** 由镜像文件提供本路径的基础 invoker 构建方式。 */
-    protected abstract RawConstructorInvoker invokerFor(Class<?> targetClass);
+    protected abstract ConstructorInvoker invokerFor(Class<?> targetClass);
 
     /** 基础 invoker 与聚合回退的共同调用入口：两者分属机制层与公开层，不共享接口。 */
     @FunctionalInterface
@@ -58,7 +58,7 @@ abstract class AbstractConstructorInvokerTest {
 
     /** 本路径 invoker 创建失败时改走聚合层的回退路径，用于验证对外语义不变。 */
     private ConstructorCall invokerOrAggregate(Class<?> targetClass) {
-        RawConstructorInvoker pathInvoker = invokerFor(targetClass);
+        ConstructorInvoker pathInvoker = invokerFor(targetClass);
         if (pathInvoker != null) {
             return pathInvoker::newInstance;
         }
@@ -236,7 +236,7 @@ abstract class AbstractConstructorInvokerTest {
     @Test
     void ft011_varargsAcceptsArrayInstance() {
         int index = indexOf(ConstructorVarargsEntity.class, String[].class);
-        RawConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
+        ConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
         ConstructorVarargsEntity entity = (ConstructorVarargsEntity)
                 varargsInvoker.newInstance(index, new Object[]{new String[]{"a", "b"}});
         assertEquals(2, entity.getValues().length);
@@ -254,7 +254,7 @@ abstract class AbstractConstructorInvokerTest {
         assertTrue(index >= 0, "内部类构造器按外部实例类型 + 声明参数类型应可索引");
 
         Object outer = new ConstructorOuterEntity(1);
-        RawConstructorInvoker innerInvoker = invokerFor(innerClass);
+        ConstructorInvoker innerInvoker = invokerFor(innerClass);
         assertNotNull(innerInvoker);
         Object instance = innerInvoker.newInstance(index, outer, 7);
         assertTrue(instance instanceof ConstructorOuterEntity.ConstructorInnerEntity);
@@ -285,7 +285,7 @@ abstract class AbstractConstructorInvokerTest {
      */
     @Test
     void ft015_noArgEntryFailsWhenNoArgConstructorAbsent() {
-        RawConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
+        ConstructorInvoker varargsInvoker = invokerFor(ConstructorVarargsEntity.class);
         assertNotNull(varargsInvoker);
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, varargsInvoker::newInstance);
         assertEquals("No no-arg constructor: " + ConstructorVarargsEntity.class.getName(), exception.getMessage());
@@ -480,7 +480,7 @@ abstract class AbstractConstructorInvokerTest {
      */
     @Test
     void ft031_noArgEntryBindsNoArgConstructorRegardlessOfPosition() {
-        RawConstructorInvoker noArgNotFirstInvoker = invokerFor(ConstructorNoArgNotFirstEntity.class);
+        ConstructorInvoker noArgNotFirstInvoker = invokerFor(ConstructorNoArgNotFirstEntity.class);
         assertNotNull(noArgNotFirstInvoker);
         assertEquals(viewIndexOf(ConstructorNoArgNotFirstEntity.class),
                 indexOf(ConstructorNoArgNotFirstEntity.class));

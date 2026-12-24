@@ -3,7 +3,7 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.field.raw;
 import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import io.github.archtiger.bytebean.core.internal.bytecode.field.FieldByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 单字段裸调用机制基准（JMH 用例 PF-008，机制层）。
  * <p>
- * ByteBean 侧用 {@link FieldByteCodeInvokerGenerator} 产出的裸 {@link RawFieldInvoker}：
+ * ByteBean 侧用 {@link FieldByteCodeInvokerGenerator} 产出的裸 {@link FieldInvoker}：
  * 方法体只含实例 checkcast + tableswitch，不经过 {@code FieldAccessors} 的统一索引路由、
  * 前缀段判断与边界校验。与 REFLECT / VARHANDLE / REFLECTASM 在同一字段、同一写入值与
  * 同一回读口径下做同构对比，回答「字节码头调用机制本身是否比反射慢」。
@@ -56,7 +56,7 @@ public class FieldRawInvokerBenchmark {
     private VarHandle readBackHandle;
     private FieldAccess reflectasmFieldAccess;
     private int reflectasmFieldIndex;
-    private RawFieldInvoker rawFieldInvoker;
+    private FieldInvoker rawFieldInvoker;
     private int rawFieldIndex;
 
     /**
@@ -85,7 +85,7 @@ public class FieldRawInvokerBenchmark {
             throw new IllegalStateException("Cannot find field by ReflectASM: " + FIELD_NAME);
         }
 
-        final Class<? extends RawFieldInvoker> invokerClass =
+        final Class<? extends FieldInvoker> invokerClass =
                 FieldByteCodeInvokerGenerator.generateClass(entityClass).orElseThrow(
                         () -> new IllegalStateException("Cannot generate raw FieldInvoker for " + entityClass.getName()));
         rawFieldInvoker = invokerClass.getDeclaredConstructor().newInstance();

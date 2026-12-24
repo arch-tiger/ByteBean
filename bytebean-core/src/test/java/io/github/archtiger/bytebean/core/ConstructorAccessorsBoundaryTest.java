@@ -12,7 +12,6 @@ import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverTargetInterfa
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
@@ -125,7 +124,7 @@ class ConstructorAccessorsBoundaryTest {
         Class<?> target = ConstructorAllTypesEntity.class;
         int index = accessorsOf(target).indexOfParams(String.class);
         ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
-        RawConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
@@ -141,7 +140,7 @@ class ConstructorAccessorsBoundaryTest {
         Class<?> target = ConstructorAllTypesEntity.class;
         int index = accessorsOf(target).indexOfParams(int.class);
         ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
-        RawConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
@@ -157,7 +156,7 @@ class ConstructorAccessorsBoundaryTest {
         Class<?> target = ConstructorAllTypesEntity.class;
         int index = accessorsOf(target).indexOfParams(int.class);
         ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
-        RawConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
@@ -171,11 +170,11 @@ class ConstructorAccessorsBoundaryTest {
     @Test
     void eb012_constructorThrownExceptionRethrownOnBothPaths() {
         ConstructorByteCodeInvoker throwingByteCode = ConstructorByteCodeInvoker.of(ConstructorThrowingEntity.class);
-        RawConstructorInvoker throwingHandle = ConstructorHandleInvoker.of(ConstructorThrowingEntity.class);
+        ConstructorInvoker throwingHandle = ConstructorHandleInvoker.of(ConstructorThrowingEntity.class);
         assertNotNull(throwingByteCode);
         assertNotNull(throwingHandle);
 
-        for (RawConstructorInvoker invoker : new RawConstructorInvoker[]{throwingByteCode, throwingHandle}) {
+        for (ConstructorInvoker invoker : new ConstructorInvoker[]{throwingByteCode, throwingHandle}) {
             int index = 
                     ConstructorAccessors.of(ConstructorThrowingEntity.class).orElseThrow().indexOfParams(int.class);
             assertTrue(index >= 0);
@@ -192,11 +191,11 @@ class ConstructorAccessorsBoundaryTest {
         }
 
         ConstructorByteCodeInvoker errorByteCode = ConstructorByteCodeInvoker.of(ConstructorErrorEntity.class);
-        RawConstructorInvoker errorHandle = ConstructorHandleInvoker.of(ConstructorErrorEntity.class);
+        ConstructorInvoker errorHandle = ConstructorHandleInvoker.of(ConstructorErrorEntity.class);
         assertNotNull(errorByteCode);
         assertNotNull(errorHandle);
 
-        for (RawConstructorInvoker invoker : new RawConstructorInvoker[]{errorByteCode, errorHandle}) {
+        for (ConstructorInvoker invoker : new ConstructorInvoker[]{errorByteCode, errorHandle}) {
             int index = 
                     ConstructorAccessors.of(ConstructorErrorEntity.class).orElseThrow().indexOfParams(int.class);
             assertTrue(index >= 0);
@@ -300,11 +299,11 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     // 取聚合层持有的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
-    private static RawConstructorInvoker routedInvoker(ConstructorAccessors accessors)
+    private static ConstructorInvoker routedInvoker(ConstructorAccessors accessors)
             throws ReflectiveOperationException {
         java.lang.reflect.Field invoker = ConstructorAccessors.class.getDeclaredField("constructorInvoker");
         invoker.setAccessible(true);
-        return (RawConstructorInvoker) invoker.get(accessors);
+        return (ConstructorInvoker) invoker.get(accessors);
     }
 
     /**
@@ -342,18 +341,14 @@ class ConstructorAccessorsBoundaryTest {
     }
 
     /**
-     * EB-018：构造器域公开接口与机制接口不互相继承，基础实现不可赋给公开接口。
+     * EB-018：聚合类为 final、不实现机制接口；基础实现只实现机制接口。
      */
     @Test
     void eb018PublicAndRawInterfacesAreSeparated() {
-        assertTrue(ConstructorInvoker.class.isAssignableFrom(ConstructorAccessors.class));
-        assertTrue(ConstructorInvoker.class.isSealed());
-        assertEquals(List.of(ConstructorAccessors.class), List.of(ConstructorInvoker.class.getPermittedSubclasses()));
-        assertFalse(ConstructorInvoker.class.isAssignableFrom(RawConstructorInvoker.class));
-        assertFalse(ConstructorInvoker.class.isAssignableFrom(ConstructorHandleInvoker.class));
-        assertFalse(ConstructorInvoker.class.isAssignableFrom(ConstructorByteCodeInvoker.class));
-        assertTrue(RawConstructorInvoker.class.isAssignableFrom(ConstructorHandleInvoker.class));
-        assertTrue(RawConstructorInvoker.class.isAssignableFrom(ConstructorByteCodeInvoker.class));
+        assertTrue(java.lang.reflect.Modifier.isFinal(ConstructorAccessors.class.getModifiers()));
+        assertFalse(ConstructorInvoker.class.isAssignableFrom(ConstructorAccessors.class));
+        assertTrue(ConstructorInvoker.class.isAssignableFrom(ConstructorHandleInvoker.class));
+        assertTrue(ConstructorInvoker.class.isAssignableFrom(ConstructorByteCodeInvoker.class));
     }
 
     /**

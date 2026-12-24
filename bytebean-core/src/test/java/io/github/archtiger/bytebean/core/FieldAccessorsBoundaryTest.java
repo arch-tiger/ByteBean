@@ -14,9 +14,8 @@ import io.github.archtiger.bytebean.core.fixtures.field.ShardedFieldEntity;
 import io.github.archtiger.bytebean.core.fixtures.loader.DetachedClassLoader;
 import io.github.archtiger.bytebean.core.fixtures.resolver.ResolverDeclarationOrderEntity;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.RawFieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import org.junit.jupiter.api.Test;
 
@@ -229,7 +228,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb022JdkPublicClassUsesPublicByteCodePath() throws ReflectiveOperationException {
-        RawFieldInvoker publicByteCode = FieldByteCodeInvoker.ofPublic(Point.class);
+        FieldInvoker publicByteCode = FieldByteCodeInvoker.ofPublic(Point.class);
         assertNotNull(publicByteCode, "Point 的 public 字段应留在 public 模式字节码路径");
         assertTrue(publicByteCode.getClass().isHidden(), "public 模式应为隐藏类");
 
@@ -249,14 +248,14 @@ class FieldAccessorsBoundaryTest {
     }
 
     // 取聚合层按打包索引路由到的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
-    private static RawFieldInvoker routedInvoker(FieldAccessors accessors, int packedIndex)
+    private static FieldInvoker routedInvoker(FieldAccessors accessors, int packedIndex)
             throws ReflectiveOperationException {
         Field invokers = FieldAccessors.class.getDeclaredField("invokers");
         invokers.setAccessible(true);
         Field shiftField = FieldAccessors.class.getDeclaredField("shift");
         shiftField.setAccessible(true);
         int shift = shiftField.getInt(accessors);
-        return ((RawFieldInvoker[]) invokers.get(accessors))[packedIndex >>> shift];
+        return ((FieldInvoker[]) invokers.get(accessors))[packedIndex >>> shift];
     }
 
     /**
@@ -399,20 +398,17 @@ class FieldAccessorsBoundaryTest {
     }
 
     /**
-     * EB-019：字段域公开接口与机制接口不互相继承，基础实现不可赋给公开接口。
+     * EB-019：聚合类为 final、不实现机制接口；基础实现与生成类只实现机制接口。
      */
     @Test
     void eb019PublicAndRawInterfacesAreSeparated() {
-        assertTrue(FieldInvoker.class.isAssignableFrom(FieldAccessors.class));
-        assertTrue(FieldInvoker.class.isSealed());
-        assertEquals(List.of(FieldAccessors.class), List.of(FieldInvoker.class.getPermittedSubclasses()));
-        assertFalse(FieldInvoker.class.isAssignableFrom(RawFieldInvoker.class));
-        assertFalse(FieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
-        assertTrue(RawFieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
+        assertTrue(java.lang.reflect.Modifier.isFinal(FieldAccessors.class.getModifiers()));
+        assertFalse(FieldInvoker.class.isAssignableFrom(FieldAccessors.class));
+        assertTrue(FieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
 
-        RawFieldInvoker generated = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
+        FieldInvoker generated = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
         assertNotNull(generated);
-        assertFalse(FieldInvoker.class.isAssignableFrom(generated.getClass()), "生成类只实现机制接口");
+        assertTrue(FieldInvoker.class.isAssignableFrom(generated.getClass()), "生成类只实现机制接口");
     }
 
     /**

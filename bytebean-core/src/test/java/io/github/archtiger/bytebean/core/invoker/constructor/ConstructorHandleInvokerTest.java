@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.constructor;
 
-import io.github.archtiger.bytebean.core.invoker.constructor.RawConstructorInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 /**
  * FT-001 ~ FT-029、FT-030 的 MethodHandle 路径镜像文件。
  * 用例方法由 {@link AbstractConstructorInvokerTest} 提供，本文件只提供句柄路径 invoker 钩子。
@@ -14,7 +14,7 @@ class ConstructorHandleInvokerTest extends AbstractConstructorInvokerTest {
      * @return 句柄路径 invoker
      */
     @Override
-    protected RawConstructorInvoker invokerFor(Class<?> targetClass) {
+    protected ConstructorInvoker invokerFor(Class<?> targetClass) {
         return ConstructorHandleInvoker.of(targetClass);
     }
 }

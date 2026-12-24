@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.raw;
 
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.TypedMethodEntity;
 import io.github.archtiger.bytebean.core.internal.bytecode.method.MethodByteCodeInvokerGenerator;
-import io.github.archtiger.bytebean.core.invoker.method.RawMethodInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 零参定长入口调用形态基准（JMH 用例 PF-013，机制层受控对照）。
  * <p>
- * 三条路径共用同一个裸 {@code RawMethodInvoker}、同一方法索引与同一目标实例，一次基准只做一次调用，
+ * 三条路径共用同一个裸 {@code MethodInvoker}、同一方法索引与同一目标实例，一次基准只做一次调用，
  * 唯一变量是调用点的实参形态：定长入口 {@code intInvoke0(int, Object)}、变长入口 + 显式
  * {@code new Object[0]}、变长入口 + 共享私有空数组。分配指标由运行参数 {@code -prof gc} 给出。
  * <p>
@@ -48,7 +48,7 @@ public class MethodTypedZeroArgEntryBenchmark {
     private static final Object[] EMPTY = new Object[0];
 
     private TypedMethodEntity entity;
-    private RawMethodInvoker rawMethodInvoker;
+    private MethodInvoker rawMethodInvoker;
     private int getterIndex;
 
     /**
@@ -61,7 +61,7 @@ public class MethodTypedZeroArgEntryBenchmark {
         entity = new TypedMethodEntity();
         entity.setIntValue(WRITE_VALUE);
 
-        final Class<? extends RawMethodInvoker> invokerClass =
+        final Class<? extends MethodInvoker> invokerClass =
                 MethodByteCodeInvokerGenerator.generateClass(TypedMethodEntity.class).orElseThrow(
                         () -> new IllegalStateException(
                                 "Cannot generate raw MethodInvoker for " + TypedMethodEntity.class.getName()));
