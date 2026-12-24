@@ -12,14 +12,12 @@ import java.util.List;
 /**
  * {@code FieldInvoker.get(int, Object)} 的字节码实现。
  * <p>
- * 通过 tableswitch 分发声明类局部索引到目标字段。指令一律通过
- * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
+ * 通过 tableswitch 分发声明类局部索引到目标字段。
  *
  * @author ZIJIDELU
  */
 final class FieldGetterByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
     private final Class<?> targetClass;
 
     /** 本分片首个声明类局部索引；未分片时为 0。 */
@@ -87,7 +85,6 @@ final class FieldGetterByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 索引越界兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }

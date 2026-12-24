@@ -13,13 +13,11 @@ import java.util.List;
  * {@code MethodInvoker.invoke0(int, Object)} 的字节码实现，处理 0 参数方法。
  * <p>
  * 分派直接使用声明类局部索引：N=1 时比较唯一合法索引，N>1 时以本片首索引为下界发一张连续 tableswitch。
- * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */
 final class MethodP0ByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
     private final Class<?> targetClass;
 
     /** 本分片首个声明类局部索引；未分片的 0 参桶为 0。 */
@@ -92,7 +90,6 @@ final class MethodP0ByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }

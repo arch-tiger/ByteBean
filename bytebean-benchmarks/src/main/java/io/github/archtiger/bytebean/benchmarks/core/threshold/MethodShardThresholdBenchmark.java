@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 零参形态的评分是 {@code (53 + 11M) / 58981.5}，阈值 0.13 对应 M ≈ 692：
  * 阈值以内字节码路径可生成，阈值以上 generator 返回 null，字节码基准只返回哨兵值 {@code -1}。
  * <p>
- * 被测入口取零参定长入口 {@code intInvoke(int, Object)}（P0 桶，不分片时为单片 tableswitch）。
+ * 被测入口取零参定长入口 {@code intInvoke0(int, Object)}（P0 桶，不分片时为单片 tableswitch）。
  * 分片开关与字段域一致：默认按动态决策分片，{@code -Dbytebean.shard.threshold=100000} 强制不分片。
  * <p>
  *
@@ -80,8 +80,8 @@ public class MethodShardThresholdBenchmark {
         handleInvoker = MethodHandleInvoker.of(entityClass);
         entity = newInstance(entityClass);
         targetIndex = methodCount - 1;
-        final int handleValue = handleInvoker.intInvoke(targetIndex, entity);
-        if (byteCodeInvoker != null && byteCodeInvoker.intInvoke(targetIndex, entity) != handleValue) {
+        final int handleValue = handleInvoker.intInvoke0(targetIndex, entity);
+        if (byteCodeInvoker != null && byteCodeInvoker.intInvoke0(targetIndex, entity) != handleValue) {
             throw new IllegalStateException("bytecode/handle mismatch at index " + targetIndex);
         }
         System.out.println("[PF-019][method] M=" + methodCount
@@ -94,13 +94,13 @@ public class MethodShardThresholdBenchmark {
     /** PF-019-M1：分片后字节码路径零参调用。 */
     @Benchmark
     public void byteCodeIntInvoke(Blackhole blackhole) {
-        blackhole.consume(byteCodeInvoker == null ? DEGRADED : byteCodeInvoker.intInvoke(targetIndex, entity));
+        blackhole.consume(byteCodeInvoker == null ? DEGRADED : byteCodeInvoker.intInvoke0(targetIndex, entity));
     }
 
     /** PF-019-M2：MethodHandle 回退路径零参调用。 */
     @Benchmark
     public void handleIntInvoke(Blackhole blackhole) {
-        blackhole.consume(handleInvoker.intInvoke(targetIndex, entity));
+        blackhole.consume(handleInvoker.intInvoke0(targetIndex, entity));
     }
 
     /** 与 generator 同源的评分口径，仅用于打印当前规模点的 score。 */

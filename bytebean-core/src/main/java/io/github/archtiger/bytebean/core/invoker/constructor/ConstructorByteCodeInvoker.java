@@ -101,7 +101,6 @@ public final class ConstructorByteCodeInvoker implements RawConstructorInvoker {
         try {
             final RawConstructorInvoker constructorInvoker =
                     generateResult.get().getDeclaredConstructor().newInstance();
-            // 与生成器同源：参数个数表按下标即 tableswitch 索引
             final int[] parameterCounts = new int[constructors.size()];
             for (int i = 0; i < parameterCounts.length; i++) {
                 parameterCounts[i] = constructors.get(i).constructor().getParameterCount();

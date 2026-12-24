@@ -33,7 +33,7 @@ class MethodByteCodeInvokerBoundaryTest extends MethodInvokerBoundaryMirrorTests
     void eb056ZeroArgEntryOnOneArgMethodThrowsArrayIndexOutOfBounds() {
         int index = localIndex(MethodEntity.class, "addInt", int.class);
         assertThrows(ArrayIndexOutOfBoundsException.class,
-                () -> invoker(MethodEntity.class).intInvoke(index, new MethodEntity()));
+                () -> invoker(MethodEntity.class).intInvoke0(index, new MethodEntity()));
     }
 
     /**
@@ -41,10 +41,10 @@ class MethodByteCodeInvokerBoundaryTest extends MethodInvokerBoundaryMirrorTests
      */
     @Test
     void eb064GeneratedPrimitiveZeroArgEntriesMatchReturnTypes() {
-        assertEquals(Set.of("intInvoke", "longInvoke", "floatInvoke", "doubleInvoke",
-                        "booleanInvoke", "byteInvoke", "shortInvoke", "charInvoke"),
+        assertEquals(Set.of("intInvoke0", "longInvoke0", "floatInvoke0", "doubleInvoke0",
+                        "booleanInvoke0", "byteInvoke0", "shortInvoke0", "charInvoke0"),
                 declaredPrimitiveZeroArgEntries(invoker(MethodEntity.class)));
-        assertEquals(Set.of("intInvoke"),
+        assertEquals(Set.of("intInvoke0"),
                 declaredPrimitiveZeroArgEntries(invoker(PrimitiveZeroArgParentEntity.class)));
         assertEquals(Set.of(),
                 declaredPrimitiveZeroArgEntries(invoker(SingleArityMethodsEntity.class)));
@@ -52,7 +52,7 @@ class MethodByteCodeInvokerBoundaryTest extends MethodInvokerBoundaryMirrorTests
 
     private static Set<String> declaredPrimitiveZeroArgEntries(RawMethodInvoker invoker) {
         return Arrays.stream(invoker.getClass().getDeclaredMethods())
-                .filter(method -> method.getName().endsWith("Invoke")
+                .filter(method -> method.getName().endsWith("Invoke0")
                         && method.getParameterCount() == 2
                         && method.getParameterTypes()[0] == int.class
                         && method.getParameterTypes()[1] == Object.class)

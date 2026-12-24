@@ -11,7 +11,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 /**
- * 基本类型零参定长入口 {@code <t>Invoke(int, Object)} 的字节码实现。
+ * 基本类型零参定长入口 {@code <t>Invoke0(int, Object)} 的字节码实现。
  * <p>
  * 只处理 0 参桶中返回类型匹配的连续段：公开入口先在类型段外回退到同类型变长入口并传共享零长数组，
  * 分片叶子直接返回基本类型，不装箱；直接调用目标方法。

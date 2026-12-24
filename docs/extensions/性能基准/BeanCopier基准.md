@@ -194,7 +194,7 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 量化就地写复制计划「按属性类型选类型化入口」的实际收益：同一来源、同一目标、同一份缓存计划，只切换执行期入口形态。
 
-- 类型化路径：`BeanCopier.copyInto(origin, target)`（无 registry，执行期走 `intInvoke` / `invokeInt1` 等定长入口）。
+- 类型化路径：`BeanCopier.copyInto(origin, target)`（无 registry，执行期走 `intInvoke0` / `invokeInt1` 等定长入口）。
 - Object 路径：`BeanCopier.copyInto(origin, target, noMatchRegistry)`，registry 只含一个与夹具类型对无关的转换器（`Date→Date`），非空但不触发转换。
 - 控制方式：空 `ConverterRegistry` 会被入口规范化为 `null` 并走类型化快路径，无法作为 Object 路径对照，故必须使用「非空且不命中」的 registry。
 - 不覆盖：真实业务转换器（类型不匹配 + 命中的场景）、Record 重建、并发、缓存未命中。

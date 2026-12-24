@@ -15,13 +15,12 @@ import java.util.List;
  * <p>
  * 与字段特化 getter 同构：依赖 {@code MethodGroup} 的排序，同返回类型的方法在每个参数桶内各占一个连续段。
  * 本类扫描出所有连续段，每段发一张 tableswitch，前一段的 default 接下一段入口，最终 default 抛非法索引异常；
- * 分派键是声明类原始局部索引，无需入口层换算。指令一律通过 {@link ByteCodeEmitter} 发出。
+ * 分派键是声明类原始局部索引，无需入口层换算。
  *
  * @author ZIJIDELU
  */
 final class PrimitiveMethodByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
     private final Class<?> targetClass;
 
     /** 同一声明类的全部方法，按局部索引顺序排列 */
@@ -112,7 +111,6 @@ final class PrimitiveMethodByteCode implements MethodBodyWriter {
             }
         }
 
-        // 索引越界 / 返回类型不符兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }

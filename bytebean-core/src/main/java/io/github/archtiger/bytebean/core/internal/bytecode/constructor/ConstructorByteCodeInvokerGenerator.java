@@ -24,10 +24,6 @@ import java.util.Optional;
  * 两种模式：具备私有访问权时定义为目标类的 nestmate 隐藏类，可访问全部构造器；
  * 只有 public 访问权时用 core 自身的 lookup 定义为非 NESTMATE 隐藏类，只发射 public 构造器。
  * 同一目标类按模式各复用同一生成结果，缓存随目标类卸载而回收。
- * <p>
- * 字节码管线分层与 field 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
- * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
- * 本类与同包写入器都不出现 ASM 类型（ASM 只存在于 {@code core.internal.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */
@@ -182,9 +178,7 @@ public final class ConstructorByteCodeInvokerGenerator {
                     .findFirst()
                     .orElse(null);
 
-            // Object newInstance(int, Object...)：动态分片
             ConstructorSharding.defineNewInstance(skeleton, targetClass, constructors);
-            // Object newInstance()
             skeleton.defineMethod(
                     "newInstance",
                     Object.class, new Class<?>[]{},

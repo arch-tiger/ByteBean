@@ -24,7 +24,6 @@ import java.util.List;
  */
 final class MethodP1ByteCode implements MethodBodyWriter {
 
-    /** 目标类。 */
     private final Class<?> targetClass;
 
     /** 本分片首个声明类局部索引；非分片的整桶为 1 参桶首索引。 */

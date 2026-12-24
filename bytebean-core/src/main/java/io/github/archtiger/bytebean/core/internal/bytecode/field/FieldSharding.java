@@ -26,16 +26,12 @@ import java.util.List;
  */
 final class FieldSharding {
 
-    /** get 叶子命名前缀。 */
     private static final String GET_LEAF = "bytebean$fieldget$";
 
-    /** set 叶子命名前缀。 */
     private static final String SET_LEAF = "bytebean$fieldset$";
 
     private FieldSharding() {
     }
-
-    // ======================== 动态分片决策 ========================
 
     /** 按真实字节长度决定是否分片与片宽 shift。 */
     static ShardingSupport.Decision decide(Class<?> targetClass, List<FieldAccessMeta> fields, boolean isGetter) {
@@ -77,8 +73,6 @@ final class FieldSharding {
         return new ShardingSupport.LeafSummary(max, sum, count);
     }
 
-    // ======================== 通用 get ========================
-
     static void defineGet(ByteCodeSkeleton skeleton, Class<?> targetClass,
                           List<FieldAccessMeta> fields) {
         ShardingSupport.Decision decision = decide(targetClass, fields, true);
@@ -93,8 +87,6 @@ final class FieldSharding {
                 new GetRouterBody(targetClass, fields, shift));
         createGetLeaves(skeleton, targetClass, fields, shift);
     }
-
-    // ======================== 通用 set ========================
 
     static void defineSet(ByteCodeSkeleton skeleton, Class<?> targetClass,
                           List<FieldAccessMeta> fields) {
@@ -118,8 +110,6 @@ final class FieldSharding {
                 new SetRouterBody(targetClass, fields, shift));
         createSetLeaves(skeleton, targetClass, fields, shift);
     }
-
-    // ======================== 叶子生成 ========================
 
     private static void createGetLeaves(ByteCodeSkeleton skeleton, Class<?> targetClass,
                                         List<FieldAccessMeta> fields, int shift) {
@@ -160,8 +150,6 @@ final class FieldSharding {
         }
     }
 
-    // ======================== Router 辅助 ========================
-
     private static List<Integer> shardNumbers(List<FieldAccessMeta> fields, int shift) {
         List<Integer> shards = new ArrayList<>();
         for (int i = 0; i < fields.size(); ) {
@@ -181,8 +169,6 @@ final class FieldSharding {
         int last = (fields.size() - 1) >>> shift;
         return last - first + 1;
     }
-
-    // ======================== Router 体 ========================
 
     /** get router：实例 checkcast + 高位选叶子。把 checkcast 后的实例直接存 slot 2（叶子签名 slot 2 正是 TargetClass）。 */
     private static final class GetRouterBody implements MethodBodyWriter {

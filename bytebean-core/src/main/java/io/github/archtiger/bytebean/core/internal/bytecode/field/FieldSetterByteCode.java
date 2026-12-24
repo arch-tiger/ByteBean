@@ -13,13 +13,11 @@ import java.util.List;
  * <p>
  * 只按可写区 {@code [0, W)} 发一张连续跳转表；合法性由分派区间保证，
  * 区外索引落 default 抛 {@code Invalid field index}。
- * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */
 final class FieldSetterByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
     private final Class<?> targetClass;
 
     /** 本分片首个声明类局部索引；未分片时为 0。 */
@@ -114,7 +112,6 @@ final class FieldSetterByteCode implements MethodBodyWriter {
             e.returnValue(void.class);
         }
 
-        // 区间外索引落 default，统一抛 Invalid field index
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }

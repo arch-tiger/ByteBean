@@ -20,13 +20,12 @@ import java.util.List;
  * {@code bytebean.shard.shift}（默认 -1 动态计算）。
  *
  * <h3>分片入口范围</h3>
- * 五类入口参与分片：
+ * 四类入口参与分片：
  * <ul>
  *   <li>0 参 {@code invoke0(int, Object)}（P0 桶）</li>
  *   <li>1 参 {@code invoke1(int, Object, Object)}（P1 桶）</li>
  *   <li>通用 {@code invoke(int, Object, Object...)}（全量方法）</li>
- *   <li>8 种基本类型零参定长入口 {@code <t>Invoke(int, Object)}（按返回类型筛选的 0 参段）</li>
- *   <li>字段域通用 get / set 在 {@code FieldSharding} 独立实现，本类不涉及</li>
+ *   <li>8 种基本类型零参定长入口 {@code <t>Invoke0(int, Object)}（按返回类型筛选的 0 参段）</li>
  * </ul>
  * 其余入口（变长基本类型返回 / 参数特化）覆盖方法子集，单片体积天然可内联，不分片。
  *
@@ -40,22 +39,16 @@ import java.util.List;
  */
 final class MethodSharding {
 
-    /** 0 参叶子命名前缀。 */
     private static final String P0_LEAF = "bytebean$p0$";
 
-    /** 1 参叶子命名前缀。 */
     private static final String P1_LEAF = "bytebean$p1$";
 
-    /** 通用 invoke 叶子命名前缀。 */
     private static final String GENERAL_LEAF = "bytebean$gen$";
 
-    /** 基本类型零参定长入口叶子命名前缀。 */
     private static final String PRIMITIVE_P0_LEAF = "bytebean$prim$";
 
     private MethodSharding() {
     }
-
-    // ======================== 动态分片决策 ========================
 
     /** 按真实字节长度决定 0 参入口是否分片与片宽 shift。 */
     static ShardingSupport.Decision decideP0(Class<?> targetClass, List<MethodIdentify> methods) {
@@ -197,8 +190,6 @@ final class MethodSharding {
         return new ShardingSupport.LeafSummary(max, sum, count);
     }
 
-    // ======================== 0 参入口 ========================
-
     static void defineP0(ByteCodeSkeleton skeleton, Class<?> targetClass,
                          List<MethodIdentify> methods) {
         ShardingSupport.Decision decision = decideP0(targetClass, methods);
@@ -228,14 +219,7 @@ final class MethodSharding {
         }
     }
 
-    // ======================== 1 参入口 ========================
-
-    /**
-     * 生成 1 参入口的 router 与私有叶子。结构跟 0 参完全一致：
-     * <p>
-     * router 签名：{@code invoke1(int, Object, Object)} —— 只做 checkcast + 高位分片
-     * 叶子签名：{@code leafXXX(int, TargetClass, Object)} —— 参数适配下沉到叶子内部
-     */
+    /** 生成 1 参入口的 router 与私有叶子。 */
     static void defineP1(ByteCodeSkeleton skeleton, Class<?> targetClass,
                          List<MethodIdentify> method1List) {
         ShardingSupport.Decision decision = decideP1(targetClass, method1List);
@@ -254,7 +238,6 @@ final class MethodSharding {
         skeleton.defineMethod("invoke1", Object.class, routerParams,
                 new P1RouterBody(targetClass, method1List, shift));
 
-        // 叶子：按 index >>> shift 分组
         int from = 0;
         while (from < method1List.size()) {
             int currentShard = method1List.get(from).index() >>> shift;
@@ -272,10 +255,8 @@ final class MethodSharding {
         }
     }
 
-    // ======================== 基本类型零参定长入口 ========================
-
     /**
-     * 为一种基本返回类型生成零参定长入口 {@code <t>Invoke(int, Object)}。
+     * 为一种基本返回类型生成零参定长入口 {@code <t>Invoke0(int, Object)}。
      * <p>
      * 仅消费 0 参桶中返回类型匹配的连续段；该类型没有零参方法时不生成，
      * 保持接口 default 转发行为。未命中本类型零参段的索引回退到同类型变长入口，
@@ -293,7 +274,7 @@ final class MethodSharding {
             return;
         }
 
-        String entryName = primitiveType.getName() + "Invoke";
+        String entryName = primitiveType.getName() + "Invoke0";
         ShardingSupport.Decision decision = decidePrimitiveP0(targetClass, typed, primitiveType);
         if (!decision.shouldShard) {
             skeleton.defineMethod(entryName, primitiveType,
@@ -326,14 +307,7 @@ final class MethodSharding {
         }
     }
 
-    // ======================== 通用 invoke 入口 ========================
-
-    /**
-     * 生成通用 invoke 入口的单片 / 分片实现。结构跟 P0/P1 同构：
-     * <p>
-     * router 签名：{@code invoke(int, Object, Object[])} —— 只做 checkcast + 高位分片
-     * 叶子签名：{@code leafXXX(int, TargetClass, Object[])} —— 参数适配下沉到叶子内部
-     */
+    /** 生成通用 invoke 入口的单片 / 分片实现。 */
     static void defineGeneral(ByteCodeSkeleton skeleton, Class<?> targetClass,
                               List<MethodIdentify> allMethods) {
         ShardingSupport.Decision decision = decideGeneral(targetClass, allMethods);
@@ -370,8 +344,6 @@ final class MethodSharding {
             from = to;
         }
     }
-
-    // ======================== Router 体 ========================
 
     /** 0 参 router：实例 checkcast + 高位选叶子；单方法片直接比较唯一索引并调用目标方法。 */
     private static final class P0RouterBody implements MethodBodyWriter {
@@ -534,7 +506,6 @@ final class MethodSharding {
 
             for (int i = 0; i < count; i++) {
                 e.mark(labels[i]);
-                // 调用: leafXXX(this, index, targetInstance, args[])
                 e.load(0, Object.class);
                 e.load(1, int.class);
                 e.load(2, targetClass);
@@ -608,8 +579,6 @@ final class MethodSharding {
             PrimitiveP0ByteCode.writeVarargsFallback(e, primitiveType, targetClass);
         }
     }
-
-    // ======================== 辅助 ========================
 
     private static boolean allVoid(List<MethodIdentify> methods) {
         for (MethodIdentify id : methods) {

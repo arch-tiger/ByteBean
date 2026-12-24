@@ -14,13 +14,11 @@ import java.util.List;
  * <p>
  * 分派直接使用声明类局部索引；{@code low} 为该基本参数类型连续段的首个局部索引，
  * 列表已按生成器预筛为该参数类型，default 分支负责非法索引。
- * 指令一律通过 {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
  *
  * @author ZIJIDELU
  */
 final class MethodPrimitiveP1ByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
     private final Class<?> targetClass;
 
     /** 该基本参数类型连续段的首个声明类局部索引 */
@@ -86,7 +84,6 @@ final class MethodPrimitiveP1ByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 非法索引兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }

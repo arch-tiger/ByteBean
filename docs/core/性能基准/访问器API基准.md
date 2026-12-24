@@ -560,7 +560,7 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 | PF-019-F1 / F2 | 字段读 / 写（字节码） | 50 / 150 / 300 / 450 / 451 / 1000 / 2000 / 5000 | `getInt` / `setInt`（末端索引） |
 | PF-019-F3 / F4 | 字段读 / 写（handle） | 同上 | 同上 |
 | PF-019-F5 ~ F8 | 字段 `Object` 口径读 / 写 | 同上 | `get` / `set`，写后统一 handle 回读，与历史字段降级校准（§8）同型 |
-| PF-019-M1 / M2 | 方法零参调用 | 100 / 300 / 500 / 692 / 693 / 1000 / 2000 / 5000 | `intInvoke(index, instance)`（P0 桶） |
+| PF-019-M1 / M2 | 方法零参调用 | 100 / 300 / 500 / 692 / 693 / 1000 / 2000 / 5000 | `intInvoke0(index, instance)`（P0 桶） |
 | PF-019-C1 / C2 | 构造器实例化 | 25 / 125 / 126 / 200 / 500 / 1000 / 2000 | `newInstance(index, args)`（三参构造器） |
 | PF-019-B1 | 字段域构建成本 | 50 / 450 / 1000 / 5000 | `SingleShotTime`：仅目标类 / +字节码访问器 / +handle 访问器 / +首次调用 |
 
@@ -572,7 +572,7 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 - 同一动态生成类、同一实例、同一末端索引、同一次运行内的两条路径；JMH 配置完全相同。
 - handle 侧直接调用聚合层在字节码路径不可用时委托的同一个基础 invoker 类（`FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`），调用形态与聚合层转发一致。
-- 字段与方法口径取定长入口（`getInt` / `intInvoke`），不引入 `Object[]` 与装箱差异；构造器域两条路径都要分配实例，`gc.alloc.rate.norm` 用于核对。
+- 字段与方法口径取定长入口（`getInt` / `intInvoke0`），不引入 `Object[]` 与装箱差异；构造器域两条路径都要分配实例，`gc.alloc.rate.norm` 用于核对。
 - 字段写基准统一使用 `handle` 回退路径回读末端字段：字节码 `setInt` / `set` 与 handle `setInt` / `set` 的后置观测成本一致，写路径差异不再混入字节码 `getInt` / `get` 自身成本。
 - 每次调用都使用同一末端索引，覆盖最宽分派分支，不随迭代变化。
 

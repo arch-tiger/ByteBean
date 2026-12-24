@@ -170,7 +170,6 @@ public final class ConstructorHandleInvoker implements RawConstructorInvoker {
             // 运行时异常与 Error 原样透出，与字节码路径的 checkcast / 拆箱行为一致（INV-03）。
             throw e;
         } catch (Throwable e) {
-            // 构造器不能声明受检异常；此分支仅闭合编译，保留统一包装以免变体未来泄漏受检异常。
             throw new RuntimeException(e);
         }
     }

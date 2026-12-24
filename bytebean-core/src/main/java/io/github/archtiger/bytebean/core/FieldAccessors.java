@@ -18,12 +18,16 @@ import java.util.*;
  * 字段访问器集合，聚合目标类及其父类的所有可访问字段，
  * 维护统一索引空间并委托给对应声明类的 {@link RawFieldInvoker} 执行读写。
  * <p>
- * 内部将统一索引映射到具体声明类的基础 invoker（优先字节码、失败回退 VarHandle），
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
  * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
- * 统一索引落在当前类字段前缀段时局部索引与统一索引相同，直接转发而不再查路由数组；
- * 全部字段均由当前类声明时连前缀段判断也跳过，越界由基础 invoker 的 checkIndex 兜底。
+ * 统一索引按声明类位打包：每个声明类占一个定宽段 {@code index = (seg << shift) | localIndex}，
+ * 段号按子类在前的顺序分配，当前类有字段时占 0 号段且使用专用 {@code primaryInvoker} 直接转发，
+ * 跳过移位、掩码与数组访问；其余段以一次无符号右移取 invoker、一次按位与取局部索引，无需逐索引查路由数组。
  * <p>
+ * 聚合层只保护自身路由数组访问：负数索引在 primary 分支拒绝，段号越界在异常路径翻译为统一异常；
+ * 段内未分配槽位由基础 invoker 的分派校验兜底。
+ * <p>
+ * 不可变：全部字段为 final，可安全跨线程共享。
  * 使用按类的单层弱引用 Caffeine 缓存：条目随目标 Class 卸载回收，回收后按需重建。
  *
  * @author archtiger
@@ -37,42 +41,35 @@ public final class FieldAccessors implements FieldInvoker {
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     /**
-     * 按字段声明类路由的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
+     * 按声明类段号排列的基础访问器数组，同一声明类的字段共享同一个 invoker 实例。
      */
-    private final RawFieldInvoker[] fieldInvokers;
+    private final RawFieldInvoker[] invokers;
 
     /**
-     * 声明类总数，等于 fieldInvokers.length，缓存以避免每次 arraylength。
+     * 统一索引低位宽度，取所有声明类局部索引最大值的二进制位数；局部索引占 {@code 1 << shift} 个槽位。
      */
-    private final int totalCount;
+    private final int shift;
 
     /**
-     * 当前类（primary 段）专用 invoker，等于 fieldInvokers[0]，用固定偏移的 getfield 替代 aaload。
+     * 统一索引低位掩码，等于 {@code (1 << shift) - 1}，用于取出声明类局部索引。
+     */
+    private final int mask;
+
+    /**
+     * 0 号段专用 invoker（当前类有字段时即当前类 invoker），用固定偏移的 getfield 替代数组下标访问。
      */
     private final RawFieldInvoker primaryInvoker;
 
     /**
-     * primary 前缀段的统一索引上界，构造期由 primaryCount 折叠三态而来：
-     * 全 primary 时等于 totalCount，全继承时为 0，混合时为当前类字段数。
-     * 热路径只需与它做一次比较，不依赖 JIT 对布尔标记的常量传播。
+     * 当前类段的统一索引上界，等于 {@code 1 << shift}（当前类无字段时为 0）。
+     * 负数索引由聚合层拒绝，段内未分配槽位交给基础 invoker 的分派校验拒绝。
      */
     private final int primaryLimit;
 
     /**
-     * 全部字段均由当前类声明（primaryLimit == totalCount），热路径跳过 isPrimaryIndex 直接转发。
-     * 越界索引由基础 invoker 的 checkIndex 以同一消息前缀抛出，异常行为不变。
-     */
-    private final boolean directPrimary;
-
-    /**
-     * 字段可写标记数组，按统一索引顺序排列。
+     * 字段可写标记数组，按打包统一索引为下标；段内未分配槽位恒为 false。
      */
     private final boolean[] writable;
-
-    /**
-     * 统一索引对应的声明类内局部索引数组，与 {@link #fieldInvokers} 配套使用。
-     */
-    private final int[] localIndexes;
 
     /**
      * 反射字段对象到统一索引的精确映射，键为 Field.equals 语义。
@@ -87,26 +84,24 @@ public final class FieldAccessors implements FieldInvoker {
 
     /**
      * 私有构造器，由 {@link #of(Class)} 工厂方法调用。
-     * 并行数组下标必须严格对齐，字段对象映射与并行数组指向同一索引空间。
      *
-     * @param fieldInvokers 按字段声明类路由的基础访问器数组
-     * @param primaryCount  当前类声明的字段数，折叠为 primary 前缀段上界
-     * @param writable      字段可写标记数组
-     * @param localIndexes  声明类内局部索引数组
-     * @param fieldIndexes  反射字段对象到统一索引的映射
+     * @param invokers     按声明类段号排列的基础访问器数组
+     * @param shift        统一索引低位宽度
+     * @param primaryCount 当前类声明的字段数，为 0 时关闭 0 号段快路径
+     * @param writable     字段可写标记数组，按打包统一索引为下标
+     * @param fieldIndexes 反射字段对象到统一索引的映射
      */
-    private FieldAccessors(RawFieldInvoker[] fieldInvokers,
+    private FieldAccessors(RawFieldInvoker[] invokers,
+                           int shift,
                            int primaryCount,
                            boolean[] writable,
-                           int[] localIndexes,
                            Map<Field, Integer> fieldIndexes) {
-        this.fieldInvokers = fieldInvokers;
-        this.totalCount = fieldInvokers.length;
-        this.primaryInvoker = fieldInvokers[0];
-        this.primaryLimit = primaryCount;
-        this.directPrimary = primaryCount == this.totalCount;
+        this.invokers = invokers;
+        this.shift = shift;
+        this.mask = (1 << shift) - 1;
+        this.primaryInvoker = invokers[0];
+        this.primaryLimit = primaryCount > 0 ? (1 << shift) : 0;
         this.writable = writable;
-        this.localIndexes = localIndexes;
         this.fieldIndexes = fieldIndexes;
         this.slotsByName = buildSlotsByName(fieldIndexes, writable);
     }
@@ -143,6 +138,7 @@ public final class FieldAccessors implements FieldInvoker {
         final Map<Class<?>, RawFieldInvoker> invokersByClass = new LinkedHashMap<>();
         final Map<Class<?>, Map<Field, Integer>> localIndexMaps = new LinkedHashMap<>();
         final List<FieldAccessMeta> fieldAccessMetaList = new ArrayList<>(resolved.size());
+        int maxLocalCount = 0;
         for (FieldAccessMeta meta : resolved) {
             final Class<?> declaringClass = meta.field().getDeclaringClass();
             if (!invokersByClass.containsKey(declaringClass)) {
@@ -151,10 +147,12 @@ public final class FieldAccessors implements FieldInvoker {
             if (invokersByClass.get(declaringClass) == null) {
                 continue;
             }
-            if (!localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor)
-                    .containsKey(meta.field())) {
+            final Map<Field, Integer> localIndexMap =
+                    localIndexMaps.computeIfAbsent(declaringClass, FieldAccessors::localIndexMapFor);
+            if (!localIndexMap.containsKey(meta.field())) {
                 continue;
             }
+            maxLocalCount = Math.max(maxLocalCount, localIndexMap.size());
             fieldAccessMetaList.add(meta);
         }
         if (fieldAccessMetaList.isEmpty()) {
@@ -162,30 +160,37 @@ public final class FieldAccessors implements FieldInvoker {
         }
 
         final int fieldCount = fieldAccessMetaList.size();
-        final boolean[] writable = new boolean[fieldCount];
-        final RawFieldInvoker[] fieldInvokers = new RawFieldInvoker[fieldCount];
-        final int[] localIndexes = new int[fieldCount];
+
+        // 段宽取所有声明类局部索引最大值的位数，保证 localIndex < (1 << shift)
+        final int shift = 32 - Integer.numberOfLeadingZeros(maxLocalCount - 1);
+        final int segmentSlots = 1 << shift;
+        final List<RawFieldInvoker> invokerList = new ArrayList<>(invokersByClass.size());
+        final Map<Class<?>, Integer> segmentByClass = new HashMap<>();
+        final boolean[] writable = new boolean[invokersByClass.size() * segmentSlots];
         final Map<Field, Integer> fieldIndexes = new LinkedHashMap<>(fieldCount);
 
+        // fieldAccessMetaList 按声明类层级升序，当前类有字段时先出现，占 0 号段且 invoker 存于 invokers[0]
         int primaryCount = 0;
-        while (primaryCount < fieldCount
-                && fieldAccessMetaList.get(primaryCount).field().getDeclaringClass() == targetClass) {
-            primaryCount++;
-        }
-
         for (int i = 0; i < fieldCount; i++) {
             final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
             final Field field = fieldAccessMeta.field();
             final Class<?> declaringClass = field.getDeclaringClass();
 
-            writable[i] = fieldAccessMeta.writable();
-            fieldInvokers[i] = invokersByClass.get(declaringClass);
-            localIndexes[i] = localIndexMaps.get(declaringClass).get(field);
-            fieldIndexes.put(field, i);
+            final int seg = segmentByClass.computeIfAbsent(declaringClass, declaring -> {
+                invokerList.add(invokersByClass.get(declaring));
+                return invokerList.size() - 1;
+            });
+            final int localIndex = localIndexMaps.get(declaringClass).get(field);
+            final int packedIndex = (seg << shift) | localIndex;
+            writable[packedIndex] = fieldAccessMeta.writable();
+            fieldIndexes.put(field, packedIndex);
+            if (declaringClass == targetClass) {
+                primaryCount++;
+            }
         }
 
-        return Optional.of(new FieldAccessors(fieldInvokers, primaryCount,
-                writable, localIndexes, Collections.unmodifiableMap(fieldIndexes)));
+        return Optional.of(new FieldAccessors(invokerList.toArray(new RawFieldInvoker[0]),
+                shift, primaryCount, writable, Collections.unmodifiableMap(fieldIndexes)));
     }
 
     // 以 Field 为键区分同名不同描述符字段；过滤与排序口径必须与基础 invoker 一致
@@ -353,170 +358,184 @@ public final class FieldAccessors implements FieldInvoker {
         return index;
     }
 
-    // 仅 directPrimary 为 false 时进入：上界检查保护自身路由数组访问，totalCount 缓存避免每次 arraylength；
-    // 三态折叠为与 primaryLimit 的单次比较，负数索引恒落在 primary 分支，由基础 invoker 的 checkIndex 兜底
+    // primary 段快路径：仅当索引落在当前类段区间（含段内未分配槽位）时校验并转发；
+    // 段外索引（seg > 0）直接交由 invokerAt 路由，不经过本方法的越界检查
     private boolean isPrimaryIndex(int index) {
-        if (index >= totalCount) {
+        if (index >= primaryLimit) {
+            return false;
+        }
+        // 负数索引恒 < primaryLimit，在此拒绝；段内未分配的槽位交给基础 invoker 拒绝
+        if (index < 0) {
             throw invalidFieldIndex(index);
         }
-        return index < primaryLimit;
+        return true;
     }
 
-    // 异常构造走冷路径，保持 isPrimaryIndex 体积稳定可内联
+    // 非 primary 段路由：段号越界由数组访问自身的边界检查拦截，在异常路径翻译为统一异常；
+    // catch 只覆盖数组下标读取，不包住 invoke，避免误吞基础 invoker 对非法局部索引抛出的同类异常
+    private RawFieldInvoker invokerAt(int index) {
+        try {
+            return invokers[index >>> shift];
+        } catch (ArrayIndexOutOfBoundsException e) {
+            throw invalidFieldIndex(index);
+        }
+    }
+
+    // 异常构造走冷路径，保持热路径体积稳定可内联
     private static IllegalArgumentException invalidFieldIndex(int index) {
         return new IllegalArgumentException(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX + index);
     }
 
     @Override
     public Object get(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.get(index, instance);
         }
-        return fieldInvokers[index].get(localIndexes[index], instance);
+        return invokerAt(index).get(index & mask, instance);
     }
 
     @Override
     public void set(int index, Object instance, Object value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.set(index, instance, value);
             return;
         }
-        fieldInvokers[index].set(localIndexes[index], instance, value);
+        invokerAt(index).set(index & mask, instance, value);
     }
 
     @Override
     public byte getByte(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.getByte(index, instance);
         }
-        return fieldInvokers[index].getByte(localIndexes[index], instance);
+        return invokerAt(index).getByte(index & mask, instance);
     }
 
     @Override
     public short getShort(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.getShort(index, instance);
         }
-        return fieldInvokers[index].getShort(localIndexes[index], instance);
+        return invokerAt(index).getShort(index & mask, instance);
     }
 
     @Override
     public int getInt(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.getInt(index, instance);
         }
-        return fieldInvokers[index].getInt(localIndexes[index], instance);
+        return invokerAt(index).getInt(index & mask, instance);
     }
 
     @Override
     public long getLong(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.getLong(index, instance);
         }
-        return fieldInvokers[index].getLong(localIndexes[index], instance);
+        return invokerAt(index).getLong(index & mask, instance);
     }
 
     @Override
     public float getFloat(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.getFloat(index, instance);
         }
-        return fieldInvokers[index].getFloat(localIndexes[index], instance);
+        return invokerAt(index).getFloat(index & mask, instance);
     }
 
     @Override
     public double getDouble(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.getDouble(index, instance);
         }
-        return fieldInvokers[index].getDouble(localIndexes[index], instance);
+        return invokerAt(index).getDouble(index & mask, instance);
     }
 
     @Override
     public boolean getBoolean(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.getBoolean(index, instance);
         }
-        return fieldInvokers[index].getBoolean(localIndexes[index], instance);
+        return invokerAt(index).getBoolean(index & mask, instance);
     }
 
     @Override
     public char getChar(int index, Object instance) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             return primaryInvoker.getChar(index, instance);
         }
-        return fieldInvokers[index].getChar(localIndexes[index], instance);
+        return invokerAt(index).getChar(index & mask, instance);
     }
 
     @Override
     public void setByte(int index, Object instance, byte value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.setByte(index, instance, value);
             return;
         }
-        fieldInvokers[index].setByte(localIndexes[index], instance, value);
+        invokerAt(index).setByte(index & mask, instance, value);
     }
 
     @Override
     public void setShort(int index, Object instance, short value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.setShort(index, instance, value);
             return;
         }
-        fieldInvokers[index].setShort(localIndexes[index], instance, value);
+        invokerAt(index).setShort(index & mask, instance, value);
     }
 
     @Override
     public void setInt(int index, Object instance, int value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.setInt(index, instance, value);
             return;
         }
-        fieldInvokers[index].setInt(localIndexes[index], instance, value);
+        invokerAt(index).setInt(index & mask, instance, value);
     }
 
     @Override
     public void setLong(int index, Object instance, long value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.setLong(index, instance, value);
             return;
         }
-        fieldInvokers[index].setLong(localIndexes[index], instance, value);
+        invokerAt(index).setLong(index & mask, instance, value);
     }
 
     @Override
     public void setFloat(int index, Object instance, float value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.setFloat(index, instance, value);
             return;
         }
-        fieldInvokers[index].setFloat(localIndexes[index], instance, value);
+        invokerAt(index).setFloat(index & mask, instance, value);
     }
 
     @Override
     public void setDouble(int index, Object instance, double value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.setDouble(index, instance, value);
             return;
         }
-        fieldInvokers[index].setDouble(localIndexes[index], instance, value);
+        invokerAt(index).setDouble(index & mask, instance, value);
     }
 
     @Override
     public void setBoolean(int index, Object instance, boolean value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.setBoolean(index, instance, value);
             return;
         }
-        fieldInvokers[index].setBoolean(localIndexes[index], instance, value);
+        invokerAt(index).setBoolean(index & mask, instance, value);
     }
 
     @Override
     public void setChar(int index, Object instance, char value) {
-        if (directPrimary || isPrimaryIndex(index)) {
+        if (isPrimaryIndex(index)) {
             primaryInvoker.setChar(index, instance, value);
             return;
         }
-        fieldInvokers[index].setChar(localIndexes[index], instance, value);
+        invokerAt(index).setChar(index & mask, instance, value);
     }
 }

@@ -12,14 +12,12 @@ import java.util.List;
 /**
  * {@code FieldInvoker.getXxx(int, Object)} 的字节码实现。
  * <p>
- * 为指定基本类型字段生成无装箱的读取字节码。指令一律通过
- * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
+ * 为指定基本类型字段生成无装箱的读取字节码。
  *
  * @author ZIJIDELU
  */
 final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
     private final Class<?> targetClass;
 
     /** 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段 */
@@ -36,7 +34,6 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // 方法签名: <primitive> getXxx(int index, Object instance)
         // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object instance  slot 3=Target castedInstance
 
         // 依赖 resolveFields 的排序：同类型字段在可写区与不可写区各占一个连续段
@@ -119,7 +116,6 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
             }
         }
 
-        // 索引越界 / 类型不匹配兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
     }

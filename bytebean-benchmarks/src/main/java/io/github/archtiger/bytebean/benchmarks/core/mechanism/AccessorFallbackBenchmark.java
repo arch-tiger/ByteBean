@@ -152,9 +152,9 @@ public class AccessorFallbackBenchmark {
                 || !handleFields.get(refIndex, entity).equals(WRITE_REF)) {
             throw new IllegalStateException("reference read mismatch");
         }
-        if (bytecodeMethods.intInvoke(zeroArgIndex, entity) != handleMethods.intInvoke(zeroArgIndex, entity)
-                || bytecodeMethods.intInvoke(zeroArgIndex, entity) != reflectMethods.intInvoke(zeroArgIndex, entity)
-                || bytecodeMethods.intInvoke(zeroArgIndex, entity) != constantMethods.intInvoke(zeroArgIndex, entity)) {
+        if (bytecodeMethods.intInvoke0(zeroArgIndex, entity) != handleMethods.intInvoke0(zeroArgIndex, entity)
+                || bytecodeMethods.intInvoke0(zeroArgIndex, entity) != reflectMethods.intInvoke0(zeroArgIndex, entity)
+                || bytecodeMethods.intInvoke0(zeroArgIndex, entity) != constantMethods.intInvoke0(zeroArgIndex, entity)) {
             throw new IllegalStateException("zero-arg method mismatch");
         }
         if (bytecodeMethods.invokeInt1(oneArgIndex, entity, WRITE_INT) != null
@@ -289,25 +289,25 @@ public class AccessorFallbackBenchmark {
     /** PF-018-09：聚合入口调用零参方法，基线。 */
     @Benchmark
     public void bytecodeZeroArg(Blackhole blackhole) {
-        blackhole.consume(bytecodeMethods.intInvoke(zeroArgIndex, entity));
+        blackhole.consume(bytecodeMethods.intInvoke0(zeroArgIndex, entity));
     }
 
     /** PF-018-10：当前 handle 回退调用零参方法。 */
     @Benchmark
     public void handleZeroArg(Blackhole blackhole) {
-        blackhole.consume(handleMethods.intInvoke(zeroArgIndex, entity));
+        blackhole.consume(handleMethods.intInvoke0(zeroArgIndex, entity));
     }
 
     /** PF-018-11：反射适配器调用零参方法。 */
     @Benchmark
     public void reflectZeroArg(Blackhole blackhole) throws ReflectiveOperationException {
-        blackhole.consume(reflectMethods.intInvoke(zeroArgIndex, entity));
+        blackhole.consume(reflectMethods.intInvoke0(zeroArgIndex, entity));
     }
 
     /** PF-018-12：常量句柄变体调用零参方法，上限参考。 */
     @Benchmark
     public void constantZeroArg(Blackhole blackhole) throws Throwable {
-        blackhole.consume(constantMethods.intInvoke(zeroArgIndex, entity));
+        blackhole.consume(constantMethods.intInvoke0(zeroArgIndex, entity));
     }
 
     /** PF-018-09：聚合入口调用一参方法，基线。 */
@@ -505,7 +505,7 @@ public class AccessorFallbackBenchmark {
             this.methodCount = Math.max(zeroArgIndex, oneArgIndex) + 1;
         }
 
-        int intInvoke(int index, Object instance) throws ReflectiveOperationException {
+        int intInvoke0(int index, Object instance) throws ReflectiveOperationException {
             check(index);
             return (Integer) zeroArg.invoke(instance);
         }
@@ -553,7 +553,7 @@ public class AccessorFallbackBenchmark {
             this.oneArgIndex = oneArgIndex;
         }
 
-        int intInvoke(int index, Object instance) throws Throwable {
+        int intInvoke0(int index, Object instance) throws Throwable {
             if (index != zeroArgIndex) {
                 throw new IllegalArgumentException("Invalid method index: " + index);
             }

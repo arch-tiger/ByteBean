@@ -58,14 +58,14 @@ class MethodAccessorsBoundaryTest {
         assertIllegalIndex(() -> accessors.invoke0(-1, entity));
         assertIllegalIndex(() -> accessors.invoke(-1, entity, new Object[]{}));
         assertIllegalIndex(() -> accessors.invoke1(-1, entity, 1));
-        assertIllegalIndex(() -> accessors.intInvoke(-1, entity));
-        assertIllegalIndex(() -> accessors.longInvoke(-1, entity));
-        assertIllegalIndex(() -> accessors.floatInvoke(-1, entity));
-        assertIllegalIndex(() -> accessors.doubleInvoke(-1, entity));
-        assertIllegalIndex(() -> accessors.booleanInvoke(-1, entity));
-        assertIllegalIndex(() -> accessors.byteInvoke(-1, entity));
-        assertIllegalIndex(() -> accessors.shortInvoke(-1, entity));
-        assertIllegalIndex(() -> accessors.charInvoke(-1, entity));
+        assertIllegalIndex(() -> accessors.intInvoke0(-1, entity));
+        assertIllegalIndex(() -> accessors.longInvoke0(-1, entity));
+        assertIllegalIndex(() -> accessors.floatInvoke0(-1, entity));
+        assertIllegalIndex(() -> accessors.doubleInvoke0(-1, entity));
+        assertIllegalIndex(() -> accessors.booleanInvoke0(-1, entity));
+        assertIllegalIndex(() -> accessors.byteInvoke0(-1, entity));
+        assertIllegalIndex(() -> accessors.shortInvoke0(-1, entity));
+        assertIllegalIndex(() -> accessors.charInvoke0(-1, entity));
         assertIllegalIndex(() -> accessors.invokeInt1(-1, entity, 1));
         assertIllegalIndex(() -> accessors.invokeLong1(-1, entity, 1L));
         assertIllegalIndex(() -> accessors.invokeFloat1(-1, entity, 1.0f));
@@ -263,9 +263,9 @@ class MethodAccessorsBoundaryTest {
         ArrayListChildMethodEntity entity = new ArrayListChildMethodEntity();
         entity.add("first");
 
-        assertEquals(1, accessors.intInvoke(accessors.indexOfNameAndParams("size"), entity));
+        assertEquals(1, accessors.intInvoke0(accessors.indexOfNameAndParams("size"), entity));
         assertEquals("first", accessors.invoke(accessors.indexOfNameAndParams("get", int.class), entity, 0));
-        assertEquals(3, accessors.intInvoke(accessors.indexOfNameAndParams("ownValue"), entity));
+        assertEquals(3, accessors.intInvoke0(accessors.indexOfNameAndParams("ownValue"), entity));
 
         assertEquals(-1, accessors.indexOfNameAndParams("grow"));
         assertEquals(-1, accessors.indexOfNameAndParams("newCapacity", int.class));
@@ -283,7 +283,7 @@ class MethodAccessorsBoundaryTest {
         assertNull(accessors.invoke(accessors.indexOfNameAndParams("put", Object.class, Object.class),
                 entity, "k", "v"));
         assertEquals("v", accessors.invoke(accessors.indexOfNameAndParams("get", Object.class), entity, "k"));
-        assertEquals(1, accessors.intInvoke(accessors.indexOfNameAndParams("size"), entity));
+        assertEquals(1, accessors.intInvoke0(accessors.indexOfNameAndParams("size"), entity));
         assertEquals("own-tag", accessors.invoke0(accessors.indexOfNameAndParams("ownTag"), entity));
         assertTrue(accessors.indexOfNameAndParams("size") >= 0);
     }
@@ -309,7 +309,7 @@ class MethodAccessorsBoundaryTest {
     @Test
     void eb015JdkClassMethodsAvailableWithPublicOnly() {
         MethodAccessors stringAccessors = MethodAccessors.of(String.class).orElseThrow();
-        assertEquals(3, stringAccessors.intInvoke(stringAccessors.indexOfNameAndParams("length"), "abc"));
+        assertEquals(3, stringAccessors.intInvoke0(stringAccessors.indexOfNameAndParams("length"), "abc"));
 
         assertFalse(MethodAccessors.of(ArrayList.class).isEmpty());
         assertFalse(MethodAccessors.of(Runnable.class).isEmpty());
@@ -342,7 +342,7 @@ class MethodAccessorsBoundaryTest {
         JdkChildArrayListDtoEntity arrayListDto = new JdkChildArrayListDtoEntity();
         arrayList.invoke1(arrayList.indexOfNameAndParams("setLabel", String.class), arrayListDto, "alice");
         assertEquals("alice", arrayList.invoke0(arrayList.indexOfNameAndParams("getLabel"), arrayListDto));
-        assertEquals(0, arrayList.intInvoke(arrayList.indexOfNameAndParams("size"), arrayListDto));
+        assertEquals(0, arrayList.intInvoke0(arrayList.indexOfNameAndParams("size"), arrayListDto));
         assertTrue(arrayList.indexOfNameAndParams("grow") < 0);
 
         MethodAccessors hashMap = 
@@ -352,7 +352,7 @@ class MethodAccessorsBoundaryTest {
         assertEquals("bob", hashMap.invoke0(hashMap.indexOfNameAndParams("getLabel"), hashMapDto));
         assertNull(hashMap.invoke(hashMap.indexOfNameAndParams("put", Object.class, Object.class),
                 hashMapDto, "k", "v"));
-        assertEquals(1, hashMap.intInvoke(hashMap.indexOfNameAndParams("size"), hashMapDto));
+        assertEquals(1, hashMap.intInvoke0(hashMap.indexOfNameAndParams("size"), hashMapDto));
 
         MethodAccessors thread = 
                 MethodAccessors.of(JdkChildThreadDtoEntity.class).orElseThrow();
@@ -382,11 +382,11 @@ class MethodAccessorsBoundaryTest {
         assertEquals(-1, localIndexOf(ArrayList.class, "grow", int.class));
 
         List<String> list = new ArrayList<>(List.of("a", "b"));
-        assertEquals(2, publicByteCode.intInvoke(sizeLocalIndex, list));
+        assertEquals(2, publicByteCode.intInvoke0(sizeLocalIndex, list));
         MethodHandleInvoker handleView = MethodHandleInvoker.tryOf(ArrayList.class, true);
         assertNotNull(handleView);
-        assertEquals(2, handleView.intInvoke(sizeLocalIndex, list));
-        assertEquals(2, accessors.intInvoke(sizeIndex, list));
+        assertEquals(2, handleView.intInvoke0(sizeLocalIndex, list));
+        assertEquals(2, accessors.intInvoke0(sizeIndex, list));
     }
 
     // 取聚合层按统一索引路由到的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
@@ -431,7 +431,7 @@ class MethodAccessorsBoundaryTest {
                 RawMethodInvoker.class.getClassLoader(),
                 new Class<?>[]{RawMethodInvoker.class},
                 (proxy, method, args) -> {
-                    if ("intInvoke".equals(method.getName()) && args.length == 2) {
+                    if ("intInvoke0".equals(method.getName()) && args.length == 2) {
                         zeroArgCalls.incrementAndGet();
                         return 7;
                     }
@@ -443,7 +443,7 @@ class MethodAccessorsBoundaryTest {
                 });
         MethodAccessors accessors = newAccessors(base);
 
-        assertEquals(7, accessors.intInvoke(0, new Object()));
+        assertEquals(7, accessors.intInvoke0(0, new Object()));
         assertEquals(1, zeroArgCalls.get(), "基础层零参入口应只进入一次");
         assertEquals(0, varargsCalls.get(), "不得回落到聚合层变长入口");
     }
@@ -520,9 +520,8 @@ class MethodAccessorsBoundaryTest {
     private static MethodAccessors newAccessors(RawMethodInvoker base) throws Throwable {
         MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(MethodAccessors.class, MethodHandles.lookup());
         MethodHandle constructor = lookup.findConstructor(MethodAccessors.class,
-                MethodType.methodType(void.class, RawMethodInvoker[].class, int.class,
-                        int.class, Map.class));
+                MethodType.methodType(void.class, RawMethodInvoker[].class, int.class, int.class, Map.class));
         return (MethodAccessors) constructor.invokeWithArguments(
-                new RawMethodInvoker[]{base}, 0, 1, Map.of());
+                new RawMethodInvoker[]{base}, 0, 0, Map.of());
     }
 }

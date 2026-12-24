@@ -92,14 +92,14 @@ public final class ConstructorAccessors implements ConstructorInvoker {
         }
         final Map<Constructor<?>, Integer> indexes = Collections.unmodifiableMap(constructorIndexes);
 
-        // 无私有访问权时先尝试 public 模式字节码（只发射 public 构造器），失败再回退 publicLookup 句柄
+        // 无私有访问权时先尝试 public 模式字节码（只发射 public 构造器），失败再回退 publicLookup 句柄；
+        // 两条路径都拿不到访问权时返回空 Optional，不泄漏访问异常
         if (level == AccessCapability.Level.PUBLIC_ONLY) {
-            final RawConstructorInvoker publicInvoker = Objects.requireNonNullElseGet(
-                    ConstructorByteCodeInvoker.ofPublic(targetClass),
-                    () -> ConstructorHandleInvoker.tryOf(targetClass, true));
-            return publicInvoker == null
-                    ? Optional.empty()
-                    : Optional.of(new ConstructorAccessors(publicInvoker, indexes));
+            final Optional<RawConstructorInvoker> publicByteCode =
+                    Optional.ofNullable(ConstructorByteCodeInvoker.ofPublic(targetClass));
+            return publicByteCode
+                    .or(() -> Optional.ofNullable(ConstructorHandleInvoker.tryOf(targetClass, true)))
+                    .map(invoker -> new ConstructorAccessors(invoker, indexes));
         }
 
         final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
@@ -108,10 +108,8 @@ public final class ConstructorAccessors implements ConstructorInvoker {
         }
 
         // 句柄路径最终无法取得访问权时返回空 Optional，不泄漏访问异常。
-        final ConstructorHandleInvoker constructorHandleInvoker = ConstructorHandleInvoker.tryOf(targetClass);
-        return constructorHandleInvoker == null
-                ? Optional.empty()
-                : Optional.of(new ConstructorAccessors(constructorHandleInvoker, indexes));
+        return Optional.ofNullable(ConstructorHandleInvoker.tryOf(targetClass))
+                .map(invoker -> new ConstructorAccessors(invoker, indexes));
     }
 
     /**

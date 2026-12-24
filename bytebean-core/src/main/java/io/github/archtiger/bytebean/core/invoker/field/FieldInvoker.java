@@ -45,8 +45,6 @@ public sealed interface FieldInvoker permits FieldAccessors {
      */
     void set(int index, Object instance, Object value);
 
-    // 基本类型 getter
-
     /**
      * 读取指定索引的 byte 类型字段值。
      *
@@ -126,8 +124,6 @@ public sealed interface FieldInvoker permits FieldAccessors {
      * @throws IllegalArgumentException 如果索引超出范围或字段类型不是 char
      */
     char getChar(int index, Object instance);
-
-    // 基本类型 setter
 
     /**
      * 设置指定索引的 byte 类型字段值。

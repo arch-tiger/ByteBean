@@ -684,7 +684,9 @@ abstract class FieldInvokerBoundaryMirrorTests {
         FieldAccessors accessors = FieldAccessors.of(ChildEntity.class).orElseThrow();
         ChildEntity child = new ChildEntity();
         assertInvalidFieldIndex(() -> accessors.get(-1, child), -1);
-        assertInvalidFieldIndex(() -> accessors.setInt(9, child, 11), 9);
+        // primary 段内未分配的空洞槽位（ChildEntity 自身仅 2 个字段，段宽内其余槽位无字段）由聚合层拦截
+        int primaryHole = 2;
+        assertInvalidFieldIndex(() -> accessors.setInt(primaryHole, child, 11), primaryHole);
         assertEquals("child-public", child.publicField);
         assertEquals(10, accessors.getInt(accessors.getterIndexOfName("protectedField"), child));
     }

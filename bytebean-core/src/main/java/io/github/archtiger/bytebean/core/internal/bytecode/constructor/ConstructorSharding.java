@@ -56,8 +56,6 @@ final class ConstructorSharding {
         return new ShardingSupport.LeafSummary(max, sum, count);
     }
 
-    // ======================== 生成 ========================
-
     static void defineNewInstance(ByteCodeSkeleton skeleton, Class<?> targetClass,
                                   List<ConstructorAccessMeta> constructors) {
         // N=1 快速路径：跳过 tableswitch，直接 new + 参数 + invokespecial
@@ -107,8 +105,6 @@ final class ConstructorSharding {
         return last - first + 1;
     }
 
-    // ======================== Router ========================
-
     private static final class RouterBody implements MethodBodyWriter {
         private final Class<?> targetClass;
         private final List<ConstructorAccessMeta> constructors;
@@ -147,8 +143,6 @@ final class ConstructorSharding {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
         }
     }
-
-    // ======================== Leaf ========================
 
     private static final class LeafBody implements MethodBodyWriter {
         private final Class<?> targetClass;
@@ -194,8 +188,6 @@ final class ConstructorSharding {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
         }
     }
-
-    // ======================== N=1 直接路径 ========================
 
     /**
      * 单构造器（record canonical / 单构造器 Bean）直接路径。

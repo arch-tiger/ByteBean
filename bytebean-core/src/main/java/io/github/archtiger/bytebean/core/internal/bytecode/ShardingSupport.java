@@ -33,7 +33,6 @@ public final class ShardingSupport {
     private ShardingSupport() {
     }
 
-    /** 分片决策结果。 */
     public static final class Decision {
         public final boolean shouldShard;
         public final int shift;

@@ -23,10 +23,6 @@ import java.util.Optional;
  * 只有 public 访问权时用 core 自身的 lookup 定义为非 NESTMATE 隐藏类，只发射 public 字段。
  * 同一目标类按模式各复用同一生成结果，缓存随目标类卸载而回收。
  * <p>
- * 字节码管线分层与 method / constructor 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
- * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
- * 本类与同包写入器都不出现 ASM 类型（ASM 只存在于 {@code core.internal.bytecode} 包内）。
- *
  * @author ZIJIDELU
  */
 public final class FieldByteCodeInvokerGenerator {
@@ -160,18 +156,15 @@ public final class FieldByteCodeInvokerGenerator {
             // 各方法的兜底分支共用这一个私有静态异常工厂，调用点只留 7 字节
             skeleton.defineInvalidIndexFactory();
 
-            // Object get(int, Object) / void set(int, Object, Object) —— 由 FieldSharding 决定是否分片
             FieldSharding.defineGet(skeleton, targetClass, fields);
             FieldSharding.defineSet(skeleton, targetClass, fields);
 
-            // <primitive> getXxx(int, Object)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 skeleton.defineMethod("get" + capitalizedName(primitiveType), primitiveType,
                         new Class<?>[]{int.class, Object.class},
                         new PrimitiveFieldGetterByteCode(targetClass, fields, primitiveType));
             }
 
-            // void setXxx(int, Object, <primitive>)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 skeleton.defineMethod("set" + capitalizedName(primitiveType), void.class,
                         new Class<?>[]{int.class, Object.class, primitiveType},

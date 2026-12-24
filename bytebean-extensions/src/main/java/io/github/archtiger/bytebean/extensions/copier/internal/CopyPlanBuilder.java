@@ -327,21 +327,21 @@ final class CopyPlanBuilder {
         final int setterIndex = action.targetSetterIndex();
         switch (action.typedCode()) {
             case CopyAction.TYPE_INT ->
-                    targetAccessors.invokeInt1(setterIndex, target, originAccessors.intInvoke(getterIndex, origin));
+                    targetAccessors.invokeInt1(setterIndex, target, originAccessors.intInvoke0(getterIndex, origin));
             case CopyAction.TYPE_LONG ->
-                    targetAccessors.invokeLong1(setterIndex, target, originAccessors.longInvoke(getterIndex, origin));
+                    targetAccessors.invokeLong1(setterIndex, target, originAccessors.longInvoke0(getterIndex, origin));
             case CopyAction.TYPE_FLOAT ->
-                    targetAccessors.invokeFloat1(setterIndex, target, originAccessors.floatInvoke(getterIndex, origin));
+                    targetAccessors.invokeFloat1(setterIndex, target, originAccessors.floatInvoke0(getterIndex, origin));
             case CopyAction.TYPE_DOUBLE ->
-                    targetAccessors.invokeDouble1(setterIndex, target, originAccessors.doubleInvoke(getterIndex, origin));
+                    targetAccessors.invokeDouble1(setterIndex, target, originAccessors.doubleInvoke0(getterIndex, origin));
             case CopyAction.TYPE_BOOLEAN ->
-                    targetAccessors.invokeBoolean1(setterIndex, target, originAccessors.booleanInvoke(getterIndex, origin));
+                    targetAccessors.invokeBoolean1(setterIndex, target, originAccessors.booleanInvoke0(getterIndex, origin));
             case CopyAction.TYPE_BYTE ->
-                    targetAccessors.invokeByte1(setterIndex, target, originAccessors.byteInvoke(getterIndex, origin));
+                    targetAccessors.invokeByte1(setterIndex, target, originAccessors.byteInvoke0(getterIndex, origin));
             case CopyAction.TYPE_SHORT ->
-                    targetAccessors.invokeShort1(setterIndex, target, originAccessors.shortInvoke(getterIndex, origin));
+                    targetAccessors.invokeShort1(setterIndex, target, originAccessors.shortInvoke0(getterIndex, origin));
             case CopyAction.TYPE_CHAR ->
-                    targetAccessors.invokeChar1(setterIndex, target, originAccessors.charInvoke(getterIndex, origin));
+                    targetAccessors.invokeChar1(setterIndex, target, originAccessors.charInvoke0(getterIndex, origin));
             default -> throw new IllegalStateException("Unexpected typed code: " + action.typedCode());
         }
     }

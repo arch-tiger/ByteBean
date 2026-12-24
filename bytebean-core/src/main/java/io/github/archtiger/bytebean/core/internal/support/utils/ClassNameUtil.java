@@ -14,7 +14,6 @@ public class ClassNameUtil {
 
     /**
      * 计算调用器名称。
-     * example: io.github.archtiger.User$ByteBean$FieldInvoker
      *
      * @param targetClass  目标类
      * @param invokerClass 调用器类
@@ -29,7 +28,6 @@ public class ClassNameUtil {
      * <p>
      * 隐藏类只能定义在与 lookup 类相同的包里，public 模式不取得目标类的 lookup，
      * 因此生成类名取锚点类（生成器自身）所在包，并以目标类简单名区分，便于排查。
-     * example: io.github.archtiger.bytebean.core.internal.bytecode.field.ByteBean$Public$FieldInvoker$User
      *
      * @param anchorClass  定义隐藏类所用 lookup 的宿主类
      * @param targetClass  目标类

@@ -48,7 +48,7 @@ class MethodInvokerConcurrencyScenarioTest {
 
                         MethodEntity entity = new MethodEntity();
                         accessors.invokeInt1(setIndex, entity, expectedValue);
-                        assertEquals(expectedValue, accessors.intInvoke(getIndex, entity));
+                        assertEquals(expectedValue, accessors.intInvoke0(getIndex, entity));
                         getIndexes.add(getIndex);
                         setIndexes.add(setIndex);
                     } catch (Throwable t) {
@@ -99,9 +99,9 @@ class MethodInvokerConcurrencyScenarioTest {
                             int firstValue = workerId * 1000 + round;
                             int secondValue = firstValue + 500;
                             accessors.invokeInt1(setIndex, first, firstValue);
-                            assertEquals(firstValue, accessors.intInvoke(getIndex, first));
+                            assertEquals(firstValue, accessors.intInvoke0(getIndex, first));
                             accessors.invokeInt1(setIndex, second, secondValue);
-                            assertEquals(secondValue, accessors.intInvoke(getIndex, second));
+                            assertEquals(secondValue, accessors.intInvoke0(getIndex, second));
                         }
                     } catch (Throwable t) {
                         failures.add(t);

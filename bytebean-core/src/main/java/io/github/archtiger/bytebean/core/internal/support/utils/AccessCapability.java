@@ -25,9 +25,6 @@ import java.lang.reflect.Modifier;
  */
 public final class AccessCapability {
 
-    /**
-     * 访问能力分档。
-     */
     public enum Level {
         /** 具备私有访问权，可访问全部实例成员。 */
         PRIVATE,

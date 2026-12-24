@@ -62,9 +62,6 @@ public final class ByteCodeBudgetScore {
      * 每个参数的取参指令成本，按 primitive 上界建模：aload_3(1) + pushInt(2) + aaload(1)
      * + checkcast(3) + 拆箱调用(3) = 10 字节。
      * <p>
-     * 实测校准：引用类型参数仅走 checkcast（7 字节/参数），primitive 参数多一次拆箱调用（10 字节）。
-     * 算法按 10 字节上界估算，保证对任意参数类型组合（7~10 字节）都不会低估体积。
-     * <p>
      * 参数下标 &gt; 127 时 pushInt 用 SIPUSH（3 字节），每参数低估 1 字节；
      * 受 JVM 单方法 254 参数上限约束，低估总量 ≤ 约 2850 字节，
      * 被安全系数余量（65535 - 58981 = 6554 字节）完全覆盖。
@@ -73,13 +70,12 @@ public final class ByteCodeBudgetScore {
 
     /**
      * 方法侧尾部开销：前置强转(7) + tableswitch 指令头(16) + default 分支异常兜底(≈30) = 53 字节。
-     * 由实测边界回归校准（估算体积 ≈ 真实体积，偏差 &lt; 1%）。
      */
     private static final int METHOD_TAIL_BYTES = 53;
 
     /**
      * 方法侧每分支基础指令：aload 实例(2) + invokevirtual(3) + void 返回压 null(1) + areturn(1) = 7 字节。
-     * primitive 返回值的装箱 +3 由安全系数吸收。由实测边界回归校准。
+     * primitive 返回值的装箱 +3 由安全系数吸收。
      */
     private static final int METHOD_MEMBER_BASE_BYTES = 7;
 
@@ -98,10 +94,6 @@ public final class ByteCodeBudgetScore {
         // 纯工具类，禁止实例化
     }
 
-    // =============================================================================================
-    // 估算方法（内部使用）
-    // =============================================================================================
-
     /**
      * 估算方法访问器最宽分派方法体（{@code invoke(int, Object, Object...)} 全量分派）的字节码体积。
      */
@@ -119,10 +111,6 @@ public final class ByteCodeBudgetScore {
                 + (SWITCH_PER_MEMBER_BYTES + CONSTRUCTOR_MEMBER_BASE_BYTES) * (long) constructorCount
                 + PARAM_COST_BYTES * (long) totalParamCount;
     }
-
-    // =============================================================================================
-    // 对外契约：两个公开评分入口
-    // =============================================================================================
 
     /**
      * 计算方法维度的字节码体积预算评分。

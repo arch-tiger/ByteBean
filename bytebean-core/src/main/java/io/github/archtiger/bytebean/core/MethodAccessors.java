@@ -22,8 +22,9 @@ import java.util.*;
  * 调用方传入继承链统一索引，基础 invoker 只接受声明类内局部索引；
  * 本类在转发前完成「统一索引 → 声明类 + 局部索引」的转换。
  * 统一索引按声明类位打包：每个声明类占一个定宽段 {@code index = (seg << shift) | localIndex}，
- * 段号按子类在前的顺序分配，当前类占 0 号段且局部索引与统一索引相同，可直接转发当前类 invoker；
- * 其余索引以一次无符号右移取 invoker、一次按位与取局部索引，无需逐索引查两张路由数组。
+ * 段号按子类在前的顺序分配，当前类有方法时占 0 号段且使用专用 {@code primaryInvoker} 直接转发，
+ * 跳过移位、掩码与数组访问；其余段以一次无符号右移取 invoker、一次按位与取局部索引，无需逐索引查路由数组；
+ * 其余段的段号越界由数组访问自身的边界检查在异常路径翻译为统一异常。
  * <p>
  * 不可变：全部字段为 final，可安全跨线程共享。
  * 使用按类的单层弱引用 Caffeine 缓存：条目随目标 Class 卸载回收，回收后按需重建。
@@ -60,7 +61,7 @@ public final class MethodAccessors implements MethodInvoker {
 
     /**
      * 当前类段的统一索引上界，等于 {@code 1 << shift}（当前类无方法时为 0）。
-     * 段内未分配的槽位直接转发给当前类 invoker，由其分派校验拒绝。
+     * 段内未分配的槽位与负数索引直接转发给当前类 invoker，由其分派校验拒绝。
      */
     private final int primaryLimit;
 
@@ -80,7 +81,7 @@ public final class MethodAccessors implements MethodInvoker {
      *
      * @param invokers      按声明类段号排列的基础访问器数组
      * @param shift         统一索引低位宽度
-     * @param primaryCount  当前类声明的方法数，为 0 时关闭 primary 快路径
+     * @param primaryCount  当前类声明的方法数，为 0 时关闭 0 号段快路径
      * @param methodIndexes 反射方法对象到统一索引的映射
      */
     private MethodAccessors(RawMethodInvoker[] invokers,
@@ -99,7 +100,7 @@ public final class MethodAccessors implements MethodInvoker {
     /**
      * 为目标类创建 MethodAccessors 实例（有缓存）。
      * <p>
-     * 某个声明类建立不了基础 invoker 时跳过该声明类的方法，其余成员仍可用且索引稳定不变。
+     * 某个声明类建立不了基础 invoker 时跳过该声明类的方法，其余成员仍可用。
      *
      * @param targetClass 目标类，不能为 null
      * @return MethodAccessors 实例；无可用方法时返回空 Optional（Optional.empty()）
@@ -159,6 +160,7 @@ public final class MethodAccessors implements MethodInvoker {
         final Map<Class<?>, Integer> segmentByClass = new HashMap<>();
         final Map<Method, Integer> methodIndexes = new LinkedHashMap<>(methodCount);
 
+        // methods 按声明类层级升序，当前类有方法时先出现，占 0 号段且 invoker 存于 invokers[0]
         int primaryCount = 0;
         for (int i = 0; i < methodCount; i++) {
             final MethodAccessMeta access = methods.get(i).access();
@@ -171,7 +173,6 @@ public final class MethodAccessors implements MethodInvoker {
             });
             final int localIndex = localIndexMaps.get(declaringClass).get(method);
             methodIndexes.put(method, (seg << shift) | localIndex);
-
             if (declaringClass == targetClass) {
                 primaryCount++;
             }
@@ -209,8 +210,17 @@ public final class MethodAccessors implements MethodInvoker {
         return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
     }
 
-    // 段号越界在聚合层抛统一异常；段内空洞交给基础 invoker 的分派校验拒绝，
-    // 保证热路径只有一次移位、一次上界比较与一次按位与，不查逐索引路由数组
+    // 仅非 0 号段进入；段号越界由数组访问自身的边界检查拦截，在异常路径翻译为统一异常；
+    // catch 只覆盖数组下标读取，不包住 invoke，避免误吞实参个数不符抛出的同类异常
+    private RawMethodInvoker invokerAt(int index) {
+        try {
+            return invokers[index >>> shift];
+        } catch (ArrayIndexOutOfBoundsException e) {
+            throw invalidMethodIndex(index);
+        }
+    }
+
+    // 段内空洞仍交给基础 invoker 的分派校验拒绝
     private static IllegalArgumentException invalidMethodIndex(int index) {
         return new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
     }
@@ -331,11 +341,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invoke(index & mask, instance, args);
+        return invokerAt(index).invoke(index & mask, instance, args);
     }
 
     @Override
@@ -343,11 +349,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invoke0(index & mask, instance);
+        return invokerAt(index).invoke0(index & mask, instance);
     }
 
     @Override
@@ -355,109 +357,73 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invoke1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invoke1(index & mask, instance, arg0);
+        return invokerAt(index).invoke1(index & mask, instance, arg0);
     }
 
     // 零参定长入口一次性映射到基础层零参入口：不走公开接口默认方法 → 本类变长入口的二次路径，
-    // 基础层零参入口为 RawMethodInvoker 的 default，共享零长数组，调用点不分配参数数组
+    // 未生成对应入口时沿用 RawMethodInvoker 的 default 共享零长数组，调用点不分配参数数组
     @Override
-    public int intInvoke(int index, Object instance) {
+    public int intInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
-            return primaryInvoker.intInvoke(index, instance);
+            return primaryInvoker.intInvoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].intInvoke(index & mask, instance);
+        return invokerAt(index).intInvoke0(index & mask, instance);
     }
 
     @Override
-    public long longInvoke(int index, Object instance) {
+    public long longInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
-            return primaryInvoker.longInvoke(index, instance);
+            return primaryInvoker.longInvoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].longInvoke(index & mask, instance);
+        return invokerAt(index).longInvoke0(index & mask, instance);
     }
 
     @Override
-    public float floatInvoke(int index, Object instance) {
+    public float floatInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
-            return primaryInvoker.floatInvoke(index, instance);
+            return primaryInvoker.floatInvoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].floatInvoke(index & mask, instance);
+        return invokerAt(index).floatInvoke0(index & mask, instance);
     }
 
     @Override
-    public double doubleInvoke(int index, Object instance) {
+    public double doubleInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
-            return primaryInvoker.doubleInvoke(index, instance);
+            return primaryInvoker.doubleInvoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].doubleInvoke(index & mask, instance);
+        return invokerAt(index).doubleInvoke0(index & mask, instance);
     }
 
     @Override
-    public boolean booleanInvoke(int index, Object instance) {
+    public boolean booleanInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
-            return primaryInvoker.booleanInvoke(index, instance);
+            return primaryInvoker.booleanInvoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].booleanInvoke(index & mask, instance);
+        return invokerAt(index).booleanInvoke0(index & mask, instance);
     }
 
     @Override
-    public byte byteInvoke(int index, Object instance) {
+    public byte byteInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
-            return primaryInvoker.byteInvoke(index, instance);
+            return primaryInvoker.byteInvoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].byteInvoke(index & mask, instance);
+        return invokerAt(index).byteInvoke0(index & mask, instance);
     }
 
     @Override
-    public short shortInvoke(int index, Object instance) {
+    public short shortInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
-            return primaryInvoker.shortInvoke(index, instance);
+            return primaryInvoker.shortInvoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].shortInvoke(index & mask, instance);
+        return invokerAt(index).shortInvoke0(index & mask, instance);
     }
 
     @Override
-    public char charInvoke(int index, Object instance) {
+    public char charInvoke0(int index, Object instance) {
         if (index < primaryLimit) {
-            return primaryInvoker.charInvoke(index, instance);
+            return primaryInvoker.charInvoke0(index, instance);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].charInvoke(index & mask, instance);
+        return invokerAt(index).charInvoke0(index & mask, instance);
     }
 
     @Override
@@ -465,11 +431,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.intInvoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].intInvoke(index & mask, instance, args);
+        return invokerAt(index).intInvoke(index & mask, instance, args);
     }
 
     @Override
@@ -477,11 +439,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.longInvoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].longInvoke(index & mask, instance, args);
+        return invokerAt(index).longInvoke(index & mask, instance, args);
     }
 
     @Override
@@ -489,11 +447,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.floatInvoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].floatInvoke(index & mask, instance, args);
+        return invokerAt(index).floatInvoke(index & mask, instance, args);
     }
 
     @Override
@@ -501,11 +455,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.doubleInvoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].doubleInvoke(index & mask, instance, args);
+        return invokerAt(index).doubleInvoke(index & mask, instance, args);
     }
 
     @Override
@@ -513,11 +463,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.booleanInvoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].booleanInvoke(index & mask, instance, args);
+        return invokerAt(index).booleanInvoke(index & mask, instance, args);
     }
 
     @Override
@@ -525,11 +471,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.byteInvoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].byteInvoke(index & mask, instance, args);
+        return invokerAt(index).byteInvoke(index & mask, instance, args);
     }
 
     @Override
@@ -537,11 +479,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.shortInvoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].shortInvoke(index & mask, instance, args);
+        return invokerAt(index).shortInvoke(index & mask, instance, args);
     }
 
     @Override
@@ -549,11 +487,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.charInvoke(index, instance, args);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].charInvoke(index & mask, instance, args);
+        return invokerAt(index).charInvoke(index & mask, instance, args);
     }
 
     @Override
@@ -561,11 +495,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invokeInt1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invokeInt1(index & mask, instance, arg0);
+        return invokerAt(index).invokeInt1(index & mask, instance, arg0);
     }
 
     @Override
@@ -573,11 +503,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invokeLong1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invokeLong1(index & mask, instance, arg0);
+        return invokerAt(index).invokeLong1(index & mask, instance, arg0);
     }
 
     @Override
@@ -585,11 +511,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invokeFloat1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invokeFloat1(index & mask, instance, arg0);
+        return invokerAt(index).invokeFloat1(index & mask, instance, arg0);
     }
 
     @Override
@@ -597,11 +519,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invokeDouble1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invokeDouble1(index & mask, instance, arg0);
+        return invokerAt(index).invokeDouble1(index & mask, instance, arg0);
     }
 
     @Override
@@ -609,11 +527,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invokeBoolean1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invokeBoolean1(index & mask, instance, arg0);
+        return invokerAt(index).invokeBoolean1(index & mask, instance, arg0);
     }
 
     @Override
@@ -621,11 +535,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invokeByte1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invokeByte1(index & mask, instance, arg0);
+        return invokerAt(index).invokeByte1(index & mask, instance, arg0);
     }
 
     @Override
@@ -633,11 +543,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invokeShort1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invokeShort1(index & mask, instance, arg0);
+        return invokerAt(index).invokeShort1(index & mask, instance, arg0);
     }
 
     @Override
@@ -645,11 +551,7 @@ public final class MethodAccessors implements MethodInvoker {
         if (index < primaryLimit) {
             return primaryInvoker.invokeChar1(index, instance, arg0);
         }
-        int seg = index >>> shift;
-        if (seg >= invokers.length) {
-            throw invalidMethodIndex(index);
-        }
-        return invokers[seg].invokeChar1(index & mask, instance, arg0);
+        return invokerAt(index).invokeChar1(index & mask, instance, arg0);
     }
 
 }

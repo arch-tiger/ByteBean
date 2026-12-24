@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
  * 零参定长入口调用形态基准（JMH 用例 PF-013，机制层受控对照）。
  * <p>
  * 三条路径共用同一个裸 {@code RawMethodInvoker}、同一方法索引与同一目标实例，一次基准只做一次调用，
- * 唯一变量是调用点的实参形态：定长入口 {@code intInvoke(int, Object)}、变长入口 + 显式
+ * 唯一变量是调用点的实参形态：定长入口 {@code intInvoke0(int, Object)}、变长入口 + 显式
  * {@code new Object[0]}、变长入口 + 共享私有空数组。分配指标由运行参数 {@code -prof gc} 给出。
  * <p>
  * 定长入口是接口 {@code default} 方法，聚合层 {@code MethodAccessors} 未提供对应入口，
@@ -74,7 +74,7 @@ public class MethodTypedZeroArgEntryBenchmark {
             throw new IllegalStateException("Cannot resolve raw local index for: " + GETTER_NAME);
         }
         // 三条路径共用该索引，先确认索引指向被测 getter，避免产出误导性数据
-        if (rawMethodInvoker.intInvoke(getterIndex, entity) != WRITE_VALUE) {
+        if (rawMethodInvoker.intInvoke0(getterIndex, entity) != WRITE_VALUE) {
             throw new IllegalStateException("Raw getter index mismatch for: " + GETTER_NAME);
         }
     }
@@ -98,7 +98,7 @@ public class MethodTypedZeroArgEntryBenchmark {
     /** PF-013-01：定长入口，调用点不出现参数数组。 */
     @Benchmark
     public void fixedEntry(Blackhole blackhole) {
-        blackhole.consume(rawMethodInvoker.intInvoke(getterIndex, entity));
+        blackhole.consume(rawMethodInvoker.intInvoke0(getterIndex, entity));
     }
 
     /** PF-013-02：变长入口 + 调用点每次新建零长数组。 */

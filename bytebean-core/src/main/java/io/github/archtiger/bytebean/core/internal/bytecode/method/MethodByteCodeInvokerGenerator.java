@@ -23,10 +23,6 @@ import java.util.Optional;
  * 只有 public 访问权时用 core 自身的 lookup 定义为非 NESTMATE 隐藏类，只发射 public 可调用方法。
  * 同一目标类按模式各复用同一生成结果，缓存随目标类卸载而回收。
  * <p>
- * 字节码管线分层与 field / constructor 路径一致：类骨架与方法签名由 {@link ByteCodeSkeleton} 展开，
- * 方法体指令由各 {@link MethodBodyWriter} 实现通过 {@code ByteCodeEmitter} 发出，
- * 本类与同包写入器都不出现 ASM 类型（ASM 只存在于 {@code core.internal.bytecode} 包内）。
- *
  * @author ZIJIDELU
  */
 public final class MethodByteCodeInvokerGenerator {
@@ -171,18 +167,13 @@ public final class MethodByteCodeInvokerGenerator {
             // 各兜底分支共用这一个私有静态异常工厂，调用点只留 7 字节
             skeleton.defineInvalidIndexFactory();
 
-            // Object invoke(int, Object, Object...)
             MethodSharding.defineGeneral(skeleton, targetClass, methodGroup.methodAllList());
-            // Object invoke0(int, Object)
             MethodSharding.defineP0(skeleton, targetClass, methodGroup.method0List());
-            // Object invoke1(int, Object, Object)
             MethodSharding.defineP1(skeleton, targetClass, methodGroup.method1List());
-            // 八种基本类型零参定长入口：<primitive> <primitive>Invoke(int, Object)
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 MethodSharding.definePrimitiveP0(skeleton, targetClass,
                         methodGroup.method0List(), primitiveType);
             }
-            // 八种基本类型返回值特化：<primitive> <primitive>Invoke(int, Object, Object...)
             // 传全量方法列表，写入器按 MethodGroup 排序扫描该返回类型的连续段，直接以原局部索引分派
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 skeleton.defineMethod(primitiveType.getName() + "Invoke", primitiveType,
@@ -190,7 +181,6 @@ public final class MethodByteCodeInvokerGenerator {
                         new PrimitiveMethodByteCode(targetClass, methodGroup.methodAllList(), primitiveType));
             }
 
-            // 八种基本类型单参数特化：Object invoke<Primitive>1(int, Object, <primitive>)
             // 只传该参数类型的方法；分派直接使用声明类局部索引，low 为该连续段首索引
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
                 List<MethodIdentify> typedMethods = methodGroup.method1List().stream()

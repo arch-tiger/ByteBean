@@ -12,14 +12,12 @@ import java.util.List;
 /**
  * {@code ConstructorInvoker.newInstance(int, Object...)} 的字节码实现。
  * <p>
- * 通过 tableswitch 分发全局索引到目标构造器。指令一律通过
- * {@link ByteCodeEmitter} 发出，本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
+ * 通过 tableswitch 分发全局索引到目标构造器。
  *
  * @author ZIJIDELU
  */
 final class ConstructorByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
     private final Class<?> targetClass;
 
     /** 构造器列表，按全局索引顺序排列 */
@@ -32,7 +30,6 @@ final class ConstructorByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // 方法签名: Object newInstance(int index, Object... args)
         // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object[] args
 
         e.load(1, int.class);
@@ -66,7 +63,6 @@ final class ConstructorByteCode implements MethodBodyWriter {
             e.returnValue(Object.class);
         }
 
-        // 索引越界兜底
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
     }

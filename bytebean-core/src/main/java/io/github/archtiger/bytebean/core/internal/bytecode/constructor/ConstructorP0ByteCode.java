@@ -10,14 +10,12 @@ import java.lang.reflect.Constructor;
  * {@code ConstructorInvoker.newInstance()} 的字节码实现。
  * <p>
  * 直接调用目标类的无参构造器；目标类不存在无参构造器时抛出
- * {@link IllegalArgumentException}。指令一律通过 {@link ByteCodeEmitter} 发出，
- * 本类不直接引用 ASM 类型（ASM 隔离在 {@code core.internal.bytecode} 包内）。
+ * {@link IllegalArgumentException}。
  *
  * @author ZIJIDELU
  */
 final class ConstructorP0ByteCode implements MethodBodyWriter {
 
-    /** 目标类 */
     private final Class<?> targetClass;
 
     /** 目标类的无参构造器；不存在时为 {@code null} */

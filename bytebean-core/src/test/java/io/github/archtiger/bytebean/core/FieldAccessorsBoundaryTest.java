@@ -248,12 +248,15 @@ class FieldAccessorsBoundaryTest {
         assertEquals(2, handleView.get(yIndex, point));
     }
 
-    // 取聚合层按统一索引路由到的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
-    private static RawFieldInvoker routedInvoker(FieldAccessors accessors, int unifiedIndex)
+    // 取聚合层按打包索引路由到的基础 invoker，用于确认 PUBLIC_ONLY 未回退句柄
+    private static RawFieldInvoker routedInvoker(FieldAccessors accessors, int packedIndex)
             throws ReflectiveOperationException {
-        Field invokers = FieldAccessors.class.getDeclaredField("fieldInvokers");
+        Field invokers = FieldAccessors.class.getDeclaredField("invokers");
         invokers.setAccessible(true);
-        return ((RawFieldInvoker[]) invokers.get(accessors))[unifiedIndex];
+        Field shiftField = FieldAccessors.class.getDeclaredField("shift");
+        shiftField.setAccessible(true);
+        int shift = shiftField.getInt(accessors);
+        return ((RawFieldInvoker[]) invokers.get(accessors))[packedIndex >>> shift];
     }
 
     /**

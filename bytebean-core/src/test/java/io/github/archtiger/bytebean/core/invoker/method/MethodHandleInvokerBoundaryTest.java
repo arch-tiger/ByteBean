@@ -25,6 +25,6 @@ class MethodHandleInvokerBoundaryTest extends MethodInvokerBoundaryMirrorTests {
     void eb056ZeroArgEntryOnOneArgMethodThrowsIllegalArgument() {
         int index = localIndex(MethodEntity.class, "addInt", int.class);
         assertThrows(IllegalArgumentException.class,
-                () -> invoker(MethodEntity.class).intInvoke(index, new MethodEntity()));
+                () -> invoker(MethodEntity.class).intInvoke0(index, new MethodEntity()));
     }
 }
