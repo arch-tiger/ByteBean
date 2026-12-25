@@ -1,6 +1,9 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.constructor.compare;
 
+import com.esotericsoftware.reflectasm.ConstructorAccess;
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Constructor10Entity;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -82,6 +85,12 @@ public class ConstructorInvoker10Benchmark {
     /** 10 参数构造器在 ByteBean 索引空间中的位置。 */
     private int byteBeanConstructorIndex;
 
+    /** ReflectASM 构造器访问器。 */
+    private ConstructorAccess reflectasmConstructorAccess;
+
+    /** ByteBean 基础 invoker 直调。 */
+    private ConstructorInvoker rawConstructorInvoker;
+
     /**
      * 一次性准备所有基准输入与访问句柄。
      *
@@ -113,6 +122,8 @@ public class ConstructorInvoker10Benchmark {
                 .asSpreader(Object[].class, PARAMETER_COUNT);
 
         byteBeanAccessors = ConstructorAccessors.of(entityClass).orElseThrow();
+        // reflectasmConstructorAccess = ConstructorAccess.get(entityClass); // ReflectASM 仅支持无参构造
+        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass);
         byteBeanConstructorIndex = byteBeanAccessors.indexOfParams(PARAMETER_TYPES);
         // 查询入口只返回 -1；初始化阶段显式快速失败，避免基准使用无效索引
         if (byteBeanConstructorIndex < 0) {
@@ -166,6 +177,15 @@ public class ConstructorInvoker10Benchmark {
     }
 
     /** 以完整类名运行该基准，避免与其他基准互相干扰。 */
+    // ReflectASM 仅支持无参构造器，args 场景跳过
+
+    /** ByteBean 基础 invoker 直调（无聚合路由）。 */
+    @Benchmark
+    public void byteBeanRaw(Blackhole blackhole) {
+        blackhole.consume((int) sumHandle.get(rawConstructorInvoker.newInstance(
+                byteBeanConstructorIndex, arguments)));
+    }
+
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{ConstructorInvoker10Benchmark.class.getName()});
     }

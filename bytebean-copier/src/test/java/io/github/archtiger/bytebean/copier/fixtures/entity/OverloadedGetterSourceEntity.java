@@ -1,0 +1,18 @@
+package io.github.archtiger.bytebean.copier.fixtures.entity;
+
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 同名 getAge 重载夹具，验证重载消歧不抛异常且无参版本参与配对。
+ */
+@Setter
+@Getter
+public class OverloadedGetterSourceEntity {
+
+    private Integer age;
+
+    public Integer getAge(Integer defaultValue) {
+        return age == null ? defaultValue : age;
+    }
+}

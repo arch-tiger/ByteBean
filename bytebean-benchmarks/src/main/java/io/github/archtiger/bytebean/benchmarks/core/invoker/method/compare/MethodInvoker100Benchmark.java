@@ -2,6 +2,8 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import com.esotericsoftware.reflectasm.MethodAccess;
 import io.github.archtiger.bytebean.core.MethodAccessors;
+import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -85,6 +87,9 @@ public class MethodInvoker100Benchmark {
     private int[] getterIndexes;
     private int[] setterIndexes;
 
+    /** ByteBean 基础 invoker 直调：与聚合层同一缓存单例。 */
+    private MethodInvoker rawMethodInvoker;
+
     /** 按字段实际类型预先准备的写入值，避免基准方法内构造临时对象。 */
     private Object[] setterValues;
 
@@ -117,6 +122,7 @@ public class MethodInvoker100Benchmark {
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
         reflectasmMethodAccess = MethodAccess.get(entityClass);
         methodAccessors = MethodAccessors.of(entityClass).orElseThrow();
+        rawMethodInvoker = MethodByteCodeInvoker.of(entityClass);
 
         for (int i = 1; i <= FIELD_COUNT; i++) {
             final String fieldName = "field" + i;
@@ -533,6 +539,23 @@ public class MethodInvoker100Benchmark {
      * @param args JMH 运行参数
      * @throws Exception JMH 启动失败时抛出
      */
+    /** PF-002-08：ByteBean 基础 invoker 直调读（无聚合路由）。 */
+    @Benchmark
+    public void byteBeanRawGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(rawMethodInvoker.invoke0(getterIndexes[i], entity));
+        }
+    }
+
+    /** PF-002-08：ByteBean 基础 invoker 直调写（无聚合路由）。 */
+    @Benchmark
+    public void byteBeanRawSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            rawMethodInvoker.invoke1(setterIndexes[i], entity, WRITE_VALUE);
+        }
+        consumeAllFields(blackhole);
+    }
+
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{MethodInvoker100Benchmark.class.getName()});
     }

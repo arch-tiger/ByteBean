@@ -2,6 +2,8 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.field.compare;
 
 import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.core.FieldAccessors;
+import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -143,6 +145,11 @@ public class FieldInvoker100Benchmark {
     /** ByteBean 对 int 字段的统一索引（复用 fieldAccessors 实例）。 */
     private int fieldIndexInt;
     private int setterIndexInt;
+    private FieldInvoker rawFieldInvoker;
+    private int rawFieldIndexInteger;
+    private int rawSetterIndexInteger;
+    private int rawFieldIndexInt;
+    private int rawSetterIndexInt;
 
     // ===================== Setup =====================
 
@@ -183,6 +190,13 @@ public class FieldInvoker100Benchmark {
         setterIndexInteger = fieldAccessors.setterIndexOfNameAndType(FIELD_NAME, Integer.class);
         fieldIndexInt = fieldAccessors.getterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
         setterIndexInt = fieldAccessors.setterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
+        // 基础 invoker 直调：与聚合层同一缓存单例，当前类局部索引 == 统一索引（seg=0）
+        rawFieldInvoker = FieldByteCodeInvoker.of(entityClass);
+        rawFieldIndexInteger = fieldIndexInteger;
+        rawSetterIndexInteger = setterIndexInteger;
+        rawFieldIndexInt = fieldIndexInt;
+        rawSetterIndexInt = setterIndexInt;
+
         if (fieldIndexInteger < 0 || setterIndexInteger < 0 || fieldIndexInt < 0 || setterIndexInt < 0) {
             throw new IllegalStateException("Cannot find field: "
                     + FIELD_NAME + "(idx=" + fieldIndexInteger + ") / "
@@ -397,6 +411,32 @@ public class FieldInvoker100Benchmark {
      * @param args JMH 运行参数
      * @throws Exception JMH 启动失败时抛出
      */
+    /** PF-001-13：ByteBean 基础 invoker 直调读（无聚合路由）。 */
+    @Benchmark
+    public void byteBeanRawGet(Blackhole blackhole) {
+        blackhole.consume(rawFieldInvoker.get(rawFieldIndexInteger, entity));
+    }
+
+    /** PF-001-13：ByteBean 基础 invoker 直调写后统一 VarHandle 回读。 */
+    @Benchmark
+    public void byteBeanRawSet(Blackhole blackhole) {
+        rawFieldInvoker.set(rawSetterIndexInteger, entity, WRITE_VALUE);
+        blackhole.consume(VarHandleHolder.VH_INTEGER.get(entity));
+    }
+
+    /** PF-001-14：ByteBean 基础 invoker 直调 int 特化读。 */
+    @Benchmark
+    public void byteBeanRawPrimitiveGet(Blackhole blackhole) {
+        blackhole.consume(rawFieldInvoker.getInt(rawFieldIndexInt, entity));
+    }
+
+    /** PF-001-14：ByteBean 基础 invoker 直调 int 特化写后统一 VarHandle 回读。 */
+    @Benchmark
+    public void byteBeanRawPrimitiveSet(Blackhole blackhole) {
+        rawFieldInvoker.setInt(rawSetterIndexInt, entity, PRIMITIVE_WRITE_VALUE);
+        blackhole.consume(VarHandleHolder.VH_INT.get(entity));
+    }
+
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{FieldInvoker100Benchmark.class.getName()});
     }

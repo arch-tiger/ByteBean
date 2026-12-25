@@ -2,6 +2,8 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.constructor.compare
 
 import com.esotericsoftware.reflectasm.ConstructorAccess;
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.ConstructorNoArgEntity;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -66,6 +68,9 @@ public class ConstructorInvokerNoArgBenchmark {
     /** ByteBean 构造器访问器。 */
     private ConstructorAccessors byteBeanAccessors;
 
+    /** ByteBean 基础 invoker 直调。 */
+    private ConstructorInvoker rawConstructorInvoker;
+
     /** 一次性准备所有访问句柄，基准方法内不做准备工作。 */
     @Setup(Level.Trial)
     public void setup() throws Throwable {
@@ -84,6 +89,7 @@ public class ConstructorInvokerNoArgBenchmark {
         reflectasmConstructorAccess = ConstructorAccess.get(ConstructorNoArgEntity.class);
 
         byteBeanAccessors = ConstructorAccessors.of(entityClass).orElseThrow();
+        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass);
     }
 
     /** 直接调用：编译期静态绑定到无参构造器，理论下界。 */
@@ -116,7 +122,12 @@ public class ConstructorInvokerNoArgBenchmark {
         blackhole.consume((int) sumHandle.get(byteBeanAccessors.newInstance()));
     }
 
-    /** 以完整类名运行该基准，避免与其他基准互相干扰。 */
+    /** ByteBean 基础 invoker 直调（无聚合路由）。 */
+    @Benchmark
+    public void byteBeanRaw(Blackhole blackhole) {
+        blackhole.consume((int) sumHandle.get(rawConstructorInvoker.newInstance()));
+    }
+
     public static void main(String[] args) throws Exception {
         org.openjdk.jmh.Main.main(new String[]{ConstructorInvokerNoArgBenchmark.class.getName()});
     }

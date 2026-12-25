@@ -3,6 +3,8 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.field.compare;
 import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entity;
 import io.github.archtiger.bytebean.core.FieldAccessors;
+import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -61,6 +63,11 @@ public class FieldInvoker10Benchmark {
     private int setterIndex;
     private int primitiveFieldIndex;
     private int primitiveSetterIndex;
+    private FieldInvoker rawFieldInvoker;
+    private int rawFieldIndex;
+    private int rawSetterIndex;
+    private int rawPrimitiveFieldIndex;
+    private int rawPrimitiveSetterIndex;
 
     /** 准备实体、反射字段、ReflectASM 与 ByteBean 索引。 */
     @Setup(Level.Trial)
@@ -82,6 +89,14 @@ public class FieldInvoker10Benchmark {
         setterIndex = fieldAccessors.setterIndexOfNameAndType(FIELD_NAME, Integer.class);
         primitiveFieldIndex = fieldAccessors.getterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
         primitiveSetterIndex = fieldAccessors.setterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
+
+        // 基础 invoker 直调：与聚合层同一缓存单例，当前类局部索引 == 统一索引（seg=0）
+        rawFieldInvoker = FieldByteCodeInvoker.of(entityClass);
+        rawFieldIndex = fieldIndex;
+        rawSetterIndex = setterIndex;
+        rawPrimitiveFieldIndex = primitiveFieldIndex;
+        rawPrimitiveSetterIndex = primitiveSetterIndex;
+
         if (reflectasmFieldIndex < 0 || fieldIndex < 0 || setterIndex < 0
                 || primitiveFieldIndex < 0 || primitiveSetterIndex < 0) {
             throw new IllegalStateException("Cannot resolve field indexes");
@@ -202,6 +217,32 @@ public class FieldInvoker10Benchmark {
     @Benchmark
     public void byteBeanPrimitiveSet(Blackhole blackhole) {
         fieldAccessors.setInt(primitiveSetterIndex, entity, PRIMITIVE_WRITE_VALUE);
+        blackhole.consume(PRIMITIVE_VAR_HANDLE.get(entity));
+    }
+
+    /** PF-001-13：ByteBean 基础 invoker 直调读（无聚合路由）。 */
+    @Benchmark
+    public void byteBeanRawGet(Blackhole blackhole) {
+        blackhole.consume(rawFieldInvoker.get(rawFieldIndex, entity));
+    }
+
+    /** PF-001-13：ByteBean 基础 invoker 直调写后统一 VarHandle 回读。 */
+    @Benchmark
+    public void byteBeanRawSet(Blackhole blackhole) {
+        rawFieldInvoker.set(rawSetterIndex, entity, WRITE_VALUE);
+        blackhole.consume(VAR_HANDLE.get(entity));
+    }
+
+    /** PF-001-14：ByteBean 基础 invoker 直调 int 特化读。 */
+    @Benchmark
+    public void byteBeanRawPrimitiveGet(Blackhole blackhole) {
+        blackhole.consume(rawFieldInvoker.getInt(rawPrimitiveFieldIndex, entity));
+    }
+
+    /** PF-001-14：ByteBean 基础 invoker 直调 int 特化写后统一 VarHandle 回读。 */
+    @Benchmark
+    public void byteBeanRawPrimitiveSet(Blackhole blackhole) {
+        rawFieldInvoker.setInt(rawPrimitiveSetterIndex, entity, PRIMITIVE_WRITE_VALUE);
         blackhole.consume(PRIMITIVE_VAR_HANDLE.get(entity));
     }
 

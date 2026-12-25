@@ -2,6 +2,8 @@ package io.github.archtiger.bytebean.benchmarks.core.invoker.method.compare;
 
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field30Entity;
 import io.github.archtiger.bytebean.core.MethodAccessors;
+import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -49,6 +51,9 @@ public class MethodInvoker30Benchmark {
     private MethodAccessors methodAccessors;
     private int[] getterIndexes;
     private int[] setterIndexes;
+
+    /** ByteBean 基础 invoker 直调：与聚合层同一缓存单例。 */
+    private MethodInvoker rawMethodInvoker;
 
     /** 准备全部方法、句柄、统一索引、字段回读句柄和初始状态。 */
     @Setup(Level.Trial)
@@ -205,6 +210,23 @@ public class MethodInvoker30Benchmark {
     public void byteBeanSet(Blackhole blackhole) {
         for (int i = 0; i < FIELD_COUNT; i++) {
             methodAccessors.invoke1(setterIndexes[i], entity, WRITE_VALUE);
+        }
+        consumeAllFields(blackhole);
+    }
+
+    /** PF-002-08：ByteBean 基础 invoker 直调读（无聚合路由）。 */
+    @Benchmark
+    public void byteBeanRawGet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            blackhole.consume(rawMethodInvoker.invoke0(getterIndexes[i], entity));
+        }
+    }
+
+    /** PF-002-08：ByteBean 基础 invoker 直调写（无聚合路由）。 */
+    @Benchmark
+    public void byteBeanRawSet(Blackhole blackhole) {
+        for (int i = 0; i < FIELD_COUNT; i++) {
+            rawMethodInvoker.invoke1(setterIndexes[i], entity, WRITE_VALUE);
         }
         consumeAllFields(blackhole);
     }

@@ -1,6 +1,6 @@
 # ByteBean
 
-[![Version](https://img.shields.io/badge/version-0.7.0-2ea44f.svg)]()
+[![Version](https://img.shields.io/badge/version-1.0.0-2ea44f.svg)]()
 [![JDK](https://img.shields.io/badge/JDK-17%2B-orange.svg)]()
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](./LICENSE)
 
@@ -22,7 +22,7 @@ ByteBean 是面向 JDK 17+ 的高性能 Java Bean 成员访问库：提供字段
 | 模块 | 能力 |
 | :--- | :--- |
 | `bytebean-core` | 字段读写、方法调用、构造器实例化；索引查询与按索引访问 |
-| `bytebean-extensions` | Bean / Record 复制（`BeanCopier`）；类型转换（`Converter` / `ConverterRegistry`） |
+| `bytebean-copier` | Bean / Record 复制（`BeanCopier`）；类型转换（`Converter` / `ConverterRegistry`） |
 
 适用场景：ORM / 序列化的字段填充、DTO 与 VO 转换、规则引擎与报表按名取成员、框架层属性校验与审计。
 
@@ -36,7 +36,7 @@ ByteBean 是面向 JDK 17+ 的高性能 Java Bean 成员访问库：提供字段
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
     <artifactId>bytebean-core</artifactId>
-    <version>0.7.0</version>
+    <version>1.0.0</version>
 </dependency>
 ```
 
@@ -45,12 +45,12 @@ ByteBean 是面向 JDK 17+ 的高性能 Java Bean 成员访问库：提供字段
 ```xml
 <dependency>
     <groupId>io.github.arch-tiger</groupId>
-    <artifactId>bytebean-extensions</artifactId>
-    <version>0.7.0</version>
+    <artifactId>bytebean-copier</artifactId>
+    <version>1.0.0</version>
 </dependency>
 ```
 
-两个 jar 提供 `module-info`，模块名为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.extensions`。只导出公开访问面：core 为 `io.github.archtiger.bytebean.core` 与三个 `io.github.archtiger.bytebean.core.invoker.*` 包，extensions 为 `io.github.archtiger.bytebean.extensions.copier`；其余包是内部实现，模块路径上编译期不可访问，类路径使用不受影响。
+两个 jar 提供 `module-info`，模块名为 `io.github.archtiger.bytebean.core` 与 `io.github.archtiger.bytebean.copier`。只导出公开访问面：core 为 `io.github.archtiger.bytebean.core` 与三个 `io.github.archtiger.bytebean.core.invoker.*` 包，copier 为 `io.github.archtiger.bytebean.copier`；其余包是内部实现，模块路径上编译期不可访问，类路径使用不受影响。
 
 ## 快速上手
 
@@ -134,7 +134,7 @@ Point point = (Point) constructors.newInstance(ctorIndex, 1, 2);
 // point.x = 1，point.y = 2
 ```
 
-### `bytebean-extensions`
+### `bytebean-copier`
 
 #### Bean / Record 复制
 
@@ -157,9 +157,9 @@ class UserForm {                                  // Bean 目标，age 有默认
 ```
 
 ```java
-import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
-import io.github.archtiger.bytebean.extensions.copier.Converter;
-import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
+import io.github.archtiger.bytebean.copier.BeanCopier;
+import io.github.archtiger.bytebean.copier.Converter;
+import io.github.archtiger.bytebean.copier.ConverterRegistry;
 
 // 新建目标实例并复制属性
 UserForm created = BeanCopier.copy(new UserSource("alice", 20), UserForm.class);
@@ -223,9 +223,9 @@ BeanCopier.copyInto(new RawSource("alice", "20"), target, registry);
 | [`docs/使用说明.md`](docs/使用说明.md) | 调用模型、缓存语义、命名规则、内置转换器清单、访问范围与异常契约的展开说明 |
 | [`docs/文档索引.md`](docs/文档索引.md) | 文档地图与代码文件明细 |
 | [`docs/core/规范/core设计规范.md`](docs/core/规范/core设计规范.md) | core 三域执行规范与决策取舍 |
-| [`docs/extensions/规范/extensions设计规范.md`](docs/extensions/规范/extensions设计规范.md) | 复制与转换的执行规范与决策取舍 |
+| [`docs/copier/规范/copier设计规范.md`](docs/copier/规范/copier设计规范.md) | 复制与转换的执行规范与决策取舍 |
 | [`docs/core/算法/访问器字节码算法.md`](docs/core/算法/访问器字节码算法.md) | 三域字节码生成、分片路由与体积代价 |
-| [`docs/性能报告/0.7.0-JMH性能报告.md`](docs/性能报告/0.7.0-JMH性能报告.md) | 0.7.0 版本全部 JMH 实测记录 |
+| [`docs/性能报告/1.0.0-JMH性能报告.md`](docs/性能报告/1.0.0-JMH性能报告.md) | 1.0.0 版本全部 JMH 实测记录 |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | 工程、设计与文档体系变更登记 |
 
 ## License

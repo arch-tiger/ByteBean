@@ -2,7 +2,7 @@ package io.github.archtiger.bytebean.benchmarks.extensions.copier;
 
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entity;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
-import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
+import io.github.archtiger.bytebean.copier.BeanCopier;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;

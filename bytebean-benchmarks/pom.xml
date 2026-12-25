@@ -4,7 +4,7 @@
     <parent>
         <groupId>io.github.arch-tiger</groupId>
         <artifactId>bytebean</artifactId>
-        <version>0.7.0</version>
+        <version>1.0.0</version>
     </parent>
     <artifactId>bytebean-benchmarks</artifactId>
     <name>ByteBean Benchmarks</name>
@@ -12,7 +12,7 @@
     <!--
         依赖说明：
         1. bytebean-core：核心 API（FieldAccessors / MethodAccessors / ConstructorAccessors 等）
-        2. bytebean-extensions：扩展模块
+        2. bytebean-copier：BeanCopier 模块
         3. lombok：benchmarks 自维护的 fixtures 实体在 main 下使用 @Setter @Getter，需 compile scope
         4. jmh-core：JMH 注解（@Benchmark 等）与 Main 入口，main 源码直接引用
         5. reflectasm：MethodInvoker*ReflectASMBenchmark 对比基准使用
@@ -24,10 +24,10 @@
             <groupId>io.github.arch-tiger</groupId>
             <artifactId>bytebean-core</artifactId>
         </dependency>
-        <!-- 扩展模块 -->
+        <!-- BeanCopier 模块 -->
         <dependency>
             <groupId>io.github.arch-tiger</groupId>
-            <artifactId>bytebean-extensions</artifactId>
+            <artifactId>bytebean-copier</artifactId>
         </dependency>
         <dependency>
             <groupId>net.bytebuddy</groupId>

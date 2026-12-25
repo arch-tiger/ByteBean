@@ -2,9 +2,9 @@ package io.github.archtiger.bytebean.benchmarks.extensions.copier;
 
 import io.github.archtiger.bytebean.benchmarks.extensions.fixtures.entity.CopierTyped10Entity;
 import io.github.archtiger.bytebean.benchmarks.extensions.fixtures.entity.CopierTyped100Entity;
-import io.github.archtiger.bytebean.extensions.copier.BeanCopier;
-import io.github.archtiger.bytebean.extensions.copier.Converter;
-import io.github.archtiger.bytebean.extensions.copier.ConverterRegistry;
+import io.github.archtiger.bytebean.copier.BeanCopier;
+import io.github.archtiger.bytebean.copier.Converter;
+import io.github.archtiger.bytebean.copier.ConverterRegistry;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;

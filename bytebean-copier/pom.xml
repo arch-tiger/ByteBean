@@ -1,0 +1,76 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.arch-tiger</groupId>
+        <artifactId>bytebean</artifactId>
+        <version>1.0.0</version>
+    </parent>
+    <artifactId>bytebean-copier</artifactId>
+    <name>ByteBean Copier</name>
+
+    <dependencies>
+        <!-- 正常依赖 -->
+        <dependency>
+            <groupId>io.github.arch-tiger</groupId>
+            <artifactId>bytebean-core</artifactId>
+        </dependency>
+        <!-- 缓存实现使用 core 私有命名空间的 Caffeine，原始 Caffeine 不进入调用方 classpath -->
+        <dependency>
+            <groupId>io.github.arch-tiger</groupId>
+            <artifactId>bytebean-shaded-caffeine</artifactId>
+        </dependency>
+
+        <!-- 测试依赖 -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- hutool 仅供测试代码使用（对照/断言辅助），主代码零依赖，避免向下游传递重依赖 -->
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- ft043 测试用 ASM 动态生成类验证缓存不持有类引用；core 已将 ASM shade 为 shaded.asm，
+             原始 org.objectweb.asm 不随 core 传递，单独跑 extensions 测试时必须显式声明 -->
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 测试代码打进 extensions 模块后，需要显式读取测试依赖（JUnit / Hutool 在类路径）与
+                 测试内生成类用的 ASM 模块 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>--add-reads</arg>
+                                <arg>io.github.archtiger.bytebean.copier=ALL-UNNAMED</arg>
+                                <arg>--add-reads</arg>
+                                <arg>io.github.archtiger.bytebean.copier=org.objectweb.asm</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- 与测试编译同源：surefire 以 patch-module 运行测试，参数必须一致 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>--add-reads io.github.archtiger.bytebean.copier=ALL-UNNAMED --add-reads io.github.archtiger.bytebean.copier=org.objectweb.asm --add-opens io.github.archtiger.bytebean.copier/io.github.archtiger.bytebean.copier.fixtures.entity=io.github.archtiger.bytebean.core --add-opens io.github.archtiger.bytebean.copier/io.github.archtiger.bytebean.copier.fixtures.loader=io.github.archtiger.bytebean.core</argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
