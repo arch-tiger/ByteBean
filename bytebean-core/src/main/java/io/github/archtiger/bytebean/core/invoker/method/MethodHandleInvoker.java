@@ -60,8 +60,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         checkIndex(index);
         final Class<?> declaredType = declaredReturnTypes[index];
         if (declaredType != expectedType) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RETURN_TYPE_PREFIX + index + " is "
-                    + declaredType.getTypeName() + ", expected " + expectedType.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
         }
     }
 
@@ -73,17 +72,6 @@ public final class MethodHandleInvoker implements MethodInvoker {
      */
     public static MethodHandleInvoker of(Class<?> targetClass) {
         return PRIVATE_INVOKER_CACHE.get(targetClass, type -> create(type, false));
-    }
-
-    /**
-     * 返回目标类的私有视图方法调用器；构建失败时返回 null，供上层按失败处理。
-     *
-     * @param targetClass 声明类
-     * @return MethodHandleInvoker 实例；构建失败为 null
-     */
-    @Nullable
-    public static MethodHandleInvoker tryOf(Class<?> targetClass) {
-        return tryOf(targetClass, false);
     }
 
     /**

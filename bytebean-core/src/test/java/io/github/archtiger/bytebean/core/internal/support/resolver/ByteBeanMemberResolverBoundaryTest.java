@@ -220,12 +220,6 @@ class ByteBeanMemberResolverBoundaryTest {
         assertTrue(error.getMessage().contains("member count"));
     }
 
-    private static List<String> fieldNames(Class<?> targetClass) {
-        return ByteBeanMemberResolver.resolveFields(targetClass).stream()
-                .map(access -> access.field().getName())
-                .toList();
-    }
-
     // 生成 depth + 1 层继承链，每层一个 public int 字段
     private static Class<?> defineHierarchy(int depth) {
         final GeneratingClassLoader loader = new GeneratingClassLoader();

@@ -65,17 +65,6 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
     }
 
     /**
-     * 返回目标类的私有视图字段访问器；构建失败时返回 null，供上层按失败处理。
-     *
-     * @param targetClass 目标类
-     * @return FieldVarHandleInvoker 实例；构建失败为 null
-     */
-    @Nullable
-    public static FieldVarHandleInvoker tryOf(Class<?> targetClass) {
-        return tryOf(targetClass, false);
-    }
-
-    /**
      * 返回目标类字段访问器；构建失败时返回 null，供上层按失败处理。
      *
      * @param targetClass 目标类

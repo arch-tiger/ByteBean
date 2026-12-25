@@ -76,8 +76,9 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
      * @return 访问器；生成失败时为空 `Optional`
      */
     private static Optional<ConstructorByteCodeInvoker> create(Class<?> targetClass) {
-        return instantiate(ConstructorByteCodeInvokerGenerator.generateClass(targetClass),
-                ByteBeanMemberResolver.resolveConstructors(targetClass));
+        return ConstructorByteCodeInvokerGenerator.generateClass(targetClass)
+                .map(invokerClass -> instantiate(invokerClass,
+                        ByteBeanMemberResolver.resolveConstructors(targetClass)));
     }
 
     /**
@@ -87,25 +88,22 @@ public final class ConstructorByteCodeInvoker implements ConstructorInvoker {
      * @return 访问器；生成失败时为空 `Optional`
      */
     private static Optional<ConstructorByteCodeInvoker> createPublic(Class<?> targetClass) {
-        return instantiate(ConstructorByteCodeInvokerGenerator.generatePublicClass(targetClass),
-                ConstructorByteCodeInvokerGenerator.usableConstructors(targetClass));
+        return ConstructorByteCodeInvokerGenerator.generatePublicClass(targetClass)
+                .map(invokerClass -> instantiate(invokerClass,
+                        ConstructorByteCodeInvokerGenerator.usableConstructors(targetClass)));
     }
 
-    private static Optional<ConstructorByteCodeInvoker> instantiate(
-            Optional<Class<? extends ConstructorInvoker>> generateResult,
+    private static ConstructorByteCodeInvoker instantiate(
+            Class<? extends ConstructorInvoker> invokerClass,
             List<ConstructorAccessMeta> constructors) {
-        if (generateResult.isEmpty()) {
-            return Optional.empty();
-        }
-
         try {
             final ConstructorInvoker constructorInvoker =
-                    generateResult.get().getDeclaredConstructor().newInstance();
+                    invokerClass.getDeclaredConstructor().newInstance();
             final int[] parameterCounts = new int[constructors.size()];
             for (int i = 0; i < parameterCounts.length; i++) {
                 parameterCounts[i] = constructors.get(i).constructor().getParameterCount();
             }
-            return Optional.of(new ConstructorByteCodeInvoker(constructorInvoker, parameterCounts));
+            return new ConstructorByteCodeInvoker(constructorInvoker, parameterCounts);
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             throw new RuntimeException(e);

@@ -19,8 +19,8 @@ import java.util.List;
  * 当构造器数量过多导致字节码生成不可行时，作为回退策略使用。
  * 使用 asSpreader 支持可变参数调用，并缓存无参构造器句柄供 {@code newInstance()} 直接调用。
  * <p>
- * 异常口径与字节码路径一致：{@link RuntimeException} 与 {@link Error} 原样透出，仅受检异常包装为
- * {@link RuntimeException}（构造器不能声明受检异常，该分支实际不可达）。
+ * 异常口径与字节码路径一致：构造器自身抛出的运行时异常、{@link Error} 与受检异常均原样透出，
+ * 受检异常经 sneaky-throw 助手抛出，不产生包装层。
  */
 public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
@@ -170,7 +170,7 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
             // 运行时异常与 Error 原样透出，与字节码路径的 checkcast / 拆箱行为一致（INV-03）。
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
     }
 
@@ -185,8 +185,22 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
             // 零参入口与带参入口同口径：不包装运行时异常与 Error。
             throw e;
         } catch (Throwable e) {
-            throw new RuntimeException(e);
+            throw sneakyThrow(e);
         }
+    }
+
+    /**
+     * 以不声明 throws 的方式原样抛出受检异常，使句柄路径与字节码路径的异常口径一致。
+     * 泛型擦除让调用点按未受检异常处理；运行时抛出的仍是原异常实例。
+     *
+     * @param throwable 目标构造器抛出的异常
+     * @param <T>       异常类型
+     * @return 仅为让调用点可抛而声明，实际不会返回
+     * @throws T 原异常
+     */
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> RuntimeException sneakyThrow(Throwable throwable) throws T {
+        throw (T) throwable;
     }
 
     private static IllegalArgumentException wrongArgumentCount(int actualCount, int expectedCount) {

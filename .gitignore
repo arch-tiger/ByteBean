@@ -111,3 +111,6 @@ fabric.properties
 .idea/caches/build_file_checksums.ser
 
 /.workbuddy/
+
+# 截图目录（本地调试产物，不入库）
+.screenshots/

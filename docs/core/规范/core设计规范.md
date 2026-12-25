@@ -42,10 +42,10 @@ core 提供按索引读写字段、调用方法、创建对象的能力，由三
 - 重建一致性（实现约定）：条目被 GC 回收后按同源规则重建，重建结果的成员集合、顺序、索引、查询结果与调用行为与旧值一致，仅对象身份不保证。
 - 基础层六个 invoker 工厂均按目标类直接持弱键弱值 Caffeine 缓存（实现约定），条目存活期间复用同一实例，弱值被回收后按需重建；返回类型为机制层接口 `Raw*`：
   - 三个字节码工厂 `FieldByteCodeInvoker.of` / `MethodByteCodeInvoker.of` / `ConstructorByteCodeInvoker.of`：返回访问器实例，生成失败返回 null，不以 `Optional` 包装；缓存中以空 `Optional` 记录失败。字段域与方法域返回生成类实例本身（工厂非访问器、无委托层），构造器域保留委托壳。
-  - 三个回退工厂 `FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`：`of(Class)` 返回访问器实例、构建失败抛异常；`tryOf(Class)` 与 `tryOf(Class, boolean publicOnly)` 构建失败返回 null，供聚合层按失败处理；均直接缓存实例、无空 Optional。public / private 两种视图各用一份独立缓存，避免同一 Class 的两种视图互相顶替。
+  - 三个回退工厂 `FieldVarHandleInvoker` / `MethodHandleInvoker` / `ConstructorHandleInvoker`：`of(Class)` 返回访问器实例、构建失败抛异常；`tryOf(Class, boolean publicOnly)` 构建失败返回 null，供聚合层按失败处理；构造器域另有 `tryOf(Class)` 供私有视图回退使用。均直接缓存实例、无空 Optional。public / private 两种视图各用一份独立缓存，避免同一 Class 的两种视图互相顶替。
 - 使用说明：字节码 invoker 创建失败，或降级评分超过阈值导致创建失败时，回退到等价 JDK handle 实现（字段为 VarHandle，方法 / 构造器为 MethodHandle），调用方 API 不变。字段回退由聚合层按基础 invoker 返回值触发；方法 / 构造器同理。
 - 访问能力分档（实现约定，`core.internal.support.utils.AccessCapability`）：`PRIVATE` = 取得私有访问权，全部实例成员可访问；`PUBLIC_ONLY` = 无私有访问权但声明类可公开访问，只访问 public 成员；`NONE` = primitive、数组、隐藏类与不可公开访问的非 public 类。探测结果只含 enum，用 `ClassValue` 缓存。探测首次失败时（模块路径下 core 未读取目标模块）先由 core 调用 `Module.addReads` 补一条到目标模块的读边再重试一次；读边只补模块可见性，私有访问权仍由目标模块的 `--add-opens` 决定，可访问范围不因此扩大（[`../../工程规范.md`](../../工程规范.md) §4.3）。
-- 成员过滤与路由（实现约定）：三个聚合工厂在分配统一索引前按成员声明类的档位裁剪——`PRIVATE` 声明类全部保留，`PUBLIC_ONLY` 声明类只保留 `isUsable` 成员（字段：public 且类型可公开访问；方法 / 构造器：public、签名类型可公开访问且 `publicLookup` 能取到句柄），`NONE` 声明类全部排除；目标类整体为 `NONE` 时直接返回空 Optional。裁剪后统一索引从 0 重新连续分配，成员相对顺序不变；局部索引映射必须用同一过滤谓词重建。字节码路径按档位分两种模式：`PRIVATE` 声明类用 NESTMATE 模式（可访问全部实例成员），`PUBLIC_ONLY` 声明类用 public 模式（非 NESTMATE，只发射 `isUsable` 成员）；两种模式都先于句柄尝试，失败才回退 `tryOf`（`PRIVATE` 用私有变体、`PUBLIC_ONLY` 用 `true` 变体）。public 模式的成员源必须与聚合层、局部索引映射完全同源（同一 `isUsable` 谓词、同一解析顺序），且必须全量发射：发射条目数不等于裁剪后条目数时返回失败，不得返回缺条目的生成类。
+- 成员过滤与路由（实现约定）：三个聚合工厂在分配统一索引前按成员声明类的档位裁剪——`PRIVATE` 声明类全部保留，`PUBLIC_ONLY` 声明类只保留 `isUsable` 成员（字段：public 且类型可公开访问；方法 / 构造器：public、签名类型可公开访问且 `publicLookup` 能取到句柄），`NONE` 声明类全部排除；目标类整体为 `NONE` 时直接返回空 Optional。裁剪后统一索引从 0 重新连续分配，成员相对顺序不变；局部索引映射必须用同一过滤谓词重建。字节码路径按档位分两种模式：`PRIVATE` 声明类用 NESTMATE 模式（可访问全部实例成员），`PUBLIC_ONLY` 声明类用 public 模式（非 NESTMATE，只发射 `isUsable` 成员）；两种模式都先于句柄尝试，失败才回退句柄工厂（PRIVATE：字段 / 方法用 `of`，构造器用 `tryOf(Class)`；PUBLIC_ONLY：用 `tryOf(..., true)`）。public 模式的成员源必须与聚合层、局部索引映射完全同源（同一 `isUsable` 谓词、同一解析顺序），且必须全量发射：发射条目数不等于裁剪后条目数时返回失败，不得返回缺条目的生成类。
 - 单声明类失败不中止构建（实现约定）：某声明类的基础 invoker 或其声明类内局部索引缺失时，跳过该声明类的成员并继续处理其余成员，不得抛出 `IllegalStateException`；全部成员被跳过时才返回空 Optional。这样 DTO 继承 / 实现 JDK 类型时，子类自有成员不会因某个 JDK 声明类不可用而一起丢失。
 - 聚合层与基础层不暴露可变状态；索引表、成员名表、参数类型表、invoker 数组在构建期确定，其后只读。三个聚合访问器还在构建期把「名称 → 成员槽位」建为只读哈希视图，槽位内固化类型 / 返回类型 / 统一索引（构造器域按参数个数分桶），供 §2.3 的查询入口零反射回调地完成匹配（实现约定）。
 - `MethodGroup` 的全局视图与单声明类局部视图均按类直接持弱键弱值 Caffeine 缓存（值内的 `Method` 反向强引用声明类，弱值不阻止卸载）；索引空间在条目存活期内不变，条目回收后按同源规则重建，不承诺实例身份；缓存实现下沉在 `MethodGroup` 自身，聚合层与基础层只消费返回结果（实现约定）。
@@ -268,7 +268,7 @@ core 提供按索引读写字段、调用方法、创建对象的能力，由三
 | 无参构造器多传参数 | 忽略 | 忽略 |
 | 引用类型不兼容 | `ClassCastException` | `ClassCastException` |
 | 基本类型参数为 `null` | `NullPointerException` | `NullPointerException` |
-| 构造器自身抛出 `RuntimeException` / `Error` | 原样透出 | 原样透出（`catch (RuntimeException \| Error)` 直接重抛） |
+| 构造器自身抛出 `RuntimeException` / `Error` / 受检异常 | 原样透出 | 原样透出（`RuntimeException` / `Error` 直接重抛，受检异常经 sneaky-throw 助手抛出） |
 | `args == null` 且构造器有参 | `NullPointerException`（读取 `args.length`） | `NullPointerException`（同序读取 `args.length`） |
 
 > 两条路径的异常类型与消息一致（C-INV-06）。
@@ -585,7 +585,7 @@ score = estimate / CODE_SIZE_BUDGET_BYTES
 | 项 | 使用说明 | 当前实现 | 性质 | 处理 |
 | :--- | :--- | :--- | :--- | :--- |
 | 目标方法自身异常 | 两路径均原样透出（含受检异常），不包装或转换 | 方法域两路径对 `ClassCastException` 与目标方法抛出的全部异常均原样透出；MethodHandle 路径的受检异常经 sneaky-throw 助手抛出，不产生包装层；MethodHandle 路径仍把 `WrongMethodTypeException`（参数个数不符）转 `IllegalArgumentException` | 使用说明 契约 + 实现约定 | 已完成（0.6.0）：`RuntimeException` / `Error` / 受检异常三类的路径口径与构造器域一致；不得把业务异常改写为适配异常 |
-| 构造器域两条路径异常 | 两路径一致：`ClassCastException` / `NullPointerException`（含 `args == null`），构造器自身异常原样透出 | 已收敛：`ConstructorHandleInvoker` 两入口对 `RuntimeException` 与 `Error` 直接重抛、仅受检异常包装，数量校验与字节码路径同序读取 `args.length` | 使用说明 契约 | 已完成（0.6.0）；方法域同口径已对齐（§3.3，含受检异常） |
+| 构造器域两条路径异常 | 两路径一致：`ClassCastException` / `NullPointerException`（含 `args == null`），构造器自身异常原样透出 | 已收敛：`ConstructorHandleInvoker` 两入口对 `RuntimeException` 与 `Error` 直接重抛、受检异常经 sneaky-throw 原样抛出，数量校验与字节码路径同序读取 `args.length` | 使用说明 契约 | 已完成（0.6.0）；方法域同口径已对齐（§3.3，含受检异常） |
 | 模块未开放 / 无反射授权 | 可访问范围随模块开放度变化；整体不可访问时空 `Optional` | 已按三档实现：`PUBLIC_ONLY` 只保留 public 成员，优先用 public 模式字节码（定义在 core 包、非 NESTMATE），失败回退 `publicLookup` 句柄；`NONE` 返回空 `Optional`；不泄漏访问异常 | 使用说明 契约 | 已完成 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、`LinkageError`、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
 | 隐藏类目标 | 整体不可访问，空 `Optional` | `AccessCapability` 探针对 `isHidden()` 直接返回 `NONE`，聚合层早退，不进入解析与生成 | 使用说明 契约 | 已完成 |

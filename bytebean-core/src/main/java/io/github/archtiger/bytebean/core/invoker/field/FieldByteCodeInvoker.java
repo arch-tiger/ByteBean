@@ -64,7 +64,8 @@ public final class FieldByteCodeInvoker {
      * @return 生成类实例；生成失败时为空 `Optional`
      */
     private static Optional<FieldInvoker> create(Class<?> targetClass) {
-        return instantiate(FieldByteCodeInvokerGenerator.generateClass(targetClass));
+        return FieldByteCodeInvokerGenerator.generateClass(targetClass)
+                .map(FieldByteCodeInvoker::instantiate);
     }
 
     /**
@@ -74,16 +75,13 @@ public final class FieldByteCodeInvoker {
      * @return 生成类实例；生成失败时为空 `Optional`
      */
     private static Optional<FieldInvoker> createPublic(Class<?> targetClass) {
-        return instantiate(FieldByteCodeInvokerGenerator.generatePublicClass(targetClass));
+        return FieldByteCodeInvokerGenerator.generatePublicClass(targetClass)
+                .map(FieldByteCodeInvoker::instantiate);
     }
 
-    private static Optional<FieldInvoker> instantiate(
-            Optional<Class<? extends FieldInvoker>> generateResult) {
-        if (generateResult.isEmpty()) {
-            return Optional.empty();
-        }
+    private static FieldInvoker instantiate(Class<? extends FieldInvoker> invokerClass) {
         try {
-            return Optional.of(generateResult.get().getDeclaredConstructor().newInstance());
+            return invokerClass.getDeclaredConstructor().newInstance();
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             throw new RuntimeException(e);

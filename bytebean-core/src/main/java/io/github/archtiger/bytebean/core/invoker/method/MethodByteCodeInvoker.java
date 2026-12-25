@@ -67,7 +67,8 @@ public final class MethodByteCodeInvoker {
      * @return 生成类实例；生成失败时为空 `Optional`
      */
     private static Optional<MethodInvoker> create(Class<?> targetClass) {
-        return instantiate(MethodByteCodeInvokerGenerator.generateClass(targetClass));
+        return MethodByteCodeInvokerGenerator.generateClass(targetClass)
+                .map(MethodByteCodeInvoker::instantiate);
     }
 
     /**
@@ -77,16 +78,13 @@ public final class MethodByteCodeInvoker {
      * @return 生成类实例；生成失败时为空 `Optional`
      */
     private static Optional<MethodInvoker> createPublic(Class<?> targetClass) {
-        return instantiate(MethodByteCodeInvokerGenerator.generatePublicClass(targetClass));
+        return MethodByteCodeInvokerGenerator.generatePublicClass(targetClass)
+                .map(MethodByteCodeInvoker::instantiate);
     }
 
-    private static Optional<MethodInvoker> instantiate(
-            Optional<Class<? extends MethodInvoker>> generateResult) {
-        if (generateResult.isEmpty()) {
-            return Optional.empty();
-        }
+    private static MethodInvoker instantiate(Class<? extends MethodInvoker> invokerClass) {
         try {
-            return Optional.of(generateResult.get().getDeclaredConstructor().newInstance());
+            return invokerClass.getDeclaredConstructor().newInstance();
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             throw new RuntimeException(e);

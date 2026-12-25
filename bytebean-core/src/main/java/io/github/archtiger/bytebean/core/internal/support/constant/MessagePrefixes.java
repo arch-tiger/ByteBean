@@ -36,9 +36,6 @@ public class MessagePrefixes {
     /** 解析规模超限异常前缀，后接目标类全限定名与超限项说明 */
     public static final String RESOLVER_LIMIT_PREFIX = "ByteBean resolver limit exceeded: ";
 
-    /** 方法返回类型不符异常前缀，后接索引、声明返回类型与期望类型 */
-    public static final String METHOD_RETURN_TYPE_PREFIX = "Method return type at index ";
-
     /** 方法实参类型不符异常前缀，后接索引（Handle 路径独有的包装消息） */
     public static final String METHOD_ARGUMENT_TYPES_PREFIX = "Method argument types do not match at index ";
 
