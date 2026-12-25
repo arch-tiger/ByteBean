@@ -89,7 +89,7 @@ public class ConstructorInvokerNoArgBenchmark {
         reflectasmConstructorAccess = ConstructorAccess.get(ConstructorNoArgEntity.class);
 
         byteBeanAccessors = ConstructorAccessors.of(entityClass).orElseThrow();
-        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass);
+        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass).orElseThrow();
     }
 
     /** 直接调用：编译期静态绑定到无参构造器，理论下界。 */

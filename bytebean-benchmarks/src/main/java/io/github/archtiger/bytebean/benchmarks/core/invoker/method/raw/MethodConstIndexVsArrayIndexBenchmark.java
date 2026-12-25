@@ -75,7 +75,7 @@ public class MethodConstIndexVsArrayIndexBenchmark {
     public void setup() throws ReflectiveOperationException {
         final Class<?> entityClass = Field100Entity.class;
         entity = new Field100Entity();
-        rawMethodInvoker = MethodByteCodeInvoker.of(entityClass);
+        rawMethodInvoker = MethodByteCodeInvoker.of(entityClass).orElseThrow();
 
         reflectGetter = entityClass.getMethod(GETTER_NAME);
         final MethodHandles.Lookup lookup = MethodHandles.lookup();

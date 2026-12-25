@@ -1,11 +1,9 @@
 package io.github.archtiger.bytebean.copier.internal;
 
 /**
- * 复制键：唯一标识一对来源类与目标类的复制计划，作为复制函数缓存键。
+ * 复制解析输入：承载一对来源类与目标类，供计划解析使用，不进入缓存键。
  * <p>
  * 模块内部实现细节，不对外承诺兼容。
- * 记录按两个 Class 的值相等比较，同一类型对新建的键可命中既有计划；计划缓存为强键 + 弱值，
- * 键随值回收后的缓存清理一并移除。
  *
  * @author ZIJIDELU
  * @param originClass 来源对象类

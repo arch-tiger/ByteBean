@@ -122,7 +122,7 @@ public class MethodInvoker50Benchmark {
         final MethodHandles.Lookup entityLookup = MethodHandles.privateLookupIn(entityClass, lookup);
         reflectasmMethodAccess = MethodAccess.get(entityClass);
         methodAccessors = MethodAccessors.of(entityClass).orElseThrow();
-        rawMethodInvoker = MethodByteCodeInvoker.of(entityClass);
+        rawMethodInvoker = MethodByteCodeInvoker.of(entityClass).orElseThrow();
 
         for (int i = 1; i <= FIELD_COUNT; i++) {
             final String fieldName = "field" + i;

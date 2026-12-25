@@ -66,7 +66,7 @@ public class ShardBuildCostBenchmark {
     @Setup
     public void setup() {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final FieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
+        final FieldInvoker invoker = FieldByteCodeInvoker.of(entityClass).orElseThrow();
         int leaves = 0;
         if (invoker != null) {
             for (Method method : invoker.getClass().getDeclaredMethods()) {
@@ -88,20 +88,20 @@ public class ShardBuildCostBenchmark {
     /** 目标类 + 字节码访问器（命中阈值以上时访问器为 null）。 */
     @Benchmark
     public void bytecodeInvoker(Blackhole blackhole) {
-        blackhole.consume(FieldByteCodeInvoker.of(generateFieldClass(fieldCount)));
+        blackhole.consume(FieldByteCodeInvoker.of(generateFieldClass(fieldCount)).orElseThrow());
     }
 
     /** 目标类 + VarHandle 回退访问器。 */
     @Benchmark
     public void handleInvoker(Blackhole blackhole) {
-        blackhole.consume(FieldVarHandleInvoker.of(generateFieldClass(fieldCount)));
+        blackhole.consume(FieldVarHandleInvoker.of(generateFieldClass(fieldCount)).orElseThrow());
     }
 
     /** 字节码路径冷启动：构建后再做一次末端字段读。 */
     @Benchmark
     public void bytecodeFirstCall(Blackhole blackhole) {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final FieldInvoker invoker = FieldByteCodeInvoker.of(entityClass);
+        final FieldInvoker invoker = FieldByteCodeInvoker.of(entityClass).orElseThrow();
         blackhole.consume(invoker == null ? -1 : invoker.getInt(fieldCount - 1, newInstance(entityClass)));
     }
 
@@ -109,7 +109,7 @@ public class ShardBuildCostBenchmark {
     @Benchmark
     public void handleFirstCall(Blackhole blackhole) {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        final FieldInvoker invoker = FieldVarHandleInvoker.of(entityClass);
+        final FieldInvoker invoker = FieldVarHandleInvoker.of(entityClass).orElseThrow();
         blackhole.consume(invoker.getInt(fieldCount - 1, newInstance(entityClass)));
     }
 

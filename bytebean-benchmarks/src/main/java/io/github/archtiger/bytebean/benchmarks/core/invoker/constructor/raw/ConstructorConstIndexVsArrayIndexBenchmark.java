@@ -78,7 +78,7 @@ public class ConstructorConstIndexVsArrayIndexBenchmark {
                 .findConstructor(entityClass,
                         java.lang.invoke.MethodType.methodType(void.class, int.class, int.class));
 
-        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass);
+        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass).orElseThrow();
 
         // 2 参数构造器的局部索引：按参数类型 int,int 在构造器分组中解析
         finalIndex = ConstructorAccessors.of(entityClass)

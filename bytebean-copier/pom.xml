@@ -20,7 +20,11 @@
             <groupId>io.github.arch-tiger</groupId>
             <artifactId>bytebean-shaded-caffeine</artifactId>
         </dependency>
-
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <optional>true</optional>
+        </dependency>
         <!-- 测试依赖 -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -68,7 +72,12 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>--add-reads io.github.archtiger.bytebean.copier=ALL-UNNAMED --add-reads io.github.archtiger.bytebean.copier=org.objectweb.asm --add-opens io.github.archtiger.bytebean.copier/io.github.archtiger.bytebean.copier.fixtures.entity=io.github.archtiger.bytebean.core --add-opens io.github.archtiger.bytebean.copier/io.github.archtiger.bytebean.copier.fixtures.loader=io.github.archtiger.bytebean.core</argLine>
+                    <argLine>--add-reads io.github.archtiger.bytebean.copier=ALL-UNNAMED --add-reads
+                        io.github.archtiger.bytebean.copier=org.objectweb.asm --add-opens
+                        io.github.archtiger.bytebean.copier/io.github.archtiger.bytebean.copier.fixtures.entity=io.github.archtiger.bytebean.core
+                        --add-opens
+                        io.github.archtiger.bytebean.copier/io.github.archtiger.bytebean.copier.fixtures.loader=io.github.archtiger.bytebean.core
+                    </argLine>
                 </configuration>
             </plugin>
         </plugins>

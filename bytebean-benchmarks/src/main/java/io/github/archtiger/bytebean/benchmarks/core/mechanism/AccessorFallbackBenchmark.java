@@ -109,20 +109,20 @@ public class AccessorFallbackBenchmark {
         bytecodeFields = FieldAccessors.of(HandleVsReflectEntity.class).orElseThrow();
         intIndex = bytecodeFields.getterIndexOfName("intValue");
         refIndex = bytecodeFields.getterIndexOfName("refValue");
-        handleFields = FieldVarHandleInvoker.of(HandleVsReflectEntity.class);
+        handleFields = FieldVarHandleInvoker.of(HandleVsReflectEntity.class).orElseThrow();
         reflectFields = new ReflectFieldAccessor(intIndex, refIndex);
         constantFields = new ConstantFieldAccessor(intIndex, refIndex);
 
         bytecodeMethods = MethodAccessors.of(HandleVsReflectEntity.class).orElseThrow();
         zeroArgIndex = bytecodeMethods.indexOfNameAndParams("zeroArg");
         oneArgIndex = bytecodeMethods.indexOfNameAndParams("oneArg", int.class);
-        handleMethods = MethodHandleInvoker.of(HandleVsReflectEntity.class);
+        handleMethods = MethodHandleInvoker.of(HandleVsReflectEntity.class).orElseThrow();
         reflectMethods = new ReflectMethodAccessor(zeroArgIndex, oneArgIndex);
         constantMethods = new ConstantMethodAccessor(zeroArgIndex, oneArgIndex);
 
         bytecodeConstructors = ConstructorAccessors.of(HandleVsReflectEntity.class).orElseThrow();
         oneArgConstructorIndex = bytecodeConstructors.indexOfParams(int.class);
-        handleConstructors = ConstructorHandleInvoker.of(HandleVsReflectEntity.class);
+        handleConstructors = ConstructorHandleInvoker.of(HandleVsReflectEntity.class).orElseThrow();
         reflectConstructors = new ReflectConstructorAccessor(oneArgConstructorIndex);
         constantConstructors = new ConstantConstructorAccessor(oneArgConstructorIndex);
 

@@ -107,7 +107,7 @@ public class ConstructorInvoker30Benchmark {
 
         byteBeanAccessors = ConstructorAccessors.of(entityClass).orElseThrow();
         // reflectasmConstructorAccess = ConstructorAccess.get(entityClass); // ReflectASM 仅支持无参构造
-        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass);
+        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass).orElseThrow();
         byteBeanConstructorIndex = byteBeanAccessors.indexOfParams(PARAMETER_TYPES);
         if (byteBeanConstructorIndex < 0) {
             throw new IllegalStateException("Cannot find constructor with parameter types: "

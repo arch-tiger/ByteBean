@@ -1,6 +1,6 @@
 package io.github.archtiger.bytebean.copier;
 
-import io.github.archtiger.bytebean.copier.internal.CopyKey;
+import io.github.archtiger.bytebean.copier.internal.PlanKey;
 import io.github.archtiger.bytebean.copier.fixtures.entity.AllPrimitiveTypesEntity;
 import io.github.archtiger.bytebean.copier.fixtures.entity.AbstractBeanTargetEntity;
 import io.github.archtiger.bytebean.copier.fixtures.entity.BooleanBeanSourceEntity;
@@ -866,14 +866,14 @@ class BeanCopierTest {
     @Test
     void ft051_planCacheSamePairBuildsOnce() {
         final AtomicInteger builds = new AtomicInteger();
-        final Function<CopyKey, Object> loader = key -> {
+        final Function<PlanKey, Object> loader = key -> {
             builds.incrementAndGet();
             return new Object();
         };
-        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakValues().build();
+        final Cache<PlanKey, Object> cache = Caffeine.newBuilder().weakValues().build();
 
-        final Object first = cache.get(new CopyKey(String.class, Integer.class), loader);
-        final Object second = cache.get(new CopyKey(String.class, Integer.class), loader);
+        final Object first = cache.get(PlanKey.of(String.class, Integer.class), loader);
+        final Object second = cache.get(PlanKey.of(String.class, Integer.class), loader);
 
         assertSame(first, second);
         assertEquals(1, builds.get(), "新建的相等键应命中同一计划");
@@ -885,22 +885,22 @@ class BeanCopierTest {
     @Test
     void ft042_planCacheWeakValueCollectedAndRebuilt() throws Exception {
         final AtomicInteger builds = new AtomicInteger();
-        final Function<CopyKey, Object> loader = key -> {
+        final Function<PlanKey, Object> loader = key -> {
             builds.incrementAndGet();
             return new Object();
         };
-        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakValues().build();
-        final CopyKey key = new CopyKey(String.class, Integer.class);
+        final Cache<PlanKey, Object> cache = Caffeine.newBuilder().weakValues().build();
+        final PlanKey key = PlanKey.of(String.class, Integer.class);
 
         final WeakReference<Object> valueReference = new WeakReference<>(cache.get(key, loader));
         assertTrue(awaitCleared(cache, valueReference), "无强引用的计划应可回收");
 
-        assertNotNull(cache.get(new CopyKey(String.class, Integer.class), loader));
+        assertNotNull(cache.get(PlanKey.of(String.class, Integer.class), loader));
         assertEquals(2, builds.get(), "计划被回收后应按相等键重建");
     }
 
     /**
-     * FT-043：经生产入口解析计划后，无强引用时缓存键引用的 Class 与 ClassLoader 可卸载。
+     * FT-043：经生产入口解析计划后，无强引用时类型与类加载器可卸载。
      */
     @Test
     void ft043_beanCopierCacheDoesNotPinClasses() throws Exception {
@@ -934,11 +934,11 @@ class BeanCopierTest {
     @Test
     void ft044_planCacheConcurrentFirstBuildOnce() throws Exception {
         final AtomicInteger builds = new AtomicInteger();
-        final Function<CopyKey, Object> loader = key -> {
+        final Function<PlanKey, Object> loader = key -> {
             builds.incrementAndGet();
             return new Object();
         };
-        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakValues().build();
+        final Cache<PlanKey, Object> cache = Caffeine.newBuilder().weakValues().build();
 
         final int threadCount = 16;
         final ExecutorService pool = Executors.newFixedThreadPool(threadCount);
@@ -952,7 +952,7 @@ class BeanCopierTest {
                 pool.execute(() -> {
                     try {
                         ready.await();
-                        results[index] = cache.get(new CopyKey(String.class, Long.class), loader);
+                        results[index] = cache.get(PlanKey.of(String.class, Long.class), loader);
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     } finally {
@@ -1008,16 +1008,16 @@ class BeanCopierTest {
     @Test
     void ft046_planCacheFailureIsNotCached() {
         final AtomicInteger builds = new AtomicInteger();
-        final Function<CopyKey, Object> loader = key -> {
+        final Function<PlanKey, Object> loader = key -> {
             builds.incrementAndGet();
             throw new IllegalStateException("plan failure");
         };
-        final Cache<CopyKey, Object> cache = Caffeine.newBuilder().weakValues().build();
+        final Cache<PlanKey, Object> cache = Caffeine.newBuilder().weakValues().build();
 
         final IllegalStateException first = assertThrows(IllegalStateException.class,
-                () -> cache.get(new CopyKey(String.class, Short.class), loader));
+                () -> cache.get(PlanKey.of(String.class, Short.class), loader));
         final IllegalStateException second = assertThrows(IllegalStateException.class,
-                () -> cache.get(new CopyKey(String.class, Short.class), loader));
+                () -> cache.get(PlanKey.of(String.class, Short.class), loader));
 
         assertEquals(first.getMessage(), second.getMessage());
         assertEquals(2, builds.get(), "失败结果不得写入缓存");
@@ -1260,16 +1260,6 @@ class BeanCopierTest {
     void ft055_cloneRejectsNullAndNonInstantiable() {
         assertThrows(NullPointerException.class, () -> BeanCopier.clone(null));
         assertThrows(IllegalArgumentException.class, () -> BeanCopier.clone(Thread.State.NEW));
-    }
-
-    /** FT-056：计划缓存设有条数上限与访问过期，避免极端场景无界增长。 */
-    @Test
-    void ft056_planCacheIsBounded() {
-        final Cache<?, ?> cache = beanCopierCache();
-
-        assertEquals(2048L, cache.policy().eviction().orElseThrow().getMaximum());
-        assertEquals(Duration.ofMinutes(10),
-                cache.policy().expireAfterAccess().orElseThrow().getExpiresAfter());
     }
 
     @SuppressWarnings("unchecked")

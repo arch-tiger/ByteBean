@@ -86,8 +86,8 @@ public class FieldShardThresholdBenchmark {
     @Setup(Level.Trial)
     public void setup() {
         final Class<?> entityClass = generateFieldClass(fieldCount);
-        byteCodeInvoker = FieldByteCodeInvoker.of(entityClass);
-        handleInvoker = FieldVarHandleInvoker.of(entityClass);
+        byteCodeInvoker = FieldByteCodeInvoker.of(entityClass).orElseThrow();
+        handleInvoker = FieldVarHandleInvoker.of(entityClass).orElseThrow();
         entity = newInstance(entityClass);
         targetIndex = fieldCount - 1;
         System.out.println("[PF-019][field] N=" + fieldCount

@@ -21,9 +21,9 @@ import java.util.function.Function;
  * <p>
  * 最简用法：{@code Converter.of(String.class, Integer.class, Integer::parseInt)}
  *
- * @author ZIJIDELU
  * @param <F> 来源类型（getter 返回类型）
  * @param <T> 目标类型（setter 参数类型 / Record 组件类型）
+ * @author ZIJIDELU
  */
 public interface Converter<F, T> {
 
@@ -60,8 +60,15 @@ public interface Converter<F, T> {
         Objects.requireNonNull(fn, "fn must not be null");
         final ConverterKey key = new ConverterKey(fromType, toType);
         return new Converter<>() {
-            @Override public ConverterKey getKey() { return key; }
-            @Override public T convert(F from) { return fn.apply(from); }
+            @Override
+            public ConverterKey getKey() {
+                return key;
+            }
+
+            @Override
+            public T convert(F from) {
+                return fn.apply(from);
+            }
         };
     }
 }

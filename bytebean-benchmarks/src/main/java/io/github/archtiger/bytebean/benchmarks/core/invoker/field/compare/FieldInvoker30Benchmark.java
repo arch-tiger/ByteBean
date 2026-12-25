@@ -193,14 +193,14 @@ public class FieldInvoker30Benchmark {
         fieldIndexInt = fieldAccessors.getterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
         setterIndexInt = fieldAccessors.setterIndexOfNameAndType(PRIMITIVE_FIELD_NAME, int.class);
         // 基础 invoker 直调：与聚合层同一缓存单例，当前类局部索引 == 统一索引（seg=0）
-        rawFieldInvoker = FieldByteCodeInvoker.of(entityClass);
+        rawFieldInvoker = FieldByteCodeInvoker.of(entityClass).orElseThrow();
         rawFieldIndexInteger = fieldIndexInteger;
         rawSetterIndexInteger = setterIndexInteger;
         rawFieldIndexInt = fieldIndexInt;
         rawSetterIndexInt = setterIndexInt;
 
         // VarHandle 回退 invoker：同索引对比完整回退路径（checkIndex + 数组寻址）
-        varHandleInvoker = FieldVarHandleInvoker.of(entityClass);
+        varHandleInvoker = FieldVarHandleInvoker.of(entityClass).orElseThrow();
 
         if (fieldIndexInteger < 0 || setterIndexInteger < 0 || fieldIndexInt < 0 || setterIndexInt < 0) {
             throw new IllegalStateException("Cannot find field: "

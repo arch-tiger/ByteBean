@@ -123,7 +123,7 @@ public class ConstructorInvoker10Benchmark {
 
         byteBeanAccessors = ConstructorAccessors.of(entityClass).orElseThrow();
         // reflectasmConstructorAccess = ConstructorAccess.get(entityClass); // ReflectASM 仅支持无参构造
-        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass);
+        rawConstructorInvoker = ConstructorByteCodeInvoker.of(entityClass).orElseThrow();
         byteBeanConstructorIndex = byteBeanAccessors.indexOfParams(PARAMETER_TYPES);
         // 查询入口只返回 -1；初始化阶段显式快速失败，避免基准使用无效索引
         if (byteBeanConstructorIndex < 0) {

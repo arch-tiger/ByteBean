@@ -1,18 +1,14 @@
 package io.github.archtiger.bytebean.copier;
 
+import io.github.archtiger.bytebean.copier.internal.*;
 import io.github.archtiger.bytebean.core.ConstructorAccessors;
 import io.github.archtiger.bytebean.core.ReflectUtil;
-import io.github.archtiger.bytebean.copier.internal.ConverterLookup;
-import io.github.archtiger.bytebean.copier.internal.CopyFunction;
-import io.github.archtiger.bytebean.copier.internal.CopyKey;
-import io.github.archtiger.bytebean.copier.internal.CopyResolver;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
-import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -31,7 +27,7 @@ import java.util.function.Supplier;
  * 统一语义契约：来源值 null <b>不覆盖</b>Bean 目标已有值；Record 重建场景缺失组件传 null；
  * 复制为<b>浅拷贝</b>：只搬运 getter 返回值引用，不克隆可变对象。
  * <p>
- * 设计说明：四个入口共用同一份按类型对索引的计划缓存（强键 + 弱值）。配对结果与 registry 无关——
+ * 设计说明：四个入口共用同一份按类型对索引的计划缓存（令牌键 + 弱值）。配对结果与 registry 无关——
  * lambda 把 registry 作为运行期参数，执行时按当次配置查表，因此新增注册对下一次调用立即生效，
  * 不同 registry 也不会串场。
  * <p>
@@ -45,13 +41,16 @@ public final class BeanCopier {
     /**
      * 就地写计划缓存，按来源/目标类型组合索引，两个就地写入口共用。
      * <p>
-     * 强键 + 弱值：{@link CopyKey} 按类相等比较，同一类型对跨调用命中同一计划；
+     * 令牌键 + 弱值：键由 {@link PlanKey} 按类分配的不持有 Class 的身份令牌组成，
+     * 同一类型对跨调用命中同一计划，且不阻止类型与类加载器卸载；
      * 值只被弱引用，计划不常用时可随 GC 回收，回收后按需重建。
      * 缓存条目承载的 CopyFunction 是三参数形式（origin, target, registry），配对结果与 registry 无关：
      * registry 只在执行期参与逐属性查表，因此既不入键，也不影响计划内容。
+     * <p>
+     * 两份计划缓存采用相同配置。
      */
-    private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_COPIER_CACHE =
-            newPlanCache();
+    private static final Cache<PlanKey, CopyFunction<?, ?>> BEAN_COPIER_CACHE =
+            Caffeine.newBuilder().weakValues().build();
 
     /**
      * 创建入口计划缓存：在就地写 / 重建计划外再包一层目标实例工厂，按类型对索引。
@@ -60,41 +59,11 @@ public final class BeanCopier {
      * 工厂校验不能挂在共用计划上，否则就地写会被创建入口的前置条件误伤。
      * 缓存值忽略 {@code target} 参数（实例由计划内部创建），调用方传 {@code null} 占位。
      */
-    private static final Cache<CopyKey, CopyFunction<?, ?>> BEAN_CREATOR_CACHE =
-            newPlanCache();
-
-    /**
-     * 计划缓存共用配置：弱值 + 条数上限 + 访问过期。
-     * <p>
-     * 计划只是优化，淘汰后按需重建；上限防止动态代理等极端场景无界增长，
-     * 访问过期让不活跃条目自行移除，连带释放强键持有的 Class 引用。
-     */
-    private static <K, V> Cache<K, V> newPlanCache() {
-        return Caffeine.newBuilder()
-                .weakValues()
-                .maximumSize(2048)
-                .expireAfterAccess(Duration.ofMinutes(10))
-                .build();
-    }
+    private static final Cache<PlanKey, CopyFunction<?, ?>> BEAN_CREATOR_CACHE =
+            Caffeine.newBuilder().weakValues().build();
 
     private BeanCopier() {
         // 工具类不允许实例化。
-    }
-
-    /**
-     * 清空计划缓存，供容器卸载或热部署时主动释放对来源/目标 Class 的强引用。
-     * <p>
-     * 两个缓存都以强键保存类型对、弱值保存计划；计划被回收后，死条目仍会由强键持有
-     * Class 引用，直到下一次缓存维护。应用服务器共享 ClassLoader 场景下，容器卸载前调用
-     * 本方法可避免旧应用的 DTO Class 被 ByteBean 缓存拖住。
-     * <p>
-     * 清理后下一次复制按需重建计划，复制结果不变。
-     */
-    public static void clearCaches() {
-        BEAN_COPIER_CACHE.invalidateAll();
-        BEAN_CREATOR_CACHE.invalidateAll();
-        BEAN_COPIER_CACHE.cleanUp();
-        BEAN_CREATOR_CACHE.cleanUp();
     }
 
     // ------------------------------------------------------------------------
@@ -261,7 +230,9 @@ public final class BeanCopier {
      */
     @SuppressWarnings("unchecked")
     private static <O, T> CopyFunction<O, T> resolveCopier(Class<?> originClass, Class<?> targetClass) {
-        return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(new CopyKey(originClass, targetClass), CopyResolver::resolve);
+        return (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(
+                PlanKey.of(originClass, targetClass),
+                ignored -> CopyResolver.resolve(new CopyKey(originClass, targetClass)));
     }
 
     /**
@@ -275,7 +246,10 @@ public final class BeanCopier {
      */
     @SuppressWarnings("unchecked")
     private static <O, T> CopyFunction<O, T> resolveCreator(Class<?> originClass, Class<T> targetClass) {
-        return (CopyFunction<O, T>) BEAN_CREATOR_CACHE.get(new CopyKey(originClass, targetClass), BeanCopier::createPlan);
+        final CopyKey key = new CopyKey(originClass, targetClass);
+        return (CopyFunction<O, T>) BEAN_CREATOR_CACHE.get(
+                PlanKey.of(originClass, targetClass),
+                ignored -> createPlan(key));
     }
 
     /**
@@ -298,7 +272,7 @@ public final class BeanCopier {
      * {@link ConstructorAccessors}，后续每份对象只调用零参入口创建。
      * 校验只属于创建入口：{@code copyInto} 的合法目标可以没有无参构造器，不走本方法。
      *
-     * @param key 复制键
+     * @param key 复制解析输入（来源类 + 目标类）
      * @param <O> 来源类型
      * @param <T> 目标类型
      * @return 复制函数，{@code target} 参数被忽略
@@ -311,7 +285,9 @@ public final class BeanCopier {
         // 先校验目标可创建，再解析配对计划：不满足前提的类型在解析配对前就失败，
         // 不触发对目标继承链的方法视图构建。
         requireCreatableTarget(targetClass);
-        final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(key, CopyResolver::resolve);
+        final CopyFunction<O, T> copier = (CopyFunction<O, T>) BEAN_COPIER_CACHE.get(
+                PlanKey.of(key.originClass(), key.targetClass()),
+                ignored -> CopyResolver.resolve(key));
         if (targetClass.isRecord()) {
             return copier;
         }

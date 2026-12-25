@@ -171,7 +171,7 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 ### 4.4 已知局限
 
 - 仿真对照不含已删除方法的历史包装，`CACHED` 与 `FRESH_PLAN` 的差值只等于「计划解析」的成本，不含调用点分支差异。
-- 计划缓存为强键 + 弱值：同一类型对的相等键命中同一计划；弱值回收后的重建路径由 `FRESH_PLAN` 的量级近似。
+- 计划缓存以不持有 Class 的令牌键 + 弱值保存计划：同一类型对命中同一计划；`CACHED` 含令牌键构造，`FRESH_PLAN` 不含；弱值回收后的重建路径由 `FRESH_PLAN` 的量级近似。
 
 ### 4.5 用例清单
 

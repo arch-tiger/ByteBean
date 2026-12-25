@@ -5,6 +5,9 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Enti
 import io.github.archtiger.bytebean.copier.BeanCopier;
 import io.github.archtiger.bytebean.copier.Converter;
 import io.github.archtiger.bytebean.copier.ConverterRegistry;
+import io.github.archtiger.bytebean.copier.internal.ConverterLookup;
+import io.github.archtiger.bytebean.copier.internal.CopyKey;
+import io.github.archtiger.bytebean.copier.internal.CopyResolver;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -28,11 +31,10 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 四条路径共用同一源实例、同一目标实例与同一批字段，写入工作量完全相同：
  * {@code CACHED} / {@code CACHED_REGISTRY} 走生产入口 {@link BeanCopier#copyInto}，命中按类型对缓存的计划；
- * {@code FRESH_PLAN} / {@code FRESH_PLAN_REGISTRY} 先 {@link BeanCopier#clearCaches()} 再走生产入口，
- * 等价仿真「每份对象重建计划」的形态。两者之差即计划解析这一项的成本。
+ * {@code FRESH_PLAN} / {@code FRESH_PLAN_REGISTRY} 直接调用 {@link CopyResolver#resolve(CopyKey)} 解析计划后执行，
+ * 等价仿真「每份对象重建计划」的形态，不干扰生产缓存。两者之差即计划解析这一项的成本。
  * <p>
  * registry 只含一个与夹具类型对无关的转换器条目，保证非空规范化不退化到严格匹配快路径，同时不触发任何转换调用。
- * 注册表的查表入口已收为包内，基准不再自行解析计划执行，统一走生产入口。
  *
  * @author ByteBean Dev
  */
@@ -55,6 +57,8 @@ public class BeanCopierPlanCacheBenchmark {
     private VarHandle[] readBackHandles;
 
     private ConverterRegistry registry;
+    private ConverterLookup lookup;
+    private CopyKey key;
 
     /**
      * 一次性准备实例、回读句柄与转换器注册表，并预热两条生产入口。
@@ -64,6 +68,7 @@ public class BeanCopierPlanCacheBenchmark {
     @Setup(Level.Trial)
     public void setup() throws ReflectiveOperationException {
         final Class<?> entityClass = fieldCount == 10 ? Field10Entity.class : Field100Entity.class;
+        key = new CopyKey(entityClass, entityClass);
         source = entityClass.getDeclaredConstructor().newInstance();
         target = entityClass.getDeclaredConstructor().newInstance();
 
@@ -79,6 +84,8 @@ public class BeanCopierPlanCacheBenchmark {
 
         registry = new ConverterRegistry().register(
                 Converter.of(String.class, Integer.class, Integer::parseInt));
+        // 受控 registry 不含夹具类型对，查表恒未命中；用等价查找函数强制走 Object 路径
+        lookup = ignored -> null;
         // 预热生产入口，使四条路径都在计划已缓存的稳定态下测量
         BeanCopier.copyInto(source, target);
         BeanCopier.copyInto(source, target, registry);
@@ -105,8 +112,7 @@ public class BeanCopierPlanCacheBenchmark {
     /** PF-014-02：等价仿真每份对象重建计划。 */
     @Benchmark
     public void freshPlan(Blackhole blackhole) {
-        BeanCopier.clearCaches();
-        BeanCopier.copyInto(source, target);
+        CopyResolver.resolve(key).copy(source, target, ConverterLookup.NONE);
         consumeTargetFields(blackhole);
     }
 
@@ -120,8 +126,7 @@ public class BeanCopierPlanCacheBenchmark {
     /** PF-014-04：等价仿真每份对象重建计划 + 非空 registry。 */
     @Benchmark
     public void freshPlanWithRegistry(Blackhole blackhole) {
-        BeanCopier.clearCaches();
-        BeanCopier.copyInto(source, target, registry);
+        CopyResolver.resolve(key).copy(source, target, lookup);
         consumeTargetFields(blackhole);
     }
 

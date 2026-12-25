@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.benchmarks.core.threshold;
 
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.Visibility;
@@ -71,7 +72,7 @@ public class ConstructorShardThresholdBenchmark {
     public int constructorCount;
 
     /** 字节码路径访问器；score > 0.12 时为 null，属生产降级行为。 */
-    private ConstructorByteCodeInvoker byteCodeInvoker;
+    private ConstructorInvoker byteCodeInvoker;
 
     /** MethodHandle 回退路径访问器，所有规模点都可建立。 */
     private ConstructorHandleInvoker handleInvoker;
@@ -85,8 +86,8 @@ public class ConstructorShardThresholdBenchmark {
     @Setup(Level.Trial)
     public void setup() {
         final Class<?> entityClass = generateConstructorClass(constructorCount);
-        byteCodeInvoker = ConstructorByteCodeInvoker.of(entityClass);
-        handleInvoker = ConstructorHandleInvoker.of(entityClass);
+        byteCodeInvoker = ConstructorByteCodeInvoker.of(entityClass).orElse(null);
+        handleInvoker = ConstructorHandleInvoker.of(entityClass).orElseThrow();
         targetIndex = constructorCount - 1;
         if (handleInvoker.newInstance(targetIndex, ARGS) == null) {
             throw new IllegalStateException("handle constructor returned null");
@@ -119,7 +120,7 @@ public class ConstructorShardThresholdBenchmark {
     }
 
     /** 统计生成类（隐藏类）的构造器分片叶子方法数；取不到时返回 -1。 */
-    private static int countLeaves(ConstructorByteCodeInvoker invoker) {
+    private static int countLeaves(ConstructorInvoker invoker) {
         try {
             final java.lang.reflect.Field field = ConstructorByteCodeInvoker.class
                     .getDeclaredField("constructorInvoker");

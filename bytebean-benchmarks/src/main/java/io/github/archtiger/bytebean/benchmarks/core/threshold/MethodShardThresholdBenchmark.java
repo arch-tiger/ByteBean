@@ -76,8 +76,8 @@ public class MethodShardThresholdBenchmark {
     @Setup(Level.Trial)
     public void setup() {
         final Class<?> entityClass = generateMethodClass(methodCount);
-        byteCodeInvoker = MethodByteCodeInvoker.of(entityClass);
-        handleInvoker = MethodHandleInvoker.of(entityClass);
+        byteCodeInvoker = MethodByteCodeInvoker.of(entityClass).orElseThrow();
+        handleInvoker = MethodHandleInvoker.of(entityClass).orElseThrow();
         entity = newInstance(entityClass);
         targetIndex = methodCount - 1;
         final int handleValue = handleInvoker.intInvoke0(targetIndex, entity);

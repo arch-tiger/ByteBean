@@ -774,28 +774,6 @@ class BeanCopierBoundaryTest {
     }
 
     /**
-     * EB-049：清空计划缓存后复制能力不变，空缓存上重复清理也不报错。
-     */
-    @Test
-    void eb049ClearCachesKeepsCopyUsable() {
-        final SourceBeanEntity origin = new SourceBeanEntity();
-        origin.setName("alice");
-
-        final TargetBeanEntity first = BeanCopier.copy(origin, TargetBeanEntity.class);
-        assertEquals("alice", first.getName());
-
-        BeanCopier.clearCaches();
-        BeanCopier.clearCaches();
-
-        final TargetBeanEntity second = BeanCopier.copy(origin, TargetBeanEntity.class);
-        assertEquals("alice", second.getName());
-
-        final TargetBeanEntity third = new TargetBeanEntity();
-        BeanCopier.copyInto(origin, third);
-        assertEquals("alice", third.getName());
-    }
-
-    /**
      * EB-050：registry 非空但该属性未命中 converter 时按类型不匹配跳过，不调用来源 getter。
      */
     @Test

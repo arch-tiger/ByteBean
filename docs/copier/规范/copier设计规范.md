@@ -33,7 +33,6 @@ copier 在 core 的索引化访问之上做属性配对、计划缓存与批量�
 - `origin` 为 `null`、`copy` 的 `targetClass` 为 `null`、`copyInto` 的 `target` 为 `null` 时抛 `NullPointerException`（实现约定）。
 - 目标可创建性只看目标类自身声明的 public 构造器，与运行期模块开放度无关：Bean 目标须为可实例化类型且带 public 无参构造器，Record 目标须带 public 规范构造器；不满足时 `copy` 抛 `IllegalArgumentException`（实现约定）。
 - core 抛出的访问异常由 core 抛出，copier 不包装（实现约定）。
-- `BeanCopier.clearCaches()` 清空全部计划缓存：空缓存上重复调用无副作用、不抛异常（使用说明 复制入口表）。
 
 **入口取舍**：复制入口沿两个维度展开——目标从哪来（自动创建 / 写入已有对象 / 以运行时类型克隆），以及是否带转换配置。按这两维切分而不是堆叠选项参数，是因为最常见的新建 DTO 与回填已有对象差别只在写入方式，其余参数保持一致才便于记忆。
 
@@ -107,31 +106,30 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 ### 3.4 计划解析、缓存与执行
 
 1. `registry == null || isEmpty()` 时规范化为严格匹配快路径；registry 非空时同一份计划在执行期逐属性查表。两条分支共用同一次解析与同一份缓存（实现约定）。
-2. 按 `CopyKey(originClass, targetClass)` 查缓存，命中直接执行；键只含来源类与目标类，Registry 不入键、也不进入计划内容（实现约定）。
+2. 按 `PlanKey.of(originClass, targetClass)` 查缓存，命中直接执行；键只含来源类与目标类的身份令牌，Registry 不入键、也不进入计划内容（实现约定）。
 3. `CopyResolver` 按模型分派 → 选来源视图 → `CopyPlanBuilder` 配对 → 产出不可变就地写 `CopyAction[]` 或 Record 重建计划（getter 索引数组 + 构造器索引）。
 4. 执行按计划调用 core 索引化 API；就地写与重建分别收敛到 `CopyPlanBuilder.buildInPlaceCopier` / `buildRecordRebuildCopier`，解析器不复制配对逻辑。
-5. 缓存为单层强键 + 弱值，并设 `maximumSize(2048)` 与 `expireAfterAccess(10 分钟)`：缓存键为 `CopyKey(originClass, targetClass)`，按记录值相等比较；值为 `weakValues()`。`cache.get(key, loader)` 对相等键原子执行，同一类型对的并发首次调用（含每次新建的相等键）只构建一次（实现约定）。
-6. 计划值被 GC 回收或条目访问过期后移除，键与计划对 Class 的引用随之释放；同一类型对再次调用按相等键重建。条数上限与访问过期只为封顶与自动清理，不作为语义：淘汰后重建的计划内容与行为不变。构建抛异常时不写入缓存，下次调用重新构建（实现约定）。
+5. 缓存为单层令牌键 + 弱值：缓存键为 `PlanKey(originToken, targetToken)`，令牌由 `ClassValue` 按类分配且不持有 `Class`，同一类型对跨调用构造出相等的键；值为 `weakValues()`。`cache.get(key, loader)` 对相等键原子执行，同一类型对的并发首次调用只构建一次（实现约定）。
+6. 计划值被 GC 回收后移除，同一类型对再次调用按需重建。键只持有令牌、不引用 `Class`，不阻止类型与类加载器卸载；重建的计划内容与行为不变，构建抛异常时不写入缓存，下次调用重新构建（实现约定）。
 7. 创建入口在类型对首次调用时（缓存未命中）完成目标可创建性校验，只判目标类自身声明的 public 构造器，不读运行期模块开放度：Bean 目标须非 primitive / 数组 / 接口 / abstract / enum，且 `ReflectUtil.getNoArgConstructor` 返回的零参构造器为 `public`；Record 目标须按 `getRecordComponents()` 的类型序列定位到 `public` 规范构造器（JLS 下 public record 必有 public 规范构造器）。校验通过后，Bean 目标由 `ConstructorAccessors.newInstance()` 创建、Record 目标由重建计划创建，后续每份对象不再校验或解析构造器。执行期仍取不到构造器访问（模块限制）时按环境兜底抛 `IllegalArgumentException`，消息不出现 core 概念。`copyInto` 不经过该校验——合法就地写目标可以没有无参构造器（实现约定）。
 8. 就地写计划在构建期固化每个属性的执行方式，`CopyAction` 保存类型码（`typedCode`）、严格匹配标记（`strictMatch`）与预构建的 `ConverterKey`：两侧类型相同且为基本类型时类型码非 0，空查找（`ConverterLookup.NONE`）直接走 `intInvoke0` / `invokeInt1` 等定长入口；非空查找时逐属性调用查找函数，未命中的基本类型属性仍走类型化入口，仅命中 converter 的属性走 `invoke` / `invoke1` 并装箱；引用类型恒走 Object 路径。执行期不再比较类型、不再构造 `ConverterKey`，计划结构与注册表解耦（实现约定）。
-9. `BeanCopier.clearCaches()` 清空两份计划缓存（`invalidateAll` 后 `cleanUp`），供共享 ClassLoader 场景在容器卸载前释放强键对来源 / 目标 Class 的引用；清空后下一次调用按需重建，复制结果与异常形态不变；空缓存上重复调用无副作用、不抛异常（使用说明 复制入口表）。
 
-**为什么是强键加弱值**：复制采用「一次解析、多次执行」——首次按来源类与目标类生成不可变计划，后续调用直接执行。键必须按值相等比较，值则只被弱引用。键用值相等而非引用相等，是因为每次调用都会新建键对象，按引用比较会退化为每次重建计划。值用弱引用，是为了不把 DTO 类钉在内存里：计划一旦不再被需要即可回收，类才能随加载器卸载。
+**为什么是令牌键加弱值**：复制采用「一次解析、多次执行」——首次按来源类与目标类生成不可变计划，后续调用直接执行。键必须跨调用相等，否则每次新建键都会退化为重建计划；同时键不能持有 `Class`，否则静态缓存会钉住类型与类加载器。`ClassValue` 为每个类分配唯一且不引用 `Class` 的身份令牌，以令牌对作键既保证相等命中，又使缓存不阻止卸载；值用弱引用让计划不常用时可回收。
 
-否决过的方案：弱键让实现按引用比较，新建的键永远命不中，等于没有缓存；两层缓存的第一层强引用窗口会长期钉住常用类型，还多一层结构与容量参数要维护；软引用值把回收时机交给堆压力，缓存行为随 GC 抖动、不可预期；按类分桶缓存越过了「只放小元数据」的定位，桶内强引用同样钉住目标类；无界强引用最简单，但永久持有类引用，与可卸载目标直接冲突。
+否决过的方案：直接以 `CopyKey(Class, Class)` 作强键会钉住类，而公开清空入口会无差别清掉同 JVM 内其他调用方的缓存；Caffeine `weakKeys()` 按身份相等，每次新建的键永远命不中；两层缓存的第一层强引用窗口会长期钉住常用类型，还多一层结构与容量参数要维护；软引用值把回收时机交给堆压力，缓存行为随 GC 抖动、不可预期；按类分桶缓存越过了「只放小元数据」的定位，桶内强引用同样钉住目标类；无界强引用最简单，但永久持有类引用，与可卸载目标直接冲突。
 
-代价与兜底：强键在共享加载器场景下可能短暂拖住已卸载应用的类，因此提供主动清空缓存的入口。条数上限与访问过期只用于封顶和清理不活跃条目，不承担语义；计划被淘汰后重建，结果一致。解析失败不写入缓存，坏条目不会留下。
+代价与兜底：类卸载后缓存可能残留只含令牌的死条目，这类条目不引用 `Class`、不影响卸载，也不再自动淘汰；计划被 GC 回收后重建，结果一致。解析失败不写入缓存，坏条目不会留下。
 
 ### 3.5 null 与 Record 重建
 
-- 就地写：来源值为 `null` 时不覆盖，目标保持原值（使用说明 快速上手示例）。
+- 就地写：来源值为 `null` 时不覆盖，目标保持原值。
 - Record 重建：按 `getRecordComponents()` 的分量顺序与类型序列定位规范构造器；缺失或类型不匹配的组件传 `null`，拆箱异常原样传播（实现约定）。
 - 带 Converter 时，就地写跳过 `null`，重建允许转换器处理 `null`（实现约定）。
 
 ### 3.6 依赖与包结构（实现约定）
 
 - core 出机制、copier 出策略：只依赖 `bytebean-core` 的公开访问器与 `core` 包的 `ReflectUtil` / `ExceptionCode`，不依赖 `core.internal.bytecode` / `core.internal.support` 下的内部实现，也不直接使用基础 invoker 实现类。
-- 公开 API 与实现细节分处两个包：`copier/` 只放对外承诺的 `BeanCopier`、`Converter`、`ConverterKey`、`ConverterRegistry`；计划模型、解析器、构建器与命名工具集中在未导出的 `copier/internal/`，其中 `CopyKey` / `CopyFunction` / `CopyResolver` / `ConverterLookup` 供缓存与基准使用，`ConverterRegistry` 的 `lookup` / `isEmpty` 收为包内、由 `BeanCopier` 构造 `ConverterLookup` 后跨包传递，非契约性由包不导出承担，不承诺外部兼容。模块只导出 `copier/`，内部包在模块路径上不可访问（边界见 [`../../工程规范.md`](../../工程规范.md) §4.3）。
+- 公开 API 与实现细节分处两个包：`copier/` 只放对外承诺的 `BeanCopier`、`Converter`、`ConverterKey`、`ConverterRegistry`；计划模型、解析器、构建器与命名工具集中在未导出的 `copier/internal/`，其中 `CopyKey` / `PlanKey` / `CopyFunction` / `CopyResolver` / `ConverterLookup` 供解析、缓存与基准使用，`ConverterRegistry` 的 `lookup` / `isEmpty` 收为包内、由 `BeanCopier` 构造 `ConverterLookup` 后跨包传递，非契约性由包不导出承担，不承诺外部兼容。模块只导出 `copier/`，内部包在模块路径上不可访问（边界见 [`../../工程规范.md`](../../工程规范.md) §4.3）。
 - 缓存依赖由 `bytebean-shaded-caffeine` 提供，不向调用方传递。
 
 ### 3.7 与 core 的依赖边界
@@ -157,7 +155,7 @@ copier 只允许依赖 core 的公开面（定义见 [`../../core/规范/core设
 属性忽略的实现代价：
 
 1. **计划形状随忽略集变化**：配对在计划构建期完成（§3.2），忽略必须在这一步过滤，忽略集不同的计划不能共用。`ConverterRegistry` 不参与计划键，是因为它只影响执行期取值（§3.4），忽略集不具备这一性质。
-2. **计划键需扩展**：`CopyKey` 增加忽略集维度，按不可变集合的值相等比较；同一类型对的计划条数按忽略组合放大，需调用方复用同一集合实例或常量集合。
+2. **计划键需扩展**：`PlanKey` 增加忽略集维度，按不可变集合的值相等比较；同一类型对的计划条数按忽略组合放大，需调用方复用同一集合实例或常量集合。
 3. **入口数量翻倍**：每个复制入口各需增加忽略重载，入口数量翻倍。若实现，优先以参数对象（`CopyOptions`）收敛，不再按重载扩张。
 4. **与 `copyInto` 的交互**：忽略属性在就地写入时不写入，目标保留原值，与「源为 `null` 不覆盖」（§3.3）正交，需分别覆盖测试。
 
@@ -263,7 +261,7 @@ null 语义：`null` 输入直接返回 `null`——就地写路径本来就会�
 | INV-08 | 路径差异与失败形态按 §5 区分 使用说明 契约与实现约定 |
 | INV-09 | 创建入口的目标实例工厂按类型对缓存，每份对象只执行一次 `newInstance()`；`copyInto` 不做无参构造器校验 |
 | INV-10 | 就地写计划为类型匹配的基本类型属性预选类型化 getter / setter 入口；`registry` 非空但该属性未命中 converter 时仍走类型化入口；执行期不改变复制结果、null 语义与异常形态 |
-| INV-11 | 计划缓存为单层强键 + 弱值：`CopyKey` 按值相等比较，同一类型对（含新建的相等键）在计划存活期间只构建一次；值弱引用，非热计划可被回收后重建；构建失败不写入缓存 |
+| INV-11 | 计划缓存为单层令牌键 + 弱值：令牌由 `ClassValue` 按类分配且不持有 `Class`，同一类型对在计划存活期间只构建一次；值弱引用，非热计划可被回收后重建；构建失败不写入缓存；缓存不阻止类型与类加载器卸载 |
 
 ## 5. 实现细化与契约差异
 
@@ -279,9 +277,9 @@ null 语义：`null` 输入直接返回 `null`——就地写路径本来就会�
 | null 覆盖策略 | 就地写示例显示不覆盖；重建未声明 | 就地写跳过 null；重建传 null 或交 Converter | 实现约定 | 保留 |
 | Bean 目标缺少无参构造器 | 未声明 | 抛 `IllegalArgumentException`；判据为目标的 public 构造器（Bean 为 public 无参、Record 为 public 规范构造器），在类型对首次调用时校验一次，消息为 `no public no-arg constructor` / `no public canonical constructor` | 实现约定 | 保留 |
 | 入参为 null | 未声明 | 抛 `NullPointerException` | 实现约定 | 保留 |
-| 缓存与 Registry | 未声明 | 计划按类型对缓存（强键 + 弱值），与 Registry 无关；非空 Registry 只影响执行期逐属性查表 | 实现约定 | 保留 |
+| 缓存与 Registry | 未声明 | 计划按类型对缓存（令牌键 + 弱值），与 Registry 无关；非空 Registry 只影响执行期逐属性查表 | 实现约定 | 保留 |
 | 重载冲突 | 未声明 | 同键保留子类优先的首个声明 | 实现约定 | 保留 |
-| 计划缓存结构 | 未声明 | 按 `(originClass, targetClass)` 强键、计划值弱引用的单层 Caffeine `Cache`；不用 `weakKeys()`、不做两层缓存、不用 `softValues()`、不用 `ClassValue`、不用无界强引用；条数上限与访问过期只作封顶与清理 | 实现约定 | 保留 |
+| 计划缓存结构 | 未声明 | 按 `(originToken, targetToken)` 令牌键、计划值弱引用的单层 Caffeine `Cache`；令牌由 `ClassValue` 按类分配且不持有 `Class`；不用 `weakKeys()`、不做两层缓存、不用 `softValues()`、不用无界强引用、不提供主动清空入口；不设条数上限与访问过期 | 实现约定 | 保留 |
 
 转换：
 
@@ -308,6 +306,6 @@ null 语义：`null` 输入直接返回 `null`——就地写路径本来就会�
 
 ## 6. 测试文档
 
-- 复制与转换：[`../测试用例/复制与转换测试设计与用例.md`](../测试用例/复制与转换测试设计与用例.md)。复制覆盖功能与边界、计划缓存（含 `clearCaches()`）、并发场景；转换行为在该文档内独立成段，内置转换器按成功 / 失败、枚举默认跳过、日期与 `UUID`、`null` 输入、覆盖隔离分别覆盖。
+- 复制与转换：[`../测试用例/复制与转换测试设计与用例.md`](../测试用例/复制与转换测试设计与用例.md)。复制覆盖功能与边界、计划缓存、并发场景；转换行为在该文档内独立成段，内置转换器按成功 / 失败、枚举默认跳过、日期与 `UUID`、`null` 输入、覆盖隔离分别覆盖。
 - 命名与字符串工具：[`../测试用例/工具测试设计与用例.md`](../测试用例/工具测试设计与用例.md)。
 - 用例以 使用说明 与本文件为预期来源，不得用测试现状反向改写契约。
