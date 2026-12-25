@@ -145,7 +145,6 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
         }
     }
 
-    // 写入合法区间为 [0, W)；无 tableswitch 兜底，越界与写 final 在此拦截并统一报 Invalid field index
     private void checkWritable(int index, Object instance) {
         if (index < 0 || index >= writableCount) {
             reject(instance, index);
@@ -153,7 +152,7 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
     }
 
     private void checkType(int index, Class<?> expected, Object instance) {
-        if (fieldTypes[index] != expected) {
+        if (index < 0 || index >= fieldTypes.length || fieldTypes[index] != expected) {
             reject(instance, index);
         }
     }
@@ -172,56 +171,48 @@ public final class FieldVarHandleInvoker implements FieldInvoker {
 
     @Override
     public byte getByte(int index, Object instance) {
-        checkIndex(index, instance);
         checkType(index, byte.class, instance);
         return (byte) varHandles[index].get(instance);
     }
 
     @Override
     public short getShort(int index, Object instance) {
-        checkIndex(index, instance);
         checkType(index, short.class, instance);
         return (short) varHandles[index].get(instance);
     }
 
     @Override
     public int getInt(int index, Object instance) {
-        checkIndex(index, instance);
         checkType(index, int.class, instance);
         return (int) varHandles[index].get(instance);
     }
 
     @Override
     public long getLong(int index, Object instance) {
-        checkIndex(index, instance);
         checkType(index, long.class, instance);
         return (long) varHandles[index].get(instance);
     }
 
     @Override
     public float getFloat(int index, Object instance) {
-        checkIndex(index, instance);
         checkType(index, float.class, instance);
         return (float) varHandles[index].get(instance);
     }
 
     @Override
     public double getDouble(int index, Object instance) {
-        checkIndex(index, instance);
         checkType(index, double.class, instance);
         return (double) varHandles[index].get(instance);
     }
 
     @Override
     public boolean getBoolean(int index, Object instance) {
-        checkIndex(index, instance);
         checkType(index, boolean.class, instance);
         return (boolean) varHandles[index].get(instance);
     }
 
     @Override
     public char getChar(int index, Object instance) {
-        checkIndex(index, instance);
         checkType(index, char.class, instance);
         return (char) varHandles[index].get(instance);
     }

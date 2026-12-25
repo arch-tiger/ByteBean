@@ -58,7 +58,9 @@ final class FieldAccessMetaResolver {
                 .toList();
     }
 
-    // 排序键序即契约：调整任一键都会破坏字节码写入器的索引区间分派；同类内由稳定排序沿用视图顺序
+    // 排序键序即契约：调整任一键都会破坏字节码写入器的索引区间分派；同类内由稳定排序沿用视图顺序。
+    // 第二键（可写性）使可写段连续排在前、final 段排尾：被 FieldSharding.SetRouterBody 的跳号 tableswitch
+    // 与按可写性条件建叶子强依赖，改动该键序会让 set 分片静默错位，禁止调整。
     private static Comparator<FieldAccessMeta> indexOrder(Class<?> targetClass) {
         return Comparator
                 .comparingInt((FieldAccessMeta access) ->

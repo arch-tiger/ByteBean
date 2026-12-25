@@ -60,7 +60,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         checkIndex(index);
         final Class<?> declaredType = declaredReturnTypes[index];
         if (declaredType != expectedType) {
-            throw new IllegalArgumentException("Method return type at index " + index + " is "
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RETURN_TYPE_PREFIX + index + " is "
                     + declaredType.getTypeName() + ", expected " + expectedType.getTypeName());
         }
     }
@@ -201,7 +201,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
                 }
             };
         } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_ARGUMENT_TYPES_PREFIX + index, e);
         } catch (RuntimeException | Error e) {
             // 运行时异常与 Error 直接重抛；受检异常在下方以 sneaky-throw 原样抛出，与字节码路径一致。
             throw e;
@@ -216,7 +216,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return methodHandles[index].invokeExact(instance);
         } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_ARGUMENT_TYPES_PREFIX + index, e);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
@@ -229,7 +229,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return methodHandles[index].invokeExact(instance, arg1);
         } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException("Method argument types do not match at index " + index, e);
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_ARGUMENT_TYPES_PREFIX + index, e);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {
@@ -258,7 +258,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return (int) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Method result at index " + index + " is not " + int.class.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + int.class.getTypeName());
         }
     }
 
@@ -268,7 +268,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return (long) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Method result at index " + index + " is not " + long.class.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + long.class.getTypeName());
         }
     }
 
@@ -278,7 +278,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return (float) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Method result at index " + index + " is not " + float.class.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + float.class.getTypeName());
         }
     }
 
@@ -288,7 +288,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return (double) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Method result at index " + index + " is not " + double.class.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + double.class.getTypeName());
         }
     }
 
@@ -298,7 +298,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return (boolean) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Method result at index " + index + " is not " + boolean.class.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + boolean.class.getTypeName());
         }
     }
 
@@ -308,7 +308,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return (byte) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Method result at index " + index + " is not " + byte.class.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + byte.class.getTypeName());
         }
     }
 
@@ -318,7 +318,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return (short) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Method result at index " + index + " is not " + short.class.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + short.class.getTypeName());
         }
     }
 
@@ -328,7 +328,7 @@ public final class MethodHandleInvoker implements MethodInvoker {
         try {
             return (char) callUnchecked(index, instance, arguments);
         } catch (ClassCastException e) {
-            throw new IllegalArgumentException("Method result at index " + index + " is not " + char.class.getTypeName());
+            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + char.class.getTypeName());
         }
     }
 
