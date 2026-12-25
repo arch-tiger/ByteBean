@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.benchmarks.core.invoker.method.raw;
 
+import com.esotericsoftware.reflectasm.MethodAccess;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
@@ -18,6 +19,10 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.Warmup;
 import org.openjdk.jmh.infra.Blackhole;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -46,9 +51,14 @@ import java.util.concurrent.TimeUnit;
 public class MethodConstIndexVsArrayIndexBenchmark {
 
     private static final String GETTER_NAME = "getField5";
+    private static final Object[] NO_ARGS = new Object[0];
 
     private Field100Entity entity;
     private MethodInvoker rawMethodInvoker;
+    private Method reflectGetter;
+    private MethodHandle getterHandle;
+    private MethodAccess reflectasmMethodAccess;
+    private int reflectasmGetterIndex;
 
     /** 常量 index 形态：private 实例字段，@Setup 赋值一次。 */
     private int finalIndex;
@@ -57,7 +67,7 @@ public class MethodConstIndexVsArrayIndexBenchmark {
     private int[] indexSlot;
 
     /**
-     * 准备实体与裸生成类实例，运行时解析被测 getter 的局部索引并校验。
+     * 准备实体、反射方法、MethodHandle、ReflectASM 索引与裸生成类实例，运行时解析被测 getter 索引并校验。
      *
      * @throws ReflectiveOperationException 类或方法解析失败时抛出
      */
@@ -66,6 +76,17 @@ public class MethodConstIndexVsArrayIndexBenchmark {
         final Class<?> entityClass = Field100Entity.class;
         entity = new Field100Entity();
         rawMethodInvoker = MethodByteCodeInvoker.of(entityClass);
+
+        reflectGetter = entityClass.getMethod(GETTER_NAME);
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        getterHandle = lookup.unreflect(reflectGetter)
+                .asType(MethodType.methodType(Object.class, entityClass));
+
+        reflectasmMethodAccess = MethodAccess.get(entityClass);
+        reflectasmGetterIndex = reflectasmMethodAccess.getIndex(GETTER_NAME);
+        if (reflectasmGetterIndex < 0) {
+            throw new IllegalStateException("Cannot find getter by ReflectASM: " + GETTER_NAME);
+        }
 
         final MethodGroup group = MethodGroup.of(entityClass).filterDeclared(entityClass);
         final int idx = indexOfMethod(group.method0List(), GETTER_NAME);
@@ -94,6 +115,24 @@ public class MethodConstIndexVsArrayIndexBenchmark {
     @Benchmark
     public void directGet(Blackhole blackhole) {
         blackhole.consume(entity.getField5());
+    }
+
+    /** 传统反射读。 */
+    @Benchmark
+    public void reflectGet(Blackhole blackhole) throws ReflectiveOperationException {
+        blackhole.consume(reflectGetter.invoke(entity));
+    }
+
+    /** MethodHandle 读，句柄为 static final 承载的常量形态。 */
+    @Benchmark
+    public void methodHandleGet(Blackhole blackhole) throws Throwable {
+        blackhole.consume(getterHandle.invoke(entity));
+    }
+
+    /** ReflectASM 按索引读。 */
+    @Benchmark
+    public void reflectasmGet(Blackhole blackhole) {
+        blackhole.consume(reflectasmMethodAccess.invoke(entity, reflectasmGetterIndex, NO_ARGS));
     }
 
     /** 常量 index：private 实例字段，JIT 可折叠 tableswitch。 */
