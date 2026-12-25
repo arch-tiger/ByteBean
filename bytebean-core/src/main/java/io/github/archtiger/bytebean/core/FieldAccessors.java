@@ -4,9 +4,10 @@ import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefix
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
+import io.github.archtiger.bytebean.core.internal.support.utils.SegmentRouting;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
-import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
@@ -170,15 +171,12 @@ public final class FieldAccessors {
 
         // fieldAccessMetaList 按声明类层级升序，当前类有字段时先出现，占 0 号段且 invoker 存于 invokers[0]
         int primaryCount = 0;
-        for (int i = 0; i < fieldCount; i++) {
-            final FieldAccessMeta fieldAccessMeta = fieldAccessMetaList.get(i);
+        for (FieldAccessMeta fieldAccessMeta : fieldAccessMetaList) {
             final Field field = fieldAccessMeta.field();
             final Class<?> declaringClass = field.getDeclaringClass();
 
-            final int seg = segmentByClass.computeIfAbsent(declaringClass, declaring -> {
-                invokerList.add(invokersByClass.get(declaring));
-                return invokerList.size() - 1;
-            });
+            final int seg = SegmentRouting.segmentOf(
+                    declaringClass, invokersByClass, invokerList, segmentByClass);
             final int localIndex = localIndexMaps.get(declaringClass).get(field);
             final int packedIndex = (seg << shift) | localIndex;
             writable[packedIndex] = fieldAccessMeta.writable();

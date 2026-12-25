@@ -3,8 +3,9 @@ package io.github.archtiger.bytebean.core.internal.bytecode.field;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
+import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 
 import java.util.List;
 
@@ -20,13 +21,19 @@ final class FieldSetterByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 本分片首个声明类局部索引；未分片时为 0。 */
+    /**
+     * 本分片首个声明类局部索引；未分片时为 0。
+     */
     private final int low;
 
-    /** 同一声明类的字段列表（本分片切片，仅可写），按局部索引顺序排列 */
+    /**
+     * 同一声明类的字段列表（本分片切片，仅可写），按局部索引顺序排列
+     */
     private final List<FieldAccessMeta> fields;
 
-    /** 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。 */
+    /**
+     * 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。
+     */
     private final boolean targetInstanceAtSlot2;
 
     public FieldSetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields) {
@@ -36,13 +43,13 @@ final class FieldSetterByteCode implements MethodBodyWriter {
     /**
      * 分片叶子模式的构造器。
      *
-     * @param targetClass             目标类
-     * @param low                     本分片的首局部索引
-     * @param fields                  本分片覆盖的可写字段列表
-     * @param targetInstanceAtSlot2   true 表示 slot 2 已是目标类型（router 传入），跳过 checkcast
+     * @param targetClass           目标类
+     * @param low                   本分片的首局部索引
+     * @param fields                本分片覆盖的可写字段列表
+     * @param targetInstanceAtSlot2 true 表示 slot 2 已是目标类型（router 传入），跳过 checkcast
      */
     public FieldSetterByteCode(Class<?> targetClass, int low, List<FieldAccessMeta> fields,
-                              boolean targetInstanceAtSlot2) {
+                               boolean targetInstanceAtSlot2) {
         this.targetClass = targetClass;
         this.low = low;
         this.fields = fields;
@@ -127,10 +134,7 @@ final class FieldSetterByteCode implements MethodBodyWriter {
             instanceSlot = 2;
         }
 
-        ByteCodeLabel invalidLabel = e.newLabel();
-        e.load(1, int.class);
-        e.pushInt(expectedIndex);
-        e.ifIntNotEqual(invalidLabel);
+        ByteCodeLabel invalidLabel = ShardingSupport.emitSingleIndexCheck(e, expectedIndex);
 
         e.load(instanceSlot, targetClass);
         e.load(3, Object.class);

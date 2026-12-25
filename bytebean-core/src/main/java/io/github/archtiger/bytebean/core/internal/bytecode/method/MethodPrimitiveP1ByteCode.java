@@ -3,8 +3,8 @@ package io.github.archtiger.bytebean.core.internal.bytecode.method;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -21,13 +21,19 @@ final class MethodPrimitiveP1ByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 该基本参数类型连续段的首个声明类局部索引 */
+    /**
+     * 该基本参数类型连续段的首个声明类局部索引
+     */
     private final int low;
 
-    /** 该基本参数类型的方法，按局部索引递增排列 */
+    /**
+     * 该基本参数类型的方法，按局部索引递增排列
+     */
     private final List<MethodIdentify> identifyMethodList;
 
-    /** 基本类型，决定实参加载指令 */
+    /**
+     * 基本类型，决定实参加载指令
+     */
     private final Class<?> primitiveType;
 
     public MethodPrimitiveP1ByteCode(Class<?> targetClass, int low, List<MethodIdentify> identifyMethodList,
@@ -51,19 +57,10 @@ final class MethodPrimitiveP1ByteCode implements MethodBodyWriter {
         int valueSlotSize = ByteCodeEmitter.slotSize(primitiveType);
         int castedInstanceSlot = 3 + valueSlotSize;
 
-        e.load(2, Object.class);
-        e.checkCast(targetClass);
-        e.store(castedInstanceSlot, targetClass);
-
-        e.load(1, int.class);
+        e.castInstanceTo(2, castedInstanceSlot, targetClass);
 
         ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel[] labels = new ByteCodeLabel[identifyMethodList.size()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = e.newLabel();
-        }
-
-        e.tableSwitch(low, low + identifyMethodList.size() - 1, defaultLabel, labels);
+        ByteCodeLabel[] labels = e.switchOnIndex(low, identifyMethodList.size(), defaultLabel);
 
         for (int i = 0; i < identifyMethodList.size(); i++) {
             Method method = identifyMethodList.get(i).access().method();
@@ -76,12 +73,7 @@ final class MethodPrimitiveP1ByteCode implements MethodBodyWriter {
 
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
 
-            if (method.getReturnType() == void.class) {
-                e.pushNull();
-            } else {
-                e.box(method.getReturnType());
-            }
-            e.returnValue(Object.class);
+            e.returnBoxed(method.getReturnType());
         }
 
         e.mark(defaultLabel);

@@ -3,8 +3,8 @@ package io.github.archtiger.bytebean.core.internal.bytecode.constructor;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
 
 import java.lang.reflect.Constructor;
 import java.util.List;
@@ -20,7 +20,9 @@ final class ConstructorByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 构造器列表，按全局索引顺序排列 */
+    /**
+     * 构造器列表，按全局索引顺序排列
+     */
     private final List<ConstructorAccessMeta> constructors;
 
     public ConstructorByteCode(Class<?> targetClass, List<ConstructorAccessMeta> constructors) {
@@ -32,38 +34,26 @@ final class ConstructorByteCode implements MethodBodyWriter {
     public void write(ByteCodeEmitter e) {
         // 局部变量表: slot 0=this  slot 1=int index  slot 2=Object[] args
 
-        e.load(1, int.class);
-
         ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel[] labels = new ByteCodeLabel[constructors.size()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = e.newLabel();
-        }
-
-        e.tableSwitch(0, constructors.size() - 1, defaultLabel, labels);
+        ByteCodeLabel[] labels = e.switchOnIndex(0, constructors.size(), defaultLabel);
 
         for (int i = 0; i < constructors.size(); i++) {
-            Constructor<?> constructor = constructors.get(i).constructor();
             e.mark(labels[i]);
-
-            e.newObject(targetClass);
-            e.dup();
-
-            Class<?>[] paramTypes = constructor.getParameterTypes();
-
-            // 参数数量校验已上移到 ConstructorByteCodeInvoker，生成分支只做取参与构造调用。
-            for (int j = 0; j < paramTypes.length; j++) {
-                e.load(2, Object[].class);
-                e.pushInt(j);
-                e.arrayLoad(Object.class);
-                e.unboxOrCast(paramTypes[j]);
-            }
-
-            e.invokeConstructor(targetClass, paramTypes);
-            e.returnValue(Object.class);
+            emitConstructorCall(e, targetClass, constructors.get(i).constructor());
         }
 
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX);
+    }
+
+    // 参数数量校验已上移到 ConstructorByteCodeInvoker，生成分支只做取参与构造调用。
+    static void emitConstructorCall(ByteCodeEmitter e, Class<?> targetClass, Constructor<?> constructor) {
+        e.newObject(targetClass);
+        e.dup();
+
+        Class<?>[] paramTypes = constructor.getParameterTypes();
+        e.loadArguments(2, paramTypes);
+        e.invokeConstructor(targetClass, paramTypes);
+        e.returnValue(Object.class);
     }
 }

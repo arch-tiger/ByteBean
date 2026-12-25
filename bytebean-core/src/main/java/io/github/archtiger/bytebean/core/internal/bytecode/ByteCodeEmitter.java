@@ -248,6 +248,84 @@ public interface ByteCodeEmitter {
     void pushNull();
 
     /**
+     * 从 {@code fromSlot} 加载 Object 实例、强转为 {@code type} 并存入 {@code toSlot}。
+     *
+     * @param fromSlot 源局部变量槽位，存放 Object 实例
+     * @param toSlot   目标局部变量槽位，存放强转后的实例
+     * @param type     目标类型，非 null
+     */
+    default void castInstanceTo(int fromSlot, int toSlot, Class<?> type) {
+        load(fromSlot, Object.class);
+        checkCast(type);
+        store(toSlot, type);
+    }
+
+    /**
+     * 当实例尚未强转时完成强转，并返回实例所在的实际槽位。
+     *
+     * @param fromSlot    源局部变量槽位，存放目标类型或 Object 实例
+     * @param toSlot      强转后存放目标类型实例的槽位
+     * @param type        目标类型，非 null
+     * @param alreadyCast true 表示入口已提供目标类型实例，无需强转
+     * @return 实例所在的槽位
+     */
+    default int castInstanceIfNeeded(int fromSlot, int toSlot, Class<?> type, boolean alreadyCast) {
+        if (alreadyCast) {
+            return fromSlot;
+        }
+        castInstanceTo(fromSlot, toSlot, type);
+        return toSlot;
+    }
+
+    /**
+     * 以局部变量 slot 1 的 int 索引发出连续 tableswitch，并创建全部 case 标记。
+     *
+     * @param low  最小索引
+     * @param size case 数量，对应区间 [low, low + size - 1]
+     * @param dflt 区间外的默认分支标记
+     * @return 依次为 low..low + size - 1 各索引的分支标记
+     */
+    default ByteCodeLabel[] switchOnIndex(int low, int size, ByteCodeLabel dflt) {
+        load(1, int.class);
+        ByteCodeLabel[] labels = new ByteCodeLabel[size];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = newLabel();
+        }
+        tableSwitch(low, low + size - 1, dflt, labels);
+        return labels;
+    }
+
+    /**
+     * 从 Object[] 参数数组按形参类型逐项取参并适配，压入调用栈。
+     * 调用前需保证接收者已在栈底就位。
+     *
+     * @param arraySlot  Object[] 参数数组所在局部变量槽位
+     * @param paramTypes 形参类型数组，按声明顺序
+     */
+    default void loadArguments(int arraySlot, Class<?>[] paramTypes) {
+        for (int j = 0; j < paramTypes.length; j++) {
+            load(arraySlot, Object[].class);
+            pushInt(j);
+            arrayLoad(Object.class);
+            unboxOrCast(paramTypes[j]);
+        }
+    }
+
+    /**
+     * 将目标方法返回值适配为 Object 并返回：void 返回 null，其余装箱后返回。
+     *
+     * @param returnType 目标方法返回类型，{@code void.class} 表示无返回值
+     */
+    default void returnBoxed(Class<?> returnType) {
+        if (returnType == void.class) {
+            pushNull();
+        } else {
+            box(returnType);
+        }
+        returnValue(Object.class);
+    }
+
+    /**
      * 发出方法调用指令：按 {@code owner} 是否为接口自动选择 {@code INVOKEINTERFACE} 或 {@code INVOKEVIRTUAL}，
      * 描述符由返回类型与参数类型拼出，调用方不需要手写描述符字符串。
      * <p>

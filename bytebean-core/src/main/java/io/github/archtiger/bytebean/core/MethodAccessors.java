@@ -5,6 +5,7 @@ import io.github.archtiger.bytebean.core.internal.support.model.MethodAccessMeta
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
+import io.github.archtiger.bytebean.core.internal.support.utils.SegmentRouting;
 import io.github.archtiger.bytebean.core.invoker.method.MethodByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
@@ -161,15 +162,13 @@ public final class MethodAccessors {
 
         // methods 按声明类层级升序，当前类有方法时先出现，占 0 号段且 invoker 存于 invokers[0]
         int primaryCount = 0;
-        for (int i = 0; i < methodCount; i++) {
-            final MethodAccessMeta access = methods.get(i).access();
+        for (MethodIdentify methodIdentify : methods) {
+            final MethodAccessMeta access = methodIdentify.access();
             final Method method = access.method();
             final Class<?> declaringClass = method.getDeclaringClass();
 
-            final int seg = segmentByClass.computeIfAbsent(declaringClass, declaring -> {
-                invokerList.add(invokersByClass.get(declaring));
-                return invokerList.size() - 1;
-            });
+            final int seg = SegmentRouting.segmentOf(
+                    declaringClass, invokersByClass, invokerList, segmentByClass);
             final int localIndex = localIndexMaps.get(declaringClass).get(method);
             methodIndexes.put(method, (seg << shift) | localIndex);
             if (declaringClass == targetClass) {
@@ -190,8 +189,9 @@ public final class MethodAccessors {
                 .toList();
 
         final Map<Method, Integer> localIndexMap = new LinkedHashMap<>(methods.size());
-        for (int i = 0; i < methods.size(); i++) {
-            localIndexMap.put(methods.get(i), i);
+        int localIndex = 0;
+        for (Method method : methods) {
+            localIndexMap.put(method, localIndex++);
         }
         return localIndexMap;
     }

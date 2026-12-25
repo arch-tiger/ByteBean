@@ -1,5 +1,7 @@
 package io.github.archtiger.bytebean.core.internal.support.utils;
 
+import org.jspecify.annotations.NonNull;
+
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -26,11 +28,17 @@ import java.lang.reflect.Modifier;
 public final class AccessCapability {
 
     public enum Level {
-        /** 具备私有访问权，可访问全部实例成员。 */
+        /**
+         * 具备私有访问权，可访问全部实例成员。
+         */
         PRIVATE,
-        /** 仅 public 成员可访问，字节码只发射 public 成员，句柄由 {@link MethodHandles#publicLookup()} 建立。 */
+        /**
+         * 仅 public 成员可访问，字节码只发射 public 成员，句柄由 {@link MethodHandles#publicLookup()} 建立。
+         */
         PUBLIC_ONLY,
-        /** 无可访问成员，聚合入口直接返回空 Optional。 */
+        /**
+         * 无可访问成员，聚合入口直接返回空 Optional。
+         */
         NONE
     }
 
@@ -41,7 +49,7 @@ public final class AccessCapability {
      */
     private static final ClassValue<Level> LEVEL_CACHE = new ClassValue<>() {
         @Override
-        protected Level computeValue(Class<?> type) {
+        protected Level computeValue(@NonNull Class<?> type) {
             return probe(type);
         }
     };
@@ -98,7 +106,7 @@ public final class AccessCapability {
         }
         if (!Modifier.isPublic(method.getModifiers())
                 || !isPubliclyAccessible(method.getReturnType())
-                || !arePubliclyAccessible(method.getParameterTypes())) {
+                || hasNonPubliclyAccessible(method.getParameterTypes())) {
             return false;
         }
         try {
@@ -124,7 +132,7 @@ public final class AccessCapability {
             return false;
         }
         if (!Modifier.isPublic(constructor.getModifiers())
-                || !arePubliclyAccessible(constructor.getParameterTypes())) {
+                || hasNonPubliclyAccessible(constructor.getParameterTypes())) {
             return false;
         }
         try {
@@ -206,11 +214,15 @@ public final class AccessCapability {
      * @return 具备私有访问权返回 true
      */
     private static boolean hasPrivateAccess(Class<?> type) {
+        return tryPrivateLookupIn(type) || (addReadEdge(type) && tryPrivateLookupIn(type));
+    }
+
+    private static boolean tryPrivateLookupIn(Class<?> type) {
         try {
             MethodHandles.privateLookupIn(type, LOOKUP);
             return true;
         } catch (IllegalAccessException e) {
-            return addReadEdge(type) && hasPrivateAccessAfterReadEdge(type);
+            return false;
         }
     }
 
@@ -234,21 +246,12 @@ public final class AccessCapability {
         }
     }
 
-    private static boolean hasPrivateAccessAfterReadEdge(Class<?> type) {
-        try {
-            MethodHandles.privateLookupIn(type, LOOKUP);
-            return true;
-        } catch (IllegalAccessException e) {
-            return false;
-        }
-    }
-
-    private static boolean arePubliclyAccessible(Class<?>[] types) {
+    private static boolean hasNonPubliclyAccessible(Class<?>[] types) {
         for (Class<?> type : types) {
             if (!isPubliclyAccessible(type)) {
-                return false;
+                return true;
             }
         }
-        return true;
+        return false;
     }
 }

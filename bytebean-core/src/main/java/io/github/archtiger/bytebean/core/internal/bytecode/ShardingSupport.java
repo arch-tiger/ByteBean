@@ -2,6 +2,7 @@ package io.github.archtiger.bytebean.core.internal.bytecode;
 
 import org.objectweb.asm.Label;
 
+import java.util.List;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 import java.util.function.IntUnaryOperator;
@@ -20,7 +21,9 @@ import java.util.function.IntUnaryOperator;
  */
 public final class ShardingSupport {
 
-    /** JIT FreqInlineSize 默认值，可由 {@code bytebean.inline.size} 覆盖。 */
+    /**
+     * JIT FreqInlineSize 默认值，可由 {@code bytebean.inline.size} 覆盖。
+     */
     public static final int FREQ_INLINE_SIZE = Integer.getInteger("bytebean.inline.size", 325);
 
     private static final int MIN_SHIFT = 2;
@@ -51,6 +54,114 @@ public final class ShardingSupport {
      * @param count 叶子数量
      */
     public record LeafSummary(int max, int sum, int count) {
+    }
+
+    /**
+     * tableswitch 的默认分支与叶子标签。
+     *
+     * @param defaultLabel 默认分支标签
+     * @param labels       按索引顺序排列的分支标签
+     */
+    public record SwitchLabels(ByteCodeLabel defaultLabel, ByteCodeLabel[] labels) {
+    }
+
+    /**
+     * 返回指定下标所在分片的结束下标（不含）。
+     *
+     * @param items 有序成员列表
+     * @param from  当前分片起始下标
+     * @param shift 片宽
+     * @return 当前分片的结束下标
+     */
+    public static int shardEnd(List<?> items, int from, int shift) {
+        int currentShard = from >>> shift;
+        int to = from + 1;
+        while (to < items.size() && (to >>> shift) == currentShard) {
+            to++;
+        }
+        return to;
+    }
+
+    /**
+     * 发射高位选叶子的 router tableswitch 前导，索引先右移 shift 位。
+     *
+     * @param e     字节码写入器
+     * @param count 叶子数量
+     * @param shift 片宽
+     * @return 默认分支与叶子标签
+     */
+    public static SwitchLabels emitHighShardSwitch(ByteCodeEmitter e, int count, int shift) {
+        ByteCodeLabel defaultLabel = e.newLabel();
+        ByteCodeLabel[] labels = newLabels(e, count);
+        e.load(1, int.class);
+        e.pushInt(shift);
+        e.unsignedShiftRight();
+        e.tableSwitch(0, count - 1, defaultLabel, labels);
+        return new SwitchLabels(defaultLabel, labels);
+    }
+
+    /**
+     * 发射单片体内按全局索引直接分派的 tableswitch 前导。
+     *
+     * @param e     字节码写入器
+     * @param low   最小索引
+     * @param count 分支数量
+     * @return 默认分支与叶子标签
+     */
+    public static SwitchLabels emitIndexSwitch(ByteCodeEmitter e, int low, int count) {
+        e.load(1, int.class);
+        ByteCodeLabel defaultLabel = e.newLabel();
+        ByteCodeLabel[] labels = newLabels(e, count);
+        e.tableSwitch(low, low + count - 1, defaultLabel, labels);
+        return new SwitchLabels(defaultLabel, labels);
+    }
+
+    /**
+     * 公开入口强转实例并返回可用 slot；叶子入口 slot 2 已是目标类型时直接复用。
+     *
+     * @param e                     字节码写入器
+     * @param targetClass           目标类
+     * @param targetInstanceAtSlot2 slot 2 是否已是目标类型
+     * @return 实例所在 slot
+     */
+    public static int instanceSlotOf(ByteCodeEmitter e, Class<?> targetClass, boolean targetInstanceAtSlot2) {
+        if (targetInstanceAtSlot2) {
+            return 2;
+        }
+        e.load(2, Object.class);
+        e.checkCast(targetClass);
+        e.store(3, targetClass);
+        return 3;
+    }
+
+    /**
+     * 发射单索引等值校验，返回索引不匹配时跳转的标签。
+     *
+     * @param e             字节码写入器
+     * @param expectedIndex 唯一合法索引
+     * @return 索引不匹配分支标签
+     */
+    public static ByteCodeLabel emitSingleIndexCheck(ByteCodeEmitter e, int expectedIndex) {
+        ByteCodeLabel invalidLabel = e.newLabel();
+        e.load(1, int.class);
+        e.pushInt(expectedIndex);
+        e.ifIntNotEqual(invalidLabel);
+        return invalidLabel;
+    }
+
+    /**
+     * 创建 count 个未打点的分支标记。
+     *
+     * @param e     字节码写入器
+     * @param count 标记数量
+     * @return 新建的标记数组
+     */
+    public static ByteCodeLabel[] newLabels(ByteCodeEmitter e, int count) {
+        ByteCodeLabel[] labels = new ByteCodeLabel[count];
+        for (int i = 0; i < count; i++) {
+            labels[i] = e.newLabel();
+        }
+        return labels;
     }
 
     /**
@@ -121,7 +232,9 @@ public final class ShardingSupport {
         return new Decision(true, bestShift);
     }
 
-    /** 统计方法体写入器发出的真实指令字节数（常量池下标按 LDC_W 上限计）。 */
+    /**
+     * 统计方法体写入器发出的真实指令字节数（常量池下标按 LDC_W 上限计）。
+     */
     public static int measure(MethodBodyWriter body) {
         CodeLengthEmitter emitter = new CodeLengthEmitter();
         body.write(emitter);
@@ -149,7 +262,9 @@ public final class ShardingSupport {
         }
     }
 
-    /** 只累计指令长度、不产生真实字节码的发射器。 */
+    /**
+     * 只累计指令长度、不产生真实字节码的发射器。
+     */
     private static final class CodeLengthEmitter implements ByteCodeEmitter {
 
         private int length;

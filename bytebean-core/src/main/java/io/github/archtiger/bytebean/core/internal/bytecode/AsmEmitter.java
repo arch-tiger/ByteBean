@@ -14,7 +14,9 @@ final class AsmEmitter implements ByteCodeEmitter {
 
     private final MethodVisitor mv;
 
-    /** 生成类自身的内部名，供 INVOKESTATIC 调用自身私有静态方法 */
+    /**
+     * 生成类自身的内部名，供 INVOKESTATIC 调用自身私有静态方法
+     */
     private final String selfInternalName;
 
     AsmEmitter(MethodVisitor mv, String selfInternalName) {
@@ -154,14 +156,18 @@ final class AsmEmitter implements ByteCodeEmitter {
         mv.visitInsn(Opcodes.ARETURN);
     }
 
-    /** 栈：[] → [StringBuilder]，已调用其无参构造器 */
+    /**
+     * 栈：[] → [StringBuilder]，已调用其无参构造器
+     */
     private void pushStringBuilder() {
         mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
         mv.visitInsn(Opcodes.DUP);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
     }
 
-    /** 栈：[StringBuilder, prefix] → [message]，索引固定取局部变量 slot 1 */
+    /**
+     * 栈：[StringBuilder, prefix] → [message]，索引固定取局部变量 slot 1
+     */
     private void appendIndexToPrefix() {
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                 "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
@@ -172,7 +178,9 @@ final class AsmEmitter implements ByteCodeEmitter {
                 "()Ljava/lang/String;", false);
     }
 
-    /** 栈：[message] → [IllegalArgumentException]，已调用其 String 构造器 */
+    /**
+     * 栈：[message] → [IllegalArgumentException]，已调用其 String 构造器
+     */
     private void pushIllegalArgumentException() {
         mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
         mv.visitInsn(Opcodes.DUP_X1);

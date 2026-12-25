@@ -1,14 +1,14 @@
 package io.github.archtiger.bytebean.core.internal.bytecode.method;
 
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
-import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.core.internal.support.utils.ClassNameUtil;
+import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
+import org.jspecify.annotations.NonNull;
 
 import java.lang.invoke.MethodHandles;
 import java.util.List;
@@ -22,6 +22,7 @@ import java.util.Optional;
  * 只有 public 访问权时用 core 自身的 lookup 定义为非 NESTMATE 隐藏类，只发射 public 可调用方法。
  * 同一目标类按模式各复用同一生成结果，缓存随目标类卸载而回收。
  * <p>
+ *
  * @author ZIJIDELU
  */
 public final class MethodByteCodeInvokerGenerator {
@@ -40,7 +41,7 @@ public final class MethodByteCodeInvokerGenerator {
      */
     private static final ClassValue<Optional<Class<? extends MethodInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends MethodInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends MethodInvoker>> computeValue(@NonNull Class<?> type) {
             return doGenerate(type);
         }
     };
@@ -50,7 +51,7 @@ public final class MethodByteCodeInvokerGenerator {
      */
     private static final ClassValue<Optional<Class<? extends MethodInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends MethodInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends MethodInvoker>> computeValue(@NonNull Class<?> type) {
             return doGeneratePublic(type);
         }
     };
@@ -121,9 +122,9 @@ public final class MethodByteCodeInvokerGenerator {
     }
 
     private static Optional<Class<? extends MethodInvoker>> generate(Class<?> targetClass,
-                                                                       MethodGroup methodGroup,
-                                                                       String invokerName,
-                                                                       boolean nestmate) {
+                                                                     MethodGroup methodGroup,
+                                                                     String invokerName,
+                                                                     boolean nestmate) {
         // 无可访问方法时生成访问器没有意义
         if (!methodGroup.ok()) {
             return Optional.empty();
@@ -135,7 +136,8 @@ public final class MethodByteCodeInvokerGenerator {
         // 大方法体无法被 JIT 编译而退化为解释执行（阈值来源见 ByteBeanConstant）。
         final List<MethodIdentify> allMethods = methodGroup.methodAllList();
         if (ByteCodeBudgetScore.methodByteCodeBudgetScore(
-                allMethods.size(), totalParamCount(allMethods))
+                allMethods.size(), ByteCodeBudgetScore.totalParamCount(
+                        allMethods, id -> id.access().method().getParameterCount()))
                 > ByteBeanConstant.METHOD_BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
             return Optional.empty();
         }
@@ -185,7 +187,7 @@ public final class MethodByteCodeInvokerGenerator {
                 List<MethodIdentify> typedMethods = methodGroup.method1List().stream()
                         .filter(id -> id.access().method().getParameterTypes()[0] == primitiveType)
                         .toList();
-                skeleton.defineMethod("invoke" + capitalizedName(primitiveType) + "1", Object.class,
+                skeleton.defineMethod("invoke" + ClassNameUtil.capitalizedPrimitiveName(primitiveType) + "1", Object.class,
                         new Class<?>[]{int.class, Object.class, primitiveType},
                         new MethodPrimitiveP1ByteCode(targetClass, firstLocalIndex(typedMethods),
                                 typedMethods, primitiveType));
@@ -221,30 +223,5 @@ public final class MethodByteCodeInvokerGenerator {
      */
     private static int firstLocalIndex(List<MethodIdentify> methods) {
         return methods.isEmpty() ? 0 : methods.get(0).index();
-    }
-
-    /**
-     * 基本类型名转方法名后缀，如 {@code int -> Int}。
-     *
-     * @param primitiveType 基本类型
-     * @return 首字母大写的类型名
-     */
-    private static String capitalizedName(Class<?> primitiveType) {
-        String name = primitiveType.getName();
-        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
-    }
-
-    /**
-     * 计算方法列表的总参数数（Σ 每方法参数数），供体积预算评分算法消费。
-     *
-     * @param methods 方法列表，非空
-     * @return 所有方法的参数数量之和
-     */
-    private static int totalParamCount(List<MethodIdentify> methods) {
-        int total = 0;
-        for (MethodIdentify id : methods) {
-            total += id.access().method().getParameterCount();
-        }
-        return total;
     }
 }

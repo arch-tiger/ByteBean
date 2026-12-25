@@ -3,8 +3,8 @@ package io.github.archtiger.bytebean.core.internal.bytecode.field;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -21,10 +21,14 @@ final class PrimitiveFieldSetterByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段 */
+    /**
+     * 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段
+     */
     private final List<FieldAccessMeta> fields;
 
-    /** 目标基本类型，只匹配此类型的字段 */
+    /**
+     * 目标基本类型，只匹配此类型的字段
+     */
     private final Class<?> primitiveType;
 
     public PrimitiveFieldSetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields, Class<?> primitiveType) {

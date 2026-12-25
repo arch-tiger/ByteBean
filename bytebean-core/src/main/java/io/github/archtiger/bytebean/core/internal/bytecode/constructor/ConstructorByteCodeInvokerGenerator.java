@@ -1,14 +1,14 @@
 package io.github.archtiger.bytebean.core.internal.bytecode.constructor;
 
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
-import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import io.github.archtiger.bytebean.core.internal.support.algo.ByteCodeBudgetScore;
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.internal.support.model.ConstructorAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.core.internal.support.utils.ClassNameUtil;
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
+import org.jspecify.annotations.NonNull;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
@@ -42,7 +42,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      */
     private static final ClassValue<Optional<Class<? extends ConstructorInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends ConstructorInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends ConstructorInvoker>> computeValue(@NonNull Class<?> type) {
             return doGenerate(type);
         }
     };
@@ -52,7 +52,7 @@ public final class ConstructorByteCodeInvokerGenerator {
      */
     private static final ClassValue<Optional<Class<? extends ConstructorInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends ConstructorInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends ConstructorInvoker>> computeValue(@NonNull Class<?> type) {
             return doGeneratePublic(type);
         }
     };
@@ -126,9 +126,9 @@ public final class ConstructorByteCodeInvokerGenerator {
     }
 
     private static Optional<Class<? extends ConstructorInvoker>> generate(Class<?> targetClass,
-                                                                            List<ConstructorAccessMeta> constructors,
-                                                                            String invokerName,
-                                                                            boolean nestmate) {
+                                                                          List<ConstructorAccessMeta> constructors,
+                                                                          String invokerName,
+                                                                          boolean nestmate) {
         // 无可访问构造器时生成访问器没有意义
         if (constructors.isEmpty()) {
             return Optional.empty();
@@ -139,7 +139,8 @@ public final class ConstructorByteCodeInvokerGenerator {
         // 与 JVM 65535×0.9 预算对比得到 score；score 超过性能交叉点阈值即主动降级 MethodHandle，
         // 避免大方法体无法被 JIT 编译而退化为解释执行（阈值来源见 ByteBeanConstant）。
         if (ByteCodeBudgetScore.constructorByteCodeBudgetScore(
-                constructors.size(), totalParamCount(constructors))
+                constructors.size(), ByteCodeBudgetScore.totalParamCount(
+                        constructors, meta -> meta.constructor().getParameterCount()))
                 > ByteBeanConstant.CONSTRUCTOR_BYTE_CODE_BUDGET_SCORE_THRESHOLD) {
             return Optional.empty();
         }
@@ -207,19 +208,5 @@ public final class ConstructorByteCodeInvokerGenerator {
                             + targetClass.getName() + ", falling back to MethodHandle strategy", e);
             return Optional.empty();
         }
-    }
-
-    /**
-     * 计算构造器列表的总参数数（Σ 每构造器参数数），供体积预算评分算法消费。
-     *
-     * @param constructors 构造器列表，非空
-     * @return 所有构造器的参数数量之和
-     */
-    private static int totalParamCount(List<ConstructorAccessMeta> constructors) {
-        int total = 0;
-        for (ConstructorAccessMeta meta : constructors) {
-            total += meta.constructor().getParameterCount();
-        }
-        return total;
     }
 }

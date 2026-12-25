@@ -1,5 +1,8 @@
 package io.github.archtiger.bytebean.core.internal.support.algo;
 
+import java.util.List;
+import java.util.function.ToIntFunction;
+
 /**
  * 字节码体积预算评分算法。
  * <p>
@@ -138,5 +141,21 @@ public final class ByteCodeBudgetScore {
      */
     public static double constructorByteCodeBudgetScore(int constructorCount, int totalParamCount) {
         return (double) estimateConstructorCodeBytes(constructorCount, totalParamCount) / CODE_SIZE_BUDGET_BYTES;
+    }
+
+    /**
+     * 计算成员列表的总参数数（Σ 每成员参数数），供评分入口使用。
+     *
+     * @param members      成员列表
+     * @param paramCountOf 成员到参数个数的映射
+     * @param <T>          成员类型
+     * @return 所有成员的参数数量之和
+     */
+    public static <T> int totalParamCount(List<T> members, ToIntFunction<T> paramCountOf) {
+        int total = 0;
+        for (T member : members) {
+            total += paramCountOf.applyAsInt(member);
+        }
+        return total;
     }
 }

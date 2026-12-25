@@ -1,13 +1,13 @@
 package io.github.archtiger.bytebean.core.internal.bytecode.field;
 
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
-import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
 import io.github.archtiger.bytebean.core.internal.support.constant.ByteBeanConstant;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMemberResolver;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.core.internal.support.utils.ClassNameUtil;
+import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import org.jspecify.annotations.NonNull;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
@@ -22,32 +22,43 @@ import java.util.Optional;
  * 只有 public 访问权时用 core 自身的 lookup 定义为非 NESTMATE 隐藏类，只发射 public 字段。
  * 同一目标类按模式各复用同一生成结果，缓存随目标类卸载而回收。
  * <p>
+ *
  * @author ZIJIDELU
  */
 public final class FieldByteCodeInvokerGenerator {
-    /** 为目标类创建 private lookup，生成 nestmate 隐藏类 */
+    /**
+     * 为目标类创建 private lookup，生成 nestmate 隐藏类
+     */
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
-    /** 降级日志（DEBUG 级别） */
+    /**
+     * 降级日志（DEBUG 级别）
+     */
     private static final System.Logger LOG = System.getLogger(FieldByteCodeInvokerGenerator.class.getName());
 
-    /** 按目标类缓存生成结果；同一 Class 复用同一结果，条目随目标 Class 卸载回收 */
+    /**
+     * 按目标类缓存生成结果；同一 Class 复用同一结果，条目随目标 Class 卸载回收
+     */
     private static final ClassValue<Optional<Class<? extends FieldInvoker>>> CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends FieldInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends FieldInvoker>> computeValue(@NonNull Class<?> type) {
             return doGenerate(type);
         }
     };
 
-    /** public 模式生成结果缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替 */
+    /**
+     * public 模式生成结果缓存，与 NESTMATE 模式分开缓存，避免同一 Class 的两种模式互相顶替
+     */
     private static final ClassValue<Optional<Class<? extends FieldInvoker>>> PUBLIC_CACHE = new ClassValue<>() {
         @Override
-        protected Optional<Class<? extends FieldInvoker>> computeValue(Class<?> type) {
+        protected Optional<Class<? extends FieldInvoker>> computeValue(@NonNull Class<?> type) {
             return doGeneratePublic(type);
         }
     };
 
-    /** 八种基本类型，用于展开特化方法签名 */
+    /**
+     * 八种基本类型，用于展开特化方法签名
+     */
     private static final Class<?>[] PRIMITIVE_TYPES = {
             byte.class, short.class, int.class, long.class,
             float.class, double.class, boolean.class, char.class
@@ -159,13 +170,13 @@ public final class FieldByteCodeInvokerGenerator {
             FieldSharding.defineSet(skeleton, targetClass, fields);
 
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
-                skeleton.defineMethod("get" + capitalizedName(primitiveType), primitiveType,
+                skeleton.defineMethod("get" + ClassNameUtil.capitalizedPrimitiveName(primitiveType), primitiveType,
                         new Class<?>[]{int.class, Object.class},
                         new PrimitiveFieldGetterByteCode(targetClass, fields, primitiveType));
             }
 
             for (Class<?> primitiveType : PRIMITIVE_TYPES) {
-                skeleton.defineMethod("set" + capitalizedName(primitiveType), void.class,
+                skeleton.defineMethod("set" + ClassNameUtil.capitalizedPrimitiveName(primitiveType), void.class,
                         new Class<?>[]{int.class, Object.class, primitiveType},
                         new PrimitiveFieldSetterByteCode(targetClass, fields, primitiveType));
             }
@@ -193,16 +204,5 @@ public final class FieldByteCodeInvokerGenerator {
                             + targetClass.getName() + ", falling back to VarHandle strategy", e);
             return Optional.empty();
         }
-    }
-
-    /**
-     * 基本类型名转方法名后缀，如 {@code int -> Int}。
-     *
-     * @param primitiveType 基本类型
-     * @return 首字母大写的类型名
-     */
-    private static String capitalizedName(Class<?> primitiveType) {
-        String name = primitiveType.getName();
-        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 }

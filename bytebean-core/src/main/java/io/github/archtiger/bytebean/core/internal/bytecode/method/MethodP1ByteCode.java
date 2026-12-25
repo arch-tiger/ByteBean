@@ -3,6 +3,7 @@ package io.github.archtiger.bytebean.core.internal.bytecode.method;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
@@ -21,71 +22,68 @@ import java.util.List;
  *       参数仍为 slot 3 的 Object，分支内只做参数 unboxOrCast，不再 checkcast 实例。
  *       此时方法签名为 {@code leaf(int, TargetClass, Object)}。
  * </ul>
+ * 参数适配外提与按类型段拆分均以 {@link ShardingSupport#measure} 的实测字节数择优。
  */
 final class MethodP1ByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 本分片首个声明类局部索引；非分片的整桶为 1 参桶首索引。 */
+    /**
+     * 本分片首个声明类局部索引；非分片的整桶为 1 参桶首索引。
+     */
     private final int low;
 
-    /** 本分片内 1 参数方法列表，按参数类型已排序。 */
+    /**
+     * 本分片内 1 参数方法列表，按参数类型已排序。
+     */
     private final List<MethodIdentify> methodIdentifyList;
 
-    /** true 表示叶子模式：实例已经由 router 强转为 TargetClass 放在 slot 2；参数仍为 slot 3 的 Object。 */
-    private final boolean adaptedMode;
+    /**
+     * true 表示 slot 2 已是目标类型（router 传入），跳过 checkcast；参数仍为 slot 3 的 Object。
+     */
+    private final boolean targetInstanceAtSlot2;
 
     public MethodP1ByteCode(Class<?> targetClass, int low, List<MethodIdentify> methodIdentifyList) {
         this(targetClass, low, methodIdentifyList, false);
     }
 
     public MethodP1ByteCode(Class<?> targetClass, int low, List<MethodIdentify> methodIdentifyList,
-                            boolean adaptedMode) {
+                            boolean targetInstanceAtSlot2) {
         this.targetClass = targetClass;
         this.low = low;
         this.methodIdentifyList = methodIdentifyList;
-        this.adaptedMode = adaptedMode;
+        this.targetInstanceAtSlot2 = targetInstanceAtSlot2;
     }
-
-    /** tableswitch 指令头与对齐的最坏字节开销。 */
-    private static final int TABLE_SWITCH_HEADER_BYTES = 19;
 
     @Override
     public void write(ByteCodeEmitter e) {
-        if (methodIdentifyList.isEmpty()) {
-            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+        if (MethodByteCode.writeEmptyOrSingle(e, methodIdentifyList, sole -> writeSingle(e, sole, sole.index()))) {
             return;
         }
 
-        // N=1 直接路径：跳过 tableswitch，仅比较唯一合法索引
-        if (methodIdentifyList.size() == 1) {
-            MethodIdentify sole = methodIdentifyList.get(0);
-            writeSingle(e, sole, sole.index());
-            return;
-        }
-
-        ByteCodeLabel defaultLabel = e.newLabel();
-        int instanceSlot = 2;
-        if (!adaptedMode) {
-            // 公开入口：checkcast 实例到 slot 4，参数保持在 slot 3
-            e.load(2, Object.class);
-            e.checkCast(targetClass);
-            e.store(4, targetClass);
-            instanceSlot = 4;
-        }
-
-        boolean voidLeaf = adaptedMode && allVoid(methodIdentifyList);
-        int adaptedSlot = adaptedMode ? 4 : 5;
-
+        int instanceSlot = e.castInstanceIfNeeded(2, 4, targetClass, targetInstanceAtSlot2);
+        int adaptedSlot = targetInstanceAtSlot2 ? 4 : 5;
+        boolean voidLeaf = targetInstanceAtSlot2 && allVoid(methodIdentifyList);
+        Class<?> commonParamType = commonParamType(methodIdentifyList);
         List<ParamRun> runs = splitParamRuns();
-        if (runs.size() > 1 && shouldHoistRuns(runs, adaptedSlot)) {
-            writeParamRuns(e, runs, defaultLabel, instanceSlot, adaptedSlot, voidLeaf);
-            return;
+
+        MethodBodyWriter best = uniformBody(instanceSlot, adaptedSlot, commonParamType, voidLeaf, false);
+        if (commonParamType != null) {
+            best = smaller(best, uniformBody(instanceSlot, adaptedSlot, commonParamType, voidLeaf, true));
         }
-        writeUniform(e, defaultLabel, instanceSlot, adaptedSlot, voidLeaf);
+        if (runs.size() > 1) {
+            best = smaller(best, paramRunsBody(runs, instanceSlot, adaptedSlot, voidLeaf));
+        }
+        best.write(e);
     }
 
-    /** 参数类型相同的连续方法段。 */
+    private static MethodBodyWriter smaller(MethodBodyWriter a, MethodBodyWriter b) {
+        return ShardingSupport.measure(a) <= ShardingSupport.measure(b) ? a : b;
+    }
+
+    /**
+     * 参数类型相同的连续方法段。
+     */
     private record ParamRun(int low, int high, int from, int to, Class<?> paramType) {
         int size() {
             return to - from;
@@ -109,60 +107,90 @@ final class MethodP1ByteCode implements MethodBodyWriter {
         return runs;
     }
 
-    /** 仅当按类型段分块外提的真实估算字节低于整片统一写法时启用；tableswitch 表项数两路径相同。 */
-    private static boolean shouldHoistRuns(List<ParamRun> runs, int adaptedSlot) {
-        int oldBytes = TABLE_SWITCH_HEADER_BYTES;
-        int newBytes = runs.size() * TABLE_SWITCH_HEADER_BYTES;
-        for (ParamRun run : runs) {
-            int perCase = 1 + unboxOrCastBytes(run.paramType());
-            oldBytes += run.size() * perCase;
-            newBytes += shouldHoistRun(run, adaptedSlot)
-                    ? rangeGuardBytes(run) + perCase + varInsnBytes(adaptedSlot)
-                    : run.size() * perCase;
-        }
-        return newBytes < oldBytes;
-    }
+    /**
+     * 整片统一分派：hoist 为 true 时在 [low, high] 守卫内适配一次参数。
+     */
+    private MethodBodyWriter uniformBody(int instanceSlot, int adaptedSlot, Class<?> commonParamType,
+                                         boolean voidLeaf, boolean hoist) {
+        return e -> {
+            ByteCodeLabel defaultLabel = e.newLabel();
+            ByteCodeLabel[] labels = ShardingSupport.newLabels(e, methodIdentifyList.size());
+            ByteCodeLabel guardLabel = hoist ? e.newLabel() : defaultLabel;
+            if (hoist) {
+                emitRangeGuard(e, low, low + methodIdentifyList.size() - 1, guardLabel);
+                e.load(3, Object.class);
+                e.unboxOrCast(commonParamType);
+                e.store(adaptedSlot, commonParamType);
+            }
 
-    private static boolean shouldHoistRun(ParamRun run, int adaptedSlot) {
-        int perCase = 1 + unboxOrCastBytes(run.paramType());
-        return run.size() * perCase > rangeGuardBytes(run) + perCase + varInsnBytes(adaptedSlot);
-    }
+            e.load(1, int.class);
+            e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
 
-    private static int rangeGuardBytes(ParamRun run) {
-        return (1 + pushIntBytes(run.low()) + 3) + (1 + pushIntBytes(run.high()) + 3);
+            for (int i = 0; i < methodIdentifyList.size(); i++) {
+                Method method = methodIdentifyList.get(i).access().method();
+                e.mark(labels[i]);
+                e.load(instanceSlot, targetClass);
+                if (hoist) {
+                    e.load(adaptedSlot, commonParamType);
+                } else {
+                    e.load(3, Object.class);
+                    e.unboxOrCast(method.getParameterTypes()[0]);
+                }
+                e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
+                writeReturn(e, method, voidLeaf);
+            }
+
+            e.mark(defaultLabel);
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+            if (hoist) {
+                e.mark(guardLabel);
+                e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+            }
+        };
     }
 
     /**
-     * 按参数类型段分别分派：可外提段先用区间守卫确认索引合法再做一次参数适配，
+     * 按参数类型段分别分派：逐段实测决定是否外提参数适配，
      * 保证索引校验先于参数适配；每段独立 tableswitch 使 adaptedSlot 在帧合并时类型确定。
      */
-    private void writeParamRuns(ByteCodeEmitter e, List<ParamRun> runs, ByteCodeLabel defaultLabel,
-                                int instanceSlot, int adaptedSlot, boolean voidLeaf) {
-        ByteCodeLabel entryLabel = null;
-        for (int r = 0; r < runs.size(); r++) {
-            ParamRun run = runs.get(r);
-            ByteCodeLabel nextEntry = r + 1 < runs.size() ? e.newLabel() : defaultLabel;
-            if (entryLabel != null) {
-                e.mark(entryLabel);
+    private MethodBodyWriter paramRunsBody(List<ParamRun> runs, int instanceSlot, int adaptedSlot, boolean voidLeaf) {
+        return e -> {
+            ByteCodeLabel defaultLabel = e.newLabel();
+            boolean[] hoists = new boolean[runs.size()];
+            for (int r = 0; r < runs.size(); r++) {
+                ParamRun run = runs.get(r);
+                hoists[r] = ShardingSupport.measure(runBody(run, true, e.newLabel(), defaultLabel,
+                        instanceSlot, adaptedSlot, voidLeaf))
+                        < ShardingSupport.measure(runBody(run, false, e.newLabel(), defaultLabel,
+                        instanceSlot, adaptedSlot, voidLeaf));
             }
-            boolean hoist = shouldHoistRun(run, adaptedSlot);
-            if (hoist) {
-                e.load(1, int.class);
-                e.pushInt(run.low());
-                e.ifIntLessThan(nextEntry);
-                e.load(1, int.class);
-                e.pushInt(run.high());
-                e.ifIntGreaterThan(nextEntry);
 
+            ByteCodeLabel entryLabel = null;
+            for (int r = 0; r < runs.size(); r++) {
+                ParamRun run = runs.get(r);
+                ByteCodeLabel nextEntry = r + 1 < runs.size() ? e.newLabel() : defaultLabel;
+                if (entryLabel != null) {
+                    e.mark(entryLabel);
+                }
+                runBody(run, hoists[r], nextEntry, defaultLabel, instanceSlot, adaptedSlot, voidLeaf).write(e);
+                entryLabel = nextEntry;
+            }
+            e.mark(defaultLabel);
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+        };
+    }
+
+    private MethodBodyWriter runBody(ParamRun run, boolean hoist, ByteCodeLabel nextEntry,
+                                     ByteCodeLabel defaultLabel, int instanceSlot, int adaptedSlot, boolean voidLeaf) {
+        return e -> {
+            if (hoist) {
+                emitRangeGuard(e, run.low(), run.high(), nextEntry);
                 e.load(3, Object.class);
                 e.unboxOrCast(run.paramType());
                 e.store(adaptedSlot, run.paramType());
             }
 
-            ByteCodeLabel[] labels = new ByteCodeLabel[run.size()];
-            for (int i = 0; i < labels.length; i++) {
-                labels[i] = e.newLabel();
-            }
+            ByteCodeLabel[] labels = ShardingSupport.newLabels(e, run.size());
             e.load(1, int.class);
             e.tableSwitch(run.low(), run.high(), defaultLabel, labels);
 
@@ -179,106 +207,32 @@ final class MethodP1ByteCode implements MethodBodyWriter {
                 e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
                 writeReturn(e, method, voidLeaf);
             }
-            entryLabel = nextEntry;
-        }
-        e.mark(defaultLabel);
-        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+        };
     }
 
-    /** 整片统一分派：相同参数类型且外提收益为正时在 [low, high] 守卫内适配一次。 */
-    private void writeUniform(ByteCodeEmitter e, ByteCodeLabel defaultLabel,
-                              int instanceSlot, int adaptedSlot, boolean voidLeaf) {
-        ByteCodeLabel[] labels = new ByteCodeLabel[methodIdentifyList.size()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = e.newLabel();
-        }
-
-        Class<?> commonParamType = commonParamType(methodIdentifyList);
-        boolean hoistParam = commonParamType != null
-                && shouldHoistParam(adaptedMode, methodIdentifyList.size(), low, commonParamType);
-
-        ByteCodeLabel guardLabel = hoistParam ? e.newLabel() : defaultLabel;
-        if (hoistParam) {
-            int high = low + methodIdentifyList.size() - 1;
-            e.load(1, int.class);
-            e.pushInt(low);
-            e.ifIntLessThan(guardLabel);
-            e.load(1, int.class);
-            e.pushInt(high);
-            e.ifIntGreaterThan(guardLabel);
-
-            e.load(instanceSlot, targetClass);
-            e.load(3, Object.class);
-            e.unboxOrCast(commonParamType);
-            e.store(adaptedSlot, commonParamType);
-        }
-
+    private static void emitRangeGuard(ByteCodeEmitter e, int low, int high, ByteCodeLabel outOfRange) {
         e.load(1, int.class);
-        e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
-
-        for (int i = 0; i < methodIdentifyList.size(); i++) {
-            Method method = methodIdentifyList.get(i).access().method();
-            e.mark(labels[i]);
-
-            if (hoistParam) {
-                e.load(instanceSlot, targetClass);
-                e.load(adaptedSlot, commonParamType);
-            } else {
-                Class<?> paramType = method.getParameterTypes()[0];
-                e.load(instanceSlot, targetClass);
-                e.load(3, Object.class);
-                e.unboxOrCast(paramType);
-            }
-
-            e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
-            writeReturn(e, method, voidLeaf);
-        }
-
-        e.mark(defaultLabel);
-        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
-
-        if (hoistParam) {
-            e.mark(guardLabel);
-            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
-        }
+        e.pushInt(low);
+        e.ifIntLessThan(outOfRange);
+        e.load(1, int.class);
+        e.pushInt(high);
+        e.ifIntGreaterThan(outOfRange);
     }
 
     private void writeSingle(ByteCodeEmitter e, MethodIdentify sole, int expectedIndex) {
         Method method = sole.access().method();
         Class<?> paramType = method.getParameterTypes()[0];
-        if (adaptedMode) {
-            ByteCodeLabel invalidLabel = e.newLabel();
-            e.load(1, int.class);
-            e.pushInt(expectedIndex);
-            e.ifIntNotEqual(invalidLabel);
+        int instanceSlot = e.castInstanceIfNeeded(2, 4, targetClass, targetInstanceAtSlot2);
+        ByteCodeLabel invalidLabel = ShardingSupport.emitSingleIndexCheck(e, expectedIndex);
 
-            e.load(2, targetClass);
-            e.load(3, Object.class);
-            e.unboxOrCast(paramType);
-            e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
-            writeReturn(e, method, method.getReturnType() == void.class);
+        e.load(instanceSlot, targetClass);
+        e.load(3, Object.class);
+        e.unboxOrCast(paramType);
+        e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
+        writeReturn(e, method, targetInstanceAtSlot2 && method.getReturnType() == void.class);
 
-            e.mark(invalidLabel);
-            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
-        } else {
-            e.load(2, Object.class);
-            e.checkCast(targetClass);
-            e.store(4, targetClass);
-
-            ByteCodeLabel invalidLabel = e.newLabel();
-            e.load(1, int.class);
-            e.pushInt(expectedIndex);
-            e.ifIntNotEqual(invalidLabel);
-
-            e.load(4, targetClass);
-            e.load(3, Object.class);
-            e.unboxOrCast(paramType);
-            e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
-            writeReturn(e, method, false);
-
-            e.mark(invalidLabel);
-            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
-        }
+        e.mark(invalidLabel);
+        e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
 
     private static void writeReturn(ByteCodeEmitter e, Method method, boolean voidLeaf) {
@@ -286,12 +240,7 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             e.returnValue(void.class);
             return;
         }
-        if (method.getReturnType() == void.class) {
-            e.pushNull();
-        } else {
-            e.box(method.getReturnType());
-        }
-        e.returnValue(Object.class);
+        e.returnBoxed(method.getReturnType());
     }
 
     private static Class<?> commonParamType(List<MethodIdentify> methods) {
@@ -311,41 +260,5 @@ final class MethodP1ByteCode implements MethodBodyWriter {
             }
         }
         return true;
-    }
-
-    private static boolean shouldHoistParam(boolean adaptedMode, int size, int low, Class<?> paramType) {
-        int high = low + size - 1;
-        int guardCost = (1 + pushIntBytes(low) + 3) + (1 + pushIntBytes(high) + 3) + 8;
-        int instanceSlot = adaptedMode ? 2 : 4;
-        int adaptedSlot = adaptedMode ? 4 : 5;
-        int castCost = unboxOrCastBytes(paramType);
-        int oldPerCase = varInsnBytes(instanceSlot) + 1 + castCost;
-        int newPerCase = varInsnBytes(instanceSlot) + varInsnBytes(adaptedSlot);
-        int adaptCost = varInsnBytes(instanceSlot) + 1 + castCost + varInsnBytes(adaptedSlot);
-        return size * (oldPerCase - newPerCase) > guardCost + adaptCost;
-    }
-
-    private static int pushIntBytes(int value) {
-        if (value >= -1 && value <= 5) {
-            return 1;
-        }
-        if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
-            return 2;
-        }
-        return 3;
-    }
-
-    private static int unboxOrCastBytes(Class<?> type) {
-        if (type.isPrimitive()) {
-            return 6;
-        }
-        return type == Object.class ? 0 : 3;
-    }
-
-    private static int varInsnBytes(int slot) {
-        if (slot > 255) {
-            return 4;
-        }
-        return slot <= 3 ? 1 : 2;
     }
 }

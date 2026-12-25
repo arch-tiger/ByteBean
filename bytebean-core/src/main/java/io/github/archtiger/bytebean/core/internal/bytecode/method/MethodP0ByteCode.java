@@ -3,8 +3,9 @@ package io.github.archtiger.bytebean.core.internal.bytecode.method;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -20,13 +21,19 @@ final class MethodP0ByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 本分片首个声明类局部索引；未分片的 0 参桶为 0。 */
+    /**
+     * 本分片首个声明类局部索引；未分片的 0 参桶为 0。
+     */
     private final int low;
 
-    /** 无参方法，按局部索引递增排列 */
+    /**
+     * 无参方法，按局部索引递增排列
+     */
     private final List<MethodIdentify> methodIdentifyList;
 
-    /** 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。 */
+    /**
+     * 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。
+     */
     private final boolean targetInstanceAtSlot2;
 
     public MethodP0ByteCode(Class<?> targetClass, List<MethodIdentify> methodIdentifyList) {
@@ -43,37 +50,15 @@ final class MethodP0ByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // 空桶：任何索引都只能落到兜底，方法体只留抛异常
-        if (methodIdentifyList.isEmpty()) {
-            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
-            return;
-        }
-
-        // N=1 直接路径：跳过 tableswitch，仅比较唯一合法索引
-        if (methodIdentifyList.size() == 1) {
-            MethodIdentify sole = methodIdentifyList.get(0);
-            writeSingle(e, sole, sole.index());
+        if (MethodByteCode.writeEmptyOrSingle(e, methodIdentifyList, sole -> writeSingle(e, sole, sole.index()))) {
             return;
         }
 
         // 公开入口在 slot 3 保存强转后的实例；分片叶子直接复用 slot 2 的目标类型实例。
-        int instanceSlot = 2;
-        if (!targetInstanceAtSlot2) {
-            e.load(2, Object.class);
-            e.checkCast(targetClass);
-            e.store(3, targetClass);
-            instanceSlot = 3;
-        }
-
-        e.load(1, int.class);
+        int instanceSlot = e.castInstanceIfNeeded(2, 3, targetClass, targetInstanceAtSlot2);
 
         ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel[] labels = new ByteCodeLabel[methodIdentifyList.size()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = e.newLabel();
-        }
-
-        e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
+        ByteCodeLabel[] labels = e.switchOnIndex(low, methodIdentifyList.size(), defaultLabel);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
@@ -81,13 +66,7 @@ final class MethodP0ByteCode implements MethodBodyWriter {
 
             e.load(instanceSlot, targetClass);
             e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
-
-            if (method.getReturnType() == void.class) {
-                e.pushNull();
-            } else {
-                e.box(method.getReturnType());
-            }
-            e.returnValue(Object.class);
+            e.returnBoxed(method.getReturnType());
         }
 
         e.mark(defaultLabel);
@@ -95,28 +74,14 @@ final class MethodP0ByteCode implements MethodBodyWriter {
     }
 
     private void writeSingle(ByteCodeEmitter e, MethodIdentify sole, int expectedIndex) {
-        int instanceSlot = 2;
-        if (!targetInstanceAtSlot2) {
-            e.load(2, Object.class);
-            e.checkCast(targetClass);
-            e.store(3, targetClass);
-            instanceSlot = 3;
-        }
+        int instanceSlot = e.castInstanceIfNeeded(2, 3, targetClass, targetInstanceAtSlot2);
 
-        ByteCodeLabel invalidLabel = e.newLabel();
-        e.load(1, int.class);
-        e.pushInt(expectedIndex);
-        e.ifIntNotEqual(invalidLabel);
+        ByteCodeLabel invalidLabel = ShardingSupport.emitSingleIndexCheck(e, expectedIndex);
 
         Method method = sole.access().method();
         e.load(instanceSlot, targetClass);
         e.invokeMethod(targetClass, method.getName(), method.getReturnType(), method.getParameterTypes());
-        if (method.getReturnType() == void.class) {
-            e.pushNull();
-        } else {
-            e.box(method.getReturnType());
-        }
-        e.returnValue(Object.class);
+        e.returnBoxed(method.getReturnType());
 
         e.mark(invalidLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);

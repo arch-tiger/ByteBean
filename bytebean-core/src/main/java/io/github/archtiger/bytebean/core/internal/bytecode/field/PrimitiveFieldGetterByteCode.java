@@ -3,8 +3,8 @@ package io.github.archtiger.bytebean.core.internal.bytecode.field;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -20,10 +20,14 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段 */
+    /**
+     * 同一声明类的字段列表，按局部索引顺序排列：可写组在前、不可写组在后，组内按类型分段
+     */
     private final List<FieldAccessMeta> fields;
 
-    /** 目标基本类型，只匹配此类型的字段 */
+    /**
+     * 目标基本类型，只匹配此类型的字段
+     */
     private final Class<?> primitiveType;
 
     public PrimitiveFieldGetterByteCode(Class<?> targetClass, List<FieldAccessMeta> fields, Class<?> primitiveType) {
@@ -76,47 +80,38 @@ final class PrimitiveFieldGetterByteCode implements MethodBodyWriter {
         ByteCodeLabel finalSegmentLabel = finalLow >= 0 ? e.newLabel() : defaultLabel;
 
         if (writableLow >= 0) {
-            e.load(1, int.class);
-
-            ByteCodeLabel[] labels = new ByteCodeLabel[writableHigh - writableLow + 1];
-            for (int i = 0; i < labels.length; i++) {
-                labels[i] = e.newLabel();
-            }
-
-            e.tableSwitch(writableLow, writableHigh, finalSegmentLabel, labels);
-
-            for (int i = writableLow; i <= writableHigh; i++) {
-                Field f = fields.get(i).field();
-                e.mark(labels[i - writableLow]);
-
-                e.load(3, targetClass);
-                e.getField(targetClass, f.getName(), f.getType());
-                e.returnValue(primitiveType);
-            }
+            writeSegment(e, writableLow, writableHigh, finalSegmentLabel);
         }
 
         if (finalLow >= 0) {
             e.mark(finalSegmentLabel);
-            e.load(1, int.class);
-
-            ByteCodeLabel[] labels = new ByteCodeLabel[finalHigh - finalLow + 1];
-            for (int i = 0; i < labels.length; i++) {
-                labels[i] = e.newLabel();
-            }
-
-            e.tableSwitch(finalLow, finalHigh, defaultLabel, labels);
-
-            for (int i = finalLow; i <= finalHigh; i++) {
-                Field f = fields.get(i).field();
-                e.mark(labels[i - finalLow]);
-
-                e.load(3, targetClass);
-                e.getField(targetClass, f.getName(), f.getType());
-                e.returnValue(primitiveType);
-            }
+            writeSegment(e, finalLow, finalHigh, defaultLabel);
         }
 
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
+    }
+
+    /**
+     * 为单个连续同类型段生成 tableswitch 与逐 case 的无装箱字段读取。
+     */
+    private void writeSegment(ByteCodeEmitter e, int low, int high, ByteCodeLabel defaultLabel) {
+        e.load(1, int.class);
+
+        ByteCodeLabel[] labels = new ByteCodeLabel[high - low + 1];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = e.newLabel();
+        }
+
+        e.tableSwitch(low, high, defaultLabel, labels);
+
+        for (int i = low; i <= high; i++) {
+            Field f = fields.get(i).field();
+            e.mark(labels[i - low]);
+
+            e.load(3, targetClass);
+            e.getField(targetClass, f.getName(), f.getType());
+            e.returnValue(primitiveType);
+        }
     }
 }

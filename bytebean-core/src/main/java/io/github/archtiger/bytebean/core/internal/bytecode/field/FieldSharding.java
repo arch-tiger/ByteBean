@@ -1,20 +1,17 @@
 package io.github.archtiger.bytebean.core.internal.bytecode.field;
 
-import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
-import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
-import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeSkeleton;
-import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
+import io.github.archtiger.bytebean.core.internal.bytecode.*;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.FieldAccessMeta;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
  * 字段通用 get / set 的高位分片生成器。
  * <p>
- * 与 {@link io.github.archtiger.bytebean.core.internal.bytecode.method.MethodSharding} 同构：
+ * 与 {@code MethodSharding} 同构：
  * 超过阈值时拆成「公开 router + 私有叶子」，router 只做一次 checkcast + 高位选叶子，
  * 叶子内部直接 tableswitch 分派。
  * <p>
@@ -33,7 +30,9 @@ final class FieldSharding {
     private FieldSharding() {
     }
 
-    /** 按真实字节长度决定是否分片与片宽 shift。 */
+    /**
+     * 按真实字节长度决定是否分片与片宽 shift。
+     */
     static ShardingSupport.Decision decide(Class<?> targetClass, List<FieldAccessMeta> fields, boolean isGetter) {
         return ShardingSupport.decide("field", fields.size(),
                 () -> ShardingSupport.measure(isGetter
@@ -51,11 +50,7 @@ final class FieldSharding {
         int sum = 0;
         int count = 0;
         for (int from = 0; from < fields.size(); ) {
-            int currentShard = from >>> shift;
-            int to = from + 1;
-            while (to < fields.size() && (to >>> shift) == currentShard) {
-                to++;
-            }
+            int to = ShardingSupport.shardEnd(fields, from, shift);
             List<FieldAccessMeta> slice = fields.subList(from, to);
             int bytes = -1;
             if (isGetter) {
@@ -116,10 +111,7 @@ final class FieldSharding {
         int from = 0;
         while (from < fields.size()) {
             int currentShard = from >>> shift;
-            int to = from + 1;
-            while (to < fields.size() && (to >>> shift) == currentShard) {
-                to++;
-            }
+            int to = ShardingSupport.shardEnd(fields, from, shift);
             List<FieldAccessMeta> slice = fields.subList(from, to);
             MethodBodyWriter body = new FieldGetterByteCode(targetClass, from, slice, true);
             skeleton.definePrivateMethod(GET_LEAF + currentShard, Object.class,
@@ -133,10 +125,7 @@ final class FieldSharding {
         int from = 0;
         while (from < fields.size()) {
             int currentShard = from >>> shift;
-            int to = from + 1;
-            while (to < fields.size() && (to >>> shift) == currentShard) {
-                to++;
-            }
+            int to = ShardingSupport.shardEnd(fields, from, shift);
             List<FieldAccessMeta> slice = fields.subList(from, to);
             boolean hasWritable = slice.stream().anyMatch(FieldAccessMeta::writable);
             if (!hasWritable) {
@@ -154,33 +143,26 @@ final class FieldSharding {
         List<Integer> shards = new ArrayList<>();
         for (int i = 0; i < fields.size(); ) {
             int currentShard = i >>> shift;
-            boolean hasWritable = false;
-            while (i < fields.size() && (i >>> shift) == currentShard) {
-                if (fields.get(i).writable()) hasWritable = true;
-                i++;
+            int to = ShardingSupport.shardEnd(fields, i, shift);
+            if (fields.subList(i, to).stream().anyMatch(FieldAccessMeta::writable)) {
+                shards.add(currentShard);
             }
-            if (hasWritable) shards.add(currentShard);
+            i = to;
         }
         return shards;
     }
 
     private static int countOf(List<FieldAccessMeta> fields, int shift) {
-        int first = 0 >>> shift;
+        int first = 0;
         int last = (fields.size() - 1) >>> shift;
         return last - first + 1;
     }
 
-    /** get router：实例 checkcast + 高位选叶子。把 checkcast 后的实例直接存 slot 2（叶子签名 slot 2 正是 TargetClass）。 */
-    private static final class GetRouterBody implements MethodBodyWriter {
-        private final Class<?> targetClass;
-        private final List<FieldAccessMeta> fields;
-        private final int shift;
-
-        GetRouterBody(Class<?> targetClass, List<FieldAccessMeta> fields, int shift) {
-            this.targetClass = targetClass;
-            this.fields = fields;
-            this.shift = shift;
-        }
+    /**
+     * get router：实例 checkcast + 高位选叶子。把 checkcast 后的实例直接存 slot 2（叶子签名 slot 2 正是 TargetClass）。
+     */
+    private record GetRouterBody(Class<?> targetClass, List<FieldAccessMeta> fields,
+                                 int shift) implements MethodBodyWriter {
 
         @Override
         public void write(ByteCodeEmitter e) {
@@ -189,18 +171,10 @@ final class FieldSharding {
             e.store(2, targetClass);
 
             int count = countOf(fields, shift);
-
-            ByteCodeLabel defaultLabel = e.newLabel();
-            ByteCodeLabel[] labels = new ByteCodeLabel[count];
-            for (int i = 0; i < count; i++) labels[i] = e.newLabel();
-
-            e.load(1, int.class);
-            e.pushInt(shift);
-            e.unsignedShiftRight();
-            e.tableSwitch(0, count - 1, defaultLabel, labels);
+            ShardingSupport.SwitchLabels sw = ShardingSupport.emitHighShardSwitch(e, count, shift);
 
             for (int i = 0; i < count; i++) {
-                e.mark(labels[i]);
+                e.mark(sw.labels()[i]);
                 e.load(0, Object.class);
                 e.load(1, int.class);
                 e.load(2, targetClass);
@@ -208,7 +182,7 @@ final class FieldSharding {
                 e.returnValue(Object.class);
             }
 
-            e.mark(defaultLabel);
+            e.mark(sw.defaultLabel());
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_FIELD_INDEX_PREFIX);
         }
     }
@@ -217,16 +191,8 @@ final class FieldSharding {
      * set router：实例 checkcast + 高位选叶子。
      * 注意：某些高位桶可能全是 final 字段，router 的 tableswitch 只包含含可写字段的 shard。
      */
-    private static final class SetRouterBody implements MethodBodyWriter {
-        private final Class<?> targetClass;
-        private final List<FieldAccessMeta> fields;
-        private final int shift;
-
-        SetRouterBody(Class<?> targetClass, List<FieldAccessMeta> fields, int shift) {
-            this.targetClass = targetClass;
-            this.fields = fields;
-            this.shift = shift;
-        }
+    private record SetRouterBody(Class<?> targetClass, List<FieldAccessMeta> fields,
+                                 int shift) implements MethodBodyWriter {
 
         @Override
         public void write(ByteCodeEmitter e) {
@@ -247,9 +213,7 @@ final class FieldSharding {
 
             ByteCodeLabel defaultLabel = e.newLabel();
             ByteCodeLabel[] labels = new ByteCodeLabel[count];
-            for (int i = 0; i < count; i++) {
-                labels[i] = defaultLabel;
-            }
+            Arrays.fill(labels, defaultLabel);
             for (int shardNum : shards) {
                 labels[shardNum - first] = e.newLabel();
             }
@@ -266,7 +230,7 @@ final class FieldSharding {
                 e.load(2, targetClass);
                 e.load(3, Object.class);
                 e.invokeSelfPrivate(SET_LEAF + shardNum, void.class,
-                        new Class<?>[]{int.class, targetClass, Object.class});
+                        int.class, targetClass, Object.class);
                 e.returnValue(void.class);
             }
 
@@ -275,7 +239,9 @@ final class FieldSharding {
         }
     }
 
-    /** 全部字段不可写时 set 入口的兜底方法体。 */
+    /**
+     * 全部字段不可写时 set 入口的兜底方法体。
+     */
     private static final class NoWritableBody implements MethodBodyWriter {
         @Override
         public void write(ByteCodeEmitter e) {

@@ -4,6 +4,7 @@ import io.github.archtiger.bytebean.core.ReflectUtil;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
+import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
 import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
@@ -22,15 +23,19 @@ final class PrimitiveP0ByteCode implements MethodBodyWriter {
     private final int low;
     private final List<MethodIdentify> methods;
     private final Class<?> primitiveType;
-    private final boolean leafMode;
+
+    /**
+     * true 表示分片叶子：slot 2 已是目标类型，跳过 checkcast 且不回退变长入口。
+     */
+    private final boolean targetInstanceAtSlot2;
 
     PrimitiveP0ByteCode(Class<?> targetClass, int low, List<MethodIdentify> methods,
-                        Class<?> primitiveType, boolean leafMode) {
+                        Class<?> primitiveType, boolean targetInstanceAtSlot2) {
         this.targetClass = targetClass;
         this.low = low;
         this.methods = methods;
         this.primitiveType = primitiveType;
-        this.leafMode = leafMode;
+        this.targetInstanceAtSlot2 = targetInstanceAtSlot2;
     }
 
     @Override
@@ -40,7 +45,7 @@ final class PrimitiveP0ByteCode implements MethodBodyWriter {
             return;
         }
 
-        if (!leafMode) {
+        if (!targetInstanceAtSlot2) {
             e.load(2, Object.class);
             e.checkCast(targetClass);
             e.store(2, targetClass);
@@ -74,10 +79,7 @@ final class PrimitiveP0ByteCode implements MethodBodyWriter {
 
     private void writeSingle(ByteCodeEmitter e, MethodIdentify sole, int expectedIndex) {
         Method method = sole.access().method();
-        ByteCodeLabel fallbackLabel = e.newLabel();
-        e.load(1, int.class);
-        e.pushInt(expectedIndex);
-        e.ifIntNotEqual(fallbackLabel);
+        ByteCodeLabel fallbackLabel = ShardingSupport.emitSingleIndexCheck(e, expectedIndex);
 
         e.load(2, targetClass);
         e.invokeMethod(targetClass, method.getName(), primitiveType, method.getParameterTypes());
@@ -88,7 +90,7 @@ final class PrimitiveP0ByteCode implements MethodBodyWriter {
     }
 
     private void writeFallback(ByteCodeEmitter e) {
-        if (leafMode) {
+        if (targetInstanceAtSlot2) {
             e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
             return;
         }

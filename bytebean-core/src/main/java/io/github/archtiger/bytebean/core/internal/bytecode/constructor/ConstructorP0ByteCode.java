@@ -18,7 +18,9 @@ final class ConstructorP0ByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 目标类的无参构造器；不存在时为 {@code null} */
+    /**
+     * 目标类的无参构造器；不存在时为 {@code null}
+     */
     private final Constructor<?> noArgConstructor;
 
     /**

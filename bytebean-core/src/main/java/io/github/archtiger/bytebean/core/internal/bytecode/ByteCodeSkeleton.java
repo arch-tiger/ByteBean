@@ -12,18 +12,26 @@ import org.objectweb.asm.Type;
  */
 public final class ByteCodeSkeleton {
 
-    /** 生成类内部的私有静态异常工厂方法名 */
+    /**
+     * 生成类内部的私有静态异常工厂方法名
+     */
     static final String INVALID_INDEX_FACTORY_NAME = "newInvalidIndexException";
 
-    /** 异常工厂描述符：{@code (String prefix, int index) -> IllegalArgumentException} */
+    /**
+     * 异常工厂描述符：{@code (String prefix, int index) -> IllegalArgumentException}
+     */
     static final String INVALID_INDEX_FACTORY_DESCRIPTOR = "(Ljava/lang/String;I)Ljava/lang/IllegalArgumentException;";
 
     private final ClassWriter classWriter;
 
-    /** 生成类自身的内部名，供方法体写入器发出对自身静态方法的调用 */
+    /**
+     * 生成类自身的内部名，供方法体写入器发出对自身静态方法的调用
+     */
     private final String selfInternalName;
 
-    /** 生成类的父类内部名，构造器委托父类无参构造 */
+    /**
+     * 生成类的父类内部名，构造器委托父类无参构造
+     */
     private final String superInternalName;
 
     /**

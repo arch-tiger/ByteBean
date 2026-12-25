@@ -3,8 +3,8 @@ package io.github.archtiger.bytebean.core.internal.bytecode.method;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -23,10 +23,14 @@ final class PrimitiveMethodByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 同一声明类的全部方法，按局部索引顺序排列 */
+    /**
+     * 同一声明类的全部方法，按局部索引顺序排列
+     */
     private final List<MethodIdentify> methods;
 
-    /** 基本返回类型，决定返回指令与命中段 */
+    /**
+     * 基本返回类型，决定返回指令与命中段
+     */
     private final Class<?> primitiveType;
 
     public PrimitiveMethodByteCode(Class<?> targetClass, List<MethodIdentify> methods, Class<?> primitiveType) {
@@ -65,9 +69,7 @@ final class PrimitiveMethodByteCode implements MethodBodyWriter {
         }
 
         // instance 强转放在所有段之前一次完成
-        e.load(2, Object.class);
-        e.checkCast(targetClass);
-        e.store(4, targetClass);
+        e.castInstanceTo(2, 4, targetClass);
 
         // 每段一个入口 label；第一段顺序进入，无需 label。
         // 第 i 段未命中时落到第 i+1 段入口，最后一段未命中落到越界兜底。
@@ -85,13 +87,8 @@ final class PrimitiveMethodByteCode implements MethodBodyWriter {
             final int low = segment[0];
             final int high = segment[1];
 
-            e.load(1, int.class);
             final ByteCodeLabel nextSegment = s + 1 < segments.size() ? segmentLabels[s + 1] : defaultLabel;
-            final ByteCodeLabel[] labels = new ByteCodeLabel[high - low + 1];
-            for (int i = 0; i < labels.length; i++) {
-                labels[i] = e.newLabel();
-            }
-            e.tableSwitch(low, high, nextSegment, labels);
+            final ByteCodeLabel[] labels = e.switchOnIndex(low, high - low + 1, nextSegment);
 
             for (int i = low; i <= high; i++) {
                 Method method = methods.get(i).access().method();
@@ -99,13 +96,7 @@ final class PrimitiveMethodByteCode implements MethodBodyWriter {
                 e.load(4, targetClass);
 
                 Class<?>[] paramTypes = method.getParameterTypes();
-                for (int j = 0; j < paramTypes.length; j++) {
-                    e.load(3, Object[].class);
-                    e.pushInt(j);
-                    e.arrayLoad(Object.class);
-                    e.unboxOrCast(paramTypes[j]);
-                }
-
+                e.loadArguments(3, paramTypes);
                 e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
                 e.returnValue(primitiveType);
             }

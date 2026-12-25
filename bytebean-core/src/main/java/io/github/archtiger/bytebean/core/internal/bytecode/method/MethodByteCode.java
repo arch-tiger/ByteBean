@@ -3,11 +3,13 @@ package io.github.archtiger.bytebean.core.internal.bytecode.method;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeEmitter;
 import io.github.archtiger.bytebean.core.internal.bytecode.ByteCodeLabel;
 import io.github.archtiger.bytebean.core.internal.bytecode.MethodBodyWriter;
-import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
+import io.github.archtiger.bytebean.core.internal.bytecode.ShardingSupport;
 import io.github.archtiger.bytebean.core.internal.support.constant.MessagePrefixes;
+import io.github.archtiger.bytebean.core.internal.support.model.MethodIdentify;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * {@code MethodInvoker.invoke(int, Object, Object...)} 的字节码实现。
@@ -26,13 +28,19 @@ final class MethodByteCode implements MethodBodyWriter {
 
     private final Class<?> targetClass;
 
-    /** 本分片首个声明类局部索引；未分片的通用入口为 0。 */
+    /**
+     * 本分片首个声明类局部索引；未分片的通用入口为 0。
+     */
     private final int low;
 
-    /** 全部方法，按声明类局部索引顺序排列（{@code MethodGroup.filterDeclared} 结果） */
+    /**
+     * 全部方法，按声明类局部索引顺序排列（{@code MethodGroup.filterDeclared} 结果）
+     */
     private final List<MethodIdentify> methodIdentifyList;
 
-    /** 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。 */
+    /**
+     * 叶子入口的 slot 2 已是目标类型；公开入口仍需从 Object 强转。
+     */
     private final boolean targetInstanceAtSlot2;
 
     public MethodByteCode(Class<?> targetClass, List<MethodIdentify> methodIdentifyList) {
@@ -40,7 +48,7 @@ final class MethodByteCode implements MethodBodyWriter {
     }
 
     public MethodByteCode(Class<?> targetClass, int low, List<MethodIdentify> methodIdentifyList,
-                         boolean targetInstanceAtSlot2) {
+                          boolean targetInstanceAtSlot2) {
         this.targetClass = targetClass;
         this.low = low;
         this.methodIdentifyList = methodIdentifyList;
@@ -49,104 +57,63 @@ final class MethodByteCode implements MethodBodyWriter {
 
     @Override
     public void write(ByteCodeEmitter e) {
-        // 空列表：任何索引都只能落到兜底，方法体只留抛异常
-        if (methodIdentifyList.isEmpty()) {
-            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
-            return;
-        }
-
-        // N=1 直接路径：跳过 tableswitch，仅比较唯一合法索引
-        if (methodIdentifyList.size() == 1) {
-            MethodIdentify sole = methodIdentifyList.get(0);
-            writeSingle(e, sole, sole.index());
+        if (writeEmptyOrSingle(e, methodIdentifyList, sole -> writeSingle(e, sole, sole.index()))) {
             return;
         }
 
         // 局部变量表 slot 布局一致：slot 0=this, slot 1=index, slot 2=instance, slot 3=arguments
         // 公开入口额外在 slot 4 存强转后的 TargetClass instance
-
-        int instanceSlot = 2;
-        if (!targetInstanceAtSlot2) {
-            e.load(2, Object.class);
-            e.checkCast(targetClass);
-            e.store(4, targetClass);
-            instanceSlot = 4;
-        }
-
-        e.load(1, int.class);
+        int instanceSlot = e.castInstanceIfNeeded(2, 4, targetClass, targetInstanceAtSlot2);
 
         ByteCodeLabel defaultLabel = e.newLabel();
-        ByteCodeLabel[] labels = new ByteCodeLabel[methodIdentifyList.size()];
-        for (int i = 0; i < labels.length; i++) {
-            labels[i] = e.newLabel();
-        }
-
         // 分派直接使用声明类局部索引，一次跳表 O(1)
-        e.tableSwitch(low, low + methodIdentifyList.size() - 1, defaultLabel, labels);
+        ByteCodeLabel[] labels = e.switchOnIndex(low, methodIdentifyList.size(), defaultLabel);
 
         for (int i = 0; i < methodIdentifyList.size(); i++) {
             Method method = methodIdentifyList.get(i).access().method();
             e.mark(labels[i]);
 
             e.load(instanceSlot, targetClass);
-
-            Class<?>[] paramTypes = method.getParameterTypes();
-            for (int j = 0; j < paramTypes.length; j++) {
-                e.load(3, Object[].class);
-                e.pushInt(j);
-                e.arrayLoad(Object.class);
-                e.unboxOrCast(paramTypes[j]);
-            }
-
-            e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
-
-            if (method.getReturnType() == void.class) {
-                e.pushNull();
-            } else {
-                e.box(method.getReturnType());
-            }
-            e.returnValue(Object.class);
+            writeCall(e, method);
         }
 
         e.mark(defaultLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
     }
 
+    /**
+     * 空列表只留非法索引兜底，单元素走 N=1 直路径；返回 true 表示方法体已写完。
+     */
+    static boolean writeEmptyOrSingle(ByteCodeEmitter e, List<MethodIdentify> methods,
+                                      Consumer<MethodIdentify> singleWriter) {
+        if (methods.isEmpty()) {
+            e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+            return true;
+        }
+        if (methods.size() == 1) {
+            singleWriter.accept(methods.get(0));
+            return true;
+        }
+        return false;
+    }
+
     private void writeSingle(ByteCodeEmitter e, MethodIdentify sole, int expectedIndex) {
         Method method = sole.access().method();
+        int instanceSlot = e.castInstanceIfNeeded(2, 4, targetClass, targetInstanceAtSlot2);
 
-        int instanceSlot = 2;
-        if (!targetInstanceAtSlot2) {
-            e.load(2, Object.class);
-            e.checkCast(targetClass);
-            e.store(4, targetClass);
-            instanceSlot = 4;
-        }
-
-        ByteCodeLabel invalidLabel = e.newLabel();
-        e.load(1, int.class);
-        e.pushInt(expectedIndex);
-        e.ifIntNotEqual(invalidLabel);
+        ByteCodeLabel invalidLabel = ShardingSupport.emitSingleIndexCheck(e, expectedIndex);
 
         e.load(instanceSlot, targetClass);
-
-        Class<?>[] paramTypes = method.getParameterTypes();
-        for (int j = 0; j < paramTypes.length; j++) {
-            e.load(3, Object[].class);
-            e.pushInt(j);
-            e.arrayLoad(Object.class);
-            e.unboxOrCast(paramTypes[j]);
-        }
-
-        e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
-        if (method.getReturnType() == void.class) {
-            e.pushNull();
-        } else {
-            e.box(method.getReturnType());
-        }
-        e.returnValue(Object.class);
+        writeCall(e, method);
 
         e.mark(invalidLabel);
         e.throwInvalidIndexViaFactory(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX);
+    }
+
+    private void writeCall(ByteCodeEmitter e, Method method) {
+        Class<?>[] paramTypes = method.getParameterTypes();
+        e.loadArguments(3, paramTypes);
+        e.invokeMethod(targetClass, method.getName(), method.getReturnType(), paramTypes);
+        e.returnBoxed(method.getReturnType());
     }
 }
