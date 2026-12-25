@@ -5,6 +5,7 @@ import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field10Entit
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -68,6 +69,7 @@ public class FieldInvoker10Benchmark {
     private int rawSetterIndex;
     private int rawPrimitiveFieldIndex;
     private int rawPrimitiveSetterIndex;
+    private FieldVarHandleInvoker varHandleInvoker;
 
     /** 准备实体、反射字段、ReflectASM 与 ByteBean 索引。 */
     @Setup(Level.Trial)
@@ -96,6 +98,9 @@ public class FieldInvoker10Benchmark {
         rawSetterIndex = setterIndex;
         rawPrimitiveFieldIndex = primitiveFieldIndex;
         rawPrimitiveSetterIndex = primitiveSetterIndex;
+
+        // VarHandle 回退 invoker：同索引对比完整回退路径（checkIndex + 数组寻址）
+        varHandleInvoker = FieldVarHandleInvoker.of(entityClass);
 
         if (reflectasmFieldIndex < 0 || fieldIndex < 0 || setterIndex < 0
                 || primitiveFieldIndex < 0 || primitiveSetterIndex < 0) {
@@ -244,6 +249,19 @@ public class FieldInvoker10Benchmark {
     public void byteBeanRawPrimitiveSet(Blackhole blackhole) {
         rawFieldInvoker.setInt(rawPrimitiveSetterIndex, entity, PRIMITIVE_WRITE_VALUE);
         blackhole.consume(PRIMITIVE_VAR_HANDLE.get(entity));
+    }
+
+    /** PF-001-15：VarHandle 回退 invoker 按索引读（完整路径：checkIndex + 数组寻址 + VarHandle.get）。 */
+    @Benchmark
+    public void varHandleFallbackGet(Blackhole blackhole) {
+        blackhole.consume(varHandleInvoker.get(rawFieldIndex, entity));
+    }
+
+    /** PF-001-15：VarHandle 回退 invoker 按索引写后统一 VarHandle 回读。 */
+    @Benchmark
+    public void varHandleFallbackSet(Blackhole blackhole) {
+        varHandleInvoker.set(rawSetterIndex, entity, WRITE_VALUE);
+        blackhole.consume(VAR_HANDLE.get(entity));
     }
 
     public static void main(String[] args) throws Exception {

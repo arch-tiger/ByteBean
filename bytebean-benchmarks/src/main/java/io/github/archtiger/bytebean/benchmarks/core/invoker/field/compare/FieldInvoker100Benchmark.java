@@ -4,6 +4,7 @@ import com.esotericsoftware.reflectasm.FieldAccess;
 import io.github.archtiger.bytebean.core.FieldAccessors;
 import io.github.archtiger.bytebean.core.invoker.field.FieldByteCodeInvoker;
 import io.github.archtiger.bytebean.core.invoker.field.FieldInvoker;
+import io.github.archtiger.bytebean.core.invoker.field.FieldVarHandleInvoker;
 import io.github.archtiger.bytebean.benchmarks.core.fixtures.entity.Field100Entity;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
@@ -150,6 +151,7 @@ public class FieldInvoker100Benchmark {
     private int rawSetterIndexInteger;
     private int rawFieldIndexInt;
     private int rawSetterIndexInt;
+    private FieldVarHandleInvoker varHandleInvoker;
 
     // ===================== Setup =====================
 
@@ -196,6 +198,9 @@ public class FieldInvoker100Benchmark {
         rawSetterIndexInteger = setterIndexInteger;
         rawFieldIndexInt = fieldIndexInt;
         rawSetterIndexInt = setterIndexInt;
+
+        // VarHandle 回退 invoker：同索引对比完整回退路径（checkIndex + 数组寻址）
+        varHandleInvoker = FieldVarHandleInvoker.of(entityClass);
 
         if (fieldIndexInteger < 0 || setterIndexInteger < 0 || fieldIndexInt < 0 || setterIndexInt < 0) {
             throw new IllegalStateException("Cannot find field: "
@@ -435,6 +440,19 @@ public class FieldInvoker100Benchmark {
     public void byteBeanRawPrimitiveSet(Blackhole blackhole) {
         rawFieldInvoker.setInt(rawSetterIndexInt, entity, PRIMITIVE_WRITE_VALUE);
         blackhole.consume(VarHandleHolder.VH_INT.get(entity));
+    }
+
+    /** PF-001-15：VarHandle 回退 invoker 按索引读（完整路径：checkIndex + 数组寻址 + VarHandle.get）。 */
+    @Benchmark
+    public void varHandleFallbackGet(Blackhole blackhole) {
+        blackhole.consume(varHandleInvoker.get(rawFieldIndexInteger, entity));
+    }
+
+    /** PF-001-15：VarHandle 回退 invoker 按索引写后统一 VarHandle 回读。 */
+    @Benchmark
+    public void varHandleFallbackSet(Blackhole blackhole) {
+        varHandleInvoker.set(rawSetterIndexInteger, entity, WRITE_VALUE);
+        blackhole.consume(VarHandleHolder.VH_INTEGER.get(entity));
     }
 
     public static void main(String[] args) throws Exception {
