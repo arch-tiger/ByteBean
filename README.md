@@ -17,6 +17,28 @@ ByteBean 是面向 JDK 17+ 的高性能 Java Bean 成员访问库：提供字段
 - **Bean / Record 复制**：`BeanCopier` 支持创建、就地写入与克隆，`ConverterRegistry` 注册类型转换。
 - **JPMS 模块化**：两个 jar 提供 `module-info`，只导出公开访问面。
 
+## 性能
+
+单次热点调用的实测成本（ns/op，越低越好；JDK 17+，单次同口径对照，不含批量遍历循环开销）：
+
+```mermaid
+xychart-beta
+    title "方法调用：单次成本 (ns/op)"
+    x-axis ["Direct", "ByteBean", "ReflectASM", "MethodHandle", "Reflection"]
+    y-axis "ns/op" 0 --> 4
+    bar [0.44, 0.92, 1.73, 2.33, 3.73]
+```
+
+| 路径 | method | field | constructor |
+| :--- | ---: | ---: | ---: |
+| Direct（编译期直调） | 0.44 | 0.45 | 3.29 |
+| **ByteBean（按索引调用）** | **0.92** | **0.90** | **4.70** |
+| ReflectASM | 1.73 | 1.72 | — |
+| MethodHandle / VarHandle | 2.33 | 3.03 | 5.43 |
+| Reflection | 3.73 | 2.81 | 6.20 |
+
+ByteBean 是唯一进入亚纳秒级（<1 ns）的动态访问路径：method 域比 ReflectASM 快 47%、比反射快 75%；field 域同档领先。构造器域因对象分配本身占 3 ns，分派层优势被摊薄，但仍是动态路径中最快。完整数据与口径见 [`docs/性能报告/1.0.0-JMH性能报告.md`](docs/性能报告/1.0.0-JMH性能报告.md)。
+
 ## 模块
 
 | 模块 | 能力 |
