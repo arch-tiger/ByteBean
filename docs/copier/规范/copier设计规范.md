@@ -1,10 +1,10 @@
 # copier 设计规范
 
-copier 在 core 的索引化访问之上做属性配对、计划缓存与批量执行，对外能力由复制与类型转换两部分构成。本文件是 copier 领域唯一规范：对外契约以 [`使用说明.md`](../../../使用说明.md) 为唯一来源，本文件承载执行规则、决策取舍与不变量。
+copier 在 core 的索引化访问之上做属性配对、计划缓存与批量执行，对外能力由复制与类型转换两部分构成。本文件是 copier 领域唯一规范：对外契约以 [`使用说明.md`](../../使用说明.md) 为唯一来源，本文件承载执行规则、决策取舍与不变量。
 
 ## 1. 依据与范围
 
-- 契约来源：[`使用说明.md`](../../../使用说明.md) 的「调用模型」「内置转换器清单」「BeanCopier 复制范围」「异常契约」。
+- 契约来源：[`使用说明.md`](../../使用说明.md) 的「调用模型」「内置转换器清单」「BeanCopier 复制范围」「异常契约」。
 - 覆盖范围：复制（入口分派、成员视图、配对、计划缓存与执行）与转换（接口形态、注册表、查找规则、内置集合）两个领域。
 - core 的索引化访问由其规范承载（[`../../core/规范/core设计规范.md`](../../core/规范/core设计规范.md)）；本文件只消费 core 的公开访问器，边界见 §3.6。
 - 使用说明 未声明的缓存结构、null 覆盖细节、失败形态、包内组织与内置转换器细则标为「实现约定」，集中在 §5。
@@ -136,7 +136,7 @@ BEAN_TO_RECORD / RECORD_TO_RECORD 的 `copyInto` 在入口层拦截，不进入�
 
 ### 3.7 与 core 的依赖边界
 
-copier 只允许依赖 core 的公开面（定义见 [`../../core/规范/core设计规范.md`](../../core/规范/core设计规范.md) §2.5）：三域访问器、三个调用接口、三个基础 invoker、`ReflectUtil`、`ExceptionCode`。
+copier 只允许依赖 core 的公开面（定义见 [`../../core/规范/core设计规范.md`](../../core/规范/core设计规范.md) §2.5）：三域访问器、三个调用接口、六个基础 invoker 入口类、`ReflectUtil`、`ExceptionCode`。
 
 禁止直接引用 core 的 `bytecode` 包（类生成器、分片骨架、生成产物）与 `support` 下的实现类型，包括 `ByteBeanMemberResolver`、`MethodGroup`、`MethodAccessMeta`、`*ByteCodeInvokerGenerator`。需要新的成员能力时先在 core 提供公开入口，不得为省事直接引用内部实现。
 

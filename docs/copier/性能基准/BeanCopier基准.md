@@ -73,7 +73,7 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 - 平均耗时取 `avgt`（ns/op），主指标；分配看 `gc.alloc.rate.norm`（B/op）。
 - 以比值与误差区间表述，不写绝对耗时作为跨环境硬指标；只比较同一次运行内的相对关系，不与历史报告跨批次混比。
 - 短跑只判「是否存在量级差异」；误差区间重叠或差值 ≤ 0.1 ns 记「无可测差异」。
-- 实测数值统一写入 `docs/性能报告/0.6.0-JMH性能报告.md`，本文不记录数字。
+- 实测数值统一写入 `docs/性能报告/1.0.0-JMH性能报告.md`，本文不记录数字。
 
 ## 2 PF 条目索引
 
@@ -83,7 +83,7 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 | `PF-014` | 复制计划缓存命中 vs 每次重建计划 | `BeanCopierPlanCacheBenchmark` | N = 10 / 100；`CACHED` / `FRESH_PLAN` / `CACHED_REGISTRY` / `FRESH_PLAN_REGISTRY` |
 | `PF-015` | 类型化入口 vs Object 路径 | `BeanCopierTypedEntryBenchmark` | 10 / 100 属性；无 registry（类型化入口） vs 非空受控 registry（Object 路径） |
 
-全部 PF 的实测数据与结论统一见 `docs/性能报告/0.6.0-JMH性能报告.md`；各节只维护用例定义与判定标准。
+全部 PF 的实测数据与结论统一见 `docs/性能报告/1.0.0-JMH性能报告.md`；各节只维护用例定义与判定标准。
 
 ## 3 PF-007 复制场景
 
@@ -232,9 +232,9 @@ JMH 类为 `BeanCopierTypedEntryBenchmark`；构建、短跑与判定口径见 �
 ### 5.4 局限
 
 1. 只有 2 次测量，误差列不可用，结论只作量级与方向判断。
-2. Object 路径由「非空 registry」强制触发，其成本包含逐属性 `ConverterKey` 分配与 `HashMap` 查表，因此差值只是类型化入口收益的**上界**，不能全部归因于入口形态。
+2. Object 路径由「非空 registry」强制触发，其成本包含逐属性 `ConverterKey` 分配与 `ConcurrentHashMap` 查表，因此差值只是类型化入口收益的**上界**，不能全部归因于入口形态。
 3. 两路径共用同一份缓存计划，差值不含计划解析成本。
 
 ### 5.5 结论指向
 
-实测数据与结论见 `docs/性能报告/0.6.0-JMH性能报告.md`。
+实测数据与结论见 `docs/性能报告/1.0.0-JMH性能报告.md`。

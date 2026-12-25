@@ -83,7 +83,7 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 
 各基准类的 JMH 配置在用例小节登记；`PF-019` 的短跑参数与系统属性覆盖见 §11。
 
-**判定口径**：吞吐取 `avgt`（ns/op），只比较同一次运行内的相对关系，不与历史报告跨批次混比；分配看 `gc.alloc.rate.norm`（B/op）；短跑只判「是否存在量级差异」；实测数值写入 `docs/性能报告/0.6.0-JMH性能报告.md`，本文档不记录数字。
+**判定口径**：吞吐取 `avgt`（ns/op），只比较同一次运行内的相对关系，不与历史报告跨批次混比；分配看 `gc.alloc.rate.norm`（B/op）；短跑只判「是否存在量级差异」；实测数值写入 `docs/性能报告/1.0.0-JMH性能报告.md`，本文档不记录数字。
 
 降级评分（`PF-004` ~ `PF-006`）的生成类为本基准专用夹具，类名带序号避免重复注入；静态夹具统一放 `fixtures/entity`。未临时放开阈值时，超阈值的 `BYTECODE` 点返回哨兵值 `-1`，表示不可测、不是性能数据，绘图与加速比计算必须剔除该值。
 
@@ -101,7 +101,7 @@ java -cp bytebean-benchmarks/target/bytebean-benchmarks.jar org.openjdk.jmh.Main
 | `PF-011` | 访问器构造 / 启动（受控对照） | `AccessorStartupBenchmark` | 单类 `Field100Entity`；`ACCESSORS_HIT` / `GROUP_HIT` / `RESOLVE_HIT` / `GROUP_REBUILD` |
 | `PF-019` | 分片阈值回归校准 | `FieldShardThresholdBenchmark`、`MethodShardThresholdBenchmark`、`ConstructorShardThresholdBenchmark`、`ShardBuildCostBenchmark` | 三个阈值两侧规模点（50 ~ 5000） |
 
-全部 PF 的实测数据与结论统一见 `docs/性能报告/0.6.0-JMH性能报告.md`；各节只维护用例定义与判定标准。
+全部 PF 的实测数据与结论统一见 `docs/性能报告/1.0.0-JMH性能报告.md`；各节只维护用例定义与判定标准。
 
 ## 3 PF-010 访问器索引查询
 
@@ -425,7 +425,7 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 - 本基准以「方法数量 + 参数数量」计算评分，用实测交叉点校准降级阈值（策略选择与回退见 `docs/core/规范/core设计规范.md` §2.2）。
 - 本基准只回答「字节码路径 vs 普通回退路径谁更快」，不纳入直接调用 / 传统反射两类对照；它们已由 `PF-002`（§7）覆盖，且不影响策略选择结论。
-- **历史调用点例外**：`K > 10` 的组合在历史基准中未参与测量。`MethodHandleInvoker.call()` 对不超过 10 个参数使用 `invokeExact` 特化入口，超过 10 个参数使用 `invokeWithArguments`；历史调用点未展开参数数组，把参数数组作为单个实参传入，抛 `WrongMethodTypeException`，回退基线不可用。该异常是调用点用法错误，不是 >10 参路径的设计限制；>10 参分支不在 JMH 中测量，由测试代码 `EB-052` 覆盖。剔除组合已登记在 `docs/性能报告/0.6.0-JMH性能报告.md`。
+- **历史调用点例外**：`K > 10` 的组合在历史基准中未参与测量。`MethodHandleInvoker.call()` 对不超过 10 个参数使用 `invokeExact` 特化入口，超过 10 个参数使用 `invokeWithArguments`；历史调用点未展开参数数组，把参数数组作为单个实参传入，抛 `WrongMethodTypeException`，回退基线不可用。该异常是调用点用法错误，不是 >10 参路径的设计限制；>10 参分支不在 JMH 中测量，由测试代码 `EB-052` 覆盖。剔除组合已登记在 `docs/性能报告/1.0.0-JMH性能报告.md`。
 
 ### 9.1 输入与规模
 
@@ -588,7 +588,7 @@ int 字段（基本类型，PF-001-09 ~ PF-001-12，新增 2026-12-13）：
 
 分片前（强制不分片）对照需另起一次 JVM，并追加 `-jvmArgsAppend "-Dbytebean.shard.threshold=100000"`；构建成本用同一 jar 的 `ShardBuildCostBenchmark`（`SingleShotTime`，3 预热 + 5 测量）。
 
-环境：Temurin JDK 17.0.21.1、JMH 1.37、单机单线程、`AverageTime`（ns/op）。实测记录见 `docs/性能报告/0.6.0-JMH性能报告.md`。
+环境：Temurin JDK 17.0.21.1、JMH 1.37、单机单线程、`AverageTime`（ns/op）。实测记录见 `docs/性能报告/1.0.0-JMH性能报告.md`。
 
 ### 11.9 关联
 
