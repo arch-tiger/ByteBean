@@ -326,7 +326,7 @@ class MethodAccessorsBoundaryTest {
         assertTrue(lambda.getClass().isHidden());
         assertTrue(MethodAccessors.of(lambda.getClass()).isEmpty());
 
-        assertNotNull(MethodByteCodeInvoker.of(MethodEntity.class));
+        assertNotNull(MethodByteCodeInvoker.of(MethodEntity.class).orElse(null));
         MethodAccessors accessors = MethodAccessors.of(MethodEntity.class).orElseThrow();
         assertTrue(accessors.indexOfNameAndParams("getInt") >= 0);
     }
@@ -367,7 +367,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb022JdkPublicClassUsesPublicByteCodePath() throws ReflectiveOperationException {
-        MethodInvoker publicByteCode = MethodByteCodeInvoker.ofPublic(ArrayList.class);
+        MethodInvoker publicByteCode = MethodByteCodeInvoker.of(ArrayList.class).orElse(null);
         assertNotNull(publicByteCode, "ArrayList 的 public 方法应留在 public 模式字节码路径");
         assertTrue(publicByteCode.getClass().isHidden(), "public 模式应为隐藏类");
 
@@ -382,7 +382,7 @@ class MethodAccessorsBoundaryTest {
 
         List<String> list = new ArrayList<>(List.of("a", "b"));
         assertEquals(2, publicByteCode.intInvoke0(sizeLocalIndex, list));
-        MethodHandleInvoker handleView = MethodHandleInvoker.tryOf(ArrayList.class, true);
+        MethodHandleInvoker handleView = MethodHandleInvoker.of(ArrayList.class).orElse(null);
         assertNotNull(handleView);
         assertEquals(2, handleView.intInvoke0(sizeLocalIndex, list));
         assertEquals(2, accessors.intInvoke0(sizeIndex, list));
@@ -456,7 +456,7 @@ class MethodAccessorsBoundaryTest {
         assertFalse(MethodInvoker.class.isAssignableFrom(MethodAccessors.class));
         assertTrue(MethodInvoker.class.isAssignableFrom(MethodHandleInvoker.class));
 
-        MethodInvoker generated = MethodByteCodeInvoker.of(MethodEntity.class);
+        MethodInvoker generated = MethodByteCodeInvoker.of(MethodEntity.class).orElse(null);
         assertNotNull(generated);
         assertTrue(MethodInvoker.class.isAssignableFrom(generated.getClass()), "生成类只实现机制接口");
     }
@@ -466,7 +466,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb020_shardedBucketsDispatchEveryIndex() {
-        assertNotNull(MethodByteCodeInvoker.of(ShardedMethodEntity.class), "60 个方法应留在字节码路径");
+        assertNotNull(MethodByteCodeInvoker.of(ShardedMethodEntity.class).orElse(null), "60 个方法应留在字节码路径");
         MethodAccessors accessors = MethodAccessors.of(ShardedMethodEntity.class).orElseThrow();
         ShardedMethodEntity entity = new ShardedMethodEntity();
 
@@ -490,7 +490,7 @@ class MethodAccessorsBoundaryTest {
      */
     @Test
     void eb021_shardedEntriesRejectInvalidAndCrossBucketIndex() {
-        MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(ShardedMethodEntity.class);
+        MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(ShardedMethodEntity.class).orElse(null);
         assertNotNull(byteCodeInvoker);
         ShardedMethodEntity entity = new ShardedMethodEntity();
 

@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.method;
 
+import io.github.archtiger.bytebean.core.invoker.method.MethodHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.method.MethodInvoker;
 /**
  * MethodHandle 路径的完整功能测试（FT-001 ~ FT-059）。
@@ -10,6 +11,6 @@ class MethodHandleInvokerTest extends MethodInvokerMirrorTests {
 
     @Override
     protected MethodInvoker invoker(Class<?> declaringClass) {
-        return MethodHandleInvoker.of(declaringClass);
+        return MethodHandleInvoker.of(declaringClass).orElse(null);
     }
 }

@@ -205,17 +205,12 @@ public final class FieldAccessors {
         return Collections.unmodifiableMap(localIndexMap);
     }
 
-    // 优先 ByteCode，生成失败回退 VarHandle：PRIVATE 声明类走 NESTMATE 模式，
-    // PUBLIC_ONLY 声明类走 public 模式（只发射 public 字段），失败再回退 publicLookup 句柄。
-    // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的成员，不让单个 JDK 声明类拖垮整体构建
+    // 优先字节码，失败回退 VarHandle；两路均失败返回 null，由 of() 跳过该声明类的成员，
+    // 不让单个 JDK 声明类拖垮整体构建。访问模式由 invoker 内部按 AccessCapability 判定。
     private static FieldInvoker invokerFor(Class<?> declaringClass) {
-        if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
-            final FieldInvoker publicByteCode = FieldByteCodeInvoker.ofPublic(declaringClass);
-            return Objects.requireNonNullElseGet(publicByteCode,
-                    () -> FieldVarHandleInvoker.tryOf(declaringClass, true));
-        }
-        final FieldInvoker byteCode = FieldByteCodeInvoker.of(declaringClass);
-        return Objects.requireNonNullElseGet(byteCode, () -> FieldVarHandleInvoker.of(declaringClass));
+        return FieldByteCodeInvoker.of(declaringClass)
+                .or(() -> FieldVarHandleInvoker.of(declaringClass))
+                .orElse(null);
     }
 
     // ══════════════════════════════════════════════════════════════

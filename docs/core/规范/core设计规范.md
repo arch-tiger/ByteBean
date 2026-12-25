@@ -183,9 +183,9 @@ core 提供按索引读写字段、调用方法、创建对象的能力，由三
 
 **通用 get / set 的分片决策**：N ≤ 1 不分片（ByteCode 类 N=1 时跳过 tableswitch，实例强转后直接比较唯一合法局部索引、不等即抛）；单片体按真实指令字节统计，≤ `FreqInlineSize`(325) 不分片；超阈值时 getter 与 setter 独立动态选片宽，叶子体严格卡 `FreqInlineSize`(325)，跳过叶体超限的候选；候选按 `router + 全部叶子之和 + 叶子数 × 固定调用开销` 计总展开成本，优先选 router 与叶体均 ≤325 的候选，其次总展开成本最小，成本相同偏好叶子更少者；无 router 合规候选时退选叶体合规总成本最小者，仍无合法候选则不分片。显式正片宽属性在满足分片条件时直接采用，不再评估候选（分域属性优先于全局）。setter 只统计含可写字段的分片；全 final 分片不生成 set 叶子，set router 对无叶子的分片落入 default 抛 `Invalid field index`。仅通用 get / set 分片，特化入口覆盖字段子集、单片天然可内联。决策细节（真实字节统计、shift 枚举、分域属性覆盖、叶子签名、兜底不分片）见 [`../算法/访问器字节码算法.md`](../算法/访问器字节码算法.md)，本文件不重复。
 
-**字段校验与分派**（实现约定）：聚合层（FieldAccessors）仅做上界检查保护自身路由数组（fieldInvokers[] / localIndexes[]），负数索引因必然落在 primary 分支，直接转发后由底层兜底。`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不设委托前校验；合法性由生成方法的分派校验决定：N>1 由 tableswitch 分派区间承担（通用 `get` 表 `0..N-1`、通用 `set` 表 `0..W-1`、特化 getter 为可写段接不可写段两张表、特化 setter 为该类型的可写段），越界、写 final、特化类型不符均落 default，由 `throwInvalidIndexViaFactory` 抛 `Invalid field index`；N=1 直接路径跳过 tableswitch，在实例强转后比较唯一合法局部索引（getter 为切片首索引 `low`，setter 为 `low + firstWritablePos`），不等同样经该工厂抛出，分片叶子 size=1 走同一路径。VarHandle 回退路径无分派兜底，保留边界校验：通用入口与 getter 按 `[0, N)`，setter 按 `[0, W)`，特化入口追加类型判定；非法时走统一出口，先按目标类强转实例（与字节码分派前 `checkCast` 同序），实例类型不符抛 `ClassCastException`，否则抛 `Invalid field index`。算法见 [`../算法/访问器字节码算法.md`](../算法/访问器字节码算法.md)。
+**字段校验与分派**（实现约定）：聚合层（FieldAccessors）仅做上界检查保护自身路由数组（fieldInvokers[] / localIndexes[]），负数索引因必然落在 primary 分支，直接转发后由底层兜底。`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不设委托前校验；合法性由生成方法的分派校验决定：N>1 由 tableswitch 分派区间承担（通用 `get` 表 `0..N-1`、通用 `set` 表 `0..W-1`、特化 getter 为可写段接不可写段两张表、特化 setter 为该类型的可写段），越界、写 final、特化类型不符均落 default，由 `throwInvalidIndexViaFactory` 抛 `Invalid field index`；N=1 直接路径跳过 tableswitch，在实例强转后比较唯一合法局部索引（getter 为切片首索引 `low`，setter 为 `low + firstWritablePos`），不等同样经该工厂抛出，分片叶子 size=1 走同一路径。VarHandle 回退路径无分派兜底，仅保留索引边界校验（`[0, N)`）；写 final 字段由 VarHandle 自然抛 `UnsupportedOperationException`，特化入口类型不匹配由 JDK 自然抛 `ClassCastException`，不再做实例强转与类型判定。算法见 [`../算法/访问器字节码算法.md`](../算法/访问器字节码算法.md)。
 
-**字段域的取舍**：核心是父子同名与按类型特化的读写入口。两份都保留——按名查询靠排序命中子类，按反射字段对象查询可以精确落到被遮蔽的父类那一项。特化入口必须自己校验字段类型，因为句柄的自动适配可能把不匹配静默放过；通用入口不校验，交给 JVM 抛出对外契约规定的异常。代价是特化入口多一次类型判断，只落在错误与极少数路径上。
+**字段域的取舍**：核心是父子同名与按类型特化的读写入口。两份都保留——按名查询靠排序命中子类，按反射字段对象查询可以精确落到被遮蔽的父类那一项。特化入口只校验索引边界，不校验字段类型——索引由调用方按名 / 按类型显式取得，拿错索引去调不匹配的特化入口属调用方误用，类型不匹配交由 JDK 自然抛错（拓宽方向静默成功、窄化方向抛 `ClassCastException`）。
 
 分片只施加于通用的读与写：特化入口覆盖字段子集、单片天然可内联。分片是生成类内部的实现选择，不改变索引空间、查询方式与异常契约。
 
@@ -215,7 +215,7 @@ core 提供按索引读写字段、调用方法、创建对象的能力，由三
 5. 未覆写的父类各权限方法路由到父类基础 invoker；接口默认方法路由到接口基础 invoker；子类覆写时只保留子类声明（签名去重），父类那份不占索引，需要父类签名视图时使用父类自身访问器。
 6. 所有入口直接把声明类局部索引交给生成方法，生成方法以桶首 / 段首 / 返回类型段首局部索引为 tableswitch 下界；返回类型特化入口由写入器扫描全量列表按段发多张表，`MethodByteCodeInvoker` 不做校验、换算或映射表查找。**分片决策**：N ≤ 1 不分片，ByteCode 类 N=1 时跳过 tableswitch，在实例强转后比较唯一合法局部索引（该入口唯一方法的局部索引 `sole.index()`）、不等则抛 `Invalid method index`，相等再写单 case 逻辑；单片体按真实指令字节统计，≤ `FreqInlineSize`(325) 不分片；超阈值时按与字段域统一的总展开成本规则动态选片宽（优先 router 与叶体均 ≤325，其次 `router + Σ叶子 + 叶子数 × 固定调用开销` 最小，成本相同偏好叶子更少；显式正片宽直接采用；无合法候选则不分片），叶子体严格卡 `FreqInlineSize`(325)。分片应用于 0 参桶、1 参桶、通用 invoke 与 8 种基本类型零参定长入口（按返回类型筛选的 0 参段），其余入口（基本类型返回变长 / 参数特化）覆盖方法子集、单片天然可内联，不分片；整片全为 void 方法的 P1 叶子以 `void` 返回、router 补 `null`；1 参适配外提按参数类型连续段分块与整片统一两种形态择字节更低者，适配前均先守卫索引合法性（索引校验先于参数适配），范围外抛 `Invalid method index`。P0 单方法分片由 router 直接比较唯一合法索引并调用目标方法、不生成私有叶子；router 与叶子均使用原局部索引生成 default 消息。决策细节见 [`../算法/访问器字节码算法.md`](../算法/访问器字节码算法.md)，本文件不重复。
 
-**调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。实参个数属非核心场景（§3.1），不做统一校验；数量不符由各实现自身快速失败。
+**调用适配**（实现约定）：句柄路径不超过 10 个参数用 `invokeExact` 特化分支，超过用 `invokeWithArguments`；调用点必须把接收者与实参放进同一个扁平数组，`args == null` 归一为空数组。参数个数不构成对外限制。实参个数属非核心场景（§3.1），不做统一校验；数量不符由各实现自身快速失败，MethodHandle 路径由 JDK 自然抛 `WrongMethodTypeException`，不再包装为 `IllegalArgumentException`。
 
 **方法域的取舍**：与字段域对称，额外处理覆写与接口默认方法。统一索引用于查询、公开入口、缓存与断言；局部索引只在基础层内部使用，统一索引不得直接传给基础层。覆写按签名去重：父子同签名只保留子类声明，虚分派下两者调用结果相同，重复槽位没有收益；需要父类签名视图时改用父类自己的访问器。接口默认方法以接口为声明类调用。
 
@@ -231,8 +231,9 @@ core 提供按索引读写字段、调用方法、创建对象的能力，由三
 | :--- | :--- |
 | 查询：方法名 / 参数类型数组 / 返回类型 / 反射方法对象为 `null` | `NullPointerException` |
 | 查询：未命中、名与参数匹配但返回类型不符 | `-1` |
-| 调用：索引越界、基本类型返回值特化入口返回类型不符 | `IllegalArgumentException` |
-| 调用：实参个数与目标方法参数个数不符 | 非核心场景（§3.1）：两条路径均快速失败，异常类型不承诺——字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略；句柄路径抛 `IllegalArgumentException` |
+| 调用：索引越界 | `IllegalArgumentException` |
+| 调用：基本类型返回值特化入口返回类型不符 | 字节码路径 `IllegalArgumentException`；MethodHandle 路径由 JDK 自然抛 `ClassCastException`／`NullPointerException` |
+| 调用：实参个数与目标方法参数个数不符 | 非核心场景（§3.1）：字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略；句柄路径由 JDK 自然抛 `WrongMethodTypeException` |
 | 调用：参数类型不符 | `ClassCastException` |
 | 调用：基本类型参数为 `null`、目标实例为 `null` | `NullPointerException` |
 | 调用：目标方法自身抛出异常 | 两条路径均原样透出（含受检异常）；ByteBean 不做包装或转换 |
@@ -247,31 +248,32 @@ core 提供按索引读写字段、调用方法、创建对象的能力，由三
 
 **执行**（实现约定）：
 
-- `newInstance(int, Object...)` 聚合层直接透传给底层 invoker；索引边界与参数数量校验在底层 invoker 完成；目标构造器无参时不读取 `args`，多传参数被忽略（使用说明）。
+- `newInstance(int, Object...)` 聚合层直接透传给底层 invoker；索引边界校验在底层 invoker 完成；参数数量不做显式校验，交由 JDK 自然抛错；无参构造器多传参数仅字节码路径静默忽略，MethodHandle 路径由 JDK 抛错（使用说明）。
 - `newInstance()` 是独立的零参入口：直接调用目标类的无参构造器，不校验索引、不组装参数数组；目标类不存在无参构造器时抛 `IllegalArgumentException`，消息为 `No no-arg constructor: <目标类全限定名>`（使用说明）。
 - **N=1 直接路径**：构造器数 = 1 时，`newInstance(int, Object...)` 不读 index、不走 tableswitch，直接发出 `new` + `dup` + 参数加载 + `invokespecial <init>` + `areturn`（`DirectBody`）。单构造器场景最常见（record canonical / 单构造器 Bean）；参数极多时方法体仍可能超过 325，但 N=1 分片只有 K=1 的 router 白加一层，故仍走此路径，由 JIT 内联策略决定。
 - **分片决策**：N ≤ 1 不分片（DirectBody 或单片）；单片体按真实指令字节统计，≤ `FreqInlineSize`(325) 不分片；超阈值时动态选片宽，**leaf 严格卡 325**（三域一致，超阈值的候选片宽跳过），优先选 router 与 leaf 均 ≤325 的候选，其次总展开成本最小、成本相同偏好叶子更少者；无合法 router 候选时退选叶体合规总成本最小者；显式正片宽直接采用；所有候选 shift 的 leaf 都超阈值时兜底不分片。决策细节见 [`../算法/访问器字节码算法.md`](../算法/访问器字节码算法.md)。
-- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 按上述决策走 DirectBody / 单片 / 分片；参数数量校验在 `ConstructorByteCodeInvoker` 的 Java 层完成；生成期异常返回空结果（`Optional.empty()`），由聚合层回退 MethodHandle。
-- 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；无参句柄 `asType(Object)`，有参 `asFixedArity()` + `asSpreader`；参数数量校验与字节码路径同序：先按无参构造器跳过（不读 `args`），再读 `args.length`，`args == null` 自然抛 `NullPointerException`，长度不等转 `IllegalArgumentException`；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
+- 字节码路径为 `newInstance()` 单独生成零参方法体（`new` + `dup` + `invokespecial` + `areturn`），不经过 `tableswitch`；`newInstance(int, Object...)` 按上述决策走 DirectBody / 单片 / 分片；`ConstructorByteCodeInvoker` 退化为纯工厂，参数数量不做显式校验，交由 JDK 自然抛错；生成期异常返回空结果（`Optional.empty()`），由聚合层回退 MethodHandle。
+- 句柄路径通过 `privateLookupIn` / `unreflectConstructor` 建表；统一用 `asSpreader(Object[].class, paramCount)`（无参用 `asSpreader(0)`），使 `invoke(args)` 路径兼容空数组与多传参数校验；`noArgConstructorHandle` 单独用原始 handle asType 成 `()Object`，供 `newInstance()` 直接 `invokeExact`；参数数量不做显式校验，交由 JDK 自然抛错；目标类无无参构造器时不缓存零参句柄，`newInstance()` 抛统一异常。
 
 **构造器域的取舍**：构造器不参与继承，所以只有一层索引，没有路由也没有索引转换。索引就是解析器返回列表的下标，两条实现路径与聚合层消费同一份列表，任何一方都不得重排。无参创建入口在构建期直接绑定目标类的无参构造器，与索引、视图顺序无关：避免"无参构造器恰好排在首位"这类脆弱假设。目标类不存在无参构造器时按统一异常失败。
 
-构造器域的两条路径已收敛到同一套异常：参数数量不符、引用类型不兼容、基本类型参数为空、构造器自身抛出的运行时异常与 `Error`，都给出相同类型与消息、不打包装层。动因是"框架作者要能用同一个 catch 接住同一个错误"；代价是依赖旧包装语义、去读 `getCause()` 的代码需要改为直接捕获真实类型。
+构造器域的异常口径已分化：参数数量不符不再统一——字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传静默忽略；MethodHandle 路径由 JDK 自然抛错。索引越界、引用类型不兼容、基本类型参数为空、构造器自身抛出的运行时异常与 `Error` 仍保持两条路径一致。
 
-与 JDK 反射对齐：目标构造器没有参数时不得读取实参数组，传空数组引用也必须成功；无参构造器多传的参数被忽略；有参构造器传空数组引用则失败。这样从反射迁移过来的调用方不必改写异常处理。
+与 JDK 反射对齐：目标构造器没有参数时，字节码路径不读取实参数组（多传静默忽略）；MethodHandle 路径 `asSpreader(0)` 校验数组长度为 0（多传抛 `IllegalArgumentException: array is not of length 0`）。有参构造器传空数组引用则失败。两条路径对无参构造器多传参数的行为已分化。
 
 **异常映射**（使用说明）：
 
 | 场景 | 字节码路径 | MethodHandle 路径 |
 | :--- | :--- | :--- |
-| 索引越界、参数数量不符 | `IllegalArgumentException` | `IllegalArgumentException`（数量不符在调用前校验） |
-| 无参构造器多传参数 | 忽略 | 忽略 |
+| 索引越界 | `IllegalArgumentException` | `IllegalArgumentException` |
+| 参数数量不符（少传） | `ArrayIndexOutOfBoundsException` | JDK 自然抛错（不承诺统一） |
+| 无参构造器多传参数 | 忽略 | `IllegalArgumentException: array is not of length 0` |
 | 引用类型不兼容 | `ClassCastException` | `ClassCastException` |
 | 基本类型参数为 `null` | `NullPointerException` | `NullPointerException` |
-| 构造器自身抛出 `RuntimeException` / `Error` / 受检异常 | 原样透出 | 原样透出（`RuntimeException` / `Error` 直接重抛，受检异常经 sneaky-throw 助手抛出） |
-| `args == null` 且构造器有参 | `NullPointerException`（读取 `args.length`） | `NullPointerException`（同序读取 `args.length`） |
+| 构造器自身抛出 `RuntimeException` / `Error` / 受检异常 | 原样透出 | 原样透出（经 sneaky-throw 助手抛出） |
+| `args == null` 且构造器有参 | `NullPointerException`（AALOAD 越界） | JDK 自然抛错 |
 
-> 两条路径的异常类型与消息一致（C-INV-06）。
+> 索引越界、引用类型不兼容、构造器自身抛出异常保持两条路径一致；参数数量不符不再统一，交由 JDK 自然抛错。
 
 不变量见 §4.4。
 
@@ -584,24 +586,24 @@ score = estimate / CODE_SIZE_BUDGET_BYTES
 
 | 项 | 使用说明 | 当前实现 | 性质 | 处理 |
 | :--- | :--- | :--- | :--- | :--- |
-| 目标方法自身异常 | 两路径均原样透出（含受检异常），不包装或转换 | 方法域两路径对 `ClassCastException` 与目标方法抛出的全部异常均原样透出；MethodHandle 路径的受检异常经 sneaky-throw 助手抛出，不产生包装层；MethodHandle 路径仍把 `WrongMethodTypeException`（参数个数不符）转 `IllegalArgumentException` | 使用说明 契约 + 实现约定 | 已完成（0.6.0）：`RuntimeException` / `Error` / 受检异常三类的路径口径与构造器域一致；不得把业务异常改写为适配异常 |
-| 构造器域两条路径异常 | 两路径一致：`ClassCastException` / `NullPointerException`（含 `args == null`），构造器自身异常原样透出 | 已收敛：`ConstructorHandleInvoker` 两入口对 `RuntimeException` 与 `Error` 直接重抛、受检异常经 sneaky-throw 原样抛出，数量校验与字节码路径同序读取 `args.length` | 使用说明 契约 | 已完成（0.6.0）；方法域同口径已对齐（§3.3，含受检异常） |
+| 目标方法自身异常 | 两路径均原样透出（含受检异常），不包装或转换 | 方法域两路径对 `ClassCastException` 与目标方法抛出的全部异常均原样透出；MethodHandle 路径的受检异常经 sneaky-throw 助手抛出，不产生包装层；MethodHandle 路径参数个数不符由 JDK 自然抛 `WrongMethodTypeException`，不再包装为 `IllegalArgumentException` | 使用说明 契约 + 实现约定 | 已完成：`RuntimeException` / `Error` / 受检异常三类原样透出；参数个数不符交由 JDK 自然抛错 |
+| 构造器域两条路径异常 | 索引越界、引用类型不兼容、构造器自身异常两路径一致；参数数量不符不承诺统一 | 已收敛：`ConstructorHandleInvoker` 参数数量不做显式校验，交由 JDK 自然抛错；无参构造器 `asSpreader(0)` 校验数组长度；构造器自身异常经 sneaky-throw 原样透出 | 使用说明 契约 | 已完成：索引越界与构造器自身异常两路径一致；参数数量不符交由 JDK |
 | 模块未开放 / 无反射授权 | 可访问范围随模块开放度变化；整体不可访问时空 `Optional` | 已按三档实现：`PUBLIC_ONLY` 只保留 public 成员，优先用 public 模式字节码（定义在 core 包、非 NESTMATE），失败回退 `publicLookup` 句柄；`NONE` 返回空 `Optional`；不泄漏访问异常 | 使用说明 契约 | 已完成 |
 | 回退触发 | 字节码创建失败或评分超阈值 | 另含生成异常、`LinkageError`、nestmate 定义失败 | 实现防御 | 保留，不改变对外语义 |
 | 隐藏类目标 | 整体不可访问，空 `Optional` | `AccessCapability` 探针对 `isHidden()` 直接返回 `NONE`，聚合层早退，不进入解析与生成 | 使用说明 契约 | 已完成 |
 | 无参创建绑定 | `newInstance()` 调用无参构造器，缺失抛 `IllegalArgumentException` | 构建期按参数个数 0 定位，与索引、视图顺序无关 | 使用说明 契约 | 已修正；不再绑定索引 0 |
-| 无参索引命中 `newInstance(int, Object...)` | 未声明内部路由 | `ConstructorAccessors` 直接透传；无参构造器忽略参数由底层 invoker（`expected == 0` 跳过数量校验且不读 `args`）与生成分支 / 句柄零参绑定保证 | 实现约定 | 保留；对外异常与「无参构造器忽略多传参数」语义不变 |
+| 无参索引命中 `newInstance(int, Object...)` | 未声明内部路由 | `ConstructorAccessors` 直接透传；字节码路径无参分支 `NEW+DUP+INVOKESPECIAL` 不读 args（多传静默忽略）；MethodHandle 路径 `asSpreader(0)` 校验数组长度（多传抛 `IllegalArgumentException`） | 实现约定 | 已分化：多传参数仅字节码路径静默忽略 |
 | 返回类型匹配口径 | 未声明 | `Class` 引用相等 | 实现约定 | 保留 |
 | 句柄路径超过 10 参数 | 未声明 | `invokeWithArguments` 扁平数组展开 | 实现约定 | 保留 |
-| `args == null` 且该索引为有参构造器 | `NullPointerException`（使用说明） | 两条路径同序读取 `args.length`，均抛 `NullPointerException`；无参构造器两路径均不读 `args` | 使用说明 契约 | 已统一 |
-| 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅保护自身路由数组访问，方法域越界异常形态在异常路径翻译；字段域与方法域全部入口的非法索引由生成方法分派校验抛出（tableswitch default 或 N=1 直接路径索引比较），字节码基础 invoker 为纯工厂；构造器域仍由基础 invoker 委托前校验，其 N>1 生成方法的 default 经私有静态异常工厂抛出 | 实现约定 | 保留 |
-| 字段校验落点 | 未声明 | 聚合层（FieldAccessors）仅做上界检查保护自身路由数组访问；`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不校验，合法性由生成方法分派校验决定：N>1 由 tableswitch 分派区间、N=1 直接路径在实例强转后比较唯一合法局部索引，非法均经统一工厂抛 `Invalid field index`；分片 setter 仅为含可写字段的分片生成叶子，全 final 分片路由落 default；VarHandle 回退路径保留边界与类型校验，非法时先按目标类强转实例再判索引；该声明类无该类型可写字段时 setter 方法体只留兜底 | 实现约定 | 保留；两路径非法索引消息统一；使用说明 未声明实例类型错误与非法索引并存的优先级，字节码仅分派前强转实例，纯兜底方法体不检查实例类型 |
-| 方法校验落点 | 未声明 | 聚合层（MethodAccessors）以 `index < primaryLimit` 走 0 号段专用 `primaryInvoker` 直接转发原索引（负数索引与段内空洞由基础层兜底），其余段以 `index >>> shift` 读取 invoker、以 `index & mask` 解析局部索引，段号越界由数组访问边界检查在异常路径翻译为统一异常；`MethodByteCodeInvoker` 是纯工厂、返回生成类实例本身、无委托层，生成方法直接以局部索引分派，N>1 default 抛 `Invalid method index`，N=1 直接路径在实例强转后比较唯一合法局部索引、不等经统一工厂抛出；0 参、1 参与通用 invoke 大桶由 router 分片到私有叶子，基本类型零参定长入口按返回类型连续段分派、段外回退同类型变长入口；返回类型特化入口由写入器扫描全量列表按返回类型连续段串多张 tableswitch；`MethodHandleInvoker` 保留 `checkIndex`，基本返回入口复用无重复检查的调用助手；入口无匹配方法时方法体只留兜底 | 实现约定 | 保留；非法索引的异常类型与消息不变；使用说明 未声明非法索引与实例类型错误并存的优先级 |
-| 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界与参数数量校验全部在 `ConstructorByteCodeInvoker` / `ConstructorHandleInvoker`：构造期按同源构造器列表建 `int[] parameterCounts`，委托前校验；无参索引跳过数量校验且不读 `args`，带参索引按 `args.length` 比对；生成方法只保留分派与构造调用，N>1 的索引越界兜底经私有静态异常工厂抛出（N=1 DirectBody 无兜底分支，不生成工厂）；`ConstructorByteCodeInvoker` 的异常构造走私有静态冷路径方法 | 实现约定 | 保留；异常类型、消息与校验顺序不变，与 handle 路径同源 |
+| `args == null` 且该索引为有参构造器 | `NullPointerException`（使用说明） | 字节码路径 AALOAD 越界抛 `NullPointerException`；MethodHandle 路径由 JDK 自然抛错；无参构造器多传参数仅字节码路径静默忽略，MethodHandle 路径 `asSpreader(0)` 抛 `IllegalArgumentException` | 使用说明 契约 | 已分化：参数数量交由 JDK 自然抛错 |
+| 消息前缀与校验落点 | 未声明 | `MessagePrefixes` 统一；聚合层仅保护自身路由数组访问，方法域越界异常形态在异常路径翻译；字段域与方法域全部入口的非法索引由生成方法分派校验抛出（tableswitch default 或 N=1 直接路径索引比较），字节码基础 invoker 为纯工厂；构造器域 `ConstructorByteCodeInvoker` 已退化为纯工厂，索引边界校验在 `ConstructorHandleInvoker` 的 `checkIndex` 完成 | 实现约定 | 已完成 |
+| 字段校验落点 | 未声明 | 聚合层（FieldAccessors）仅做上界检查保护自身路由数组访问；`FieldByteCodeInvoker` 是返回生成类实例的工厂，无委托层、不校验，合法性由生成方法分派校验决定：N>1 由 tableswitch 分派区间、N=1 直接路径在实例强转后比较唯一合法局部索引，非法均经统一工厂抛 `Invalid field index`；VarHandle 回退路径仅保留索引边界校验（`[0, N)`），写 final 字段由 VarHandle 自然抛 `UnsupportedOperationException`，特化入口类型不匹配由 JDK 自然抛 `ClassCastException` | 实现约定 | 已完成 |
+| 方法校验落点 | 未声明 | 聚合层（MethodAccessors）以 `index < primaryLimit` 走 0 号段专用 `primaryInvoker` 直接转发原索引，其余段以 `index >>> shift` 读取 invoker、以 `index & mask` 解析局部索引；`MethodByteCodeInvoker` 是纯工厂、返回生成类实例本身、无委托层；`MethodHandleInvoker` 保留 `checkIndex`，删除 `checkReturnType` 与 `declaredReturnTypes` 数组，特化入口类型不匹配由 JDK 自然抛 `ClassCastException`；参数个数不符由 JDK 自然抛 `WrongMethodTypeException` | 实现约定 | 已完成 |
+| 构造器数量校验落点 | 未声明 | 聚合层（ConstructorAccessors）直接透传；索引边界校验在 `ConstructorHandleInvoker.checkIndex` 完成；`ConstructorByteCodeInvoker` 退化为纯工厂，参数数量不做显式校验；`ConstructorHandleInvoker` 统一用 `asSpreader(Object[].class, paramCount)`，无参用 `asSpreader(0)`，参数数量交由 JDK 自然抛错 | 实现约定 | 已完成 |
 | 通用 `set` 同时实例为 `null` 且值不兼容 | 未声明两错的优先级 | 字节码路径先报值类型不符（`ClassCastException`），handle 路径先报空实例（`NullPointerException`）；字段均不被修改 | 实现约定 | 保留；两路径异常类型不同，无状态副作用 |
 | 方法域零参定长入口 | 未声明零参重载 | 公开接口保留接口 `default` 转发同类型变长入口（共享 `ReflectUtil.EMPTY_PARAMS`）；聚合层显式覆盖 8 个零参入口并直接委派基础层零参入口；句柄路径由 `MethodInvoker` 的 8 个 `default` 统一实现；字节码路径只对存在对应返回类型零参方法的类型生成真实 `<t>Invoke0(int, Object)`（命中类型段直接返回、段外回退变长入口、无匹配类型保持 `default`），单片体超阈值时分片并生成 `bytebean$prim$<t>$<shard>` 私有叶子；`ByteCodeBudgetScore` 估算模型不变；约定见 M-INV-09 | 实现约定 | 保留；`default` 仅为接口自洽或无匹配类型时的兜底，实际调用路径按上述分层直达 |
 | 公开接口与机制接口分层 | 未声明 | `MethodInvoker` / `FieldInvoker` / `ConstructorInvoker` 以 `sealed` 声明且仅 permits 对应聚合 `*Accessors`，与 `Raw*Invoker` 不互相继承；基础工厂返回 `Raw*`，聚合层字段与数组元素为 `Raw*` 且保持 `final`；约定见 M-INV-10 | 实现约定 | 保留；基础工厂返回类型因此由公开接口改为机制接口，属机制层源码兼容性变化；密封后外部无法再实现公开接口，属对外 API 收紧；机制接口与基础实现不承诺兼容：`core.invoker.*` 虽随包导出，但以类 Javadoc 声明非契约；公开接口已 `sealed`，外部无法再实现 |
-| 方法域参数个数不符 | 非核心场景（§3.1）：两条路径均快速失败，异常类型不承诺 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略，句柄路径抛 `IllegalArgumentException` | 契约收缩 | 已落地：聚合层零校验，各自快速失败 |
+| 方法域参数个数不符 | 非核心场景（§3.1）：不承诺统一异常类型 | 聚合层不校验；字节码路径少传抛 `ArrayIndexOutOfBoundsException`、多传忽略；句柄路径由 JDK 自然抛 `WrongMethodTypeException`，不再包装为 `IllegalArgumentException` | 契约收缩 | 已落地：交由 JDK 自然抛错 |
 | 方法域按名维度 `indexOfName` | 已列入口：不约束参数与返回类型 | 按名命中统一索引中首个同名方法 | 使用说明 契约 | 保留 |
 | `*Invoker` 接口定位 | 已声明三接口由 core 自身实现、不是扩展点，新增入口可用 `default` 提供 | 三接口以 `sealed` 声明、仅 permits 对应聚合入口，非 SPI；新增入口可用 `default` 提供 | 使用说明 契约 | 保留（见 M-INV-10） |
 | `core.internal.support` 可见性 | 未声明 | 整包不导出，非契约性由模块边界承担；包内类型不对模块外可见 | 实现约定 | 保留；降为包私有属二进制不兼容，只在主版本执行 |

@@ -7,12 +7,7 @@ import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
 
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -44,7 +39,9 @@ public record MethodGroup(
         List<MethodIdentify> method0List,
         List<MethodIdentify> method1List
 ) {
-    /** 分组失败的共享哨兵对象，所有列表均为空。 */
+    /**
+     * 分组失败的共享哨兵对象，所有列表均为空。
+     */
     private static final MethodGroup FAIL_METHOD_GROUP = new MethodGroup(
             false,
             Collections.emptyList(),

@@ -1,5 +1,6 @@
 package io.github.archtiger.bytebean.core.invoker.constructor;
 
+import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorHandleInvoker;
 import io.github.archtiger.bytebean.core.invoker.constructor.ConstructorInvoker;
 import org.junit.jupiter.api.function.Executable;
 
@@ -21,7 +22,7 @@ class ConstructorHandleInvokerBoundaryTest extends AbstractConstructorInvokerBou
      */
     @Override
     protected ConstructorInvoker invokerFor(Class<?> targetClass) {
-        return ConstructorHandleInvoker.of(targetClass);
+        return ConstructorHandleInvoker.of(targetClass).orElse(null);
     }
 
     /**

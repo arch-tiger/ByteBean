@@ -196,17 +196,12 @@ public final class MethodAccessors {
         return localIndexMap;
     }
 
-    // 优先字节码，失败回退 MethodHandle：PRIVATE 声明类走 NESTMATE 模式，
-    // PUBLIC_ONLY 声明类走 public 模式（只发射 public 可调用方法），失败再回退 publicLookup 句柄。
-    // 拿不到 public 句柄时返回 null，由 of() 跳过该声明类的方法，不让单个 JDK 声明类拖垮整体构建
+    // 优先字节码，失败回退 MethodHandle；两路均失败返回 null，由 of() 跳过该声明类的方法，
+    // 不让单个 JDK 声明类拖垮整体构建。访问模式由 invoker 内部按 AccessCapability 判定。
     private static MethodInvoker invokerFor(Class<?> declaringClass) {
-        if (AccessCapability.levelOf(declaringClass) == AccessCapability.Level.PUBLIC_ONLY) {
-            final MethodInvoker publicByteCode = MethodByteCodeInvoker.ofPublic(declaringClass);
-            return Objects.requireNonNullElseGet(publicByteCode,
-                    () -> MethodHandleInvoker.tryOf(declaringClass, true));
-        }
-        final MethodInvoker byteCodeInvoker = MethodByteCodeInvoker.of(declaringClass);
-        return Objects.requireNonNullElseGet(byteCodeInvoker, () -> MethodHandleInvoker.of(declaringClass));
+        return MethodByteCodeInvoker.of(declaringClass)
+                .or(() -> MethodHandleInvoker.of(declaringClass))
+                .orElse(null);
     }
 
     // 仅非 0 号段进入；段号越界由数组访问自身的边界检查拦截，在异常路径翻译为统一异常；

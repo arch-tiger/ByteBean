@@ -119,7 +119,7 @@ class ConstructorAccessorsTest {
     @Test
     void ft006_commonScaleInstantiationKeepsApi() {
         ConstructorAccessors accessors = accessorsOf(ConstructorAllTypesEntity.class);
-        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(ConstructorAllTypesEntity.class);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(ConstructorAllTypesEntity.class).orElse(null);
         assertNotNull(handleInvoker);
 
         int index = accessors.indexOfParams(int.class, long.class);
@@ -154,8 +154,8 @@ class ConstructorAccessorsTest {
     void ft008_bothPathsProduceEquivalentInstances() {
         Class<?> target = ConstructorAllTypesEntity.class;
         ConstructorAccessors accessors = accessorsOf(target);
-        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
-        ConstructorHandleInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        ConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target).orElse(null);
+        ConstructorHandleInvoker handleInvoker = ConstructorHandleInvoker.of(target).orElse(null);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
@@ -270,8 +270,8 @@ class ConstructorAccessorsTest {
         assertTrue(index >= 0);
 
         Object outer = new ConstructorOuterEntity(1);
-        ConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(innerClass);
-        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(innerClass);
+        ConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(innerClass).orElse(null);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(innerClass).orElse(null);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 

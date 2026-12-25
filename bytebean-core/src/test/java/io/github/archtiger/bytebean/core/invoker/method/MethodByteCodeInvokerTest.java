@@ -12,6 +12,6 @@ class MethodByteCodeInvokerTest extends MethodInvokerMirrorTests {
 
     @Override
     protected MethodInvoker invoker(Class<?> declaringClass) {
-        return Objects.requireNonNull(MethodByteCodeInvoker.of(declaringClass));
+        return Objects.requireNonNull(MethodByteCodeInvoker.of(declaringClass).orElse(null));
     }
 }

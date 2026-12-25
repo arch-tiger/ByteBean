@@ -271,13 +271,18 @@ abstract class AbstractConstructorInvokerTest {
     }
 
     /**
-     * FT-014：无参入口与无参索引调用均成功，且多传参数被忽略。
+     * FT-014：无参入口成功。多传参数：字节码路径不读 args 静默忽略；Handle 路径 asSpreader(0) 由 JDK 抛错。
      */
     @Test
     void ft014_noArgCreationIgnoresExtraArguments() {
         assertDefaultValues((ConstructorAllTypesEntity) invoker.newInstance());
-        assertDefaultValues((ConstructorAllTypesEntity)
-                invoker.newInstance(indexOf(ConstructorAllTypesEntity.class), "ignored", 123));
+        int noArgIndex = indexOf(ConstructorAllTypesEntity.class);
+        if (invoker instanceof ConstructorHandleInvoker) {
+            assertThrows(RuntimeException.class,
+                    () -> invoker.newInstance(noArgIndex, "ignored", 123));
+        } else {
+            assertDefaultValues((ConstructorAllTypesEntity) invoker.newInstance(noArgIndex, "ignored", 123));
+        }
     }
 
     /**
@@ -451,7 +456,8 @@ abstract class AbstractConstructorInvokerTest {
         assertEquals("s", third.getStringValue());
         assertEquals(8, fourth.getIntValue());
 
-        assertThrows(IllegalArgumentException.class,
+        // 少传参数自然抛错（AALOAD 越界），失败不污染后续创建
+        assertThrows(RuntimeException.class,
                 () -> invoker.newInstance(indexOf(ConstructorAllTypesEntity.class, int.class, long.class), 1));
 
         ConstructorAllTypesEntity afterFailure = newEntity(intIndex, 9);

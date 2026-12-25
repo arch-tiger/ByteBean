@@ -29,7 +29,10 @@ final class ConstructorAccessMetaResolver {
 
     // 解析结果缓存（实现约定：解析一次）：单层弱键弱值，无强引用时条目随 GC 回收，不阻止 Class 卸载
     private static final Cache<Class<?>, List<ConstructorAccessMeta>> RESOLVED_CACHE =
-            Caffeine.newBuilder().weakKeys().weakValues().build();
+            Caffeine.newBuilder()
+                    .weakKeys()
+                    .weakValues()
+                    .build();
 
     // 不可构造的分类结果按 Class 弱键缓存：只缓存原因字符串，不缓存异常实例，
     // 因此重复调用不再重新分类；每次仍抛出新建的异常，类型、消息与抛出时机不变

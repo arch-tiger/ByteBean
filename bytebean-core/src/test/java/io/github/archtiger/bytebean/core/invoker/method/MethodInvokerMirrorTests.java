@@ -793,19 +793,15 @@ abstract class MethodInvokerMirrorTests {
     }
 
     /**
-     * FT-061：零参定长入口索引落在本类型零参段外时回退变长入口，异常与本路径传零长数组一致。
+     * FT-061：零参定长入口索引落在本类型零参段外时回退变长入口，类型不匹配由 JDK 自然抛错。
      */
     @Test
     void ft061PrimitiveZeroArgEntryFallsBackOutsideSegment() {
         MethodInvoker invoker = invoker(ShardedPrimitiveMethodEntity.class);
         ShardedPrimitiveMethodEntity entity = new ShardedPrimitiveMethodEntity();
         int labelIndex = localIndex(ShardedPrimitiveMethodEntity.class, "label");
-        IllegalArgumentException fixedEntry = assertThrows(IllegalArgumentException.class,
-                () -> invoker.intInvoke0(labelIndex, entity));
-        IllegalArgumentException varargsEntry = assertThrows(IllegalArgumentException.class,
-                () -> invoker.intInvoke(labelIndex, entity, new Object[0]));
-        assertEquals(varargsEntry.getClass(), fixedEntry.getClass());
-        assertEquals(varargsEntry.getMessage(), fixedEntry.getMessage());
+        assertThrows(RuntimeException.class, () -> invoker.intInvoke0(labelIndex, entity));
+        assertThrows(RuntimeException.class, () -> invoker.intInvoke(labelIndex, entity, new Object[0]));
     }
 
     /**

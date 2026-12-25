@@ -91,23 +91,10 @@ public final class ConstructorAccessors {
         }
         final Map<Constructor<?>, Integer> indexes = Collections.unmodifiableMap(constructorIndexes);
 
-        // 无私有访问权时先尝试 public 模式字节码（只发射 public 构造器），失败再回退 publicLookup 句柄；
-        // 两条路径都拿不到访问权时返回空 Optional，不泄漏访问异常
-        if (level == AccessCapability.Level.PUBLIC_ONLY) {
-            final Optional<ConstructorInvoker> publicByteCode =
-                    Optional.ofNullable(ConstructorByteCodeInvoker.ofPublic(targetClass));
-            return publicByteCode
-                    .or(() -> Optional.ofNullable(ConstructorHandleInvoker.tryOf(targetClass, true)))
-                    .map(invoker -> new ConstructorAccessors(invoker, indexes));
-        }
-
-        final ConstructorByteCodeInvoker constructorByteCodeInvoker = ConstructorByteCodeInvoker.of(targetClass);
-        if (constructorByteCodeInvoker != null) {
-            return Optional.of(new ConstructorAccessors(constructorByteCodeInvoker, indexes));
-        }
-
-        // 句柄路径最终无法取得访问权时返回空 Optional，不泄漏访问异常。
-        return Optional.ofNullable(ConstructorHandleInvoker.tryOf(targetClass))
+        // 字节码路径失败时回退 MethodHandle 路径；句柄路径最终无法取得访问权时返回空 Optional，不泄漏访问异常。
+        // 访问模式由 invoker 内部按 AccessCapability 判定。
+        return ConstructorByteCodeInvoker.of(targetClass)
+                .or(() -> ConstructorHandleInvoker.of(targetClass))
                 .map(invoker -> new ConstructorAccessors(invoker, indexes));
     }
 

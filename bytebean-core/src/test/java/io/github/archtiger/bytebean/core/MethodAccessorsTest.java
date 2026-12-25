@@ -176,7 +176,7 @@ class MethodAccessorsTest {
     /** FT-015：字节码创建失败时回退后 API 不变，最终创建失败返回空 Optional。 */
     @Test
     void ft015FallbackKeepsApiUnchanged() {
-        assertNull(MethodByteCodeInvoker.of(SpecialSignatureEntity.class),
+        assertTrue(MethodByteCodeInvoker.of(SpecialSignatureEntity.class).isEmpty(),
                 "评分超阈值的目标类应无法创建字节码 invoker");
         Optional<MethodAccessors> holder = MethodAccessors.of(SpecialSignatureEntity.class);
         assertTrue(holder.isPresent());

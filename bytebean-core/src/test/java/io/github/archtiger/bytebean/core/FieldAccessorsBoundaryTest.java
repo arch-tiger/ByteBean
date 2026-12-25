@@ -228,7 +228,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb022JdkPublicClassUsesPublicByteCodePath() throws ReflectiveOperationException {
-        FieldInvoker publicByteCode = FieldByteCodeInvoker.ofPublic(Point.class);
+        FieldInvoker publicByteCode = FieldByteCodeInvoker.of(Point.class).orElse(null);
         assertNotNull(publicByteCode, "Point 的 public 字段应留在 public 模式字节码路径");
         assertTrue(publicByteCode.getClass().isHidden(), "public 模式应为隐藏类");
 
@@ -237,7 +237,7 @@ class FieldAccessorsBoundaryTest {
         assertSame(publicByteCode, routedInvoker(accessors, xIndex), "聚合层应路由到 public 模式字节码实例");
 
         // Point 只声明 x、y 两个 public 字段，统一索引与声明类局部索引一致
-        FieldVarHandleInvoker handleView = FieldVarHandleInvoker.tryOf(Point.class, true);
+        FieldVarHandleInvoker handleView = FieldVarHandleInvoker.of(Point.class).orElse(null);
         assertNotNull(handleView);
         Point point = new Point(1, 2);
         assertEquals(1, publicByteCode.get(xIndex, point));
@@ -406,7 +406,7 @@ class FieldAccessorsBoundaryTest {
         assertFalse(FieldInvoker.class.isAssignableFrom(FieldAccessors.class));
         assertTrue(FieldInvoker.class.isAssignableFrom(FieldVarHandleInvoker.class));
 
-        FieldInvoker generated = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
+        FieldInvoker generated = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class).orElse(null);
         assertNotNull(generated);
         assertTrue(FieldInvoker.class.isAssignableFrom(generated.getClass()), "生成类只实现机制接口");
     }
@@ -416,7 +416,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb020_shardedGetCoversAllIndicesAndSetRejectsFinalTail() {
-        assertNotNull(FieldByteCodeInvoker.of(ShardedFieldEntity.class), "52 个字段应留在字节码路径");
+        assertNotNull(FieldByteCodeInvoker.of(ShardedFieldEntity.class).orElse(null), "52 个字段应留在字节码路径");
         FieldAccessors accessors = FieldAccessors.of(ShardedFieldEntity.class).orElseThrow();
         ShardedFieldEntity entity = new ShardedFieldEntity();
 
@@ -442,7 +442,7 @@ class FieldAccessorsBoundaryTest {
      */
     @Test
     void eb021AllFinalShardedFieldsRejectEverySet() {
-        assertNotNull(FieldByteCodeInvoker.of(AllFinalShardedFieldEntity.class),
+        assertNotNull(FieldByteCodeInvoker.of(AllFinalShardedFieldEntity.class).orElse(null),
                 "30 个 final 字段应留在字节码路径");
         FieldAccessors accessors = FieldAccessors.of(AllFinalShardedFieldEntity.class).orElseThrow();
         AllFinalShardedFieldEntity entity = new AllFinalShardedFieldEntity();

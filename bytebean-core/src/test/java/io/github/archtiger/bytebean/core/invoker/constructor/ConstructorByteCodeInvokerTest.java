@@ -15,6 +15,6 @@ class ConstructorByteCodeInvokerTest extends AbstractConstructorInvokerTest {
      */
     @Override
     protected ConstructorInvoker invokerFor(Class<?> targetClass) {
-        return ConstructorByteCodeInvoker.of(targetClass);
+        return ConstructorByteCodeInvoker.of(targetClass).orElse(null);
     }
 }

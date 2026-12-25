@@ -6,41 +6,34 @@ import io.github.archtiger.bytebean.core.internal.support.resolver.ByteBeanMembe
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import org.jspecify.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * 基于 MethodHandle 的构造器调用器。
- * 当构造器数量过多导致字节码生成不可行时，作为回退策略使用。
+ * 当字节码生成不可行时，作为回退策略使用。访问模式（privateLookupIn vs publicLookup）
+ * 由 {@link AccessCapability} 一次性探测并固化，每个类自始至终只走一种模式。
  * 使用 asSpreader 支持可变参数调用，并缓存无参构造器句柄供 {@code newInstance()} 直接调用。
  * <p>
- * 异常口径与字节码路径一致：构造器自身抛出的运行时异常、{@link Error} 与受检异常均原样透出，
- * 受检异常经 sneaky-throw 助手抛出，不产生包装层。
+ * 构造器自身抛出的异常（运行时、受检、{@link Error}）均原样透出，经 sneaky-throw 助手抛出，不产生包装层。
  */
 public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
     /**
-     * 私有视图缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收。
+     * 缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Optional 缓存。
      */
-    private static final Cache<Class<?>, ConstructorHandleInvoker> PRIVATE_INVOKER_CACHE =
-            Caffeine.newBuilder().weakKeys().weakValues().build();
-
-    /**
-     * 公开视图缓存，与私有视图分开缓存，避免同一 Class 的两种视图互相顶替。
-     */
-    private static final Cache<Class<?>, ConstructorHandleInvoker> PUBLIC_INVOKER_CACHE =
+    private static final Cache<Class<?>, Optional<ConstructorHandleInvoker>> CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     private final MethodHandle[] constructorHandles;
-
-    private final Class<?>[][] constructorParameterTypes;
 
     /**
      * 无参构造器句柄；目标类未声明无参构造器时为 {@code null}
@@ -54,71 +47,40 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
 
     private ConstructorHandleInvoker(MethodHandle[] constructorHandles,
                                      MethodHandle noArgConstructorHandle,
-                                     Class<?>[][] constructorParameterTypes,
                                      String targetClassName) {
         this.constructorHandles = constructorHandles;
         this.noArgConstructorHandle = noArgConstructorHandle;
-        this.constructorParameterTypes = constructorParameterTypes;
         this.targetClassName = targetClassName;
     }
 
     /**
-     * 返回目标类的私有视图构造器调用器，缓存有效期内同一 Class 复用同一实例。
+     * 返回目标类构造器调用器，缓存有效期内同一 Class 复用同一实例。
+     * 访问模式由 {@link AccessCapability#levelOf(Class)} 判定：PRIVATE 走 privateLookupIn，
+     * PUBLIC_ONLY 走 publicLookup 且只保留 public 构造器。构建失败时返回空 Optional。
      *
      * @param targetClass 目标类
-     * @return ConstructorHandleInvoker 实例
+     * @return ConstructorHandleInvoker 实例；构建失败为空 {@link Optional}
+     * @throws NullPointerException targetClass 为 null
      */
-    public static ConstructorHandleInvoker of(Class<?> targetClass) {
-        return PRIVATE_INVOKER_CACHE.get(targetClass, type -> create(type, false));
+    public static Optional<ConstructorHandleInvoker> of(Class<?> targetClass) {
+        Objects.requireNonNull(targetClass, "targetClass must not be null");
+        return CACHE.get(targetClass, ConstructorHandleInvoker::create);
     }
 
     /**
-     * 返回目标类的私有视图构造器调用器；构建失败时返回 null，供上层按失败处理。
+     * 解析构造器并构建访问器实例；访问模式由目标类的 {@link AccessCapability.Level} 决定。
+     * 构建失败（如无构造器可访问、反射失败）时返回空 Optional 并被缓存，避免重复尝试。
      *
      * @param targetClass 目标类
-     * @return ConstructorHandleInvoker 实例；构建失败为 null
+     * @return ConstructorHandleInvoker 实例；构建失败为空 {@link Optional}
      */
-    @Nullable
-    public static ConstructorHandleInvoker tryOf(Class<?> targetClass) {
-        return tryOf(targetClass, false);
-    }
-
-    /**
-     * 返回目标类构造器调用器；构建失败时返回 null，供上层按失败处理。
-     *
-     * @param targetClass 目标类
-     * @param publicOnly  为 true 时使用 publicLookup 且只保留 public 构造器
-     * @return ConstructorHandleInvoker 实例；构建失败为 null
-     */
-    @Nullable
-    public static ConstructorHandleInvoker tryOf(Class<?> targetClass, boolean publicOnly) {
-        final Cache<Class<?>, ConstructorHandleInvoker> cache =
-                publicOnly ? PUBLIC_INVOKER_CACHE : PRIVATE_INVOKER_CACHE;
-        try {
-            return cache.get(targetClass, type -> create(type, publicOnly));
-        } catch (RuntimeException | LinkageError e) {
-            return null;
-        }
-    }
-
-    /**
-     * 解析构造器并构建访问器实例。
-     *
-     * @param targetClass 目标类
-     * @param publicOnly  为 true 时使用 publicLookup 且只保留 public 构造器
-     * @return ConstructorHandleInvoker 实例
-     */
-    private static ConstructorHandleInvoker create(Class<?> targetClass, boolean publicOnly) {
+    private static Optional<ConstructorHandleInvoker> create(Class<?> targetClass) {
+        final boolean publicOnly =
+                AccessCapability.levelOf(targetClass) == AccessCapability.Level.PUBLIC_ONLY;
         final List<ConstructorAccessMeta> constructors = ByteBeanMemberResolver.resolveConstructors(targetClass)
                 .stream()
                 .filter(meta -> !publicOnly || AccessCapability.isUsable(meta.constructor()))
                 .toList();
-
-        final Class<?>[][] constructorParameterTypes = constructors
-                .stream()
-                .map(ConstructorAccessMeta::constructor)
-                .map(Constructor::getParameterTypes)
-                .toArray(Class[][]::new);
 
         final MethodHandle[] constructorHandles = new MethodHandle[constructors.size()];
         MethodHandle noArgConstructorHandle = null;
@@ -128,47 +90,35 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
                     : MethodHandles.privateLookupIn(targetClass, LOOKUP);
             for (int i = 0; i < constructors.size(); i++) {
                 Constructor<?> constructor = constructors.get(i).constructor();
+                MethodHandle handle = lookup.unreflectConstructor(constructor);
+                if (constructor.isVarArgs()) {
+                    handle = handle.asFixedArity();
+                }
+                // 统一走 asSpreader：无参构造器用 asSpreader(0)，使 invoke(args) 路径兼容空数组与多传参数校验
+                MethodHandle spreader = handle.asSpreader(Object[].class, constructor.getParameterCount());
+                constructorHandles[i] = spreader;
                 if (constructor.getParameterCount() == 0) {
-                    MethodHandle handle = lookup.unreflectConstructor(constructor)
-                            .asType(MethodType.methodType(Object.class));
-                    constructorHandles[i] = handle;
-                    noArgConstructorHandle = handle;
-                } else {
-                    MethodHandle handle = lookup.unreflectConstructor(constructor);
-                    if (constructor.isVarArgs()) {
-                        handle = handle.asFixedArity();
-                    }
-                    constructorHandles[i] = handle.asSpreader(Object[].class, constructor.getParameterCount());
+                    // noArg 句柄保留原始 () 签名，asType 成 ()Object，供 newInstance() 直接 invokeExact
+                    noArgConstructorHandle = handle.asType(MethodType.methodType(Object.class));
                 }
             }
         } catch (IllegalAccessException e) {
-            throw new RuntimeException(e);
+            return Optional.empty();
         }
 
-        return new ConstructorHandleInvoker(constructorHandles, noArgConstructorHandle,
-                constructorParameterTypes, targetClass.getName());
+        return Optional.of(new ConstructorHandleInvoker(constructorHandles, noArgConstructorHandle,
+                targetClass.getName()));
     }
 
     @Override
     public Object newInstance(int index, Object... args) {
-        if (index < 0 || index >= constructorParameterTypes.length) {
+        if (index < 0 || index >= constructorHandles.length) {
             throw new IllegalArgumentException(MessagePrefixes.INVALID_CONSTRUCTOR_INDEX_PREFIX + index);
         }
 
-        final Class<?>[] paramTypes = constructorParameterTypes[index];
-        if (paramTypes.length == 0) {
-            return newInstance();
-        }
-
-        // 数量校验与字节码路径同序：先按无参跳过，再读 args.length，args == null 自然抛 NullPointerException（D6）。
-        if (args.length != paramTypes.length) {
-            throw wrongArgumentCount(args.length, paramTypes.length);
-        }
+        // 无参构造器不短路：asSpreader/无参句柄自行校验参数个数，多传参数由 JDK 自然抛错。
         try {
             return constructorHandles[index].invoke(args);
-        } catch (RuntimeException | Error e) {
-            // 运行时异常与 Error 原样透出，与字节码路径的 checkcast / 拆箱行为一致（INV-03）。
-            throw e;
         } catch (Throwable e) {
             throw sneakyThrow(e);
         }
@@ -181,9 +131,6 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
         }
         try {
             return noArgConstructorHandle.invokeExact();
-        } catch (RuntimeException | Error e) {
-            // 零参入口与带参入口同口径：不包装运行时异常与 Error。
-            throw e;
         } catch (Throwable e) {
             throw sneakyThrow(e);
         }
@@ -201,11 +148,6 @@ public final class ConstructorHandleInvoker implements ConstructorInvoker {
     @SuppressWarnings("unchecked")
     private static <T extends Throwable> RuntimeException sneakyThrow(Throwable throwable) throws T {
         throw (T) throwable;
-    }
-
-    private static IllegalArgumentException wrongArgumentCount(int actualCount, int expectedCount) {
-        return new IllegalArgumentException(MessagePrefixes.WRONG_ARGUMENT_COUNT_PREFIX + actualCount
-                + MessagePrefixes.ARG_COUNT_EXPECTED_INFIX + expectedCount);
     }
 
 }

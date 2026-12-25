@@ -53,9 +53,9 @@ class ShardingScenarioTest {
      */
     @Test
     void df001OverThresholdClassesGenerateShardLeaves() {
-        assertLeafPrefixes(generatedClass(FieldByteCodeInvoker.of(ShardedFieldEntity.class)),
+        assertLeafPrefixes(generatedClass(FieldByteCodeInvoker.of(ShardedFieldEntity.class).orElse(null)),
                 "bytebean$fieldget$", "bytebean$fieldset$");
-        assertLeafPrefixes(generatedClass(MethodByteCodeInvoker.of(ShardedMethodEntity.class)),
+        assertLeafPrefixes(generatedClass(MethodByteCodeInvoker.of(ShardedMethodEntity.class).orElse(null)),
                 "bytebean$p0$", "bytebean$p1$", "bytebean$gen$");
         assertLeafPrefixes(ConstructorByteCodeInvokerGenerator.generateClass(
                         ConstructorOverThresholdEntity.class).orElseThrow(),
@@ -71,8 +71,8 @@ class ShardingScenarioTest {
     void df002BelowThresholdClassesHaveNoShardLeaves() {
         Assumptions.assumeTrue(Integer.getInteger("bytebean.shard.threshold", -1) <= 0,
                 "分片阈值被系统属性覆盖时跳过");
-        assertNoLeaf(generatedClass(FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class)));
-        assertNoLeaf(generatedClass(MethodByteCodeInvoker.of(OverloadEntity.class)));
+        assertNoLeaf(generatedClass(FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class).orElse(null)));
+        assertNoLeaf(generatedClass(MethodByteCodeInvoker.of(OverloadEntity.class).orElse(null)));
         assertNoLeaf(ConstructorByteCodeInvokerGenerator.generateClass(
                 ConstructorVisibilityEntity.class).orElseThrow());
     }
@@ -86,14 +86,14 @@ class ShardingScenarioTest {
         Assumptions.assumeTrue(Integer.getInteger("bytebean.shard.threshold", -1) <= 0,
                 "分片阈值被系统属性覆盖时跳过");
         List<String> methodNames = declaredMethodNames(
-                generatedClass(FieldByteCodeInvoker.of(MixedFinalFieldEntity.class)));
+                generatedClass(FieldByteCodeInvoker.of(MixedFinalFieldEntity.class).orElse(null)));
         assertTrue(methodNames.stream().anyMatch(name -> name.startsWith("bytebean$fieldset$")),
                 "setter 单片体超阈值应分片，实际：" + methodNames);
         assertFalse(methodNames.stream().anyMatch(name -> name.startsWith("bytebean$fieldget$")),
                 "getter 单片体未超阈值不应分片，实际：" + methodNames);
 
         List<String> allFinalMethodNames = declaredMethodNames(
-                generatedClass(FieldByteCodeInvoker.of(AllFinalShardedFieldEntity.class)));
+                generatedClass(FieldByteCodeInvoker.of(AllFinalShardedFieldEntity.class).orElse(null)));
         assertTrue(allFinalMethodNames.stream().anyMatch(name -> name.startsWith("bytebean$fieldget$")),
                 "全 final 夹具 getter 单片体超阈值应分片，实际：" + allFinalMethodNames);
         assertFalse(allFinalMethodNames.stream().anyMatch(name -> name.startsWith("bytebean$fieldset$")),
@@ -105,8 +105,8 @@ class ShardingScenarioTest {
      */
     @Test
     void df004FieldCountOverHardLimitFallsBackToHandle() {
-        assertNotNull(FieldByteCodeInvoker.of(Field450Entity.class), "450 字段应仍走字节码路径");
-        assertNull(FieldByteCodeInvoker.of(Field451Entity.class), "451 字段应回退句柄实现");
+        assertNotNull(FieldByteCodeInvoker.of(Field450Entity.class).orElse(null), "450 字段应仍走字节码路径");
+        assertTrue(FieldByteCodeInvoker.of(Field451Entity.class).isEmpty(), "451 字段应回退句柄实现");
     }
 
     /**
@@ -124,7 +124,7 @@ class ShardingScenarioTest {
      */
     @Test
     void df006PrimitiveZeroArgEntryShardsWithOwnLeafPrefix() {
-        assertLeafPrefixes(generatedClass(MethodByteCodeInvoker.of(ShardedPrimitiveMethodEntity.class)),
+        assertLeafPrefixes(generatedClass(MethodByteCodeInvoker.of(ShardedPrimitiveMethodEntity.class).orElse(null)),
                 "bytebean$p0$", "bytebean$gen$", "bytebean$prim$int$");
     }
 

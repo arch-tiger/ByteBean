@@ -26,8 +26,8 @@ class FieldPrivateAccessRulesTest {
      */
     @Test
     void df004_repeatedPrivateFieldAccessorsShareState() {
-        final FieldInvoker first = FieldByteCodeInvoker.of(PrivateFieldEntity.class);
-        final FieldInvoker second = FieldByteCodeInvoker.of(PrivateFieldEntity.class);
+        final FieldInvoker first = FieldByteCodeInvoker.of(PrivateFieldEntity.class).orElse(null);
+        final FieldInvoker second = FieldByteCodeInvoker.of(PrivateFieldEntity.class).orElse(null);
         assertNotNull(first, "第一次创建应成功");
         assertNotNull(second, "第二次创建应成功");
 

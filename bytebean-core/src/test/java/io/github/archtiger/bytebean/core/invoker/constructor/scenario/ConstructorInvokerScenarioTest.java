@@ -35,9 +35,9 @@ class ConstructorInvokerScenarioTest {
         assertFalse(holder.isEmpty(), "夹具 A 应返回非空 Optional");
         accessors = holder.orElseThrow();
 
-        byteCodeInvoker = ConstructorByteCodeInvoker.of(ConstructorAllTypesEntity.class);
+        byteCodeInvoker = ConstructorByteCodeInvoker.of(ConstructorAllTypesEntity.class).orElse(null);
         assertNotNull(byteCodeInvoker, "夹具 A 的字节码入口应构建成功");
-        handleInvoker = ConstructorHandleInvoker.of(ConstructorAllTypesEntity.class);
+        handleInvoker = ConstructorHandleInvoker.of(ConstructorAllTypesEntity.class).orElse(null);
         assertNotNull(handleInvoker, "夹具 A 的句柄入口应构建成功");
     }
 
@@ -214,7 +214,8 @@ class ConstructorInvokerScenarioTest {
         }
         assertDistinctInstances(firstRound);
 
-        assertThrows(IllegalArgumentException.class, () -> accessors.newInstance(twoArgIndex, 1));
+        // 少传参数自然抛错（AALOAD 越界），失败不污染后续创建
+        assertThrows(RuntimeException.class, () -> accessors.newInstance(twoArgIndex, 1));
 
         List<ConstructorAllTypesEntity> secondRound = new ArrayList<>();
         for (ConstructorCall entry : entries) {

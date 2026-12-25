@@ -123,8 +123,8 @@ class ConstructorAccessorsBoundaryTest {
     void eb008_incompatibleReferenceArgumentRejectedOnBothPaths() {
         Class<?> target = ConstructorAllTypesEntity.class;
         int index = accessorsOf(target).indexOfParams(String.class);
-        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
-        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        ConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target).orElse(null);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target).orElse(null);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
@@ -139,8 +139,8 @@ class ConstructorAccessorsBoundaryTest {
     void eb009_nullPrimitiveArgumentRejectedOnBothPaths() {
         Class<?> target = ConstructorAllTypesEntity.class;
         int index = accessorsOf(target).indexOfParams(int.class);
-        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
-        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        ConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target).orElse(null);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target).orElse(null);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
@@ -155,8 +155,8 @@ class ConstructorAccessorsBoundaryTest {
     void eb013_nullArgsArrayForParameterizedConstructorRejectedOnBothPaths() {
         Class<?> target = ConstructorAllTypesEntity.class;
         int index = accessorsOf(target).indexOfParams(int.class);
-        ConstructorByteCodeInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target);
-        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target);
+        ConstructorInvoker byteCodeInvoker = ConstructorByteCodeInvoker.of(target).orElse(null);
+        ConstructorInvoker handleInvoker = ConstructorHandleInvoker.of(target).orElse(null);
         assertNotNull(byteCodeInvoker);
         assertNotNull(handleInvoker);
 
@@ -169,8 +169,8 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb012_constructorThrownExceptionRethrownOnBothPaths() {
-        ConstructorByteCodeInvoker throwingByteCode = ConstructorByteCodeInvoker.of(ConstructorThrowingEntity.class);
-        ConstructorInvoker throwingHandle = ConstructorHandleInvoker.of(ConstructorThrowingEntity.class);
+        ConstructorInvoker throwingByteCode = ConstructorByteCodeInvoker.of(ConstructorThrowingEntity.class).orElse(null);
+        ConstructorInvoker throwingHandle = ConstructorHandleInvoker.of(ConstructorThrowingEntity.class).orElse(null);
         assertNotNull(throwingByteCode);
         assertNotNull(throwingHandle);
 
@@ -190,8 +190,8 @@ class ConstructorAccessorsBoundaryTest {
             assertNull(noArg.getCause());
         }
 
-        ConstructorByteCodeInvoker errorByteCode = ConstructorByteCodeInvoker.of(ConstructorErrorEntity.class);
-        ConstructorInvoker errorHandle = ConstructorHandleInvoker.of(ConstructorErrorEntity.class);
+        ConstructorInvoker errorByteCode = ConstructorByteCodeInvoker.of(ConstructorErrorEntity.class).orElse(null);
+        ConstructorInvoker errorHandle = ConstructorHandleInvoker.of(ConstructorErrorEntity.class).orElse(null);
         assertNotNull(errorByteCode);
         assertNotNull(errorHandle);
 
@@ -283,7 +283,7 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb021JdkPublicClassUsesPublicByteCodePath() throws ReflectiveOperationException {
-        ConstructorByteCodeInvoker publicByteCode = ConstructorByteCodeInvoker.ofPublic(String.class);
+        ConstructorInvoker publicByteCode = ConstructorByteCodeInvoker.of(String.class).orElse(null);
         assertNotNull(publicByteCode, "String 的 public 构造器应留在 public 模式字节码路径");
 
         ConstructorAccessors accessors = accessorsOf(String.class);
@@ -292,7 +292,7 @@ class ConstructorAccessorsBoundaryTest {
         assertSame(publicByteCode, routedInvoker(accessors), "聚合层应路由到 public 模式字节码访问器");
 
         assertEquals("abc", publicByteCode.newInstance(index, "abc"));
-        ConstructorHandleInvoker handleView = ConstructorHandleInvoker.tryOf(String.class, true);
+        ConstructorHandleInvoker handleView = ConstructorHandleInvoker.of(String.class).orElse(null);
         assertNotNull(handleView);
         assertEquals("abc", handleView.newInstance(index, "abc"));
         assertEquals("abc", accessors.newInstance(index, "abc"));
@@ -342,13 +342,14 @@ class ConstructorAccessorsBoundaryTest {
 
     /**
      * EB-018：聚合类为 final、不实现机制接口；基础实现只实现机制接口。
+     * ConstructorByteCodeInvoker 已退化为纯工厂，不实现机制接口。
      */
     @Test
     void eb018PublicAndRawInterfacesAreSeparated() {
         assertTrue(java.lang.reflect.Modifier.isFinal(ConstructorAccessors.class.getModifiers()));
         assertFalse(ConstructorInvoker.class.isAssignableFrom(ConstructorAccessors.class));
         assertTrue(ConstructorInvoker.class.isAssignableFrom(ConstructorHandleInvoker.class));
-        assertTrue(ConstructorInvoker.class.isAssignableFrom(ConstructorByteCodeInvoker.class));
+        assertFalse(ConstructorInvoker.class.isAssignableFrom(ConstructorByteCodeInvoker.class));
     }
 
     /**
@@ -356,8 +357,8 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb019_shardedConstructorsDispatchEveryIndex() {
-        ConstructorByteCodeInvoker byteCodeInvoker =
-                ConstructorByteCodeInvoker.of(ConstructorOverThresholdEntity.class);
+        ConstructorInvoker byteCodeInvoker =
+                ConstructorByteCodeInvoker.of(ConstructorOverThresholdEntity.class).orElse(null);
         assertNotNull(byteCodeInvoker, "21 个构造器应留在字节码路径");
         ConstructorAccessors accessors = accessorsOf(ConstructorOverThresholdEntity.class);
 
@@ -392,7 +393,7 @@ class ConstructorAccessorsBoundaryTest {
      */
     @Test
     void eb020WideParameterConstructorsFallBackToSingleTable() {
-        assertNotNull(ConstructorByteCodeInvoker.of(ConstructorWideParamsEntity.class),
+        assertNotNull(ConstructorByteCodeInvoker.of(ConstructorWideParamsEntity.class).orElse(null),
                 "4 个 9 参构造器应留在字节码路径");
         ConstructorAccessors accessors = accessorsOf(ConstructorWideParamsEntity.class);
 

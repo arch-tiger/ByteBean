@@ -137,52 +137,52 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertTrue(error.getMessage().contains(Integer.toString(outOfRange)));
     }
 
-    /** EB-007：intInvoke 调用 String 返回值方法抛 IllegalArgumentException。 */
+    /** EB-007：intInvoke 调用 String 返回值方法，类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb007IntInvokeStringReturn() {
-        assertThrows(IllegalArgumentException.class, () -> a().intInvoke0(idx("getString"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> a().intInvoke0(idx("getString"), new MethodEntity()));
     }
 
-    /** EB-008：longInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
+    /** EB-008：longInvoke 调用 int 返回值方法，类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb008LongInvokeIntReturn() {
-        assertThrows(IllegalArgumentException.class, () -> a().longInvoke0(idx("getInt"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> a().longInvoke0(idx("getInt"), new MethodEntity()));
     }
 
-    /** EB-009：floatInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
+    /** EB-009：floatInvoke 调用 int 返回值方法，类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb009FloatInvokeIntReturn() {
-        assertThrows(IllegalArgumentException.class, () -> a().floatInvoke0(idx("getInt"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> a().floatInvoke0(idx("getInt"), new MethodEntity()));
     }
 
-    /** EB-010：doubleInvoke 调用 String 返回值方法抛 IllegalArgumentException。 */
+    /** EB-010：doubleInvoke 调用 String 返回值方法，类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb010DoubleInvokeStringReturn() {
-        assertThrows(IllegalArgumentException.class, () -> a().doubleInvoke0(idx("getString"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> a().doubleInvoke0(idx("getString"), new MethodEntity()));
     }
 
-    /** EB-011：booleanInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
+    /** EB-011：booleanInvoke 调用 int 返回值方法，类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb011BooleanInvokeIntReturn() {
-        assertThrows(IllegalArgumentException.class, () -> a().booleanInvoke0(idx("getInt"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> a().booleanInvoke0(idx("getInt"), new MethodEntity()));
     }
 
-    /** EB-012：byteInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
+    /** EB-012：byteInvoke 调用 int 返回值方法，类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb012ByteInvokeIntReturn() {
-        assertThrows(IllegalArgumentException.class, () -> a().byteInvoke0(idx("getInt"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> a().byteInvoke0(idx("getInt"), new MethodEntity()));
     }
 
-    /** EB-013：shortInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
+    /** EB-013：shortInvoke 调用 int 返回值方法，类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb013ShortInvokeIntReturn() {
-        assertThrows(IllegalArgumentException.class, () -> a().shortInvoke0(idx("getInt"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> a().shortInvoke0(idx("getInt"), new MethodEntity()));
     }
 
-    /** EB-014：charInvoke 调用 int 返回值方法抛 IllegalArgumentException。 */
+    /** EB-014：charInvoke 调用 int 返回值方法，类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb014CharInvokeIntReturn() {
-        assertThrows(IllegalArgumentException.class, () -> a().charInvoke0(idx("getInt"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> a().charInvoke0(idx("getInt"), new MethodEntity()));
     }
 
     /** EB-015：向 int 参数传 String 抛 ClassCastException。 */
@@ -591,25 +591,25 @@ abstract class MethodInvokerBoundaryMirrorTests {
         assertEquals(emptyArrayEntry.getMessage(), zeroArgEntry.getMessage());
     }
 
-    /** EB-057：零参定长入口返回类型不符抛 IllegalArgumentException。 */
+    /** EB-057：零参定长入口返回类型不匹配由 JDK 自然抛错。 */
     @Test
     void eb057ZeroArgEntryReturnTypeMismatch() {
         MethodInvoker invoker = a();
-        assertThrows(IllegalArgumentException.class, () -> invoker.intInvoke0(idx("getLong"), new MethodEntity()));
-        assertThrows(IllegalArgumentException.class, () -> invoker.longInvoke0(idx("getInt"), new MethodEntity()));
-        assertThrows(IllegalArgumentException.class, () -> invoker.charInvoke0(idx("getInt"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> invoker.intInvoke0(idx("getLong"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> invoker.longInvoke0(idx("getInt"), new MethodEntity()));
+        assertThrows(RuntimeException.class, () -> invoker.charInvoke0(idx("getInt"), new MethodEntity()));
     }
 
-    /** EB-058：该类没有该返回类型的方法时零参定长入口抛 IllegalArgumentException。 */
+    /** EB-058：该类没有该返回类型的方法时零参定长入口由 JDK 自然抛错。 */
     @Test
     void eb058ZeroArgEntryNoMatchingReturnType() {
         ExplodingMethodEntity entity = new ExplodingMethodEntity();
         MethodInvoker explodingInvoker = invoker(ExplodingMethodEntity.class);
         int soleIndex = localIndex(ExplodingMethodEntity.class, "boom");
-        assertThrows(IllegalArgumentException.class, () -> explodingInvoker.intInvoke0(soleIndex, entity));
+        assertThrows(RuntimeException.class, () -> explodingInvoker.intInvoke0(soleIndex, entity));
 
         MethodInvoker singleArityInvoker = invoker(SingleArityMethodsEntity.class);
-        assertThrows(IllegalArgumentException.class, () -> singleArityInvoker.booleanInvoke0(
+        assertThrows(RuntimeException.class, () -> singleArityInvoker.booleanInvoke0(
                 localIndex(SingleArityMethodsEntity.class, "zeroArg"), new SingleArityMethodsEntity()));
     }
 

@@ -27,7 +27,7 @@ class FieldByteCodeInvokerBoundaryTest extends FieldInvokerBoundaryMirrorTests {
 
     @Override
     protected FieldInvoker createInvoker(Class<?> targetClass) {
-        return FieldByteCodeInvoker.of(targetClass);
+        return FieldByteCodeInvoker.of(targetClass).orElse(null);
     }
 
     /**
@@ -47,7 +47,7 @@ class FieldByteCodeInvokerBoundaryTest extends FieldInvokerBoundaryMirrorTests {
                 pool.execute(() -> {
                     try {
                         ready.await();
-                        FieldInvoker invoker = FieldByteCodeInvoker.of(ConcurrentFirstUseEntity.class);
+                        FieldInvoker invoker = FieldByteCodeInvoker.of(ConcurrentFirstUseEntity.class).orElse(null);
                         assertNotNull(invoker, "并发首次使用应取得访问器");
                         generatedClasses.add(invoker.getClass());
                     } catch (Throwable t) {

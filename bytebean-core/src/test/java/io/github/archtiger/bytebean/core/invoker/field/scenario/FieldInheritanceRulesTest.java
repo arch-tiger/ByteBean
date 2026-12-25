@@ -105,8 +105,8 @@ class FieldInheritanceRulesTest {
     void df003_byteCodeAndVarHandlePathsAgreeOnDeclaredFields() {
         final ChildEntity child = new ChildEntity();
 
-        final FieldInvoker byteCodeChildInvoker = FieldByteCodeInvoker.of(ChildEntity.class);
-        final FieldVarHandleInvoker varHandleChildInvoker = FieldVarHandleInvoker.of(ChildEntity.class);
+        final FieldInvoker byteCodeChildInvoker = FieldByteCodeInvoker.of(ChildEntity.class).orElse(null);
+        final FieldVarHandleInvoker varHandleChildInvoker = FieldVarHandleInvoker.of(ChildEntity.class).orElse(null);
         assertNotNull(byteCodeChildInvoker, "夹具 C 应能生成字节码访问器");
         assertNotNull(varHandleChildInvoker, "夹具 C 应能创建 Handle 访问器");
         final int childFieldIndex = localIndexOf(ChildEntity.class, "childField");
@@ -115,8 +115,8 @@ class FieldInheritanceRulesTest {
         assertEquals("via-bytecode", varHandleChildInvoker.get(childFieldIndex, child),
                 "两条路径应读取同一个子类字段值");
 
-        final FieldInvoker byteCodeParentInvoker = FieldByteCodeInvoker.of(ParentEntity.class);
-        final FieldVarHandleInvoker varHandleParentInvoker = FieldVarHandleInvoker.of(ParentEntity.class);
+        final FieldInvoker byteCodeParentInvoker = FieldByteCodeInvoker.of(ParentEntity.class).orElse(null);
+        final FieldVarHandleInvoker varHandleParentInvoker = FieldVarHandleInvoker.of(ParentEntity.class).orElse(null);
         assertNotNull(byteCodeParentInvoker, "夹具 B 应能生成字节码访问器");
         assertNotNull(varHandleParentInvoker, "夹具 B 应能创建 Handle 访问器");
         final int protectedIndex = localIndexOf(ParentEntity.class, "protectedField");
@@ -131,9 +131,10 @@ class FieldInheritanceRulesTest {
         assertThrows(IllegalArgumentException.class,
                 () -> byteCodeParentInvoker.setInt(finalIndex, child, 100),
                 "字节码路径应拦截父类 final 字段写入");
-        assertThrows(IllegalArgumentException.class,
+        // Handle 路径不做可写性校验，写 final 字段由 VarHandle.set 自然抛 UnsupportedOperationException
+        assertThrows(UnsupportedOperationException.class,
                 () -> varHandleParentInvoker.setInt(finalIndex, child, 100),
-                "Handle 路径应拦截父类 final 字段写入");
+                "Handle 路径由 JDK 拦截父类 final 字段写入");
     }
 
     /**

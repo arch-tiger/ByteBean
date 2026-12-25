@@ -318,26 +318,26 @@ abstract class FieldInvokerMirrorTests {
     }
 
     /**
-     * FT-027：两条路径写 final 字段抛同一异常，字段值不变。
+     * FT-027：两条路径写 final 字段均被拦截，字段值不变。
+     * 字节码路径抛 IllegalArgumentException，Handle 路径由 JDK 自然抛 UnsupportedOperationException。
      */
     @Test
-    void ft027BothPathsRejectFinalFieldWriteWithSameMessage() {
+    void ft027BothPathsRejectFinalFieldWrite() {
         int index = localIndexOf(FinalFieldEntity.class, "finalField");
-        FieldInvoker byteCode = Objects.requireNonNull(FieldByteCodeInvoker.of(FinalFieldEntity.class));
-        FieldInvoker varHandle = FieldVarHandleInvoker.of(FinalFieldEntity.class);
+        FieldInvoker byteCode = Objects.requireNonNull(FieldByteCodeInvoker.of(FinalFieldEntity.class).orElse(null));
+        FieldInvoker varHandle = FieldVarHandleInvoker.of(FinalFieldEntity.class).orElse(null);
         FinalFieldEntity first = new FinalFieldEntity();
         FinalFieldEntity second = new FinalFieldEntity();
-        IllegalArgumentException fromByteCode = assertThrows(IllegalArgumentException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> byteCode.setInt(index, first, 200));
-        IllegalArgumentException fromVarHandle = assertThrows(IllegalArgumentException.class,
+        assertThrows(UnsupportedOperationException.class,
                 () -> varHandle.setInt(index, second, 200));
-        assertEquals(fromByteCode.getMessage(), fromVarHandle.getMessage());
         assertEquals(100, byteCode.getInt(index, first));
         assertEquals(100, varHandle.getInt(index, second));
     }
 
     /**
-     * FT-028：父类 final 字段可读、setter 索引 -1、写入被拒。
+     * FT-028：父类 final 字段可读、setter 索引 -1、写入被拒（字节码 IAE / Handle UOE）。
      */
     @Test
     void ft028ParentFinalFieldIsReadOnly() {
@@ -346,7 +346,7 @@ abstract class FieldInvokerMirrorTests {
         ChildEntity child = new ChildEntity();
         assertEquals(42, invoker.getInt(index, child));
         assertEquals(-1, accessorsFor(ChildEntity.class).setterIndexOfName("finalField"));
-        assertThrows(IllegalArgumentException.class, () -> invoker.setInt(index, child, 100));
+        assertThrows(RuntimeException.class, () -> invoker.setInt(index, child, 100));
         assertEquals(42, invoker.getInt(index, child));
     }
 
@@ -565,8 +565,8 @@ abstract class FieldInvokerMirrorTests {
      */
     @Test
     void ft041BothPathsReadAndWriteSameFields() {
-        FieldInvoker byteCode = Objects.requireNonNull(FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class));
-        FieldInvoker varHandle = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
+        FieldInvoker byteCode = Objects.requireNonNull(FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class).orElse(null));
+        FieldInvoker varHandle = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class).orElse(null);
         AllTypesFieldTestEntity first = new AllTypesFieldTestEntity();
         AllTypesFieldTestEntity second = new AllTypesFieldTestEntity();
         int intIndex = localIndexOf(AllTypesFieldTestEntity.class, "intField");

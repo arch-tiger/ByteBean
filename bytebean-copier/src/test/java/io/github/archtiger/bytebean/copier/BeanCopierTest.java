@@ -39,8 +39,12 @@ import org.objectweb.asm.Opcodes;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -1123,12 +1127,26 @@ class BeanCopierTest {
         assertEquals(42, copied.getValue());
 
         final ConverterRegistry defaults = ConverterRegistry.defaults();
+        // String → 16 种目标类型全矩阵：每对必须注册且可正确解析。
         assertEquals(Boolean.TRUE, convert(defaults, String.class, Boolean.class, " TRUE "));
         assertEquals(Character.valueOf('A'), convert(defaults, String.class, Character.class, " A "));
         assertEquals(new BigDecimal("12.50"), convert(defaults, String.class, BigDecimal.class, "12.50"));
         assertEquals(LocalDate.of(2024, 1, 2), convert(defaults, String.class, LocalDate.class, "2024-01-02"));
         final String uuid = "6f1c0f0e-2a1b-4c3d-8e9f-0a1b2c3d4e5f";
         assertEquals(UUID.fromString(uuid), convert(defaults, String.class, UUID.class, uuid));
+
+        assertEquals(42L, convert(defaults, String.class, Long.class, "42"));
+        assertEquals((short) 42, convert(defaults, String.class, Short.class, "42"));
+        assertEquals((byte) 42, convert(defaults, String.class, Byte.class, "42"));
+        assertEquals(12.5D, convert(defaults, String.class, Double.class, "12.5"));
+        assertEquals(12.5F, convert(defaults, String.class, Float.class, "12.5"));
+        assertEquals(new BigInteger("42"), convert(defaults, String.class, BigInteger.class, "42"));
+        assertEquals(LocalDateTime.of(2024, 1, 2, 3, 4, 5),
+                convert(defaults, String.class, LocalDateTime.class, "2024-01-02T03:04:05"));
+        assertEquals(LocalTime.of(3, 4, 5), convert(defaults, String.class, LocalTime.class, "03:04:05"));
+        assertEquals(Instant.parse("2024-01-02T03:04:05Z"),
+                convert(defaults, String.class, Instant.class, "2024-01-02T03:04:05Z"));
+        assertEquals(Duration.ofSeconds(3600), convert(defaults, String.class, Duration.class, "PT1H"));
     }
 
     /** FT-048：非法输入抛 IllegalArgumentException，消息带目标类型并保留原始 cause。 */
@@ -1157,9 +1175,28 @@ class BeanCopierTest {
 
         assertNull(convert(defaults, String.class, Integer.class, null));
         assertNull(convert(defaults, Integer.class, String.class, null));
+
+        // 数值 → String 反向对全矩阵（Integer/Long/Short/Byte/BigDecimal → String）。
         assertEquals("42", convert(defaults, Integer.class, String.class, 42));
+        assertEquals("42", convert(defaults, Long.class, String.class, 42L));
+        assertEquals("42", convert(defaults, Short.class, String.class, (short) 42));
+        assertEquals("42", convert(defaults, Byte.class, String.class, (byte) 42));
+        assertEquals("42", convert(defaults, BigDecimal.class, String.class, new BigDecimal("42")));
+
+        // 无损拓宽全矩阵：Integer/Short/Byte → Long/Double/BigDecimal，Long → BigDecimal。
         assertEquals(42L, convert(defaults, Integer.class, Long.class, 42));
+        assertEquals(42D, convert(defaults, Integer.class, Double.class, 42));
         assertEquals(new BigDecimal("42"), convert(defaults, Integer.class, BigDecimal.class, 42));
+
+        assertEquals(42L, convert(defaults, Short.class, Long.class, (short) 42));
+        assertEquals(42D, convert(defaults, Short.class, Double.class, (short) 42));
+        assertEquals(new BigDecimal("42"), convert(defaults, Short.class, BigDecimal.class, (short) 42));
+
+        assertEquals(42L, convert(defaults, Byte.class, Long.class, (byte) 42));
+        assertEquals(42D, convert(defaults, Byte.class, Double.class, (byte) 42));
+        assertEquals(new BigDecimal("42"), convert(defaults, Byte.class, BigDecimal.class, (byte) 42));
+
+        assertEquals(new BigDecimal("42"), convert(defaults, Long.class, BigDecimal.class, 42L));
     }
 
     /** FT-050：defaults() 每次返回新实例，覆盖其中一对不影响其它实例。 */

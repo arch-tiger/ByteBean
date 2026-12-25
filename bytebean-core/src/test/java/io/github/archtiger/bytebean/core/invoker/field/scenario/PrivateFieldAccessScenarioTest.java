@@ -121,8 +121,8 @@ class PrivateFieldAccessScenarioTest {
         assertFalse(declaredFields.stream().anyMatch(access -> access.field().getName().equals("protectedField")),
                 "protectedField 不属于子类声明层");
 
-        final FieldInvoker byteCodeChildInvoker = FieldByteCodeInvoker.of(ChildEntity.class);
-        final FieldVarHandleInvoker varHandleChildInvoker = FieldVarHandleInvoker.of(ChildEntity.class);
+        final FieldInvoker byteCodeChildInvoker = FieldByteCodeInvoker.of(ChildEntity.class).orElse(null);
+        final FieldVarHandleInvoker varHandleChildInvoker = FieldVarHandleInvoker.of(ChildEntity.class).orElse(null);
         assertNotNull(byteCodeChildInvoker, "夹具 C 应能生成字节码访问器");
         assertNotNull(varHandleChildInvoker, "夹具 C 应能创建 Handle 访问器");
 

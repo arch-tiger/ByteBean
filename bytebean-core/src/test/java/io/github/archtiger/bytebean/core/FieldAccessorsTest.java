@@ -233,8 +233,8 @@ class FieldAccessorsTest {
      */
     @Test
     void ft014_bothPathsProduceEquivalentReadbackValues() {
-        FieldInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class);
-        FieldVarHandleInvoker varHandleInvoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class);
+        FieldInvoker byteCodeInvoker = FieldByteCodeInvoker.of(AllTypesFieldTestEntity.class).orElse(null);
+        FieldVarHandleInvoker varHandleInvoker = FieldVarHandleInvoker.of(AllTypesFieldTestEntity.class).orElse(null);
         FieldAccessors accessors = FieldAccessors.of(AllTypesFieldTestEntity.class).orElseThrow();
         assertNotNull(byteCodeInvoker);
         assertNotNull(varHandleInvoker);
@@ -353,7 +353,7 @@ class FieldAccessorsTest {
      */
     @Test
     void ft020_byteCodeFailureFallsBackToVarHandle() {
-        assertNull(FieldByteCodeInvoker.of(LargeFieldsEntity.class),
+        assertTrue(FieldByteCodeInvoker.of(LargeFieldsEntity.class).isEmpty(),
                 "超过字节码生成阈值时基础字节码 invoker 应创建失败");
 
         FieldAccessors accessors = FieldAccessors.of(LargeFieldsEntity.class).orElseThrow();

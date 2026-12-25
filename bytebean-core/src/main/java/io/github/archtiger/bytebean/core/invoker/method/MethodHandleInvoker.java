@@ -6,47 +6,35 @@ import io.github.archtiger.bytebean.core.internal.support.model.MethodGroup;
 import io.github.archtiger.bytebean.core.internal.support.utils.AccessCapability;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Cache;
 import io.github.archtiger.bytebean.shaded.caffeine.cache.Caffeine;
-import org.jspecify.annotations.Nullable;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * 基于 MethodHandle 的方法调用器。
- * 当方法数量过多导致字节码生成不可行，或目标类无私有访问权时，作为回退策略使用。
- * 私有视图使用 privateLookupIn，公开视图使用 publicLookup 且只保留 public 方法。
+ * 当字节码生成不可行时，作为回退策略使用。访问模式（privateLookupIn vs publicLookup）
+ * 由 {@link AccessCapability} 一次性探测并固化，每个类自始至终只走一种模式。
  * 所有句柄适配为通用 (Object, Object...)Object 签名，便于 invokeExact 在固定参数分支上直接调用。
  */
 public final class MethodHandleInvoker implements MethodInvoker {
 
     /**
-     * 私有视图缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收。
+     * 缓存，按目标 Class 索引。单层弱键弱值，随 Class 卸载回收；失败以空 Optional 缓存。
      */
-    private static final Cache<Class<?>, MethodHandleInvoker> PRIVATE_INVOKER_CACHE =
-            Caffeine.newBuilder().weakKeys().weakValues().build();
-
-    /**
-     * 公开视图缓存，与私有视图分开缓存，避免同一 Class 的两种视图互相顶替。
-     */
-    private static final Cache<Class<?>, MethodHandleInvoker> PUBLIC_INVOKER_CACHE =
+    private static final Cache<Class<?>, Optional<MethodHandleInvoker>> CACHE =
             Caffeine.newBuilder().weakKeys().weakValues().build();
 
     private static final MethodHandles.Lookup LOOKUP = MethodHandles.lookup();
 
     private final MethodHandle[] methodHandles;
 
-    /**
-     * 与方法句柄同索引对应的方法声明返回类型，用于基本类型返回值特化入口的前置校验。
-     */
-    private final Class<?>[] declaredReturnTypes;
-
-    private MethodHandleInvoker(MethodHandle[] methodHandles, Class<?>[] declaredReturnTypes) {
+    private MethodHandleInvoker(MethodHandle[] methodHandles) {
         this.methodHandles = methodHandles;
-        this.declaredReturnTypes = declaredReturnTypes;
     }
 
     private void checkIndex(int index) {
@@ -55,51 +43,30 @@ public final class MethodHandleInvoker implements MethodInvoker {
         }
     }
 
-    // 特化入口按声明返回类型判定，不能依赖结果值：方法返回 null 时结果无法反推声明类型
-    private void checkReturnType(int index, Class<?> expectedType) {
-        checkIndex(index);
-        final Class<?> declaredType = declaredReturnTypes[index];
-        if (declaredType != expectedType) {
-            throw new IllegalArgumentException(MessagePrefixes.INVALID_METHOD_INDEX_PREFIX + index);
-        }
+    /**
+     * 返回目标类方法调用器，缓存有效期内同一 Class 复用同一实例。
+     * 访问模式由 {@link AccessCapability#levelOf(Class)} 判定：PRIVATE 走 privateLookupIn，
+     * PUBLIC_ONLY 走 publicLookup 且只保留 public 方法。构建失败时返回空 Optional。
+     *
+     * @param targetClass 声明类
+     * @return MethodHandleInvoker 实例；构建失败为空 {@link Optional}
+     * @throws NullPointerException targetClass 为 null
+     */
+    public static Optional<MethodHandleInvoker> of(Class<?> targetClass) {
+        Objects.requireNonNull(targetClass, "targetClass must not be null");
+        return CACHE.get(targetClass, MethodHandleInvoker::create);
     }
 
     /**
-     * 返回目标类的私有视图方法调用器，缓存有效期内同一 Class 复用同一实例。
+     * 解析方法并构建访问器实例；访问模式由目标类的 {@link AccessCapability.Level} 决定。
+     * 构建失败（如无方法可调用、反射失败）时返回空 Optional 并被缓存，避免重复尝试。
      *
      * @param targetClass 声明类
-     * @return MethodHandleInvoker 实例
+     * @return MethodHandleInvoker 实例；构建失败为空 {@link Optional}
      */
-    public static MethodHandleInvoker of(Class<?> targetClass) {
-        return PRIVATE_INVOKER_CACHE.get(targetClass, type -> create(type, false));
-    }
-
-    /**
-     * 返回目标类方法调用器；构建失败时返回 null，供上层按失败处理。
-     *
-     * @param targetClass 声明类
-     * @param publicOnly  为 true 时使用 publicLookup 且只保留 public 方法
-     * @return MethodHandleInvoker 实例；构建失败为 null
-     */
-    @Nullable
-    public static MethodHandleInvoker tryOf(Class<?> targetClass, boolean publicOnly) {
-        final Cache<Class<?>, MethodHandleInvoker> cache =
-                publicOnly ? PUBLIC_INVOKER_CACHE : PRIVATE_INVOKER_CACHE;
-        try {
-            return cache.get(targetClass, type -> create(type, publicOnly));
-        } catch (RuntimeException | LinkageError e) {
-            return null;
-        }
-    }
-
-    /**
-     * 解析方法并构建访问器实例。
-     *
-     * @param targetClass 声明类
-     * @param publicOnly  为 true 时使用 publicLookup 且只保留 public 方法
-     * @return MethodHandleInvoker 实例
-     */
-    private static MethodHandleInvoker create(Class<?> targetClass, boolean publicOnly) {
+    private static Optional<MethodHandleInvoker> create(Class<?> targetClass) {
+        final boolean publicOnly =
+                AccessCapability.levelOf(targetClass) == AccessCapability.Level.PUBLIC_ONLY;
         try {
             final MethodGroup methodGroup = MethodGroup.localOf(targetClass);
             final MethodHandles.Lookup lookup = publicOnly
@@ -115,23 +82,17 @@ public final class MethodHandleInvoker implements MethodInvoker {
                     .toList();
             final int size = methods.size();
             final MethodHandle[] methodHandles = new MethodHandle[size];
-            final Class<?>[] declaredReturnTypes = new Class<?>[size];
 
             for (int i = 0; i < size; i++) {
                 final Method method = methods.get(i);
-                declaredReturnTypes[i] = method.getReturnType();
-                try {
-                    final MethodHandle methodHandle = lookup.unreflect(method);
-                    final MethodType genericType = MethodType.genericMethodType(method.getParameterCount() + 1);
-                    methodHandles[i] = methodHandle.asType(genericType);
-                } catch (IllegalAccessException e) {
-                    throw new RuntimeException(e);
-                }
+                final MethodHandle methodHandle = lookup.unreflect(method);
+                final MethodType genericType = MethodType.genericMethodType(method.getParameterCount() + 1);
+                methodHandles[i] = methodHandle.asType(genericType);
             }
 
-            return new MethodHandleInvoker(methodHandles, declaredReturnTypes);
+            return Optional.of(new MethodHandleInvoker(methodHandles));
         } catch (IllegalAccessException e) {
-            throw new RuntimeException(e);
+            return Optional.empty();
         }
     }
 
@@ -188,11 +149,6 @@ public final class MethodHandleInvoker implements MethodInvoker {
                     yield methodHandles[index].invokeWithArguments(allArguments);
                 }
             };
-        } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_ARGUMENT_TYPES_PREFIX + index, e);
-        } catch (RuntimeException | Error e) {
-            // 运行时异常与 Error 直接重抛；受检异常在下方以 sneaky-throw 原样抛出，与字节码路径一致。
-            throw e;
         } catch (Throwable e) {
             throw sneakyThrow(e);
         }
@@ -203,10 +159,6 @@ public final class MethodHandleInvoker implements MethodInvoker {
         checkIndex(index);
         try {
             return methodHandles[index].invokeExact(instance);
-        } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_ARGUMENT_TYPES_PREFIX + index, e);
-        } catch (RuntimeException | Error e) {
-            throw e;
         } catch (Throwable e) {
             throw sneakyThrow(e);
         }
@@ -216,10 +168,6 @@ public final class MethodHandleInvoker implements MethodInvoker {
         checkIndex(index);
         try {
             return methodHandles[index].invokeExact(instance, arg1);
-        } catch (WrongMethodTypeException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_ARGUMENT_TYPES_PREFIX + index, e);
-        } catch (RuntimeException | Error e) {
-            throw e;
         } catch (Throwable e) {
             throw sneakyThrow(e);
         }
@@ -242,82 +190,50 @@ public final class MethodHandleInvoker implements MethodInvoker {
 
     @Override
     public int intInvoke(int index, Object instance, Object... arguments) {
-        checkReturnType(index, int.class);
-        try {
-            return (int) callUnchecked(index, instance, arguments);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + int.class.getTypeName());
-        }
+        checkIndex(index);
+        return (int) callUnchecked(index, instance, arguments);
     }
 
     @Override
     public long longInvoke(int index, Object instance, Object... arguments) {
-        checkReturnType(index, long.class);
-        try {
-            return (long) callUnchecked(index, instance, arguments);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + long.class.getTypeName());
-        }
+        checkIndex(index);
+        return (long) callUnchecked(index, instance, arguments);
     }
 
     @Override
     public float floatInvoke(int index, Object instance, Object... arguments) {
-        checkReturnType(index, float.class);
-        try {
-            return (float) callUnchecked(index, instance, arguments);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + float.class.getTypeName());
-        }
+        checkIndex(index);
+        return (float) callUnchecked(index, instance, arguments);
     }
 
     @Override
     public double doubleInvoke(int index, Object instance, Object... arguments) {
-        checkReturnType(index, double.class);
-        try {
-            return (double) callUnchecked(index, instance, arguments);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + double.class.getTypeName());
-        }
+        checkIndex(index);
+        return (double) callUnchecked(index, instance, arguments);
     }
 
     @Override
     public boolean booleanInvoke(int index, Object instance, Object... arguments) {
-        checkReturnType(index, boolean.class);
-        try {
-            return (boolean) callUnchecked(index, instance, arguments);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + boolean.class.getTypeName());
-        }
+        checkIndex(index);
+        return (boolean) callUnchecked(index, instance, arguments);
     }
 
     @Override
     public byte byteInvoke(int index, Object instance, Object... arguments) {
-        checkReturnType(index, byte.class);
-        try {
-            return (byte) callUnchecked(index, instance, arguments);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + byte.class.getTypeName());
-        }
+        checkIndex(index);
+        return (byte) callUnchecked(index, instance, arguments);
     }
 
     @Override
     public short shortInvoke(int index, Object instance, Object... arguments) {
-        checkReturnType(index, short.class);
-        try {
-            return (short) callUnchecked(index, instance, arguments);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + short.class.getTypeName());
-        }
+        checkIndex(index);
+        return (short) callUnchecked(index, instance, arguments);
     }
 
     @Override
     public char charInvoke(int index, Object instance, Object... arguments) {
-        checkReturnType(index, char.class);
-        try {
-            return (char) callUnchecked(index, instance, arguments);
-        } catch (ClassCastException e) {
-            throw new IllegalArgumentException(MessagePrefixes.METHOD_RESULT_PREFIX + index + " is not " + char.class.getTypeName());
-        }
+        checkIndex(index);
+        return (char) callUnchecked(index, instance, arguments);
     }
 
     @Override

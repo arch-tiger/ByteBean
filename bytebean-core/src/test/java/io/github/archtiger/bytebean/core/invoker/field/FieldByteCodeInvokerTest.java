@@ -11,6 +11,6 @@ class FieldByteCodeInvokerTest extends FieldInvokerMirrorTests {
 
     @Override
     protected FieldInvoker createInvoker(Class<?> targetClass) {
-        return FieldByteCodeInvoker.of(targetClass);
+        return FieldByteCodeInvoker.of(targetClass).orElse(null);
     }
 }
